@@ -43,6 +43,9 @@ namespace MissionPlanner.Utilities
             /// <summary>Parameters the vehicle still doesn't have.</summary>
             public readonly List<string> Missing = new List<string>();
 
+            /// <summary>The values that were to be written, by name.</summary>
+            public readonly Dictionary<string, double> Values = new Dictionary<string, double>(StringComparer.Ordinal);
+
             public bool Canceled;
         }
 
@@ -55,6 +58,8 @@ namespace MissionPlanner.Utilities
             Func<IList<KeyValuePair<string, double>>, int, BatchResult> writeBatch, Func<bool> canceled = null)
         {
             var outcome = new Outcome();
+            foreach (var item in values)
+                outcome.Values[item.Key] = item.Value;
             var left = new Dictionary<string, double>(values, StringComparer.Ordinal);
 
             for (var pass = 1; pass <= MaxPasses && left.Count > 0; pass++)

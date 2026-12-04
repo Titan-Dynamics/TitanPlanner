@@ -298,7 +298,7 @@
     <value>70</value>
   </data>
   <data name="BUT_save.Text" xml:space="preserve">
-    <value>Save File</value>
+    <value>Save</value>
   </data>
   <data name="&gt;&gt;BUT_save.Name" xml:space="preserve">
     <value>BUT_save</value>
@@ -337,7 +337,7 @@
     <value>71</value>
   </data>
   <data name="BUT_load.Text" xml:space="preserve">
-    <value>Load File</value>
+    <value>Load</value>
   </data>
   <data name="&gt;&gt;BUT_load.Name" xml:space="preserve">
     <value>BUT_load</value>
