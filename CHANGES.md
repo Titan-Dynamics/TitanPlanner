@@ -285,6 +285,7 @@ The WPOverlay2 rendering pipeline with its MissionStyleEditor, `MissionSegmentiz
 - **Find Location** added to the PLAN tab
 - **Offline Maps** button on the PLAN tab (see [Offline Maps](#offline-maps) below)
 - Custom SITL locations; Woodley default
+- SITL's download shows its progress: the file coming and its size, files and megabytes done, the speed and the time left, with Cancel; files already up to date aren't fetched again, and copies on disk are used offline
 - Larger fonts on Sats/HDOP labels with new VDOP readout
 - Zoom buttons and scale bar on map
 - Smooth dragging on the DATA map, and an autopan that glides after the vehicle instead of jumping every few seconds

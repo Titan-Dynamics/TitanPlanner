@@ -627,11 +627,25 @@ namespace MissionPlanner.GCSViews
         const int S_IXOTH = 0x1;
 
         /// <summary>
-        /// Try BundlePath first, then arm manifest, then cygwin on server
+        /// Try BundlePath first, then arm manifest, then cygwin on server. The cygwin build and its libraries come in
+        /// a window showing the download's progress (DownloadDialog); null when that is canceled or fails.
         /// </summary>
         /// <param name="filename"></param>
         /// <returns></returns>
-        private async Task<string> CheckandGetSITLImage(string filename)
+        private Task<string> CheckandGetSITLImage(string filename)
+        {
+            // as an async method did: a failure comes with the task, where the callers' try blocks see it
+            try
+            {
+                return Task.FromResult(GetSITLImage(filename));
+            }
+            catch (Exception ex)
+            {
+                return Task.FromException<string>(ex);
+            }
+        }
+
+        private string GetSITLImage(string filename)
         {
             // Save the selected version for next time
             Settings.Instance["sitl_download_version"] = cmb_version.SelectedIndex.ToString();
@@ -784,13 +798,6 @@ namespace MissionPlanner.GCSViews
 
                 Uri fullurl = new Uri(url, filename);
 
-                var load = Common.LoadingBox("Downloading", "Downloading sitl software");
-
-                var t1 = Download.getFilefromNetAsync(fullurl.ToString(),
-                    sitldirectory + Path.GetFileNameWithoutExtension(filename) + ".exe");
-
-                load.Refresh();
-
                 var files = new string[] {
                     "cygatomic-1.dll",
                     "cyggcc_s-1.dll",
@@ -804,17 +811,32 @@ namespace MissionPlanner.GCSViews
                     "cygwin1.dll"
                 };
 
-                // dependancys
-
-                Parallel.ForEach(files, new ParallelOptions() { MaxDegreeOfParallelism = 2 }, (a, b) =>
+                // the simulator, then its dependencies, in a window showing how far it has got
+                var items = new List<FileSetDownload.Item>
                 {
-                    var depurl = new Uri(url, a);
-                    var t2 = Download.getFilefromNet(depurl.ToString(), sitldirectory + depurl.Segments[depurl.Segments.Length - 1]);
-                });
+                    new FileSetDownload.Item
+                    {
+                        Url = fullurl.ToString(),
+                        Path = sitldirectory + Path.GetFileNameWithoutExtension(filename) + ".exe"
+                    }
+                };
+                foreach (var file in files)
+                {
+                    var depurl = new Uri(url, file);
+                    items.Add(new FileSetDownload.Item
+                    {
+                        Url = depurl.ToString(),
+                        Path = sitldirectory + depurl.Segments[depurl.Segments.Length - 1]
+                    });
+                }
 
-                await t1;
+                var download = new FileSetDownload(items);
+                using (var dialog = new DownloadDialog("SITL", download))
+                    dialog.ShowDialog(FindForm());
 
-                load.Close();
+                // canceled, or a file it doesn't have couldn't be fetched (the window said why)
+                if (download.State != FileSetDownload.Stage.Done)
+                    return null;
             }
 
             return sitldirectory + Path.GetFileNameWithoutExtension(filename) + ".exe";
