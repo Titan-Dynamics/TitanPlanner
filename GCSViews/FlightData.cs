@@ -1597,17 +1597,26 @@ namespace MissionPlanner.GCSViews
         }
 
         /// <summary>
-        /// Adds a vehicle that has a position to the 3D map's set, on the 3D map's ground plus its height above home.
+        /// Adds a vehicle that has a position (a GPS fix or a position estimate, Map3D.HasPosition) to the 3D map's set,
+        /// on the 3D map's ground at home plus its height above home. So it sits on the terrain at home, flies at the
+        /// height above home it reports over any ground, and meets the mission's waypoints, whose relative altitudes
+        /// count from there too. Without home, on the ground under it.
         /// </summary>
         private static bool Add3DMapVehicle(List<Map3D.VehicleFeed> vehicles, MAVState MAV)
         {
             var cs = MAV.cs;
-            if (cs.lat == 0 || cs.lng == 0)
+            if (cs.lat == 0 || cs.lng == 0 || !Map3D.HasPosition(MAV))
                 return false;
 
-            var terrainAlt = srtm.getAltitude(cs.lat, cs.lng).alt;
+            var home = cs.HomeLocation;
+            var ground = home != null && (home.Lat != 0 || home.Lng != 0)
+                ? srtm.getAltitude(home.Lat, home.Lng)
+                : null;
+            if (ground == null || ground.currenttype == srtm.tiletype.invalid)
+                ground = srtm.getAltitude(cs.lat, cs.lng);
+
             vehicles.Add(new Map3D.VehicleFeed(MAV,
-                new PointLatLngAlt(cs.lat, cs.lng, terrainAlt + cs.alt / CurrentState.multiplieralt, "here"),
+                new PointLatLngAlt(cs.lat, cs.lng, ground.alt + cs.alt / CurrentState.multiplieralt, "here"),
                 new Vector3(cs.roll, cs.pitch, cs.yaw), new Vector3(cs.vx, cs.vy, cs.vz)));
             return true;
         }

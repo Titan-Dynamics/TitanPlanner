@@ -172,9 +172,12 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   (`srtm.GetCell`) and builds meshes on worker threads, and `TerrainEngine` uploads and draws them on the render
   thread. `Rendering/` holds the GL helpers and GLSL 1.10/ES 2.0 shaders, `Overlays/` the mission, vehicle and
   ADS-B drawing, `Scene/` the UTM frame, camera and pose smoothing. FlightData feeds it every vehicle with a position
-  (`Map3D.SetVehicles`), and `Map3D.Vehicles.cs` gives each its own tracker, trail and model, follows the selected one
-  and draws the rest as the 2D map does (`GMapMarkerBase.InactiveDisplayStyle`), marked by `VehicleMarkerOverlay`'s
-  beacon. `QuadRenderer` quads take an opacity, which the beacon and the waypoint markers' fade near the vehicle use.
+  (`Map3D.SetVehicles`): a fresh GPS fix or position estimate (`Map3D.HasPosition`, `Scene/VehiclePosition`), not
+  `CurrentState`'s last latitude and longitude, at the ground at home plus its height above home. That is the height
+  `MissionOverlay`'s relative altitudes count from; it draws each waypoint by its frame (`MissionAltitude`), legs into
+  terrain-frame ones following the ground. `Map3D.Vehicles.cs` gives each vehicle its own tracker, trail and model,
+  follows the selected one and draws the rest as the 2D map does (`GMapMarkerBase.InactiveDisplayStyle`), marked by
+  `VehicleMarkerOverlay`'s beacon. `QuadRenderer` quads take an opacity, which the beacon and the waypoint markers' fade near the vehicle use.
   `VehicleTracker` dead-reckons and Kalman-filters the pose (MAVLink velocity is north, east, down); the trail and
   ADS-B prediction smooth too, and `Map3DSettings.SmoothMovement` turns all of it off for raw telemetry. A tailsitter's
   attitude arrives in its hover frame (90° plus `Q_TRIM_PITCH` nose down from the airframe) from the end of the

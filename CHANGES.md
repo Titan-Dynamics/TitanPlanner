@@ -91,7 +91,8 @@ ADS-B traffic is rendered with proper depth testing and pass ordering so it corr
 - A yellow dot marks the centre of each numbered waypoint marker
 - Reset button defaults aligned with settings defaults
 - 2D ↔ 3D map waypoint and position synchronization
-- Required-valid-GPS gate before vehicle tracking begins
+- The view stays on the 2D map's position until the vehicle reports where it is now (a GPS fix or a position estimate), not on a position left from an earlier connection or a GPS without a fix
+- Waypoints sit at the height their altitude frame gives (above home, above the terrain under them, or above sea level), legs into terrain-frame waypoints follow the ground, and the vehicle flies at its height above home over the ground at home, so it meets them over any terrain
 - 3D Map cleanly stops on disconnect and tears down before app close
 
 ## GPU Acceleration

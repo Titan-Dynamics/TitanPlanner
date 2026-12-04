@@ -14,8 +14,9 @@ namespace MissionPlanner.Controls
     public partial class Map3D
     {
         /// <summary>
-        /// A vehicle's telemetry as FlightData read it: position with altitude AMSL (the 3D map's ground plus the height
-        /// above home), attitude in degrees, velocity in m/s (north, east, down).
+        /// A vehicle's telemetry as FlightData read it: position with altitude AMSL (the 3D map's ground at home plus the
+        /// height above home, as the mission's relative altitudes are drawn), attitude in degrees, velocity in m/s
+        /// (north, east, down).
         /// </summary>
         public sealed class VehicleFeed
         {
@@ -72,6 +73,42 @@ namespace MissionPlanner.Controls
         private readonly Dictionary<MAVState, VehicleView> _vehicles = new Dictionary<MAVState, VehicleView>();
         private readonly List<MAVState> _goneVehicles = new List<MAVState>();
         private VehicleView _followed;
+
+        /// <summary>
+        /// Whether the vehicle's messages say where it is now (<see cref="VehiclePosition"/>): a vehicle without, as
+        /// one just connected with no GPS fix, isn't fed in, so the view stays on the 2D map's position.
+        /// </summary>
+        public static bool HasPosition(MAVState mav)
+        {
+            var heartbeat = mav.getPacketLast((uint)MAVLink.MAVLINK_MSG_ID.HEARTBEAT);
+            var now = heartbeat?.rxtime ?? DateTime.Now;
+
+            VehiclePosition.Report? estimate = null, gps = null, highLatency = null;
+
+            var global = mav.getPacketLast((uint)MAVLink.MAVLINK_MSG_ID.GLOBAL_POSITION_INT);
+            if (global != null)
+            {
+                var data = global.ToStructure<MAVLink.mavlink_global_position_int_t>();
+                estimate = new VehiclePosition.Report { Time = global.rxtime, Lat = data.lat, Lon = data.lon };
+            }
+
+            var raw = mav.getPacketLast((uint)MAVLink.MAVLINK_MSG_ID.GPS_RAW_INT);
+            if (raw != null)
+            {
+                var data = raw.ToStructure<MAVLink.mavlink_gps_raw_int_t>();
+                gps = new VehiclePosition.Report
+                    { Time = raw.rxtime, Lat = data.lat, Lon = data.lon, FixType = data.fix_type };
+            }
+
+            var high = mav.getPacketLast((uint)MAVLink.MAVLINK_MSG_ID.HIGH_LATENCY2);
+            if (high != null)
+            {
+                var data = high.ToStructure<MAVLink.mavlink_high_latency2_t>();
+                highLatency = new VehiclePosition.Report { Time = high.rxtime, Lat = data.latitude, Lon = data.longitude };
+            }
+
+            return VehiclePosition.Known(now, estimate, gps, highLatency);
+        }
 
         /// <summary>
         /// Every vehicle with a position, replacing the last set; the selected one is followed. Safe to call from any

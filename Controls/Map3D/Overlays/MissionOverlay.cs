@@ -11,10 +11,29 @@ namespace MissionPlanner.Controls.Scene3D
 {
     /// <summary>
     /// The mission: flight plan line, rotating waypoint markers with their numbers, and the guided/target
-    /// markers. Waypoint altitudes are relative, so they are drawn above the terrain under each point.
+    /// markers. Each waypoint is drawn at the height its frame gives (MissionAltitude): a relative altitude above the
+    /// ground at home, which the vehicle is drawn above too (FlightData.Add3DMapVehicle), a terrain altitude above the
+    /// ground under it, an absolute one as it is. A leg into a terrain-frame waypoint follows the ground, as the vehicle
+    /// flies it.
     /// </summary>
     public sealed class MissionOverlay : IDisposable
     {
+        // a terrain-frame leg is drawn through points this far apart, at most this many to a leg
+        const double TerrainLegSpacing = 30;
+        const int TerrainLegMaxSteps = 200;
+
+        /// <summary>A mission point with the frame its altitude is in.</summary>
+        sealed class FramedPoint : PointLatLngAlt
+        {
+            public readonly MAVLink.MAV_FRAME Frame;
+
+            public FramedPoint(double lat, double lng, double alt, string tag, MAVLink.MAV_FRAME frame)
+                : base(lat, lng, alt, tag)
+            {
+                Frame = frame;
+            }
+        }
+
         /// <summary>
         /// Markers closer than this to the vehicle (200 ft) fade, and are gone at a quarter of it, rather than vanishing
         /// at once as the vehicle nears them.
@@ -68,6 +87,7 @@ namespace MissionPlanner.Controls.Scene3D
                         hash = hash * 31 + wp.y.GetHashCode();
                         hash = hash * 31 + wp.z.GetHashCode();
                         hash = hash * 31 + wp.command.GetHashCode();
+                        hash = hash * 31 + wp.frame.GetHashCode();
                     }
 
                     var homeLocation = MainV2.comPort.MAV.cs.HomeLocation;
@@ -120,7 +140,7 @@ namespace MissionPlanner.Controls.Scene3D
                             continue;
                         }
 
-                        var point = new PointLatLngAlt(lat, lng, wp.z, wp.seq.ToString());
+                        var point = new FramedPoint(lat, lng, wp.z, wp.seq.ToString(), (MAVLink.MAV_FRAME)wp.frame);
                         if (cmd == (ushort)MAVLink.MAV_CMD.DO_SET_ROI)
                             point.Tag = "ROI" + wp.seq;
                         _waypoints.Add(point);
@@ -164,19 +184,59 @@ namespace MissionPlanner.Controls.Scene3D
         }
 
         /// <summary>
-        /// Altitude AMSL at which a mission point is drawn: home on the ground, guided at the guided height
-        /// above ground, everything else at its relative altitude above the terrain below it.
+        /// Altitude AMSL at which a mission point is drawn: home on the ground, the guided target and the waypoints at
+        /// the height their frames give.
         /// </summary>
         public double DrawAltitude(PointLatLngAlt point)
         {
-            double terrain = TerrainAltitude(point.Lat, point.Lng);
-            if (point.Tag == "H")
-                return terrain;
-            if (point.Tag == "G")
-                return terrain + (MainV2.comPort?.MAV?.GuidedMode.z ?? 0);
-            return point.Alt + terrain;
+            return DrawAltitude(point, HomeReference());
         }
 
+        /// <param name="home">The height relative altitudes count from (<see cref="HomeReference"/>).</param>
+        double DrawAltitude(PointLatLngAlt point, double home)
+        {
+            double ground = TerrainAltitude(point.Lat, point.Lng);
+            if (point.Tag == "H")
+                return double.IsNaN(ground) ? point.Alt : ground;
+
+            if (point.Tag == "G")
+            {
+                var guided = MainV2.comPort?.MAV?.GuidedMode;
+                return guided == null
+                    ? FrameAltitude(0, MAVLink.MAV_FRAME.GLOBAL_RELATIVE_ALT, home, ground)
+                    : FrameAltitude(guided.Value.z, (MAVLink.MAV_FRAME)guided.Value.frame, home, ground);
+            }
+
+            var framed = point as FramedPoint;
+            return FrameAltitude(point.Alt, framed?.Frame ?? MAVLink.MAV_FRAME.GLOBAL_RELATIVE_ALT, home, ground);
+        }
+
+        /// <summary>
+        /// An altitude in a frame, above sea level. Without home, relative altitudes count from the ground under the
+        /// point; a terrain altitude whose ground hasn't loaded counts from home until it has.
+        /// </summary>
+        static double FrameAltitude(double alt, MAVLink.MAV_FRAME frame, double home, double ground)
+        {
+            if (double.IsNaN(home))
+                home = double.IsNaN(ground) ? 0 : ground;
+            return MissionAltitude.ToAsl(alt, frame, home, ground);
+        }
+
+        /// <summary>
+        /// The height above sea level relative altitudes count from: the ground at home, where the vehicle takes off
+        /// and which it is drawn above (FlightData.Add3DMapVehicle), or home's own altitude until that ground loads;
+        /// NaN without home.
+        /// </summary>
+        double HomeReference()
+        {
+            var home = Waypoints().FirstOrDefault(a => a != null && a.Tag == "H");
+            if (home == null)
+                return double.NaN;
+            double ground = TerrainAltitude(home.Lat, home.Lng);
+            return double.IsNaN(ground) ? home.Alt : ground;
+        }
+
+        /// <summary>The ground under a point, or NaN until its elevation cell is in memory.</summary>
         double TerrainAltitude(double lat, double lng)
         {
             long key = (long)Math.Round(lat * 1e6) * 1000000000L + (long)Math.Round(lng * 1e6);
@@ -184,19 +244,17 @@ namespace MissionPlanner.Controls.Scene3D
             if (_terrainCache.TryGetValue(key, out alt))
                 return alt;
 
-            // Non-blocking: until the cell is in memory the point draws at sea level and the plan line retries.
+            // Non-blocking: until the cell is in memory the point counts from home and the plan line retries.
             if (srtm.TryGetLoadedAltitude(lat, lng, out alt))
             {
                 if (_terrainCache.Count > 5000)
                     _terrainCache.Clear();
                 _terrainCache[key] = alt;
-            }
-            else
-            {
-                _terrainMissing = true;
+                return alt;
             }
 
-            return alt;
+            _terrainMissing = true;
+            return double.NaN;
         }
 
         public void DrawPlanLine(LineRenderer lines, WorldFrame frame, ref Matrix4 projection, ref Matrix4 view)
@@ -212,13 +270,24 @@ namespace MissionPlanner.Controls.Scene3D
             {
                 _terrainMissing = false;
                 _planLine.Clear();
+                double home = HomeReference();
+                PointLatLngAlt last = null;
+                double lastAltitude = 0;
                 foreach (var point in waypoints)
                 {
                     if (point == null || point.Tag == "H")
                         continue;
+                    double altitude = DrawAltitude(point, home);
+
+                    var framed = point as FramedPoint;
+                    if (last != null && framed != null && MissionAltitude.FollowsTerrain(framed.Frame))
+                        AddTerrainLeg(frame, last, lastAltitude, point, altitude);
+
                     double x, y;
                     frame.ToLocal(point.Lat, point.Lng, out x, out y);
-                    _planLine.AddColored(x, y, DrawAltitude(point), 1, 1, 0, 1);
+                    _planLine.AddColored(x, y, altitude, 1, 1, 0, 1);
+                    last = point;
+                    lastAltitude = altitude;
                 }
 
                 _planHash = _waypointsHash;
@@ -229,6 +298,50 @@ namespace MissionPlanner.Controls.Scene3D
 
             GL.Enable(EnableCap.DepthTest);
             lines.Draw(_planLine, PrimitiveType.LineStrip, 3.0f, ref projection, ref view);
+        }
+
+        /// <summary>
+        /// The points between two waypoints of a leg that holds a height above the ground (into a terrain-frame
+        /// waypoint): on the ground under each plus the height above it, eased from the start's to the end's, as the
+        /// PLAN screen's terrain profile draws it. Where the ground hasn't loaded, the straight line between them.
+        /// </summary>
+        void AddTerrainLeg(WorldFrame frame, PointLatLngAlt from, double fromAltitude, PointLatLngAlt to,
+            double toAltitude)
+        {
+            double fromX, fromY, toX, toY;
+            frame.ToLocal(from.Lat, from.Lng, out fromX, out fromY);
+            frame.ToLocal(to.Lat, to.Lng, out toX, out toY);
+            double length = Math.Sqrt((toX - fromX) * (toX - fromX) + (toY - fromY) * (toY - fromY));
+            int steps = (int)Math.Min(TerrainLegMaxSteps, Math.Ceiling(length / TerrainLegSpacing));
+            if (steps < 2)
+                return;
+
+            double fromGround = TerrainAltitude(from.Lat, from.Lng);
+            double toGround = TerrainAltitude(to.Lat, to.Lng);
+            double fromAbove = fromAltitude - fromGround;
+            double toAbove = toAltitude - toGround;
+
+            for (int k = 1; k < steps; k++)
+            {
+                double t = (double)k / steps;
+                double lat = from.Lat + (to.Lat - from.Lat) * t;
+                double lng = from.Lng + (to.Lng - from.Lng) * t;
+
+                // the samples bypass the cache, which holds the waypoints' ground
+                double ground;
+                double altitude = fromAltitude + (toAltitude - fromAltitude) * t;
+                if (srtm.TryGetLoadedAltitude(lat, lng, out ground))
+                {
+                    if (!double.IsNaN(fromAbove) && !double.IsNaN(toAbove))
+                        altitude = ground + fromAbove + (toAbove - fromAbove) * t;
+                }
+                else
+                {
+                    _terrainMissing = true;
+                }
+
+                _planLine.AddColored(fromX + (toX - fromX) * t, fromY + (toY - fromY) * t, altitude, 1, 1, 0, 1);
+            }
         }
 
         /// <summary>
@@ -251,8 +364,17 @@ namespace MissionPlanner.Controls.Scene3D
             var mav = MainV2.comPort.MAV;
             if (mav.cs.mode.ToLower() == "guided")
                 points.Add(new PointLatLngAlt(mav.GuidedMode) { Alt = mav.GuidedMode.z + mav.cs.HomeAlt, Tag = "G" });
-            if (mav.cs.TargetLocation != PointLatLngAlt.Zero)
-                points.Add(mav.cs.TargetLocation);
+            var target = mav.cs.TargetLocation;
+            if (target != PointLatLngAlt.Zero)
+            {
+                // above sea level as the vehicle counts it (its home plus the height): drawn as that height above home
+                points.Add(mav.cs.HomeAlt != 0
+                    ? new FramedPoint(target.Lat, target.Lng, target.Alt - mav.cs.HomeAlt, target.Tag,
+                        MAVLink.MAV_FRAME.GLOBAL_RELATIVE_ALT)
+                    : new FramedPoint(target.Lat, target.Lng, target.Alt, target.Tag, MAVLink.MAV_FRAME.GLOBAL));
+            }
+
+            double home = HomeReference();
 
             var numbered = waypoints.Where(a => a != null).ToList();
             double spin = (DateTime.Now.TimeOfDay.TotalSeconds * 30.0) % 360.0 * Math.PI / 180;
@@ -275,7 +397,7 @@ namespace MissionPlanner.Controls.Scene3D
                 if (opacity <= 0)
                     continue;
 
-                double z = DrawAltitude(point);
+                double z = DrawAltitude(point, home);
 
                 string label = null;
                 int index = numbered.IndexOf(point);
