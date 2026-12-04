@@ -238,4 +238,13 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   the designer put them, in `GroupColumnsPanel` columns. Add a parameter in the designer (a label and its input on one
   line in a group) and it is laid out with the rest; controls outside the groups go in `TuningLayout.Extra` groups or
   under Other. `ShowPresent` at the end of `Activate` hides the parameters the vehicle doesn't have.
+- **Parameter files.** `ConfigRawParams` Load File sorts the file against the table with `Utilities/ParamFileLoad` and
+  reports the read-only, out-of-range and missing ones once (`Controls/ParamReportDialog`), not through the cell's
+  per-value prompts. None of it is tied to one enable. ArduPilot takes a PARAM_SET for any parameter it has storage for,
+  listed or not: any `_ENABLE` at 0 (`OSD2_ENABLE`, `Q_ENABLE`, every one) only hides the rest of its group from the
+  list. It answers one it has no storage for with PARAM_ERROR (newer firmware) or nothing; that storage is an object
+  some settings set up a loop later (`Q_ENABLE`'s motors and controllers, disarmed) and others only at the next boot (a
+  backend chosen at startup, such as `BATT2_`'s after `BATT2_MONITOR`). So Write Params writes the table's changes,
+  enables first, then sends the missing ones by name (`Utilities/ParamWriteByName`) in passes, enables first, while a
+  pass writes something, and lists what is left as needing a reboot. Both have tests in `MissionPlannerTests/Utilities/`.
 - **Commits.** Messages carry no AI attribution trailers. Do not commit or push unless asked.

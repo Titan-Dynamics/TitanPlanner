@@ -130,6 +130,9 @@ The window over a parameter download shows the vehicle's firmware, board and fra
 ## Search & Autocomplete
 Themed search bar with suggest-only autocomplete; search resets when navigating away. No warning dialog or obsolete presets on the param page.
 
+## Loading a Param File
+**Load File** reports the file's read-only, out-of-range and missing parameters together in one dialog, its list scrolling rather than running off the screen, with whether to load the out-of-range values. On ArduPilot it can also write the parameters the vehicle doesn't list: **Write Params** sends them by name after the rest, in passes, so the parameters behind any `_ENABLE` the file turns on (`OSD2_ENABLE`, `Q_ENABLE` and every other) go in with the same write, as do others that come into being once one is set. Write Params ends with one dialog for what it couldn't write, which parameters still need a reboot (with a Reboot button), and the parameter refresh.
+
 ## Other
 - No confirmation dialogs after param writes (reboot-required and save-failed are still shown)
 - Toast notification on successful param write, which leaves the focus where it was

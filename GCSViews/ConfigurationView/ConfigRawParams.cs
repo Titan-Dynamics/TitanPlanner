@@ -56,6 +56,12 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         // the link whose new parameter lists reload this page (subscribed on Activate)
         private MAVLinkInterface _paramsPort;
 
+        // Load File's parameters the vehicle doesn't list, which Write Params sends by name after the rest
+        private readonly Dictionary<string, double> _missingToWrite = new Dictionary<string, double>(StringComparer.Ordinal);
+
+        // set while Load File puts the out-of-range values it was told to load in the table, so the cell doesn't ask
+        private bool _acceptOutOfRange;
+
         public ConfigRawParams()
         {
             InitializeComponent();
@@ -126,6 +132,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             if (rowlist.Count != MainV2.comPort.MAV.param.Count()) startup = true;
 
             _changes.Clear();
+            _missingToWrite.Clear();
 
             BUT_writePIDS.Enabled = MainV2.comPort.BaseStream.IsOpen;
             BUT_rerequestparams.Enabled = MainV2.comPort.BaseStream.IsOpen;
@@ -220,79 +227,126 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             }
         }
 
+        /// <summary>
+        /// Puts a parameter file's values in the table for Write Params to send. The read-only, out-of-range and missing
+        /// ones are reported together once, with whether to load the out-of-range values and to write the missing ones
+        /// by name.
+        /// </summary>
         private void loadparamsfromfile(string fn, bool offline = false)
         {
             var param2 = ParamFile.loadParamFile(fn);
 
-            var loaded = 0;
-            var missed = 0;
-            List<string> missing = new List<string>();
-
-            foreach (string name in param2.Keys)
+            var rows = new Dictionary<string, DataGridViewRow>(StringComparer.Ordinal);
+            foreach (DataGridViewRow row in Params.Rows)
             {
-                var set = false;
-                var value = param2[name].ToString();
-                // set param table as well
-                foreach (DataGridViewRow row in Params.Rows)
-                {
-                    if (name == "SYSID_SW_MREV")
-                        continue;
-                    if (name == "WP_TOTAL")
-                        continue;
-                    if (name == "CMD_TOTAL")
-                        continue;
-                    if (name == "FENCE_TOTAL")
-                        continue;
-                    if (name == "SYS_NUM_RESETS")
-                        continue;
-                    if (name == "ARSPD_OFFSET")
-                        continue;
-                    if (name == "GND_ABS_PRESS")
-                        continue;
-                    if (name == "GND_TEMP")
-                        continue;
-                    if (name == "CMD_INDEX")
-                        continue;
-                    if (name == "LOG_LASTFILE")
-                        continue;
-                    if (name == "FORMAT_VERSION")
-                        continue;
-                    if (row.Cells[Command.Index].Value != null && row.Cells[Command.Index].Value?.ToString() == name)
-                    {
-                        set = true;
-                        if (row.Cells[Value.Index].Value.ToString() != value)
-                            row.Cells[Value.Index].Value = value;
-                        break;
-                    }
-                }
+                var name = row.Cells[Command.Index].Value?.ToString();
+                if (name != null && !rows.ContainsKey(name))
+                    rows[name] = row;
+            }
 
-                if (offline && !set)
+            var firmware = MainV2.comPort.MAV.cs.firmware.ToString();
+            var sorted = ParamFileLoad.Sort(param2,
+                name => rows.TryGetValue(name, out var row) ? row.Cells[Value.Index].Value?.ToString() ?? "" : null,
+                name => IsReadOnly(name, firmware),
+                (string name, out double min, out double max) =>
                 {
-                    set = true;
-                    MainV2.comPort.MAV.param.Add(new MAVLink.MAVLinkParam(name, double.Parse(value),
+                    min = 0;
+                    max = 0;
+                    return ParameterMetaDataRepository.GetParameterRange(name, ref min, ref max, firmware);
+                });
+
+            // through the cell's own checks (Params_CellValueChanged), which these pass
+            foreach (var item in sorted.Load)
+                rows[item.Key].Cells[Value.Index].Value = item.Value.ToString();
+
+            if (offline)
+            {
+                // with no vehicle, the file's other parameters join the list
+                foreach (var item in param2.Where(a => !rows.ContainsKey(a.Key)))
+                    MainV2.comPort.MAV.param.Add(new MAVLink.MAVLinkParam(item.Key, item.Value,
                         MAVLink.MAV_PARAM_TYPE.REAL32));
-                }
+                sorted.Missing.Clear();
+            }
 
-                if (set)
+            if (!sorted.HasIssues)
+                return;
+
+            var message = new StringBuilder();
+            message.Append(sorted.Load.Count).Append(" changed values from ").Append(Path.GetFileName(fn))
+                .Append(" are in the table for Write Params to send");
+            if (sorted.Unchanged > 0)
+                message.Append(" (").Append(sorted.Unchanged).Append(" already match)");
+            message.Append('.');
+            if (sorted.ReadOnly.Count > 0)
+                message.Append(" Read-only parameters keep the vehicle's value.");
+
+            var options = new List<ParamReportDialog.Option>();
+            ParamReportDialog.Option loadOutOfRange = null;
+            ParamReportDialog.Option writeMissing = null;
+
+            if (sorted.OutOfRange.Count > 0)
+            {
+                loadOutOfRange = new ParamReportDialog.Option
                 {
-                    loaded++;
+                    Text = "Load the out-of-range values as well",
+                    Checked = true
+                };
+                options.Add(loadOutOfRange);
+            }
+
+            if (sorted.Missing.Count > 0)
+            {
+                // ArduPilot takes a write to any parameter it has, listed or not (ParamWriteByName)
+                if (MainV2.comPort.MAV.apname == MAVLink.MAV_AUTOPILOT.ARDUPILOTMEGA)
+                {
+                    writeMissing = new ParamReportDialog.Option
+                    {
+                        Text = "Write the parameters the vehicle doesn't list as well. Write Params sends them by name " +
+                               "after the rest, and the vehicle takes those it has, including those behind any " +
+                               "_ENABLE in the file (OSD2_ENABLE, Q_ENABLE and the like). It lists any it still " +
+                               "doesn't have.",
+                        Checked = true
+                    };
+                    options.Add(writeMissing);
                 }
                 else
                 {
-                    missed++;
-                    missing.Add(name);
+                    message.Append(" Parameters the vehicle doesn't list are left out.");
                 }
             }
 
-            if (missed > 0)
+            var answer = ParamReportDialog.ShowReport(this, "Load File", message.ToString(),
+                ParamFileLoad.Report(sorted), options);
+            // closed without a button: only the values above
+            if (answer == DialogResult.Cancel)
+                return;
+
+            if (loadOutOfRange != null && loadOutOfRange.Checked)
             {
-                string list = "";
-                foreach (var item in missing)
+                _acceptOutOfRange = true;
+                try
                 {
-                    list += item + " ";
+                    foreach (var item in sorted.OutOfRange)
+                        rows[item.Name].Cells[Value.Index].Value = item.Value.ToString();
                 }
-                Common.MessageShowAgain("No matching Params", "Missing " + missed + " params\n" + list);
+                finally
+                {
+                    _acceptOutOfRange = false;
+                }
             }
+
+            if (writeMissing != null && writeMissing.Checked)
+            {
+                foreach (var item in sorted.Missing)
+                    _missingToWrite[item.Key] = item.Value;
+            }
+        }
+
+        private static bool IsReadOnly(string name, string firmware)
+        {
+            var text = ParameterMetaDataRepository.GetParameterMetaData(name, ParameterMetaDataConstants.ReadOnly,
+                firmware);
+            return bool.TryParse(text, out var value) && value;
         }
 
         private void BUT_save_Click(object sender, EventArgs e)
@@ -330,15 +384,14 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         private void BUT_writePIDS_Click(object sender, EventArgs e)
         {
-            // sort with enable at the bottom - this ensures params are set before the function is disabled
+            // sort with enable first - this ensures a function is enabled before the params it brings in are set
             var temp = _changes.Keys.Cast<string>().ToList();
 
             temp.SortENABLE();
 
-            bool enable = temp.Any(a => a.EndsWith("_ENABLE"));
-
-            int error = 0;
+            var failed = new List<string>();
             bool reboot = false;
+            ParamWriteByName.Outcome byName = null;
 
             // Disable button and show writing status
             string originalText = BUT_writePIDS.Text;
@@ -396,28 +449,86 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 }
                 catch
                 {
-                    error++;
-                    CustomMessageBox.Show("Set " + value + " Failed");
+                    failed.Add(value);
                 }
             }
 
-            //Check if reboot is required
-            if (reboot)
+            // Load File's parameters the vehicle doesn't list, by name, now any enable among the rest is set
+            if (_missingToWrite.Count > 0 && MainV2.comPort.BaseStream.IsOpen)
             {
-               CustomMessageBox.Show("Reboot is required for some parameters to take effect.", "Reboot Required");
+                byName = WriteByName(new Dictionary<string, double>(_missingToWrite, StringComparer.Ordinal));
+                _missingToWrite.Clear();
+
+                var firmware = MainV2.comPort.MAV.cs.firmware.ToString();
+                if (byName.Written.Any(a => ParameterMetaDataRepository.GetParameterRebootRequired(a, firmware)))
+                    reboot = true;
             }
 
-            if (MainV2.comPort.MAV.param.TotalReceived != MainV2.comPort.MAV.param.TotalReported )
+            var armed = MainV2.comPort.MAV.cs.armed;
+            var countChanged = MainV2.comPort.MAV.param.TotalReceived != MainV2.comPort.MAV.param.TotalReported;
+
+            // what happened, in one dialog
+            var message = new List<string>();
+            var list = new StringBuilder();
+
+            if (failed.Count > 0)
             {
-                if (MainV2.comPort.MAV.cs.armed)
+                message.Add(failed.Count + " parameters weren't written: the vehicle didn't confirm them.");
+                ParamFileLoad.Section(list, "Not written", failed);
+            }
+
+            if (byName != null)
+            {
+                var tried = byName.Written.Count + byName.Denied.Count + byName.Missing.Count;
+                message.Add("Of the " + tried + " parameters the vehicle didn't list, " + byName.Written.Count +
+                            " were written by name.");
+                if (byName.Canceled)
+                    message.Add("Writing them was canceled.");
+                else if (byName.Missing.Count > 0)
+                    message.Add("The vehicle doesn't have the rest. Some only appear after a reboot, once a feature " +
+                                "the file turns on is set up at startup: reboot, then Load File and Write Params again.");
+                ParamFileLoad.Section(list, "Written by name", byName.Written);
+                ParamFileLoad.Section(list, "Refused by the vehicle (read-only)", byName.Denied);
+                ParamFileLoad.Section(list, "Not on the vehicle", byName.Missing);
+            }
+
+            if (reboot)
+                message.Add("Reboot is required for some parameters to take effect.");
+
+            if (countChanged)
+                message.Add(armed
+                    ? "The number of available parameters changed, until full param refresh is done, some parameters will not be available."
+                    : "The number of available parameters changed. A full param refresh will be done to show all params.");
+
+            var offerReboot = !armed && (reboot || (byName != null && byName.Missing.Count > 0));
+            var answer = message.Count == 0
+                ? DialogResult.OK
+                : ParamReportDialog.ShowReport(this, "Write Params", string.Join("\n\n", message),
+                    list.ToString().TrimEnd(), null, offerReboot ? "Reboot" : null);
+
+            if (answer == DialogResult.Retry)
+            {
+                try
                 {
-                    CustomMessageBox.Show("The number of available parameters changed, until full param refresh is done, some parameters will not be available.", "Params");
+                    MainV2.comPort.doReboot(false, true);
+                }
+                catch
+                {
+                    CustomMessageBox.Show(Strings.CommandFailed, Strings.ERROR);
+                }
+
+                return;
+            }
+
+            if (countChanged)
+            {
+                if (armed)
+                {
                     //Hack the number of reported params to keep params list available
                     MainV2.comPort.MAV.param.TotalReported = MainV2.comPort.MAV.param.TotalReceived;
                 }
                 else
                 {
-                    CustomMessageBox.Show("The number of available parameters changed. A full param refresh will be done to show all params.", "Params");
                     //Click on refresh button
                     BUT_rerequestparams_Click(BUT_rerequestparams, null);
                 }
@@ -429,6 +540,52 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 BUT_writePIDS.Text = originalText;
                 BUT_writePIDS.Enabled = MainV2.comPort.BaseStream.IsOpen;
             }
+        }
+
+        /// <summary>
+        /// Writes parameters the vehicle doesn't list by name (<see cref="ParamWriteByName"/>), behind a progress
+        /// dialog that can cancel it.
+        /// </summary>
+        private ParamWriteByName.Outcome WriteByName(Dictionary<string, double> values)
+        {
+            var port = MainV2.comPort;
+            var sysid = port.sysidcurrent;
+            var compid = (byte)port.compidcurrent;
+            ParamWriteByName.Outcome outcome = null;
+
+            using (var progress = new ProgressReporterDialogue
+                   {
+                       StartPosition = FormStartPosition.CenterScreen,
+                       Text = "Write Params"
+                   })
+            {
+                progress.DoWork += dialogue =>
+                {
+                    Func<bool> canceled = () => dialogue.doWorkArgs.CancelRequested;
+                    outcome = ParamWriteByName.Run(values, (batch, pass) =>
+                    {
+                        dialogue.UpdateProgressAndStatus(-1, "Writing " + batch.Count +
+                                                             " parameters the vehicle doesn't list" +
+                                                             (pass > 1 ? ", pass " + pass : ""));
+                        return ParamWriteByName.WriteBatch(port, sysid, compid, batch, pass, canceled);
+                    }, canceled);
+
+                    if (canceled())
+                        dialogue.doWorkArgs.CancelAcknowledged = true;
+                };
+
+                ThemeManager.ApplyThemeTo(progress);
+                progress.RunBackgroundOperationAsync();
+            }
+
+            if (outcome == null)
+            {
+                // it failed before an answer: none of them were written
+                outcome = new ParamWriteByName.Outcome();
+                outcome.Missing.AddRange(values.Keys.OrderBy(a => a, StringComparer.Ordinal));
+            }
+
+            return outcome;
         }
 
         private void BUT_compare_Click(object sender, EventArgs e)
@@ -527,7 +684,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                     }
                 }
 
-                if (ParameterMetaDataRepository.GetParameterRange(Params[Command.Index, e.RowIndex].Value.ToString(),
+                if (!_acceptOutOfRange &&
+                    ParameterMetaDataRepository.GetParameterRange(Params[Command.Index, e.RowIndex].Value.ToString(),
                     ref min, ref max, MainV2.comPort.MAV.cs.firmware.ToString()))
                 {
                     if (newvalue > max || newvalue < min)
