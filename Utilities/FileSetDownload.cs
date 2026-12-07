@@ -18,7 +18,7 @@ namespace MissionPlanner.Utilities
     /// A file the server can't be asked about or can't send is fine while a copy of it is on disk, so it works offline
     /// once it has the files.
     /// </summary>
-    public class FileSetDownload
+    public class FileSetDownload : IDownloadProgress
     {
         private static readonly ILog log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);
 
@@ -70,6 +70,8 @@ namespace MissionPlanner.Utilities
         }
 
         public Stage State => _state;
+
+        public string CheckingLine => "Looking for newer files (" + Items.Count + ")";
 
         /// <summary>The file being fetched, or null.</summary>
         public string Current => _current;

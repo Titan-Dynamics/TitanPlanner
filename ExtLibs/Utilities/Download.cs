@@ -699,7 +699,8 @@ namespace MissionPlanner.Utilities
                 if (fileSizeCache.ContainsKey(uri) && fileSizeCache[uri] > 0)
                     return fileSizeCache[uri];
 
-                var responce = client.GetAsync(uri);
+                // the headers only: the size is in them, and reading the body fetched the whole file to measure it
+                var responce = client.GetAsync(uri, HttpCompletionOption.ResponseHeadersRead);
                 var len = responce.GetAwaiter().GetResult().Content.Headers.ContentLength();
                 fileSizeCache[uri] = len;
                 responce.Result.Dispose();

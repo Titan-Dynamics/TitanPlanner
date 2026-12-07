@@ -265,4 +265,10 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   `None Remove` block at the end of `MissionPlanner.csproj` undoes their copy items (left as upstream has them, for
   merges), and `Program.CleanupFiles` deletes an install's copies. The log keeps `%file:%line`; the per-launch Mono
   checks aren't logged.
+- **Updates.** `Update.DoUpdate` hashes the installed files against the release's `checksums.txt` and fetches the
+  differing ones out of `TitanPlanner.zip` with `Utilities/UpdateDownload`: it reads the zip's central directory by
+  HTTP range, then each changed file's bytes (files near each other in one request) into a `.new` for `Updater.exe`,
+  counting every byte for `Controls/DownloadDialog` (the SITL download's window; both are `IDownloadProgress`). The
+  zip reading and request planning are pure, tested in `MissionPlannerTests/Utilities/UpdateDownloadTests.cs`.
+  Upstream's `CheckMD5` path (`DownloadStream`, a `ProgressReporterDialogue`) is left for update locations that aren't a zip.
 - **Commits.** Messages carry no AI attribution trailers. Do not commit or push unless asked.

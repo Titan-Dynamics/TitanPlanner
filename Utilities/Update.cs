@@ -43,25 +43,39 @@ namespace MissionPlanner.Utilities
 
             try
             {
-                if (domaster)
-                {
-                    CheckMD5(frmProgressReporter,
-                        ConfigurationManager.AppSettings["MasterUpdateLocationMD5"].ToString(),
-                        ConfigurationManager.AppSettings["MasterUpdateLocationZip"]);
-                }
-                else if (dobeta)
-                {
-                    CheckMD5(frmProgressReporter,
-                        ConfigurationManager.AppSettings["BetaUpdateLocationMD5"].ToString(),
-                        ConfigurationManager.AppSettings["BetaUpdateLocationZip"]);
-                }
-                else
-                {
-                    CheckMD5(frmProgressReporter,
-                        ConfigurationManager.AppSettings["UpdateLocationMD5"].ToString(),
-                        ConfigurationManager.AppSettings["UpdateLocationZip"]);
-                }
+                string md5url, zipurl;
+                UpdateLocations(out md5url, out zipurl);
+                CheckMD5(frmProgressReporter, md5url, zipurl);
+                StartUpdater(frmProgressReporter);
+            }
+            catch (AggregateException ex)
+            {
+                log.Error("Update Failed", ex.InnerException);
+                CustomMessageBox.Show("Update Failed " + ex.InnerException?.Message);
+            }
+            catch (Exception ex)
+            {
+                log.Error("Update Failed", ex);
+                CustomMessageBox.Show("Update Failed " + ex.Message);
+            }
+        }
 
+        /// <summary>The checksums and the zip of the release to update to: the master, development or release one.</summary>
+        static void UpdateLocations(out string md5url, out string zipurl)
+        {
+            var channel = domaster ? "Master" : dobeta ? "Beta" : "";
+            md5url = ConfigurationManager.AppSettings[channel + "UpdateLocationMD5"];
+            zipurl = ConfigurationManager.AppSettings[channel + "UpdateLocationZip"];
+        }
+
+        /// <summary>
+        /// Starts the Updater, which puts the downloaded .new files in place once this has exited, and closes.
+        /// </summary>
+        static void StartUpdater(IProgressReporterDialogue frmProgressReporter)
+        {
+            MONO = Type.GetType("Mono.Runtime") != null;
+
+            {
                 var process = new Process();
                 string exePath = Path.GetDirectoryName(Application.ExecutablePath);
                 // the updater waits for this process to exit before replacing its files
@@ -101,16 +115,10 @@ namespace MissionPlanner.Utilities
 
                 if (frmProgressReporter != null)
                     frmProgressReporter.BeginInvoke((Action)delegate { Application.Exit(); });
-            }
-            catch (AggregateException ex)
-            {
-                log.Error("Update Failed", ex.InnerException);
-                CustomMessageBox.Show("Update Failed " + ex.InnerException?.Message);
-            }
-            catch (Exception ex)
-            {
-                log.Error("Update Failed", ex);
-                CustomMessageBox.Show("Update Failed " + ex.Message);
+                else if (MainV2.instance != null && MainV2.instance.IsHandleCreated)
+                    MainV2.instance.BeginInvoke((Action) Application.Exit);
+                else
+                    Application.Exit();
             }
         }
 
@@ -382,6 +390,14 @@ namespace MissionPlanner.Utilities
                 return;
             }
 
+            string md5url, zipurl;
+            UpdateLocations(out md5url, out zipurl);
+            if (!string.IsNullOrEmpty(md5url) && zipurl != null && zipurl.ToLower().Contains(".zip"))
+            {
+                DoZipUpdate(md5url, zipurl);
+                return;
+            }
+
             IProgressReporterDialogue frmProgressReporter = new ProgressReporterDialogue()
             {
                 Text = "Check for Updates",
@@ -400,6 +416,47 @@ namespace MissionPlanner.Utilities
             frmProgressReporter.RunBackgroundOperationAsync();
 
             frmProgressReporter.Dispose();
+        }
+
+        /// <summary>
+        /// Downloads the files that changed out of the release zip (<see cref="UpdateDownload"/>), in a
+        /// <see cref="DownloadDialog"/> that shows the bytes as they come, then starts the Updater and closes.
+        /// </summary>
+        static void DoZipUpdate(string md5url, string zipurl)
+        {
+            try
+            {
+                CheckInstallWritable();
+
+                var directory = Settings.GetRunningDirectory();
+                // the dlls and exes as they are, for those the release doesn't have to be removed after
+                var dlls = Directory.GetFiles(directory, "*.dll", SearchOption.AllDirectories);
+                var exes = Directory.GetFiles(directory, "*.exe", SearchOption.AllDirectories);
+
+                var download = new UpdateDownload(md5url, zipurl, directory);
+                var owner = MainV2.instance != null && MainV2.instance.IsHandleCreated && MainV2.instance.Visible
+                    ? MainV2.instance
+                    : null;
+                using (var dialog = new DownloadDialog(download, "Preparing the update", "Downloading the update",
+                           "Restarting to finish the update", "Restarting to finish the update", "Update failed"))
+                {
+                    dialog.Text = "Update";
+                    if (owner == null)
+                        dialog.StartPosition = FormStartPosition.CenterScreen;
+                    dialog.ShowDialog(owner);
+                }
+
+                if (download.State != FileSetDownload.Stage.Done)
+                    return;
+
+                RemoveUnlisted(download.Listed.ToList(), dlls, exes);
+                StartUpdater(null);
+            }
+            catch (Exception ex)
+            {
+                log.Error("Update Failed", ex);
+                CustomMessageBox.Show("Update Failed " + ex.Message);
+            }
         }
 
         static void CheckMD5(IProgressReporterDialogue frmProgressReporter, string md5url, string baseurl)
@@ -599,34 +656,40 @@ namespace MissionPlanner.Utilities
                     }
                 });
 
-                // cleanup unused dlls and exes
-                dlls.ForEach(dll =>
-                {
-                    try
-                    {
-                        var result = files.Any(task => Path.GetFullPath(Path.Combine(Settings.GetRunningDirectory(), task)).ToLower().Equals(dll.ToLower()));
-
-                        if (result == false)
-                            File.Delete(dll);
-                    }
-                    catch { }
-                });
-
-                exes.ForEach(exe =>
-                {
-                    try
-                    {
-                        var result = files.Any(task => Path.GetFullPath(Path.Combine(Settings.GetRunningDirectory(), task)).ToLower().Equals(exe.ToLower()));
-
-                        if (result == false)
-                            File.Delete(exe);
-                    }
-                    catch { }
-                });
+                RemoveUnlisted(files, dlls, exes);
             }
         }
 
-        static bool MD5File(string filename, string hash)
+        /// <summary>Deletes the dlls and exes the release doesn't list.</summary>
+        static void RemoveUnlisted(List<string> files, string[] dlls, string[] exes)
+        {
+            // cleanup unused dlls and exes
+            dlls.ForEach(dll =>
+            {
+                try
+                {
+                    var result = files.Any(task => Path.GetFullPath(Path.Combine(Settings.GetRunningDirectory(), task)).ToLower().Equals(dll.ToLower()));
+
+                    if (result == false)
+                        File.Delete(dll);
+                }
+                catch { }
+            });
+
+            exes.ForEach(exe =>
+            {
+                try
+                {
+                    var result = files.Any(task => Path.GetFullPath(Path.Combine(Settings.GetRunningDirectory(), task)).ToLower().Equals(exe.ToLower()));
+
+                    if (result == false)
+                        File.Delete(exe);
+                }
+                catch { }
+            });
+        }
+
+        internal static bool MD5File(string filename, string hash)
         {
             try
             {
@@ -874,6 +937,14 @@ namespace MissionPlanner.Utilities
 
             progressReporterDialogue.UpdateProgressAndStatus(-1, "Getting Base URL");
 
+            CheckInstallWritable();
+
+            updateCheckMain(progressReporterDialogue);
+        }
+
+        /// <summary>Throws if the install folder can't be written to, before anything is downloaded.</summary>
+        static void CheckInstallWritable()
+        {
             try
             {
                 File.WriteAllText(
@@ -897,8 +968,6 @@ namespace MissionPlanner.Utilities
                     log.Info("Write test cleanup failed");
                 }
             }
-
-            updateCheckMain(progressReporterDialogue);
         }
     }
 }

@@ -9,10 +9,11 @@ using System.Windows.Forms;
 namespace MissionPlanner.Controls
 {
     /// <summary>
-    /// The window over a <see cref="FileSetDownload"/>, drawn as the parameter download's (ParamLoadDialogue): what it
-    /// is fetching and how far it has got, the file now coming and its size, and four numbers: files, megabytes, speed
-    /// and the time left. It runs the download from when it shows; the X or Escape cancels it, and the window goes when
-    /// it is done. A failure stays on screen with what went wrong until closed.
+    /// The window over a download (<see cref="FileSetDownload"/>, <see cref="UpdateDownload"/>), drawn as the parameter
+    /// download's (ParamLoadDialogue): what it is fetching and how far it has got, the file now coming and its size,
+    /// and four numbers: files, megabytes, speed and the time left. It runs the download from when it shows; the X or
+    /// Escape cancels it, and the window goes when it is done. A failure stays on screen with what went wrong until
+    /// closed.
     /// </summary>
     public class DownloadDialog : Form
     {
@@ -24,8 +25,9 @@ namespace MissionPlanner.Controls
 
         private static readonly Color Bad = Color.FromArgb(0xF0, 0x34, 0x4E);
 
-        private readonly string _what;
-        private readonly FileSetDownload _download;
+        private readonly IDownloadProgress _download;
+        // the title for each stage
+        private readonly string _checking, _downloading, _done, _upToDate, _failed;
         private readonly CancellationTokenSource _cancel = new CancellationTokenSource();
         private readonly System.Windows.Forms.Timer _timer;
         private readonly Font _titleFont = new Font("Segoe UI", 12F, FontStyle.Bold);
@@ -42,10 +44,22 @@ namespace MissionPlanner.Controls
         private double _speed;
 
         /// <param name="what">What is being fetched, for the title ("SITL").</param>
-        public DownloadDialog(string what, FileSetDownload download)
+        public DownloadDialog(string what, IDownloadProgress download)
+            : this(download, "Checking " + what, "Downloading " + what, what + " downloaded", what + " is up to date",
+                what + " download failed")
         {
-            _what = what;
+        }
+
+        /// <param name="upToDate">The title when it is done with nothing to fetch.</param>
+        public DownloadDialog(IDownloadProgress download, string checking, string downloading, string done,
+            string upToDate, string failed)
+        {
             _download = download;
+            _checking = checking;
+            _downloading = downloading;
+            _done = done;
+            _upToDate = upToDate;
+            _failed = failed;
 
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                      ControlStyles.UserPaint, true);
@@ -186,13 +200,13 @@ namespace MissionPlanner.Controls
             // what this is, and how far it has got
             string title;
             if (failed)
-                title = _what + " download failed";
+                title = _failed;
             else if (state == FileSetDownload.Stage.Checking)
-                title = "Checking " + _what;
+                title = _checking;
             else if (state == FileSetDownload.Stage.Done)
-                title = _download.FilesToGet == 0 ? _what + " is up to date" : _what + " downloaded";
+                title = _download.FilesToGet == 0 ? _upToDate : _done;
             else
-                title = "Downloading " + _what;
+                title = _downloading;
             Draw(g, title, _titleFont, ForeColor, new Rectangle(Pad, 14, width - 70, 26));
             if (percent >= 0 && state != FileSetDownload.Stage.Checking)
                 Draw(g, percent + "%", _titleFont, failed ? Bad : Accent, new Rectangle(Pad + width - 70, 14, 70, 26),
@@ -205,7 +219,7 @@ namespace MissionPlanner.Controls
             else if (canceling)
                 line = "Canceling...";
             else if (state == FileSetDownload.Stage.Checking)
-                line = "Looking for newer files (" + _download.Items.Count + ")";
+                line = _download.CheckingLine;
             else if (_download.Current != null)
                 line = _download.Current + "  ·  " + FileSetDownload.FormatSize(_download.CurrentDone) +
                        (_download.CurrentSize > 0 ? " of " + FileSetDownload.FormatSize(_download.CurrentSize) : "");
