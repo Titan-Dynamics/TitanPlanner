@@ -3685,7 +3685,36 @@ namespace MissionPlanner
             _revealFallback = null;
 
             SetCloaked(false);
+            ComeToFront();
             Program.Splash?.Close();
+        }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+
+        [DllImport("user32.dll")]
+        private static extern bool SetWindowPos(IntPtr hWnd, IntPtr hWndInsertAfter, int x, int y, int cx, int cy,
+            uint flags);
+
+        /// <summary>
+        /// Takes the focus while the splash still has it, so its closing has nothing to hand on: Windows gives the
+        /// focus of a closing window to the next one down, which can be another program's, and that one then covers
+        /// this. If the focus went to another program while starting (Windows then keeps it there, flashing the
+        /// taskbar button), the window still goes on top of it.
+        /// </summary>
+        private void ComeToFront()
+        {
+            Activate();
+            if (TopMost || GetForegroundWindow() == Handle)
+                return;
+
+            // on top of the topmost windows and back down: the top of the others, which Windows allows a program
+            // without the focus (it doesn't allow it HWND_TOP)
+            const uint SWP_NOSIZE = 0x1, SWP_NOMOVE = 0x2, SWP_NOACTIVATE = 0x10;
+            var topmost = new IntPtr(-1);
+            var notopmost = new IntPtr(-2);
+            SetWindowPos(Handle, topmost, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
+            SetWindowPos(Handle, notopmost, 0, 0, 0, 0, SWP_NOMOVE | SWP_NOSIZE | SWP_NOACTIVATE);
         }
 
         /// <summary>
