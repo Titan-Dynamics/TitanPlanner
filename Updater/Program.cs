@@ -11,12 +11,20 @@ namespace Updater
     {
         private static bool MAC = false;
 
+        // given to the copy of the updater started as admin, so it doesn't ask again
+        private const string ElevatedArg = "--elevated";
+
+        // set when a file couldn't be moved for want of permission
+        private static bool accessDenied;
+
         /// <summary>
         /// The main entry point for the application.
         /// </summary>
         [STAThread]
         private static void Main(string[] args)
         {
+            bool elevated = args.Contains(ElevatedArg);
+
             OperatingSystem os = Environment.OSVersion;
 
             Console.WriteLine(os.VersionString.ToString());
@@ -38,6 +46,11 @@ namespace Updater
 
             if (!UpdateFiles(path))
             {
+                // The updater runs as the user, which the install folder normally allows. Where it refuses, ask once
+                // to do it as admin; that copy carries on from the files left to move.
+                if (accessDenied && !elevated && !MAC && RestartElevated(args, path))
+                    return;
+
                 Console.WriteLine("Update failed, please try it later.");
                 Console.WriteLine("Press any key to continue.");
                 Console.ReadKey();
@@ -68,6 +81,13 @@ namespace Updater
                             " \"" + Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location) +
                             Path.DirectorySeparatorChar + "MissionPlanner.exe\"";
                     }
+                    else if (elevated)
+                    {
+                        // through Explorer, which starts it as the signed-in user rather than as admin
+                        P.StartInfo.WorkingDirectory = path;
+                        P.StartInfo.FileName = "explorer.exe";
+                        P.StartInfo.Arguments = "\"" + Path.Combine(path, "MissionPlanner.exe") + "\"";
+                    }
                     else
                     {
                         P.StartInfo.WorkingDirectory = path;
@@ -82,6 +102,33 @@ namespace Updater
                 catch
                 {
                 } // likely file didnt exist
+            }
+        }
+
+        /// <summary>
+        /// Starts this updater again as admin (Windows asks), with the same arguments; false when that is declined or
+        /// can't be done.
+        /// </summary>
+        private static bool RestartElevated(string[] args, string path)
+        {
+            try
+            {
+                var start = new ProcessStartInfo(Assembly.GetExecutingAssembly().Location,
+                    string.Join(" ", args.Select(a => "\"" + a + "\"")) + " " + ElevatedArg)
+                {
+                    UseShellExecute = true,
+                    Verb = "runas",
+                    WorkingDirectory = path
+                };
+                Console.WriteLine("The install folder needs admin to update: asking for it");
+                Process.Start(start);
+                return true;
+            }
+            catch (Exception ex)
+            {
+                // declined at the prompt (Win32Exception 1223), or no way to ask
+                Console.WriteLine(ex.Message);
+                return false;
             }
         }
 
@@ -198,6 +245,8 @@ namespace Updater
                             }
                             catch (Exception ex)
                             {
+                                if (ex is UnauthorizedAccessException)
+                                    accessDenied = true;
                                 Console.WriteLine(file + " Failed.");
                                 Console.WriteLine(ex);
                                 System.Threading.Thread.Sleep(500);
