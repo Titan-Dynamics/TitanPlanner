@@ -323,6 +323,7 @@ Built for air-gapped use. Opened from the **Offline Maps** button next to Find L
 
 # Reliability, Performance & Threading
 
+- The main window opens sooner and appears whole, in place of the splash once it is built and painted rather than building in view: the startup's code is compiled ahead on other cores from the last launch's profile (multicore JIT), plugins load once the window is up, GDAL and the theme reader are set up in the background, the FLY screen's saved splits are in place before the window appears, and upstream's example plugins (compiled at every launch) aren't shipped
 - `SuspendLayout`/`ResumeLayout` and async loading on heavy tabs (Tuning, Params, Dashboard) to eliminate UI stalls
 - Faster, smoother docking/undocking of flight modes panel
 - The DATA map only keeps the no-fly zones near the view, so zooming and panning stay fast with the worldwide zone files loaded

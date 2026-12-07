@@ -1239,4 +1239,9 @@
       <LastGenOutput>Resources.Designer.cs</LastGenOutput>
     </EmbeddedResource>
   </ItemGroup>
+  <!-- TitanPlanner: upstream's example plugins aren't shipped, as each is compiled at every launch. Their items above
+       are left as upstream has them, for merges; this takes them back out (Program.CleanupFiles removes an install's). -->
+  <ItemGroup>
+    <None Remove="Plugins\example*.cs;plugins\example*.cs" />
+  </ItemGroup>
 </Project>

@@ -255,4 +255,14 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   backend chosen at startup, such as `BATT2_`'s after `BATT2_MONITOR`). So Write Params writes the table's changes,
   enables first, then sends the missing ones by name (`Utilities/ParamWriteByName`) in passes, enables first, while a
   pass writes something, and lists what is left as needing a reboot. Both have tests in `MissionPlannerTests/Utilities/`.
+- **Startup.** `Program.Main` starts multicore JIT (`ProfileOptimization`, the profile in local app data) and builds the
+  theme's `XmlSerializer` on another core; GDAL's setup runs on another core from when logging is up until the map
+  providers are added. A form that starts maximized is put on screen before its `OnLoad` runs, so `MainV2` cloaks its
+  window from creation (DWM's `DWMWA_CLOAK`, `OnHandleCreated`: shown and painting, unseen) and `AfterFirstShow`,
+  posted at the end of `OnLoad`, reveals it in place of the splash on the first idle, then loads the plugins on the next
+  (as the compiled .cs plugins always were; `MainV2.OnLoad` doesn't call the base, so `Shown` never fires). FlightData's
+  saved split ratios are applied before that (`FlightData.ApplyPendingLayout`). Upstream's `example*.cs` plugins aren't shipped: one
+  `None Remove` block at the end of `MissionPlanner.csproj` undoes their copy items (left as upstream has them, for
+  merges), and `Program.CleanupFiles` deletes an install's copies. The log keeps `%file:%line`; the per-launch Mono
+  checks aren't logged.
 - **Commits.** Messages carry no AI attribution trailers. Do not commit or push unless asked.

@@ -231,7 +231,6 @@ namespace MissionPlanner.Utilities
         public static bool TryParse(string value, out DisplayView result)
         {
             result = new DisplayView();
-            var serializer = new XmlSerializer(result.GetType());
 
             using (TextReader reader = new StringReader(value))
             {
@@ -239,6 +238,8 @@ namespace MissionPlanner.Utilities
                 {
                     try
                     {
+                        // made only for XML: the first one of a type has its code generated, a fraction of a second
+                        var serializer = new XmlSerializer(result.GetType());
                         result = (DisplayView) serializer.Deserialize(reader);
                         return true;
                     }

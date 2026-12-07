@@ -3896,8 +3896,9 @@ namespace MissionPlanner.GCSViews
             // Apply theme to the themed tab strip
             _themedTabStrip.ApplyTheme();
 
-            // Defer ratio application until form is fully laid out, then resume layout
-            BeginInvoke((Action)(() =>
+            // Defer ratio application until form is fully laid out, then resume layout. MainV2 applies it once the
+            // screen is shown, before the window first appears (ApplyPendingLayout), so it doesn't jump into place.
+            _pendingSplitLayout = () =>
             {
                 try
                 {
@@ -3921,7 +3922,23 @@ namespace MissionPlanner.GCSViews
                     SubMainLeft.ResumeLayout(true);
                     MainH.ResumeLayout(true);
                 }
-            }));
+            };
+            BeginInvoke((Action) ApplyPendingLayout);
+        }
+
+        // FlightData_Load's split ratios, until applied
+        private Action _pendingSplitLayout;
+
+        /// <summary>
+        /// Applies the saved split ratios FlightData_Load left for when the form is laid out, if it hasn't yet: MainV2
+        /// calls it once the screen is shown, before the window first appears; FlightData_Load's own BeginInvoke is
+        /// the fallback.
+        /// </summary>
+        public void ApplyPendingLayout()
+        {
+            var layout = _pendingSplitLayout;
+            _pendingSplitLayout = null;
+            layout?.Invoke();
         }
 
         private void FlightData_ParentChanged(object sender, EventArgs e)

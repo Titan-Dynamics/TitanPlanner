@@ -2910,7 +2910,12 @@ namespace MissionPlanner
                 DateTime minnextrun = DateTime.Now.AddMilliseconds(1000);
                 try
                 {
-                    foreach (var plugin in Plugin.PluginLoader.Plugins.ToArray())
+                    // under the loader's lock: plugins are added as they load, after this thread starts
+                    Plugin.Plugin[] running;
+                    lock (Plugin.PluginLoader.Plugins)
+                        running = Plugin.PluginLoader.Plugins.ToArray();
+
+                    foreach (var plugin in running)
                     {
                         if (!nextrun.ContainsKey(plugin))
                             nextrun[plugin] = DateTime.MinValue;
@@ -3623,6 +3628,107 @@ namespace MissionPlanner
         }
 
 
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+        private const int DWMWA_CLOAK = 13;
+
+        // whether the window is on screen yet (Reveal); until then it is cloaked
+        private bool _revealed;
+
+        // reveals the window whatever becomes of the startup
+        private System.Windows.Forms.Timer _revealFallback;
+
+        // whether the plugins load after the window appears (not with Shift held)
+        private bool _loadPlugins;
+
+        /// <summary>
+        /// Keeps the window off the screen (DWM's cloak: it is shown and paints as usual, unseen) from its creation
+        /// until it has been built and painted. A form that starts maximized is put on screen before its OnLoad runs,
+        /// which otherwise builds the screens, the HUD and the menu in view.
+        /// </summary>
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+
+            if (_revealed || MONO)
+                return;
+
+            SetCloaked(true);
+            _revealFallback = new System.Windows.Forms.Timer {Interval = 10000};
+            _revealFallback.Tick += (s, a) => Reveal();
+            _revealFallback.Start();
+        }
+
+        private void SetCloaked(bool cloaked)
+        {
+            try
+            {
+                int value = cloaked ? 1 : 0;
+                DwmSetWindowAttribute(Handle, DWMWA_CLOAK, ref value, sizeof(int));
+            }
+            catch
+            {
+                // no DWM cloaking (before Windows 8): the window shows as it builds
+            }
+        }
+
+        /// <summary>Puts the window on screen, in place of the splash.</summary>
+        private void Reveal()
+        {
+            if (_revealed)
+                return;
+            _revealed = true;
+
+            _revealFallback?.Stop();
+            _revealFallback?.Dispose();
+            _revealFallback = null;
+
+            SetCloaked(false);
+            Program.Splash?.Close();
+        }
+
+        /// <summary>
+        /// Posted at the end of OnLoad, so it runs once the window is shown: on the next idle, when everything has
+        /// painted, the window comes on screen, and on the one after, the plugins load, so the window doesn't wait on
+        /// them (the compiled .cs plugins were always initialized after it appeared).
+        /// </summary>
+        private void AfterFirstShow()
+        {
+            OnNextIdle(() =>
+            {
+                Reveal();
+
+                if (_loadPlugins)
+                    OnNextIdle(LoadPlugins);
+            });
+        }
+
+        private static void OnNextIdle(Action action)
+        {
+            EventHandler idle = null;
+            idle = (idleSender, idleArgs) =>
+            {
+                Application.Idle -= idle;
+                action();
+            };
+            Application.Idle += idle;
+        }
+
+        private void LoadPlugins()
+        {
+            try
+            {
+                log.Info("Load Pluggins");
+                Plugin.PluginLoader.LoadAll();
+                log.Info("Load Pluggins... Done");
+            }
+            catch (Exception ex)
+            {
+                log.Error(ex);
+            }
+        }
+
         protected override void OnLoad(EventArgs e)
         {
             // check if its defined, and force to show it if not known about
@@ -3656,12 +3762,11 @@ namespace MissionPlanner
                 }
                 else
                 {
-                    log.Info("Load Pluggins");
                     Plugin.PluginLoader.DisabledPluginNames.Clear();
                     foreach (var s in Settings.Instance.GetList("DisabledPlugins"))
                         Plugin.PluginLoader.DisabledPluginNames.Add(s);
-                    Plugin.PluginLoader.LoadAll();
-                    log.Info("Load Pluggins... Done");
+                    // once the window is up, rather than holding it back (AfterFirstShow)
+                    _loadPlugins = true;
                 }
             }
             catch (Exception ex)
@@ -3679,6 +3784,8 @@ namespace MissionPlanner
                 this.PerformLayout();
                 log.Info("show FlightData");
                 MenuFlightData_Click(this, e);
+                // its saved split ratios now, before the window appears, rather than a moment after
+                FlightData?.ApplyPendingLayout();
                 log.Info("show FlightData... Done");
             }
 
@@ -4108,7 +4215,8 @@ namespace MissionPlanner
 
             this.ResumeLayout();
 
-            Program.Splash?.Close();
+            // the window comes on screen in place of the splash once it has painted, then the plugins load
+            BeginInvoke((Action) AfterFirstShow);
 
             log.Info("appload time");
             MissionPlanner.Utilities.Tracking.AddTiming("AppLoad", "Load Time",
