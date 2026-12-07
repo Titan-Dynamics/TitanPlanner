@@ -174,7 +174,7 @@ Save and load named configuration profiles for the Mission Planner application i
 A dedicated USB auto-connect path with VID coverage for all common flight controllers (including Cube). Toast notification fires when a device auto-connects. Auto-connect is disabled while flashing firmware to avoid races.
 
 ## Port List
-The connect corner's port list follows serial ports as they are plugged in and out, and is read again each time it closes. The ports and their names are read in the background, so the list never holds up the window, and it doesn't change while it is open.
+The connect corner's port list follows serial ports as they are plugged in and out, and is read again each time it opens and closes. The ports and their names are read in the background, so the list never holds up the window: an open list takes the ports that come and loses those that go without moving the pick, and names fill in as they are found. Each port shows its device's name, including USB serial devices Windows' serial port list leaves out (most flight controllers), and a device later given the same port is named afresh.
 
 ## ELRS
 ELRS airport support added.

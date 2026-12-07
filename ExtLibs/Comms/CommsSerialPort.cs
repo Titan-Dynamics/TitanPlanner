@@ -203,7 +203,12 @@ namespace MissionPlanner.Comms
 
         private static readonly object locker = new object();
 
+        // the names found, by port; only names, so a lookup that found none (or ran out of time) is made again
         private static readonly Dictionary<string, string> comportnamecache = new Dictionary<string, string>();
+
+        // when a lookup last found no name for a port, so it isn't asked again at every read of the list
+        private static readonly Dictionary<string, DateTime> comportnamemisses = new Dictionary<string, DateTime>();
+        private static readonly TimeSpan NameRetryAfter = TimeSpan.FromSeconds(30);
 
         // the cache on its own, so GetCachedNiceName never waits behind a lookup or an enumeration holding locker
         private static readonly object comportnamecacheLock = new object();
@@ -353,6 +358,16 @@ namespace MissionPlanner.Comms
 
         public static string GetNiceName(string port)
         {
+            return GetNiceName(port, 1000);
+        }
+
+        /// <summary>
+        /// The port's device name, looked up (WMI, over a second the first time) unless it is in the cache, waiting up
+        /// to <paramref name="timeoutMs"/>. A lookup that takes longer finishes on its own and puts what it finds in the
+        /// cache; one that finds nothing is tried again after a while.
+        /// </summary>
+        public static string GetNiceName(string port, int timeoutMs)
+        {
             // make sure we are exclusive
             lock (locker)
             {
@@ -362,25 +377,58 @@ namespace MissionPlanner.Comms
                 lock (comportnamecacheLock)
                 {
                     if (comportnamecache.TryGetValue(port, out var cached))
-                    {
-                        log.Info("done GetNiceName cache " + port + " " + cached);
                         return cached;
-                    }
+                    if (comportnamemisses.TryGetValue(port, out var missed) && DateTime.UtcNow - missed < NameRetryAfter)
+                        return "";
                 }
 
                 log.Info("start GetNiceName " + port);
 
-                // on timeout the lookup is left to finish on its own: aborting it mid WMI/COM call is unsafe,
-                // and its late result is discarded, so it cannot leak into the next port's lookup
-                var lookup = Task.Run(() => GetName(port));
-                var portnamenice = lookup.Wait(1000) ? lookup.Result : "";
+                // on timeout the lookup is left to finish on its own (aborting it mid WMI/COM call is unsafe), and
+                // what it finds goes in the cache under its own port, for the list's next draw
+                var lookup = Task.Run(() =>
+                {
+                    var name = GetName(port);
+                    RememberName(port, name);
+                    return name;
+                });
+                var portnamenice = lookup.Wait(timeoutMs) ? lookup.Result : "";
 
                 log.Info("done GetNiceName " + port + " = " + portnamenice);
 
-                lock (comportnamecacheLock)
-                    comportnamecache[port] = portnamenice;
-
                 return portnamenice;
+            }
+        }
+
+        private static void RememberName(string port, string name)
+        {
+            lock (comportnamecacheLock)
+            {
+                if (string.IsNullOrEmpty(name))
+                {
+                    comportnamemisses[port] = DateTime.UtcNow;
+                }
+                else
+                {
+                    comportnamecache[port] = name;
+                    comportnamemisses.Remove(port);
+                }
+            }
+        }
+
+        /// <summary>
+        /// Forgets the names of the ports not in <paramref name="present"/>: a device plugged in later may be given the
+        /// same port, and is looked up again.
+        /// </summary>
+        public static void ForgetNamesExcept(IEnumerable<string> present)
+        {
+            var keep = new HashSet<string>(present ?? Enumerable.Empty<string>(), StringComparer.OrdinalIgnoreCase);
+            lock (comportnamecacheLock)
+            {
+                foreach (var port in comportnamecache.Keys.Where(a => !keep.Contains(a)).ToList())
+                    comportnamecache.Remove(port);
+                foreach (var port in comportnamemisses.Keys.Where(a => !keep.Contains(a)).ToList())
+                    comportnamemisses.Remove(port);
             }
         }
 

@@ -783,6 +783,7 @@ namespace MissionPlanner
             _connectionControl = toolStripConnectionControl.ConnectionControl;
             _connectionControl.CMB_baudrate.TextChanged += this.CMB_baudrate_TextChanged;
             _connectionControl.CMB_serialport.SelectedIndexChanged += this.CMB_serialport_SelectedIndexChanged;
+            _connectionControl.CMB_serialport.DropDown += this.CMB_serialport_DropDown;
             _connectionControl.CMB_serialport.DropDownClosed += this.CMB_serialport_DropDownClosed;
             _connectionControl.cmb_sysid.Click += cmb_sysid_Click;
 
@@ -1399,19 +1400,17 @@ namespace MissionPlanner
             ThemeManager.ApplyThemeTo(this.connectionStatsForm);
         }
 
-        private void CMB_serialport_DropDownClosed(object sender, EventArgs e)
+        private void CMB_serialport_DropDown(object sender, EventArgs e)
         {
-            // once the pick has gone through: what was read while the list was open, and a fresh read for the next
-            // time it opens
-            BeginInvoke((Action) (() =>
-            {
-                ShowPendingSerialports();
-                RefreshSerialportList();
-            }));
+            // as it opens, a fresh read: the list takes what it finds while still open
+            RefreshSerialportList();
         }
 
-        // the serial ports read while the list was open, for when it closes
-        private string[] _pendingSerialports;
+        private void CMB_serialport_DropDownClosed(object sender, EventArgs e)
+        {
+            // once the pick has gone through, a fresh read for the next time it opens
+            BeginInvoke((Action) RefreshSerialportList);
+        }
 
         // whether a read of the serial ports is running (1), and whether one was asked for since it began
         private int _serialportsReading;
@@ -1423,15 +1422,15 @@ namespace MissionPlanner
         /// <summary>The port list, read on this thread: at startup, before the window shows.</summary>
         private void PopulateSerialportList()
         {
-            ShowSerialports(ReadSerialports(false));
+            ShowSerialports(ReadSerialports());
         }
 
         /// <summary>
-        /// The serial ports, null if they couldn't be read; with <paramref name="names"/>, their names looked up for
-        /// the list to draw (WMI, up to a second a port the first time). The registry read and the WinUSB and
-        /// Bluetooth enumerations behind GetPortNames are slow enough to keep off the UI thread as well.
+        /// The serial ports, null if they couldn't be read; their names are looked up apart
+        /// (<see cref="LookUpSerialportNames"/>). The registry read and the WinUSB and Bluetooth enumerations behind
+        /// GetPortNames are slow enough to keep off the UI thread as well.
         /// </summary>
-        private static string[] ReadSerialports(bool names)
+        private static string[] ReadSerialports()
         {
             string[] ports;
             try
@@ -1444,18 +1443,39 @@ namespace MissionPlanner
                 return null;
             }
 
-            if (names && !MONO)
-            {
-                foreach (var port in ports)
-                    SerialPort.GetNiceName(port);
-            }
-
             return ports;
         }
 
+        // how long a read off the UI thread waits for a port's name: WMI's first lookup can take a few seconds
+        private const int SerialportNameWaitMs = 5000;
+
         /// <summary>
-        /// Reads the serial ports on a pool thread and shows them in the list if that changes it. Asked again while a
-        /// read runs, it reads once more when that one is done, so the list ends up with the newest.
+        /// Looks up the names of the ports the list doesn't have one for (WMI), forgetting those of ports gone, so a
+        /// device later given the same port is looked up again. True if it found a name.
+        /// </summary>
+        private static bool LookUpSerialportNames(string[] ports)
+        {
+            if (MONO || ports == null)
+                return false;
+
+            SerialPort.ForgetNamesExcept(ports);
+
+            var found = false;
+            foreach (var port in ports)
+            {
+                if (SerialPort.GetCachedNiceName(port) != "")
+                    continue;
+                if (SerialPort.GetNiceName(port, SerialportNameWaitMs) != "")
+                    found = true;
+            }
+
+            return found;
+        }
+
+        /// <summary>
+        /// Reads the serial ports on a pool thread and shows them in the list if that changes it, then looks up the
+        /// names it hasn't got and draws them. Asked again while a read runs, it reads once more when that one is done,
+        /// so the list ends up with the newest.
         /// </summary>
         public void RefreshSerialportList()
         {
@@ -1470,8 +1490,12 @@ namespace MissionPlanner
                     while (_serialportsAgain)
                     {
                         _serialportsAgain = false;
-                        var ports = ReadSerialports(true);
-                        if (ports != null)
+                        // the ports straight away, with the names known so far; then the names still to look up
+                        var ports = ReadSerialports();
+                        if (ports == null)
+                            continue;
+                        PostSerialports(ports);
+                        if (LookUpSerialportNames(ports))
                             PostSerialports(ports);
                     }
                 }
@@ -1499,32 +1523,17 @@ namespace MissionPlanner
             }
         }
 
-        private void ShowPendingSerialports()
-        {
-            var ports = _pendingSerialports;
-            if (ports != null)
-                ShowSerialports(ports);
-        }
-
         /// <summary>
         /// The list: AUTO, <paramref name="ports"/>, the network links and the extra connections, changed only if
         /// that changes it. What is picked stays picked, without counting as a new pick: a port unplugged while
         /// picked stays in the list until something else is (connecting to it says it is gone). A list that is open
-        /// changes when it closes, not under the pointer.
+        /// takes the ports that came and loses those that went where they are, without moving the pick.
         /// </summary>
         private void ShowSerialports(string[] ports)
         {
             var combo = _connectionControl.CMB_serialport;
             if (IsDisposed || combo.IsDisposed)
                 return;
-
-            if (combo.DroppedDown)
-            {
-                _pendingSerialports = ports ?? new string[0];
-                return;
-            }
-
-            _pendingSerialports = null;
 
             var items = new List<string> {"AUTO"};
             if (ports != null)
@@ -1537,25 +1546,66 @@ namespace MissionPlanner
             if (!string.IsNullOrEmpty(picked) && !items.Contains(picked))
                 items.Insert(afterPorts, picked);
 
-            // the picked port's name may have come in with this read
+            // names may have come in with this read: the box's, and the list's when it is open
             combo.Invalidate();
+            if (combo.DroppedDown)
+                _connectionControl.RedrawPortList();
 
             if (items.SequenceEqual(combo.Items.Cast<object>().Select(a => a?.ToString())))
                 return;
 
-            combo.BeginUpdate();
             combo.SelectedIndexChanged -= CMB_serialport_SelectedIndexChanged;
             try
             {
-                combo.Items.Clear();
-                combo.Items.AddRange(items.Cast<object>().ToArray());
-                if (!string.IsNullOrEmpty(picked))
+                if (combo.DroppedDown)
+                {
+                    // open: in place, so the rows that stay stay put under the pointer
+                    UpdateOpenSerialports(combo, items);
+                }
+                else
+                {
+                    combo.BeginUpdate();
+                    try
+                    {
+                        combo.Items.Clear();
+                        combo.Items.AddRange(items.Cast<object>().ToArray());
+                    }
+                    finally
+                    {
+                        combo.EndUpdate();
+                    }
+                }
+
+                if (!string.IsNullOrEmpty(picked) && combo.SelectedIndex != items.IndexOf(picked))
                     combo.SelectedIndex = items.IndexOf(picked);
             }
             finally
             {
                 combo.SelectedIndexChanged += CMB_serialport_SelectedIndexChanged;
-                combo.EndUpdate();
+            }
+        }
+
+        /// <summary>
+        /// An open list made <paramref name="items"/>: the rows gone taken out and the new ones put in where they
+        /// belong, or, if the order differs otherwise, the whole list again.
+        /// </summary>
+        private static void UpdateOpenSerialports(ComboBox combo, List<string> items)
+        {
+            for (int i = combo.Items.Count - 1; i >= 0; i--)
+                if (!items.Contains(combo.Items[i]?.ToString()))
+                    combo.Items.RemoveAt(i);
+
+            for (int i = 0; i < items.Count; i++)
+            {
+                if (i < combo.Items.Count && combo.Items[i]?.ToString() == items[i])
+                    continue;
+                combo.Items.Insert(i, items[i]);
+            }
+
+            if (!items.SequenceEqual(combo.Items.Cast<object>().Select(a => a?.ToString())))
+            {
+                combo.Items.Clear();
+                combo.Items.AddRange(items.Cast<object>().ToArray());
             }
         }
 
@@ -4304,9 +4354,11 @@ namespace MissionPlanner
                 // read on the auto-connect's thread, and shown before its connect (posted after) looks for the port
                 refreshPortList: () =>
                 {
-                    var ports = ReadSerialports(true);
+                    var ports = ReadSerialports();
                     if (ports != null)
                         PostSerialports(ports);
+                    // the names after, so the connect doesn't wait on their lookup
+                    RefreshSerialportList();
                 },
                 showToast: msg => this.BeginInvokeIfRequired(() =>
                 {
@@ -4320,10 +4372,9 @@ namespace MissionPlanner
                         if (comPort.BaseStream.IsOpen || IsOnInstallFirmwareScreen())
                             return;
 
-                        // a list left open holds back the ports read meanwhile: close it, for the port to be in it
+                        // a list left open is closed, so the connect's pick is made as on a closed list
                         if (_connectionControl.CMB_serialport.DroppedDown)
                             _connectionControl.CMB_serialport.DroppedDown = false;
-                        ShowPendingSerialports();
 
                         var portIndex = _connectionControl.CMB_serialport.Items.IndexOf(port);
                         if (portIndex < 0)

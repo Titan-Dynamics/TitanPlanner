@@ -614,6 +614,24 @@ namespace MissionPlanner
                 }
             }
 
+            // Win32_SerialPort leaves out many USB serial devices (the CDC ones of most flight controllers); every
+            // device with a port is in the PnP list, named with its port, as "CubeOrange (COM5)"
+            if (Regex.IsMatch(port, @"^COM\d+$", RegexOptions.IgnoreCase))
+            {
+                var pnp = new ObjectQuery("SELECT Name FROM Win32_PnPEntity WHERE Name LIKE '%(" + port + ")%'");
+                using (ManagementObjectSearcher searcher = new ManagementObjectSearcher(pnp))
+                {
+                    foreach (ManagementObject obj2 in searcher.Get())
+                    {
+                        var name = obj2.Properties["Name"].Value?.ToString();
+                        // "(COM5)" and not "(COM50)"
+                        if (!string.IsNullOrEmpty(name) &&
+                            name.EndsWith("(" + port + ")", StringComparison.OrdinalIgnoreCase))
+                            return name;
+                    }
+                }
+            }
+
             return "";
         }
 

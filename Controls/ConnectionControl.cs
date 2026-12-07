@@ -220,6 +220,45 @@ namespace MissionPlanner.Controls
 
         }
 
+        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
+        private struct ComboBoxInfo
+        {
+            public int cbSize;
+            public Rectangle rcItem;
+            public Rectangle rcButton;
+            public int stateButton;
+            public IntPtr hwndCombo;
+            public IntPtr hwndItem;
+            public IntPtr hwndList;
+        }
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool GetComboBoxInfo(IntPtr hwnd, ref ComboBoxInfo info);
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern bool InvalidateRect(IntPtr hwnd, IntPtr rect, bool erase);
+
+        /// <summary>
+        /// Draws the open port list again, for names that came in while it was open: the list is a window of its own,
+        /// which the box's Invalidate doesn't reach.
+        /// </summary>
+        public void RedrawPortList()
+        {
+            if (MainV2.MONO || !cmb_Connection.IsHandleCreated)
+                return;
+            try
+            {
+                var info = new ComboBoxInfo();
+                info.cbSize = System.Runtime.InteropServices.Marshal.SizeOf(info);
+                if (GetComboBoxInfo(cmb_Connection.Handle, ref info) && info.hwndList != IntPtr.Zero)
+                    InvalidateRect(info.hwndList, IntPtr.Zero, true);
+            }
+            catch (Exception)
+            {
+                // drawn at its next paint
+            }
+        }
+
         private void cmb_Connection_DrawItem(object sender, DrawItemEventArgs e)
         {
             if (e.Index < 0)
