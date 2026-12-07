@@ -8,6 +8,9 @@ using MissionPlanner.Utilities;
 
 namespace MissionPlanner
 {
+    // drawn as designed: MainV2 themes a form whose activation changes (WM_NCACTIVATE), which gave the splash's
+    // transparent labels the theme's colors as the main window took over
+    [PreventTheming]
     public partial class Splash : Form
     {
         public Splash()
