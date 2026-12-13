@@ -271,4 +271,11 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   counting every byte for `Controls/DownloadDialog` (the SITL download's window; both are `IDownloadProgress`). The
   zip reading and request planning are pure, tested in `MissionPlannerTests/Utilities/UpdateDownloadTests.cs`.
   Upstream's `CheckMD5` path (`DownloadStream`, a `ProgressReporterDialogue`) is left for update locations that aren't a zip.
+- **MAVLink Inspector.** `Controls/MAVLinkInspectorControl` is the whole inspector (the FLY screen's Inspector tab; the
+  `MAVLinkInspector` window from Config, Advanced only hosts it): an owner-drawn tree of systems, components, messages
+  and fields, and the last readings of each message (up to the graph's points, at most 2000), so a selected field is
+  graphed at once in a `MAVLinkFieldGraph`. A TreeView can't hide nodes, so it keeps every node it has made and the
+  search rebuilds the tree from them (`Rebuild`), keeping what was open and the selection. A graph follows its field on the link itself and draws on a timer;
+  `MAVLinkGraphWindow` holds a popped-out one, unowned so it outlives the inspector. Field values, units and the numbers
+  to graph are `Utilities/MAVLinkFields`, tested in `MissionPlannerTests/Utilities/MAVLinkFieldsTests.cs`.
 - **Commits.** Messages carry no AI attribution trailers. Do not commit or push unless asked.
