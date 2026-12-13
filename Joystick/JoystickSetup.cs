@@ -116,13 +116,60 @@ namespace MissionPlanner.Joystick
 
         private static GroupBox CreateGroup(string title)
         {
+            // sized by LayoutPage from what it holds: AutoSize catches up with new rows only on a later layout, and the
+            // groups placed beside it by the stale size overlap it
             return new GroupBox
             {
                 Text = title,
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                AutoSize = false,
                 Padding = new Padding(6)
             };
+        }
+
+        /// <summary>
+        /// Whether the page shows a control: Control.Visible reads false for all of them until the window is shown, and
+        /// the page lays out before that.
+        /// </summary>
+        private bool Shown(Control control)
+        {
+            if (control == inputsButtons || control == inputsButtonsLabel)
+                return inputsButtons.Count > 0;
+            if (control == buttonsInfo)
+                return buttonRows.Count == 0;
+            if (buttonsHeadings.Contains(control))
+                return buttonRows.Count > 0;
+            return true;
+        }
+
+        /// <summary>A group sized to what it shows, with its padding below and to the right.</summary>
+        private void FitGroup(GroupBox group)
+        {
+            var shown = group.Controls.Cast<Control>().Where(Shown).ToList();
+            var width = shown.Count == 0 ? 0 : shown.Max(control => control.Right);
+            var height = shown.Count == 0 ? 0 : shown.Max(control => control.Bottom);
+
+            // wide enough for its title too
+            var title = TextRenderer.MeasureText(group.Text, group.Font).Width + 16;
+            group.Size = new Size(Math.Max(width + group.Padding.Right + 2, title),
+                height + group.Padding.Bottom + 2);
+        }
+
+        /// <summary>
+        /// The input rows and buttons under the text, wherever its font (the theme's) wraps it to.
+        /// </summary>
+        private void ArrangeInputs()
+        {
+            var y = inputsInfo.Top + inputsInfo.PreferredSize.Height + 8;
+            foreach (var row in inputRows.Values.OrderBy(row => row.Name.Top))
+            {
+                row.Name.Top = y;
+                row.Bar.Top = y + 3;
+                row.Value.Top = y;
+                y += InputRowHeight + 2;
+            }
+
+            inputsButtonsLabel.Top = y + 6;
+            inputsButtons.Top = inputsButtonsLabel.Top + inputsButtonsLabel.PreferredHeight + 4;
         }
 
         private void Joystick_Load(object sender, EventArgs e)
@@ -248,6 +295,10 @@ namespace MissionPlanner.Joystick
 
             label14.AutoSize = true;
             label14.Location = new Point(x + 6, CenterTop(label14));
+
+            ArrangeInputs();
+            foreach (var group in new[] { inputsGroup, channelsGroup, buttonsGroup })
+                FitGroup(group);
 
             var top = Math.Max(CMB_joysticks.Bottom, BUT_enable.Bottom) + 8;
             inputsGroup.Location = new Point(5, top);
