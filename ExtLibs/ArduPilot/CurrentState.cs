@@ -145,7 +145,6 @@ namespace MissionPlanner
 
         // for calc of sitl speedup
         internal DateTime lastimutime = DateTime.MinValue;
-        private PointLatLngAlt lastpos = new PointLatLngAlt();
 
         private DateTime lastsecondcounter = DateTime.Now;
 
@@ -1263,7 +1262,43 @@ namespace MissionPlanner
         }
 
         [DisplayFieldName("distTraveled.Field")]
-        [DisplayText("Dist Traveled (dist)")][GroupText("Position")] public float distTraveled { get; set; }
+        [DisplayText("Dist Traveled (dist)")][GroupText("Position")]
+        public float distTraveled
+        {
+            get => (float)(_distTraveled * multiplierdist);
+            set => _distTraveled = value / multiplierdist;
+        }
+
+        // meters, counted as the aircraft's OSD counts them (CountDistanceTraveled), and when it last counted
+        private double _distTraveled;
+        private DateTime _distTraveledTime = DateTime.MinValue;
+
+        // how often the distance is counted, the ground speed under which the vehicle is taken as standing still
+        // (both ArduPilot's AP_OSD), and the longest telemetry gap counted at the speed before it
+        private const double DistanceCountSeconds = 0.1;
+        private const double StandingStillSpeed = 0.178;
+        private const double LongestGapSeconds = 10;
+
+        /// <summary>
+        /// Counts the distance traveled as ArduPilot's OSD does (AP_OSD::update_stats): every 100 ms, the ground speed
+        /// times the time since the last count, while armed, with speeds under 0.178 m/s as standing still. Timed by
+        /// the telemetry's own clock (<see cref="datetime"/>), so a log played back counts as it was flown.
+        /// </summary>
+        private void CountDistanceTraveled()
+        {
+            var now = datetime;
+            var last = _distTraveledTime;
+            var seconds = (now - last).TotalSeconds;
+            if (last != DateTime.MinValue && seconds >= 0 && seconds < DistanceCountSeconds)
+                return;
+
+            _distTraveledTime = now;
+            if (!armed || last == DateTime.MinValue || seconds <= 0 || _groundspeed < StandingStillSpeed)
+                return;
+
+            // a long gap in the telemetry is not taken as flown at the speed before it
+            _distTraveled += _groundspeed * Math.Min(seconds, LongestGapSeconds);
+        }
 
         [DisplayText("Time in Air (sec)")][GroupText("Position")] public float timeSinceArmInAir { get; set; }
 
@@ -4481,7 +4516,8 @@ namespace MissionPlanner
                 datetime = DateTime.MinValue;
                 battery_usedmah = 0;
                 _lastcurrent = DateTime.MinValue;
-                distTraveled = 0;
+                _distTraveled = 0;
+                _distTraveledTime = DateTime.MinValue;
                 timeInAir = 0;
                 version = new Version();
                 voltageflag = (uint)MAVLink.MAV_POWER_STATUS.USB_CONNECTED;
@@ -4710,24 +4746,11 @@ namespace MissionPlanner
                             linkqualitygcs = 100;
                     }
 
+                    CountDistanceTraveled();
+
                     if (datetime.Second != lastsecondcounter.Second)
                     {
                         lastsecondcounter = datetime;
-
-                        if (lastpos.Lat != 0 && lastpos.Lng != 0 && armed && lat != 0 && lng != 0 && gpsstatus >= 3)
-                        {
-                            if (mavinterface.BaseStream != null && !mavinterface.BaseStream.IsOpen &&
-                                !mavinterface.logreadmode)
-                                distTraveled = 0;
-
-                            distTraveled += (float)lastpos.GetDistance(new PointLatLngAlt(lat, lng, 0, "")) *
-                                            multiplierdist;
-                            lastpos = new PointLatLngAlt(lat, lng, 0, "");
-                        }
-                        else
-                        {
-                            lastpos = new PointLatLngAlt(lat, lng, 0, "");
-                        }
 
                         // throttle is up, or groundspeed is > 3 m/s
                         if ((ch3percent > 12 || _groundspeed > 3.0) && armed)
