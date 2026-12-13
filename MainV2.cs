@@ -4940,10 +4940,10 @@ namespace MissionPlanner
             CustomMessageBox.Show("Done MAV_ACTION_STORAGE_WRITE");
         }
 
-        [KeyboardShortcut(Keys.Control | Keys.J, "Open the DevOps tools")]
-        private void ShortcutDevops()
+        [KeyboardShortcut(Keys.Control | Keys.J, "Open the joystick setup")]
+        private void ShortcutJoystick()
         {
-            new DevopsUI().ShowUserControl();
+            new JoystickSetup().ShowUserControl();
         }
 
         public void changelanguage(CultureInfo ci)
