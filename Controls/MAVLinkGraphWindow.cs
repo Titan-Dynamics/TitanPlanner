@@ -24,7 +24,8 @@ namespace MissionPlanner.Controls
             ShowInTaskbar = true;
             Icon = MainV2.instance?.Icon;
 
-            _graph = new MAVLinkFieldGraph(false) {Dock = DockStyle.Fill};
+            // its own Points box, as the window's title names the field
+            _graph = new MAVLinkFieldGraph(true) {Dock = DockStyle.Fill};
             Controls.Add(_graph);
 
             ThemeManager.ApplyThemeTo(this);

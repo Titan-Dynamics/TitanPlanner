@@ -37,8 +37,6 @@ namespace MissionPlanner.Controls
         }
 
         private readonly ZedGraphControl _zg;
-        private readonly Label _title;
-        private readonly NumericUpDown _points;
         private readonly Timer _timer;
         private readonly object _lock = new object();
 
@@ -53,8 +51,11 @@ namespace MissionPlanner.Controls
         private volatile int _capacity;
         private bool _changed;
 
-        /// <param name="canPopOut">Whether it has a Pop out button (raising <see cref="PopOut"/>).</param>
-        public MAVLinkFieldGraph(bool canPopOut)
+        /// <param name="pointsBox">
+        /// Whether it has its own Points box, in a row above it (a popped-out graph); the inspector's are on its search
+        /// row, setting <see cref="Points"/>.
+        /// </param>
+        public MAVLinkFieldGraph(bool pointsBox)
         {
             _capacity = SavedPoints;
 
@@ -74,70 +75,61 @@ namespace MissionPlanner.Controls
             pane.Legend.Position = LegendPos.Top;
             pane.Legend.Border.IsVisible = false;
 
-            _title = new Label
-            {
-                Dock = DockStyle.Fill,
-                TextAlign = ContentAlignment.MiddleLeft,
-                AutoEllipsis = true,
-                Font = new Font("Segoe UI Semibold", 9.75F)
-            };
-
-            _points = new NumericUpDown
-            {
-                Minimum = MinPoints,
-                Maximum = MaxPoints,
-                Increment = 50,
-                Value = _capacity,
-                Width = 72,
-                Margin = new Padding(4, 4, 8, 0)
-            };
-            _points.ValueChanged += (s, e) => SetPoints((int) _points.Value);
-
-            var tools = new FlowLayoutPanel
-            {
-                Dock = DockStyle.Right,
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                FlowDirection = FlowDirection.LeftToRight,
-                WrapContents = false,
-                Padding = new Padding(0, 2, 0, 0)
-            };
-            tools.Controls.Add(new Label
-            {
-                Text = "Points",
-                AutoSize = true,
-                Margin = new Padding(0, 7, 0, 0)
-            });
-            tools.Controls.Add(_points);
-            if (canPopOut)
-            {
-                var popOut = new MyButton {Text = "Pop out", Width = 80, Height = 24, Margin = new Padding(0, 3, 0, 0)};
-                popOut.Click += (s, e) => PopOut?.Invoke(this, EventArgs.Empty);
-                tools.Controls.Add(popOut);
-            }
-
-            var header = new Panel {Dock = DockStyle.Top, Height = 32, Padding = new Padding(8, 0, 6, 0)};
-            header.Controls.Add(_title);
-            header.Controls.Add(tools);
-
             Controls.Add(_zg);
-            Controls.Add(header);
+
+            if (pointsBox)
+            {
+                var points = PointsBox();
+                points.ValueChanged += (s, e) => Points = (int) points.Value;
+
+                var tools = new FlowLayoutPanel
+                {
+                    Dock = DockStyle.Right,
+                    AutoSize = true,
+                    AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                    FlowDirection = FlowDirection.LeftToRight,
+                    WrapContents = false
+                };
+                tools.Controls.Add(PointsLabel());
+                tools.Controls.Add(points);
+
+                var header = new Panel {Dock = DockStyle.Top, Height = 30, Padding = new Padding(0, 0, 6, 0)};
+                header.Controls.Add(tools);
+                Controls.Add(header);
+            }
 
             _timer = new Timer {Interval = 100};
             _timer.Tick += (s, e) => Draw();
         }
 
-        /// <summary>Raised by the Pop out button.</summary>
-        public event EventHandler PopOut;
-
-        /// <summary>Raised when the user changes how many points it keeps.</summary>
-        public event EventHandler PointsChanged;
-
         /// <summary>The field it follows, or null.</summary>
         public MAVLinkFieldKey Key => _key;
 
-        /// <summary>How many points it keeps.</summary>
-        public int Points => _capacity;
+        /// <summary>How many points it keeps; setting it remembers it (<see cref="SavedPoints"/>).</summary>
+        public int Points
+        {
+            get => _capacity;
+            set => SetPoints(Math.Max(MinPoints, Math.Min(MaxPoints, value)));
+        }
+
+        /// <summary>A Points box: its range, step and the remembered value.</summary>
+        public static NumericUpDown PointsBox()
+        {
+            return new NumericUpDown
+            {
+                Minimum = MinPoints,
+                Maximum = MaxPoints,
+                Increment = 50,
+                Value = SavedPoints,
+                Width = 72,
+                Margin = new Padding(4, 4, 8, 0)
+            };
+        }
+
+        public static Label PointsLabel()
+        {
+            return new Label {Text = "Points", AutoSize = true, Margin = new Padding(0, 7, 0, 0)};
+        }
 
         /// <summary>The points a graph keeps, as the user last set them (250 until then).</summary>
         public static int SavedPoints
@@ -155,7 +147,6 @@ namespace MissionPlanner.Controls
         {
             Stop();
 
-            _title.Text = key.Name;
             var units = MAVLinkFields.Units(key.Field);
             var pane = _zg.GraphPane;
             pane.YAxis.Title.Text = units;
@@ -192,7 +183,6 @@ namespace MissionPlanner.Controls
                 _pending.Clear();
             _samples.Clear();
             _zg.GraphPane.CurveList.Clear();
-            _title.Text = "";
             _zg.Invalidate();
         }
 
@@ -267,7 +257,6 @@ namespace MissionPlanner.Controls
             while (_samples.Count > _capacity)
                 _samples.Dequeue();
             Rebuild();
-            PointsChanged?.Invoke(this, EventArgs.Empty);
         }
 
         // the lines from the samples

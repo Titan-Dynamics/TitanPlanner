@@ -75,6 +75,7 @@ namespace MissionPlanner.Controls
         private readonly SplitContainer _split;
         private readonly MAVLinkFieldGraph _graph;
         private readonly PlaceholderTextBox _searchBox;
+        private readonly MyButton _popOut;
         private readonly CheckBox _gcsTraffic;
         private readonly Timer _timer;
 
@@ -128,9 +129,7 @@ namespace MissionPlanner.Controls
             _tree.KeyDown += TreeKeyDown;
 
             _historyLimit = Math.Min(MAVLinkFieldGraph.SavedPoints, HistoryLimit);
-            _graph = new MAVLinkFieldGraph(true) {Dock = DockStyle.Fill};
-            _graph.PopOut += (s, e) => PopOut();
-            _graph.PointsChanged += (s, e) => _historyLimit = Math.Min(_graph.Points, HistoryLimit);
+            _graph = new MAVLinkFieldGraph(false) {Dock = DockStyle.Fill};
 
             _split = new SplitContainer {Dock = DockStyle.Fill, SplitterWidth = 6, Panel2Collapsed = true};
             _split.Panel1.Controls.Add(_tree);
@@ -149,18 +148,38 @@ namespace MissionPlanner.Controls
             };
             _searchBox.TextChanged += (s, e) => Search(_searchBox.Text);
 
-            _gcsTraffic = new CheckBox
+            // the graph's points and Pop out on the search row too
+            var points = MAVLinkFieldGraph.PointsBox();
+            points.ValueChanged += (s, e) =>
             {
-                Text = "Show GCS traffic",
-                AutoSize = true,
-                Dock = DockStyle.Right,
-                Padding = new Padding(10, 0, 4, 0)
+                _graph.Points = (int) points.Value;
+                _historyLimit = Math.Min(_graph.Points, HistoryLimit);
             };
+
+            _popOut = new MyButton {Text = "Pop out", Width = 80, Height = 24, Margin = new Padding(0, 2, 10, 0)};
+            _popOut.Enabled = false;
+            _popOut.Click += (s, e) => PopOut();
+
+            _gcsTraffic = new CheckBox {Text = "Show GCS traffic", AutoSize = true, Margin = new Padding(0, 6, 4, 0)};
             _gcsTraffic.CheckedChanged += (s, e) => SubscribeSent();
+
+            var tools = new FlowLayoutPanel
+            {
+                Dock = DockStyle.Right,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                Padding = new Padding(10, 0, 0, 0)
+            };
+            tools.Controls.Add(MAVLinkFieldGraph.PointsLabel());
+            tools.Controls.Add(points);
+            tools.Controls.Add(_popOut);
+            tools.Controls.Add(_gcsTraffic);
 
             var bar = new Panel {Dock = DockStyle.Top, Height = 28};
             bar.Controls.Add(_searchBox);
-            bar.Controls.Add(_gcsTraffic);
+            bar.Controls.Add(tools);
 
             Controls.Add(_split);
             Controls.Add(bar);
@@ -580,6 +599,7 @@ namespace MissionPlanner.Controls
 
             var key = new MAVLinkFieldKey(row.Sysid, row.Compid, row.Msgid, message.Label, row.Field);
             _graph.Follow(_mav, key, seed);
+            _popOut.Enabled = true;
             if (_split.Panel2Collapsed)
             {
                 _split.Panel2Collapsed = false;
@@ -591,6 +611,7 @@ namespace MissionPlanner.Controls
         private void HideGraph()
         {
             _graph.Stop();
+            _popOut.Enabled = false;
             _split.Panel2Collapsed = true;
         }
 
