@@ -123,12 +123,10 @@
     <Reference Include="System.Speech" />
     <Reference Include="System.Web, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a" />
     <Reference Include="System.Web.Extensions" />
-    <Reference Include="Updater, Version=1.0.7056.19890, Culture=neutral, processorArchitecture=MSIL">
-      <HintPath>Updater\bin\Release\Updater.exe</HintPath>
-      <SpecificVersion>False</SpecificVersion>
-    </Reference>
   </ItemGroup>
   <ItemGroup>
+    <!-- built from source with the planner, so Updater.exe ships as its code and manifest say -->
+    <ProjectReference Include="Updater\Updater.csproj" />
     <ProjectReference Include="ExtLibs\7zip\7zip.csproj" />
     <ProjectReference Include="ExtLibs\alglibnet\alglibnet.csproj" />
     <ProjectReference Include="ExtLibs\Antenna\MissionPlanner.Antenna.csproj" />

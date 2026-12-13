@@ -271,6 +271,10 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   counting every byte for `Controls/DownloadDialog` (the SITL download's window; both are `IDownloadProgress`). The
   zip reading and request planning are pure, tested in `MissionPlannerTests/Utilities/UpdateDownloadTests.cs`.
   Upstream's `CheckMD5` path (`DownloadStream`, a `ProgressReporterDialogue`) is left for update locations that aren't a zip.
+  `Updater.exe` is built from `Updater/` with the planner (a project reference; upstream ships a signed binary from
+  `Updater/bin/Release`, which isn't in this repo). It runs as the user (`asInvoker`), asks for admin only where a
+  move is refused, and starts the planner through Explorer whenever it is running as admin, so the planner comes back
+  as the user. Upstream changes to that binary or its reference go to the source instead.
 - **MAVLink Inspector.** `Controls/MAVLinkInspectorControl` is the whole inspector (the FLY screen's Inspector tab; the
   `MAVLinkInspector` window from Config, Advanced only hosts it): an owner-drawn tree of systems, components, messages
   and fields, and the last readings of each message (up to the graph's points, at most 2000), so a selected field is

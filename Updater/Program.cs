@@ -4,6 +4,7 @@ using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Security.Principal;
 
 namespace Updater
 {
@@ -81,9 +82,10 @@ namespace Updater
                             " \"" + Path.GetDirectoryName(Assembly.GetExecutingAssembly().Location) +
                             Path.DirectorySeparatorChar + "MissionPlanner.exe\"";
                     }
-                    else if (elevated)
+                    else if (elevated || RunningAsAdmin())
                     {
-                        // through Explorer, which starts it as the signed-in user rather than as admin
+                        // Through Explorer, which starts it as the signed-in user rather than as admin. Also when this
+                        // updater was started by a planner running as admin, so the planner doesn't stay that way.
                         P.StartInfo.WorkingDirectory = path;
                         P.StartInfo.FileName = "explorer.exe";
                         P.StartInfo.Arguments = "\"" + Path.Combine(path, "MissionPlanner.exe") + "\"";
@@ -102,6 +104,20 @@ namespace Updater
                 catch
                 {
                 } // likely file didnt exist
+            }
+        }
+
+        /// <summary>Whether this process has admin rights (with UAC on, only when elevated).</summary>
+        private static bool RunningAsAdmin()
+        {
+            try
+            {
+                using (var identity = WindowsIdentity.GetCurrent())
+                    return new WindowsPrincipal(identity).IsInRole(WindowsBuiltInRole.Administrator);
+            }
+            catch
+            {
+                return false;
             }
         }
 
