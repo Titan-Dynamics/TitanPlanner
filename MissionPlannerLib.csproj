@@ -342,6 +342,7 @@
    <Compile Remove="Controls\Map3D\**" />
    <Compile Remove="Controls\TerrainProfile\**" />
    <Compile Remove="Controls\Autoland\**" />
+   <Compile Remove="Controls\PPS\**" />
    <Compile Remove="Utilities\ImageMatch.cs" />
  </ItemGroup>
 
