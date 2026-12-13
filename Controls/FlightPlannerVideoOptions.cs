@@ -100,6 +100,16 @@ namespace MissionPlanner.Controls
         private bool startup = true;
         private bool _devicesListed;
 
+        // Listing the capture devices and reading a device's formats (which opens it) can take seconds, so both run
+        // on a background thread (RunInBackground), one at a time. Each device's formats are read once per listing.
+        private bool _listing;
+        private bool _readingFormats;
+        // the device list being filled: its selection is not the user's
+        private bool _fillingDevices;
+        // counts the listings, so formats read for an earlier one are dropped
+        private int _listingNumber;
+        private readonly Dictionary<int, List<GCSBitmapInfo>> _formats = new Dictionary<int, List<GCSBitmapInfo>>();
+
         // what the tab started and when, and why nothing is playing when that wasn't the Stop button
         private Source? _started;
         private DateTime _startedAt;
@@ -631,7 +641,11 @@ namespace MissionPlanner.Controls
         protected override void Dispose(bool disposing)
         {
             if (disposing)
+            {
                 _statusTimer.Dispose();
+                ClearFormats();
+            }
+
             base.Dispose(disposing);
         }
 
@@ -723,97 +737,274 @@ namespace MissionPlanner.Controls
             txtRtspUrl.Text = string.Format(HereLinkUrl, Settings.Instance["herelinkip"] ?? DefaultHereLinkIp);
         }
 
+        /// <summary>
+        /// Lists the capture devices and reads the formats of the one last used (or the first), on a background
+        /// thread, then fills the lists. The Refresh button lists them again.
+        /// </summary>
         private void ListDevices()
         {
-            if (MainV2.MONO)
+            if (MainV2.MONO || _listing || _readingFormats)
                 return;
 
             _devicesListed = true;
+            _listing = true;
+            var listing = ++_listingNumber;
+            ClearFormats();
+            ShowDevicesPlaceholder("Listing capture devices…");
+            ShowPlaceholder(cmbFormat, "");
+            cmbDevice.Enabled = btnRefreshDevices.Enabled = false;
+
+            var saved = Settings.Instance.GetInt32("video_device");
+            RunInBackground<(List<string> Names, int Device, List<GCSBitmapInfo> Formats)>(() =>
+            {
+                // qualified: a control's Capture is the mouse capture
+                var names = WebCamService.Capture.getDevices();
+                var device = saved >= 0 && saved < names.Count ? saved : 0;
+                var formats = names.Count > 0 ? ReadFormats(device) : null;
+                return (Names: names, Device: device, Formats: formats);
+            }, result =>
+            {
+                _listing = false;
+                cmbDevice.Enabled = btnRefreshDevices.Enabled = true;
+
+                if (result.Names == null || result.Names.Count == 0)
+                {
+                    ShowDevicesPlaceholder(result.Names == null
+                        ? "The capture devices couldn't be listed"
+                        : "No capture devices found");
+                    return;
+                }
+
+                _fillingDevices = true;
+                cmbDevice.DataSource = result.Names;
+                cmbDevice.SelectedIndex = result.Device;
+                _fillingDevices = false;
+
+                if (result.Formats != null && listing == _listingNumber)
+                    _formats[result.Device] = result.Formats;
+                ShowFormats(result.Device);
+            });
+        }
+
+        // the device chosen: its formats
+        private void CmbDevice_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (MainV2.MONO || _fillingDevices || _listing || cmbDevice.DataSource == null)
+                return;
+
+            ShowFormats(cmbDevice.SelectedIndex);
+        }
+
+        /// <summary>
+        /// The device's formats, with the one last used chosen: read once, on a background thread the first time
+        /// (which opens the device), and shown if it is still the device chosen.
+        /// </summary>
+        private void ShowFormats(int device)
+        {
+            if (device < 0)
+            {
+                ShowPlaceholder(cmbFormat, "");
+                return;
+            }
+
+            if (_formats.TryGetValue(device, out var formats))
+            {
+                if (formats.Count == 0)
+                {
+                    ShowPlaceholder(cmbFormat, "No formats: the device couldn't be opened");
+                    return;
+                }
+
+                cmbFormat.DataSource = formats;
+                var format = Settings.Instance.GetInt32("video_options");
+                if (device == Settings.Instance.GetInt32("video_device") && format >= 0 && format < formats.Count)
+                    cmbFormat.SelectedIndex = format;
+                return;
+            }
+
+            ShowPlaceholder(cmbFormat, "Reading formats…");
+
+            // one read at a time; when it ends it shows the device chosen by then
+            if (_readingFormats)
+                return;
+
+            _readingFormats = true;
+            btnRefreshDevices.Enabled = false;
+            var listing = _listingNumber;
+            RunInBackground(() => ReadFormats(device), read =>
+            {
+                _readingFormats = false;
+                btnRefreshDevices.Enabled = true;
+
+                if (listing != _listingNumber)
+                {
+                    FreeFormats(read);
+                    return;
+                }
+
+                _formats[device] = read ?? new List<GCSBitmapInfo>();
+                if (cmbDevice.DataSource != null && cmbDevice.SelectedIndex >= 0)
+                    ShowFormats(cmbDevice.SelectedIndex);
+            });
+        }
+
+        /// <summary>
+        /// The formats a capture device offers, read by opening it, on the background thread. Everything opened is
+        /// released before it returns; each format's media type is kept, to start the device with (FreeFormats).
+        /// A device that won't open has none.
+        /// </summary>
+        private static List<GCSBitmapInfo> ReadFormats(int device)
+        {
+            var modes = new List<GCSBitmapInfo>();
+            DsDevice[] devices = null;
+            ICaptureGraphBuilder2 capGraph = null;
+            IFilterGraph2 graph = null;
+            IBaseFilter capFilter = null;
+            object config = null;
+            var caps = IntPtr.Zero;
             try
             {
-                var capt = new Capture();
-                cmbDevice.DataSource = WebCamService.Capture.getDevices();
-                capt.Dispose();
+                devices = DsDevice.GetDevicesOfCat(FilterCategory.VideoInputDevice);
+                if (device < 0 || device >= devices.Length)
+                    return modes;
 
-                var device = Settings.Instance.GetInt32("video_device");
-                if (device >= 0 && device < cmbDevice.Items.Count)
-                    cmbDevice.SelectedIndex = device;
+                capGraph = (ICaptureGraphBuilder2) new CaptureGraphBuilder2();
+                graph = (IFilterGraph2) new FilterGraph();
+                if (graph.AddSourceFilterForMoniker(devices[device].Mon, null, "Video input", out capFilter) < 0)
+                    return modes;
+
+                if (capGraph.FindInterface(PinCategory.Capture, MediaType.Video, capFilter,
+                        typeof(IAMStreamConfig).GUID, out config) < 0 || !(config is IAMStreamConfig streamConfig))
+                    return modes;
+
+                if (streamConfig.GetNumberOfCapabilities(out var count, out var size) < 0)
+                    return modes;
+
+                caps = Marshal.AllocCoTaskMem(size);
+                for (var i = 0; i < count; i++)
+                {
+                    if (streamConfig.GetStreamCaps(i, out var media, caps) < 0 || media == null)
+                        continue;
+
+                    var v = (VideoInfoHeader) Marshal.PtrToStructure(media.formatPtr, typeof(VideoInfoHeader));
+                    var c = (VideoStreamConfigCaps) Marshal.PtrToStructure(caps, typeof(VideoStreamConfigCaps));
+                    modes.Add(new GCSBitmapInfo(v.BmiHeader.Width, v.BmiHeader.Height, c.MaxFrameInterval,
+                        c.VideoStandard.ToString(), media));
+                }
+            }
+            catch
+            {
+                // what was read before it failed
+            }
+            finally
+            {
+                if (caps != IntPtr.Zero)
+                    Marshal.FreeCoTaskMem(caps);
+                ReleaseCom(config);
+                ReleaseCom(capFilter);
+                ReleaseCom(graph);
+                ReleaseCom(capGraph);
+                if (devices != null)
+                {
+                    foreach (var each in devices)
+                        each.Dispose();
+                }
+            }
+
+            return modes;
+        }
+
+        private static void ReleaseCom(object com)
+        {
+            try
+            {
+                if (com != null && Marshal.IsComObject(com))
+                    Marshal.ReleaseComObject(com);
             }
             catch
             {
             }
         }
 
-        // the device's formats, with the one last used chosen
-        private void CmbDevice_SelectedIndexChanged(object sender, EventArgs e)
+        private static void FreeFormats(List<GCSBitmapInfo> formats)
         {
-            if (MainV2.MONO)
+            if (formats == null)
                 return;
 
-            try
+            foreach (var format in formats)
             {
-                int hr;
-                int count;
-                int size;
-                object o;
-                IBaseFilter capFilter = null;
-                ICaptureGraphBuilder2 capGraph = null;
-                AMMediaType media = null;
-                VideoInfoHeader v;
-                VideoStreamConfigCaps c;
-                var modes = new List<GCSBitmapInfo>();
-
-                capGraph = (ICaptureGraphBuilder2)new CaptureGraphBuilder2();
-                var m_FilterGraph = (IFilterGraph2)new FilterGraph();
-
-                DsDevice[] capDevices;
-                capDevices = DsDevice.GetDevicesOfCat(FilterCategory.VideoInputDevice);
-
-                if (cmbDevice.SelectedIndex < 0 || cmbDevice.SelectedIndex >= capDevices.Length)
-                    return;
-
-                hr = m_FilterGraph.AddSourceFilterForMoniker(capDevices[cmbDevice.SelectedIndex].Mon, null,
-                    "Video input", out capFilter);
                 try
                 {
-                    DsError.ThrowExceptionForHR(hr);
+                    DsUtils.FreeAMMediaType(format.Media);
                 }
                 catch
                 {
-                    return;
                 }
-
-                hr = capGraph.FindInterface(PinCategory.Capture, MediaType.Video, capFilter, typeof(IAMStreamConfig).GUID, out o);
-                DsError.ThrowExceptionForHR(hr);
-
-                var videoStreamConfig = o as IAMStreamConfig;
-                if (videoStreamConfig == null)
-                    return;
-
-                hr = videoStreamConfig.GetNumberOfCapabilities(out count, out size);
-                DsError.ThrowExceptionForHR(hr);
-                var TaskMemPointer = Marshal.AllocCoTaskMem(size);
-                for (var i = 0; i < count; i++)
-                {
-                    hr = videoStreamConfig.GetStreamCaps(i, out media, TaskMemPointer);
-                    v = (VideoInfoHeader)Marshal.PtrToStructure(media.formatPtr, typeof(VideoInfoHeader));
-                    c = (VideoStreamConfigCaps)Marshal.PtrToStructure(TaskMemPointer, typeof(VideoStreamConfigCaps));
-                    modes.Add(new GCSBitmapInfo(v.BmiHeader.Width, v.BmiHeader.Height, c.MaxFrameInterval,
-                        c.VideoStandard.ToString(), media));
-                }
-                Marshal.FreeCoTaskMem(TaskMemPointer);
-                DsUtils.FreeAMMediaType(media);
-
-                cmbFormat.DataSource = modes;
-
-                var format = Settings.Instance.GetInt32("video_options");
-                if (cmbDevice.SelectedIndex == Settings.Instance.GetInt32("video_device") && format >= 0 &&
-                    format < cmbFormat.Items.Count)
-                    cmbFormat.SelectedIndex = format;
             }
-            catch
+        }
+
+        // the formats read for the devices as listed, let go when they are listed again or the tab goes. A device
+        // started with one has its own copy of it (Capture's SetFormat).
+        private void ClearFormats()
+        {
+            foreach (var formats in _formats.Values)
+                FreeFormats(formats);
+            _formats.Clear();
+        }
+
+        // a line of text in place of the device list
+        private void ShowDevicesPlaceholder(string text)
+        {
+            _fillingDevices = true;
+            ShowPlaceholder(cmbDevice, text);
+            _fillingDevices = false;
+        }
+
+        private static void ShowPlaceholder(ComboBox box, string text)
+        {
+            box.DataSource = null;
+            box.Items.Clear();
+            if (text.Length > 0)
             {
+                box.Items.Add(text);
+                box.SelectedIndex = 0;
             }
+        }
+
+        /// <summary>
+        /// Runs <paramref name="work"/> on a background STA thread, where DirectShow's objects are made and released,
+        /// then <paramref name="done"/> with its result (the default should it fail) on the UI thread, unless the tab
+        /// has gone.
+        /// </summary>
+        private void RunInBackground<T>(Func<T> work, Action<T> done)
+        {
+            var thread = new Thread(() =>
+            {
+                var result = default(T);
+                try
+                {
+                    result = work();
+                }
+                catch
+                {
+                }
+
+                try
+                {
+                    if (!IsDisposed && IsHandleCreated)
+                        BeginInvoke((Action) (() =>
+                        {
+                            if (!IsDisposed)
+                                done(result);
+                        }));
+                }
+                catch (InvalidOperationException)
+                {
+                    // the tab's handle went
+                }
+            }) {IsBackground = true, Name = "Video devices"};
+            thread.SetApartmentState(ApartmentState.STA);
+            thread.Start();
         }
 
         #endregion
