@@ -24,7 +24,7 @@ namespace MissionPlanner.ArduPilot
 
                 bool use_supportfence = (port.MAVlist[sysid, compid].cs.capabilities & (uint)MAVLink.MAV_PROTOCOL_CAPABILITY.MISSION_FENCE) > 0;
 
-                bool use_int = (port.MAVlist[sysid, compid].cs.capabilities & (uint)MAVLink.MAV_PROTOCOL_CAPABILITY.MISSION_INT) > 0;
+                bool use_int = port.MAVlist[sysid, compid].MissionInt;
 
                 if (!use_supportfence && type == MAVLink.MAV_MISSION_TYPE.FENCE)
                     throw new Exception("Fence mission items not supported, please use legacy geofence");
@@ -73,7 +73,7 @@ namespace MissionPlanner.ArduPilot
 
                 bool use_supportfence = (port.MAVlist[sysid, compid].cs.capabilities & (uint)MAVLink.MAV_PROTOCOL_CAPABILITY.MISSION_FENCE) > 0;
 
-                bool use_int = (port.MAVlist[sysid, compid].cs.capabilities & (uint)MAVLink.MAV_PROTOCOL_CAPABILITY.MISSION_INT) > 0;
+                bool use_int = port.MAVlist[sysid, compid].MissionInt;
 
                 if (!use_supportfence && type == MAVLink.MAV_MISSION_TYPE.FENCE)
                     throw new Exception("Fence mission items not supported, please use legacy geofence");
@@ -167,7 +167,7 @@ namespace MissionPlanner.ArduPilot
 
                 bool use_supportfence = (port.MAVlist[sysid, compid].cs.capabilities & (uint)MAVLink.MAV_PROTOCOL_CAPABILITY.MISSION_FENCE) > 0;
 
-                bool use_int = (port.MAVlist[sysid, compid].cs.capabilities & (uint)MAVLink.MAV_PROTOCOL_CAPABILITY.MISSION_INT) > 0;
+                bool use_int = port.MAVlist[sysid, compid].MissionInt;
 
                 if (!use_supportfence && type == MAVLink.MAV_MISSION_TYPE.FENCE)
                     throw new Exception("Fence mission items not supported, please use legacy geofence");

@@ -295,6 +295,16 @@ namespace MissionPlanner
 
         public MAV_AUTOPILOT apname { get; set; }
 
+        /// <summary>
+        /// Whether to use the _INT mission messages (MISSION_REQUEST_INT, MISSION_ITEM_INT): when the autopilot says it
+        /// supports them, and always for ArduPilot, which has for years and warns at the others ("got MISSION_REQUEST;
+        /// use MISSION_REQUEST_INT!"); its capabilities (AUTOPILOT_VERSION) only come partway through a connect, after
+        /// the home fetched when it is already armed.
+        /// </summary>
+        public bool MissionInt =>
+            (cs.capabilities & (uint) MAV_PROTOCOL_CAPABILITY.MISSION_INT) > 0 ||
+            apname == MAV_AUTOPILOT.ARDUPILOTMEGA;
+
         public bool isHighLatency { get; set; }
 
         public bool CANNode { get; set; } = false;

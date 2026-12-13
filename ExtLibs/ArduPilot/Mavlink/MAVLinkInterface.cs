@@ -3510,7 +3510,7 @@ Mission Planner waits for 2 valid heartbeat packets before connecting
             while (giveComport == true)
                 Thread.Sleep(10);
 
-            bool use_int = (MAVlist[sysid, compid].cs.capabilities & (uint) MAV_PROTOCOL_CAPABILITY.MISSION_INT) > 0;
+            bool use_int = MAVlist[sysid, compid].MissionInt;
 
             object req;
 
