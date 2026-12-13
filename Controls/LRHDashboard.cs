@@ -54,6 +54,7 @@ namespace MissionPlanner.Controls
         private const string PpsSetting = "lrh_pps_file";
         private readonly ThemedTabStrip tabs;
         private readonly Label ppsLabel;
+        private readonly MyButton ppsButton;
         private readonly BingoPanel bingoPanel;
         private readonly PpsDeltaPanel deltaPanel;
         private readonly PpsDelta ppsDelta = new PpsDelta();
@@ -168,11 +169,18 @@ namespace MissionPlanner.Controls
 
             // the PPS export the Bingo and PPS tabs work from
             var ppsStrip = new Panel {Dock = DockStyle.Top, Height = 34, Padding = new Padding(12, 6, 12, 2)};
-            var loadButton = new MyButton {Text = "Load PPS…", Dock = DockStyle.Right, Width = 100};
-            loadButton.Click += (s, e) => ChoosePps();
+            // Load PPS, or Clear PPS while one is loaded (ShowPpsState)
+            ppsButton = new MyButton {Text = "Load PPS", Dock = DockStyle.Right, Width = 100};
+            ppsButton.Click += (s, e) =>
+            {
+                if (pps != null)
+                    ClearPps();
+                else
+                    ChoosePps();
+            };
             ppsLabel = new Label {Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft, AutoEllipsis = true};
             ppsStrip.Controls.Add(ppsLabel);
-            ppsStrip.Controls.Add(loadButton);
+            ppsStrip.Controls.Add(ppsButton);
 
             Controls.Add(tabs);
             Controls.Add(ppsStrip);
@@ -346,6 +354,21 @@ namespace MissionPlanner.Controls
                     CustomMessageBox.Show(ppsError, "PPS export");
             }
 
+            PpsChanged();
+        }
+
+        // forgets the PPS export, here and for the next launch
+        private void ClearPps()
+        {
+            pps = null;
+            ppsError = null;
+            Settings.Instance.Remove(PpsSetting);
+            PpsChanged();
+        }
+
+        // the comparison and the bingo levels start again from the PPS export there is now
+        private void PpsChanged()
+        {
             ppsDelta.Clear();
             ppsDelta.Points.Clear();
             missionSignature = null;
@@ -355,6 +378,8 @@ namespace MissionPlanner.Controls
 
         private void ShowPpsState()
         {
+            ppsButton.Text = pps != null ? "Clear PPS" : "Load PPS";
+
             if (pps == null)
             {
                 ppsLabel.Text = ppsError ?? "No PPS export loaded: load one for the Bingo and PPS tabs";
