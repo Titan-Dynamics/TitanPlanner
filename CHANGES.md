@@ -25,6 +25,8 @@ Tornado and Proton aircraft are the default rendered icons for plane and copter 
 ## Layout & Typography
 Major reflow of the HUD. Larger, optimized fonts; centering uses cached per-character metrics for stability; left/right scroller arrows scale with font size; mode display has a redrawn trapezoid background; heading scroller shows an `H` indicator for home heading; a degree symbol (`°`) instead of the literal `deg`; `Yaw` is labelled `Heading`.
 
+The HUD's right-click **Aspect Ratio** is 4:3, 16:9 or **Freeform**: freeform, the HUD takes any shape from 2:1 (the widest) to 1:1 (the tallest) as the split under it is moved (remembered), and the video is scaled to cover it, cropped about its center. Double-clicking the HUD opens it in a window of its own that can be any size and shape, the HUD centered in it at its aspect ratio with black bars around it; swapped with the map, it is letterboxed the same way.
+
 ## New Telemetry Readouts
 - **AOA / SSA / critical AOA gauge** for fixed-wing
 - **Low airspeed warning** (red) and **rate-of-change of airspeed** (blue bar)

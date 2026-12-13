@@ -182,6 +182,13 @@ namespace MissionPlanner.Controls
 
         public bool SixteenXNine = false;
 
+        /// <summary>
+        /// Takes the size it is given, rather than keeping to 4:3 or 16:9 (<see cref="SixteenXNine"/>), with the video
+        /// scaled to cover it and cropped about its middle rather than stretched. The host keeps it from 2:1 (the
+        /// widest) to 1:1 (the tallest).
+        /// </summary>
+        public bool Freeform = false;
+
         [System.ComponentModel.Browsable(true), DefaultValue(true)]
         public bool displayheading { get; set; }
 
@@ -1490,6 +1497,11 @@ namespace MissionPlanner.Controls
                     if (!base.Context.IsCurrent || DateTime.Now.Second % 5 == 0)
                         MakeCurrent();
 
+                    // drawn at the size it is: a resize before it started (OnResize waits for that) left the
+                    // projection at the size it was made at
+                    if (_glSize != Size)
+                        SetProjection();
+
                     GL.Clear(ClearBufferMask.ColorBufferBit);
 
                 }
@@ -2208,7 +2220,19 @@ namespace MissionPlanner.Controls
                     {
                         try
                         {
-                            graphicsObject.DrawImage(_bgimage, 0, 0, this.Width, this.Height);
+                            if (Freeform)
+                            {
+                                // scaled to cover the HUD, its middle kept and the rest cropped
+                                var cover = Math.Max((float) Width / _bgimage.Width, (float) Height / _bgimage.Height);
+                                var coverWidth = (int) Math.Ceiling(_bgimage.Width * cover);
+                                var coverHeight = (int) Math.Ceiling(_bgimage.Height * cover);
+                                graphicsObject.DrawImage(_bgimage, (Width - coverWidth) / 2, (Height - coverHeight) / 2,
+                                    coverWidth, coverHeight);
+                            }
+                            else
+                            {
+                                graphicsObject.DrawImage(_bgimage, 0, 0, this.Width, this.Height);
+                            }
                         }
                         catch (Exception ex)
                         {
@@ -4142,6 +4166,22 @@ namespace MissionPlanner.Controls
             }
         }
 
+        // the size the GL projection and viewport were last set for
+        private Size _glSize;
+
+        // the GL projection and viewport for the size it is now; the context is current
+        private void SetProjection()
+        {
+            GL.MatrixMode(MatrixMode.Projection);
+            GL.LoadIdentity();
+            GL.Ortho(0, Width, Height, 0, -1, 1);
+            GL.MatrixMode(MatrixMode.Modelview);
+            GL.LoadIdentity();
+
+            GL.Viewport(0, 0, Width, Height);
+            _glSize = Size;
+        }
+
         public void doResize()
         {
             // A resize makes the GL context current, and a context is current on one thread at a time: made current
@@ -4174,7 +4214,12 @@ namespace MissionPlanner.Controls
 
             base.OnResize(e);
 
-            if (SixteenXNine)
+            if (Freeform)
+            {
+                // the size it's given, whatever it is: the host keeps it from 2:1 to 1:1. Setting its own height
+                // here, as the fixed shapes do, fights a docked layout and leaves it drawing at an old size.
+            }
+            else if (SixteenXNine)
             {
                 int ht = (int) (this.Width / 1.777f);
                 if (ht >= this.Height + 5 || ht <= this.Height - 5)
@@ -4237,14 +4282,7 @@ namespace MissionPlanner.Controls
                 if (opengl)
                 {
                     MakeCurrent();
-
-                    GL.MatrixMode(MatrixMode.Projection);
-                    GL.LoadIdentity();
-                    GL.Ortho(0, Width, Height, 0, -1, 1);
-                    GL.MatrixMode(MatrixMode.Modelview);
-                    GL.LoadIdentity();
-
-                    GL.Viewport(0, 0, Width, Height);
+                    SetProjection();
                 }
             }
             catch
