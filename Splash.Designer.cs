@@ -51,11 +51,12 @@
             // 
             // TXT_version
             // 
+            this.TXT_version.AutoSize = true;
             this.TXT_version.BackColor = System.Drawing.Color.Transparent;
             this.TXT_version.ForeColor = System.Drawing.Color.White;
-            this.TXT_version.Location = new System.Drawing.Point(22, 333);
+            this.TXT_version.Location = new System.Drawing.Point(22, 339);
             this.TXT_version.Name = "TXT_version";
-            this.TXT_version.Size = new System.Drawing.Size(155, 25);
+            this.TXT_version.Size = new System.Drawing.Size(48, 13);
             this.TXT_version.TabIndex = 1;
             this.TXT_version.Text = "Version: ";
             this.TXT_version.TextAlign = System.Drawing.ContentAlignment.MiddleLeft;

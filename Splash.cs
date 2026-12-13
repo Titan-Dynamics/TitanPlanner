@@ -21,7 +21,7 @@ namespace MissionPlanner
                 ? File.ReadAllText("version.txt").Trim()
                 : Assembly.GetExecutingAssembly().GetName().Version.ToString();
 
-            TXT_version.Text = "Version: Titan " + strVersion;
+            TXT_version.Text = "Version: " + strVersion;
 
             // Use theme color for bottom line instead of hardcoded green
             label1.ForeColor = ThemeManager.BannerColor2;
