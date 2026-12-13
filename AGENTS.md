@@ -284,5 +284,14 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   to graph are `Utilities/MAVLinkFields`, tested in `MissionPlannerTests/Utilities/MAVLinkFieldsTests.cs`. The graph
   redraws its curves from the readings it keeps on each draw (reusing its arrays and points), so Smooth, Best fit and
   Derivative apply to all of them; that math and the statistics are `Utilities/SeriesAnalysis`, tested in
-  `MissionPlannerTests/Utilities/SeriesAnalysisTests.cs`.
+  `MissionPlannerTests/Utilities/SeriesAnalysisTests.cs`. The value axis is held (`SeriesAnalysis.HoldRange`) rather
+  than refitted every draw, and the statistics line is drawn double-buffered and only grows at a width, as both
+  flickered at the 10 Hz redraw.
+- **Command Center.** `Controls/CommandCenter` (the Status tab's Command Center button, one window at a time) is a
+  grid of `MAVLinkFieldGraph`s made removable and titled: each follows a MAVLink field as the inspector's does, or a
+  Status value (`FollowStatus`: `Utilities/StatusValues` reads `CurrentState`'s number and yes/no properties 20 times
+  a second). `Controls/CommandCenterPicker` lists both, the fields of the messages each system and component has sent
+  (`MAVState.packetspersecond`). The columns (`Utilities/CommandCenterGrid`, nearest 5:3 per graph; an even count
+  only into columns that divide it, an odd one's short last row sharing its width) and the remembered list
+  (`Utilities/CommandCenterGraph`, one setting) are pure, tested in `MissionPlannerTests/Utilities/CommandCenterTests.cs`.
 - **Commits.** Messages carry no AI attribution trailers. Do not commit or push unless asked.

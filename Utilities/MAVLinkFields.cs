@@ -4,6 +4,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace MissionPlanner.Utilities
@@ -140,6 +141,26 @@ namespace MissionPlanner.Utilities
             if (name == compid.ToString(CultureInfo.InvariantCulture))
                 return "";
             return name.StartsWith("MAV_COMP_ID_", StringComparison.Ordinal) ? name.Substring(12) : name;
+        }
+
+        /// <summary>
+        /// Whether the field can be graphed, from its type: a number, or an array of numbers no longer than
+        /// <see cref="MaxSeries"/> (by its declared size; one without a size is taken to be short enough).
+        /// </summary>
+        public static bool IsGraphable(FieldInfo field)
+        {
+            if (IsText(field))
+                return false;
+
+            var type = field.FieldType;
+            if (!type.IsArray)
+                return IsNumber(type);
+            if (!IsNumber(type.GetElementType()))
+                return false;
+
+            var size = field.GetCustomAttributes(typeof(MarshalAsAttribute), false).OfType<MarshalAsAttribute>()
+                .FirstOrDefault()?.SizeConst ?? 0;
+            return size <= MaxSeries;
         }
 
         private static bool IsNumber(Type type)

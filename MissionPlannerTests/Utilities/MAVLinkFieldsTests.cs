@@ -25,6 +25,15 @@ namespace MissionPlanner.Utilities.Tests
         }
 
         [TestMethod]
+        public void WhatCanBeGraphedIsKnownFromTheFieldsType()
+        {
+            Assert.IsTrue(MAVLinkFields.IsGraphable(Field<MAVLink.mavlink_attitude_t>("roll")));
+            Assert.IsTrue(MAVLinkFields.IsGraphable(Field<MAVLink.mavlink_esc_telemetry_1_to_4_t>("temperature")));
+            Assert.IsFalse(MAVLinkFields.IsGraphable(Field<MAVLink.mavlink_param_value_t>("param_id")));
+            Assert.IsFalse(MAVLinkFields.IsGraphable(Field<MAVLink.mavlink_file_transfer_protocol_t>("payload")));
+        }
+
+        [TestMethod]
         public void TextIsReadToItsEndAndNotGraphed()
         {
             var id = new byte[16];

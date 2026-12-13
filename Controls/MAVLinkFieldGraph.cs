@@ -14,8 +14,8 @@ using Label = System.Windows.Forms.Label;
 namespace MissionPlanner.Controls
 {
     /// <summary>
-    /// A live graph of one MAVLink field (<see cref="MAVLinkFieldKey"/>): its last <see cref="Points"/> values, a line
-    /// per element of an array field. Its tools: Smooth (a moving average drawn over the readings), Best fit (the
+    /// A live graph of one MAVLink field (<see cref="MAVLinkFieldKey"/>), or of a Status value (<see cref="StatusValues"/>,
+    /// sampled 20 times a second): its last <see cref="Points"/> values, a line per element of an array field. Its tools: Smooth (a moving average drawn over the readings), Best fit (the
     /// straight line through them, with its slope), Derivative (the rate of change in place of the value), the
     /// statistics of what is shown under it, and Save Data As CSV on its right-click menu. The MAVLink Inspector shows
     /// the selected field in one and pops it out into a <see cref="MAVLinkGraphWindow"/>. Values arrive on the link's
@@ -58,6 +58,33 @@ namespace MissionPlanner.Controls
         {
         }
 
+        // The statistics under the graph, drawn double-buffered: a Label clears and repaints itself each time its text
+        // changes, ten times a second, which flickers.
+        private sealed class StatsLabel : Control
+        {
+            public const TextFormatFlags Flags = TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix;
+
+            public StatsLabel()
+            {
+                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                         ControlStyles.UserPaint | ControlStyles.ResizeRedraw, true);
+            }
+
+            protected override void OnTextChanged(EventArgs e)
+            {
+                base.OnTextChanged(e);
+                Invalidate();
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                e.Graphics.Clear(BackColor);
+                var text = new Rectangle(Padding.Left, Padding.Top, Math.Max(0, Width - Padding.Horizontal),
+                    Math.Max(0, Height - Padding.Vertical));
+                TextRenderer.DrawText(e.Graphics, Text, Font, text, ForeColor, Flags);
+            }
+        }
+
         // a line's curves: its readings, and when they're on, their moving average and line of best fit
         private class Series
         {
@@ -70,7 +97,14 @@ namespace MissionPlanner.Controls
         private readonly ComboBox _smooth;
         private readonly CheckBox _bestFit;
         private readonly CheckBox _derivative;
-        private readonly Label _stats;
+        private readonly StatsLabel _stats;
+
+        // the width the statistics' height was found at: at it, the height only grows (SizeStats)
+        private int _statsWidth;
+
+        // the value axis's range as held (HoldValueRange), while _yHeld
+        private bool _yHeld;
+        private double _yMin, _yMax;
         private readonly ToolTip _tips = new ToolTip();
         private readonly Timer _timer;
         private readonly object _lock = new object();
@@ -89,7 +123,16 @@ namespace MissionPlanner.Controls
 
         private MAVLinkInterface _mav;
         private volatile MAVLinkFieldKey _key;
+        // or the Status value it samples, on _sampler
+        private volatile string _status;
+        private readonly Timer _sampler;
         private volatile int _capacity;
+
+        // its lines' and file's names and its values' units, from the field or the Status value
+        private string _name = "";
+        private string _fileName = "";
+        private string _units = "";
+        private readonly Label _title;
         private bool _changed;
 
         /// <summary>Pop out was clicked.</summary>
@@ -98,11 +141,20 @@ namespace MissionPlanner.Controls
         /// <summary>The user set <see cref="Points"/>.</summary>
         public event EventHandler PointsChanged;
 
+        /// <summary>Remove was clicked (a graph made removable, the Command Center's).</summary>
+        public event EventHandler RemoveClicked;
+
         /// <param name="popOut">
         /// Whether its row of tools, over the graph, has a Pop out button too (the inspector's graph; a popped-out one
         /// has none).
         /// </param>
-        public MAVLinkFieldGraph(bool popOut)
+        public MAVLinkFieldGraph(bool popOut) : this(popOut, false)
+        {
+        }
+
+        /// <param name="popOut">Whether its row of tools has a Pop out button.</param>
+        /// <param name="removable">Whether its row of tools ends in a Remove button (<see cref="RemoveClicked"/>).</param>
+        public MAVLinkFieldGraph(bool popOut, bool removable)
         {
             _capacity = SavedPoints;
 
@@ -124,7 +176,7 @@ namespace MissionPlanner.Controls
             _zg.ContextMenuBuilder += AddMenuItems;
 
             // the statistics of what is shown, a row per line
-            _stats = new Label {Dock = DockStyle.Bottom, AutoSize = false, Height = 0, Padding = new Padding(6, 2, 6, 4)};
+            _stats = new StatsLabel {Dock = DockStyle.Bottom, Height = 0, Padding = new Padding(6, 2, 6, 4)};
             _stats.Resize += (s, e) => SizeStats();
 
             var tips = _tips;
@@ -164,7 +216,12 @@ namespace MissionPlanner.Controls
                 "Its slope, the change per second, is in the statistics under the graph.");
 
             _derivative = new CheckBox {Text = "Derivative", AutoSize = true, Margin = new Padding(0, 6, 12, 0)};
-            _derivative.CheckedChanged += (s, e) => _changed = true;
+            _derivative.CheckedChanged += (s, e) =>
+            {
+                // other numbers: the value axis fits them afresh
+                _yHeld = false;
+                _changed = true;
+            };
             tips.SetToolTip(_derivative, "Graphs how fast the value changes, per second, in place of the value.");
 
             var points = new NumericUpDown
@@ -193,6 +250,15 @@ namespace MissionPlanner.Controls
                 WrapContents = true,
                 Padding = new Padding(6, 0, 6, 3)
             };
+            // the Title, when it has one
+            _title = new Label
+            {
+                AutoSize = true,
+                Font = new Font(Font, FontStyle.Bold),
+                Margin = new Padding(0, 7, 14, 0),
+                Visible = false
+            };
+            tools.Controls.Add(_title);
             tools.Controls.Add(new Label {Text = "Smooth", AutoSize = true, Margin = new Padding(0, 7, 0, 0)});
             tools.Controls.Add(_smooth);
             tools.Controls.Add(_bestFit);
@@ -206,6 +272,14 @@ namespace MissionPlanner.Controls
                 tools.Controls.Add(button);
             }
 
+            if (removable)
+            {
+                var remove = new MyButton {Text = "Remove", Width = 70, Height = 24, Margin = new Padding(0, 3, 0, 0)};
+                remove.Click += (s, e) => RemoveClicked?.Invoke(this, EventArgs.Empty);
+                tips.SetToolTip(remove, "Removes this from the window.");
+                tools.Controls.Add(remove);
+            }
+
             // the graph fills what the tools and statistics leave
             Controls.Add(_zg);
             Controls.Add(_stats);
@@ -213,10 +287,33 @@ namespace MissionPlanner.Controls
 
             _timer = new Timer {Interval = 100};
             _timer.Tick += (s, e) => Draw();
+
+            _sampler = new Timer {Interval = 50};
+            _sampler.Tick += (s, e) => SampleStatus();
         }
 
-        /// <summary>The field it follows, or null.</summary>
+        /// <summary>The field it follows, or null (none, or a Status value).</summary>
         public MAVLinkFieldKey Key => _key;
+
+        /// <summary>The Status value it follows, or null.</summary>
+        public string Status => _status;
+
+        /// <summary>A name at the start of its row of tools, or "" for none.</summary>
+        public string Title
+        {
+            get => _title.Text;
+            set
+            {
+                _title.Text = value ?? "";
+                _title.Visible = _title.Text.Length > 0;
+            }
+        }
+
+        /// <summary>The Title's tooltip.</summary>
+        public string TitleTip
+        {
+            set => _tips.SetToolTip(_title, value ?? "");
+        }
 
         /// <summary>How many points it keeps; setting it remembers it (<see cref="SavedPoints"/>).</summary>
         public int Points
@@ -250,6 +347,9 @@ namespace MissionPlanner.Controls
 
             // the lines take their names from the key
             _key = key;
+            _name = key.Field.Name;
+            _fileName = key.Name;
+            _units = MAVLinkFields.Units(key.Field);
             foreach (var sample in seed)
                 _samples.Enqueue(sample);
             while (_samples.Count > _capacity)
@@ -260,6 +360,43 @@ namespace MissionPlanner.Controls
             mav.OnPacketReceived += OnPacket;
             mav.OnPacketSent += OnPacket;
             _timer.Start();
+        }
+
+        /// <summary>
+        /// Follows a Status value (<see cref="StatusValues"/>) of the vehicle selected, read 20 times a second, starting
+        /// with no readings.
+        /// </summary>
+        public void FollowStatus(string name)
+        {
+            Stop();
+
+            _status = name;
+            _name = name;
+            _fileName = "Status." + name;
+            _units = StatusValues.Units(MainV2.comPort?.MAV?.cs, name);
+            Redraw();
+
+            _sampler.Start();
+            _timer.Start();
+        }
+
+        // the Status value's reading now, to draw with the rest
+        private void SampleStatus()
+        {
+            var name = _status;
+            if (name == null)
+                return;
+
+            var value = StatusValues.Read(MainV2.comPort?.MAV?.cs, name);
+            if (!value.HasValue)
+                return;
+
+            lock (_lock)
+            {
+                _pending.Add(new Sample {Time = DateTime.Now, Values = new[] {value.Value}});
+                if (_pending.Count > _capacity * 2)
+                    _pending.RemoveRange(0, _pending.Count - _capacity);
+            }
         }
 
         /// <summary>Stops following, and clears the graph.</summary>
@@ -273,6 +410,10 @@ namespace MissionPlanner.Controls
             }
 
             _key = null;
+            _status = null;
+            _yHeld = false;
+            _statsWidth = 0;
+            _sampler.Stop();
             _timer.Stop();
             lock (_lock)
                 _pending.Clear();
@@ -357,7 +498,6 @@ namespace MissionPlanner.Controls
         {
             Style();
 
-            var key = _key;
             int n = _samples.Count;
             int lines = 0;
             foreach (var sample in _samples)
@@ -385,7 +525,7 @@ namespace MissionPlanner.Controls
 
             var window = SmoothWindows[Math.Max(0, _smooth.SelectedIndex)];
             var derivative = _derivative.Checked;
-            MakeCurves(key, lines, window > 1, _bestFit.Checked);
+            MakeCurves(lines, window > 1, _bestFit.Checked);
 
             var rows = new List<string>();
             for (int j = 0; j < lines; j++)
@@ -430,7 +570,7 @@ namespace MissionPlanner.Controls
             SizeStats();
 
             var pane = _zg.GraphPane;
-            var units = key == null ? "" : MAVLinkFields.Units(key.Field);
+            var units = _units;
             if (derivative)
                 units = units.Length > 0 ? units + "/s" : "per second";
             pane.YAxis.Title.Text = units;
@@ -438,6 +578,8 @@ namespace MissionPlanner.Controls
 
             FitAxes(n);
             _zg.AxisChange();
+            if (HoldValueRange())
+                _zg.AxisChange();
             _zg.Invalidate();
         }
 
@@ -481,7 +623,7 @@ namespace MissionPlanner.Controls
         }
 
         // the curves for the lines and the tools, made again only when those change
-        private void MakeCurves(MAVLinkFieldKey key, int lines, bool smooth, bool fit)
+        private void MakeCurves(int lines, bool smooth, bool fit)
         {
             if (_series.Count == lines && _seriesSmooth == smooth && _seriesFit == fit)
                 return;
@@ -498,7 +640,7 @@ namespace MissionPlanner.Controls
             for (int j = 0; j < lines; j++)
             {
                 var color = lines > 1 ? Palette[j % Palette.Length] : MapButton.Accent;
-                var name = key == null ? "" : lines > 1 ? key.Field.Name + "[" + j + "]" : key.Field.Name;
+                var name = _name.Length == 0 ? "" : lines > 1 ? _name + "[" + j + "]" : _name;
                 var series = new Series();
 
                 // the legend names the line drawn in full: the average, when there is one
@@ -570,11 +712,48 @@ namespace MissionPlanner.Controls
             {
                 var width = Math.Max(1, _stats.Width - _stats.Padding.Horizontal);
                 height = TextRenderer.MeasureText(_stats.Text, _stats.Font, new Size(width, int.MaxValue),
-                    TextFormatFlags.WordBreak).Height + _stats.Padding.Vertical;
+                    StatsLabel.Flags).Height + _stats.Padding.Vertical;
+
+                // At the same width it only grows: numbers changing length wrap the rows differently, and a height
+                // that came and went with them would move the whole graph. A new width or a new start measures afresh.
+                if (_stats.Width == _statsWidth)
+                    height = Math.Max(height, _stats.Height);
             }
 
+            _statsWidth = _stats.Width;
             if (_stats.Height != height)
                 _stats.Height = height;
+        }
+
+        /// <summary>
+        /// The value axis held steady (<see cref="SeriesAnalysis.HoldRange"/>) rather than refitted to every reading,
+        /// whose ends, and the labels at them, would jump as readings cross its steps. Called after the automatic fit;
+        /// true when it set the range, for the axis to be worked out again. Not while zoomed in.
+        /// </summary>
+        private bool HoldValueRange()
+        {
+            var pane = _zg.GraphPane;
+            var scale = pane.YAxis.Scale;
+            if (pane.ZoomStack.Count > 0 || !SeriesAnalysis.IsReal(scale.Min) || !SeriesAnalysis.IsReal(scale.Max) ||
+                scale.Max <= scale.Min)
+            {
+                _yHeld = false;
+                return false;
+            }
+
+            var held = _yHeld
+                ? SeriesAnalysis.HoldRange(_yMin, _yMax, scale.Min, scale.Max)
+                : (Min: scale.Min, Max: scale.Max);
+            _yHeld = true;
+            _yMin = held.Min;
+            _yMax = held.Max;
+            if (held.Min == scale.Min && held.Max == scale.Max)
+                return false;
+
+            // set for this draw; the next one fits automatically again first (FitAxes)
+            scale.Min = held.Min;
+            scale.Max = held.Max;
+            return true;
         }
 
         // The values' axis fitted to them, and the time axis from the first reading to the last, with no space before
@@ -603,19 +782,19 @@ namespace MissionPlanner.Controls
             ZedGraphControl.ContextMenuObjectState state)
         {
             menu.Items.Add(new ToolStripMenuItem("Save Data As CSV...", null, (s, e) => SaveCsv())
-                {Enabled = _key != null && _samples.Count > 0});
+                {Enabled = _name.Length > 0 && _samples.Count > 0});
         }
 
         // the readings the graph holds, as received (not smoothed or derived), to a CSV file the user picks
         private void SaveCsv()
         {
-            var key = _key;
+            var lineName = _name;
             var samples = Samples();
-            if (key == null || samples.Count == 0)
+            if (lineName.Length == 0 || samples.Count == 0)
                 return;
 
             var invalid = Path.GetInvalidFileNameChars();
-            var name = new string(key.Name.Select(c => invalid.Contains(c) ? '_' : c).ToArray());
+            var name = new string(_fileName.Select(c => invalid.Contains(c) ? '_' : c).ToArray());
             using (var dialog = new SaveFileDialog
                    {
                        Filter = "CSV files (*.csv)|*.csv",
@@ -628,7 +807,7 @@ namespace MissionPlanner.Controls
 
                 try
                 {
-                    File.WriteAllText(dialog.FileName, Csv(key, samples));
+                    File.WriteAllText(dialog.FileName, Csv(lineName, samples));
                 }
                 catch (Exception ex)
                 {
@@ -638,12 +817,12 @@ namespace MissionPlanner.Controls
         }
 
         // the time, then a column per line
-        private static string Csv(MAVLinkFieldKey key, List<Sample> samples)
+        private static string Csv(string name, List<Sample> samples)
         {
             var lines = samples.Max(a => a.Values.Length);
             var text = new StringBuilder("time");
             for (int j = 0; j < lines; j++)
-                text.Append(',').Append(lines > 1 ? key.Field.Name + "[" + j + "]" : key.Field.Name);
+                text.Append(',').Append(lines > 1 ? name + "[" + j + "]" : name);
             text.AppendLine();
 
             foreach (var sample in samples)
@@ -708,6 +887,7 @@ namespace MissionPlanner.Controls
             {
                 Stop();
                 _timer.Dispose();
+                _sampler.Dispose();
                 _tips.Dispose();
             }
 

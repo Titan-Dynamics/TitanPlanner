@@ -145,6 +145,39 @@ namespace MissionPlanner.Utilities.Tests
         }
 
         [TestMethod]
+        public void TheAxisIsHeldWhileTheReadingsStayInIt()
+        {
+            Assert.AreEqual((10.0, 20.0), SeriesAnalysis.HoldRange(10, 20, 11, 19));
+            Assert.AreEqual((10.0, 20.0), SeriesAnalysis.HoldRange(10, 20, 10, 15));
+        }
+
+        [TestMethod]
+        public void TheAxisWidensForReadingsBeyondIt()
+        {
+            Assert.AreEqual((10.0, 22.0), SeriesAnalysis.HoldRange(10, 20, 12, 22));
+        }
+
+        [TestMethod]
+        public void TheAxisTakesTheReadingsWhenTheyMoveFarAway()
+        {
+            // held and new together would be over twice the new range
+            Assert.AreEqual((100.0, 110.0), SeriesAnalysis.HoldRange(10, 20, 100, 110));
+        }
+
+        [TestMethod]
+        public void TheAxisNarrowsWhenTheReadingsUseUnderHalfOfIt()
+        {
+            Assert.AreEqual((14.0, 16.0), SeriesAnalysis.HoldRange(10, 20, 14, 16));
+        }
+
+        [TestMethod]
+        public void NothingHeldTakesTheReadings()
+        {
+            Assert.AreEqual((1.0, 2.0), SeriesAnalysis.HoldRange(0, 0, 1, 2));
+            Assert.AreEqual((1.0, 2.0), SeriesAnalysis.HoldRange(double.NaN, 5, 1, 2));
+        }
+
+        [TestMethod]
         public void ASummaryOfNothingHasNoValues()
         {
             var summary = SeriesAnalysis.Summarize(new[] {double.NaN}, 1);

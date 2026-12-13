@@ -124,6 +124,29 @@ namespace MissionPlanner.Utilities
             return true;
         }
 
+        /// <summary>
+        /// The range a graph's value axis keeps, given the one it has held (<paramref name="heldMin"/> to
+        /// <paramref name="heldMax"/>) and the one fitted to the readings now (<paramref name="min"/> to
+        /// <paramref name="max"/>): the held one while the readings' fits in it and uses at least half of it, so its ends
+        /// don't move with every reading; the two together when the readings go beyond it (but not more than twice the
+        /// readings' range); else the readings' own. Nothing held (an empty range) takes the readings'.
+        /// </summary>
+        public static (double Min, double Max) HoldRange(double heldMin, double heldMax, double min, double max)
+        {
+            if (!(heldMax > heldMin) || !IsReal(heldMin) || !IsReal(heldMax))
+                return (min, max);
+
+            var span = max - min;
+            if (min < heldMin || max > heldMax)
+            {
+                var low = Math.Min(min, heldMin);
+                var high = Math.Max(max, heldMax);
+                return high - low > 2 * span ? (min, max) : (low, high);
+            }
+
+            return span < 0.5 * (heldMax - heldMin) ? (min, max) : (heldMin, heldMax);
+        }
+
         /// <summary>The real readings summarized; the standard deviation is the sample one (n - 1).</summary>
         public static Summary Summarize(double[] y, int count)
         {
