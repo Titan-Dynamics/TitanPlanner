@@ -350,6 +350,7 @@ Behaviour that differs from upstream because the fork fixed it:
 - The SIMULATION screen keeps its boxes apart at any window size: Options holds its width beside Advanced instead of shrinking to nothing or running into it
 - The Messages tab keeps updating on long flights, keeps your place when scrolled up, and has a right-click **Clear Messages** ([#23](https://github.com/Titan-Dynamics/TitanPlanner/issues/23))
 - Battery monitor calibration handles DroneCAN and other digital monitors: voltage Calc explains they are calibrated on the device, and current Calc scales `BATTx_CURR_MULT` ([#27](https://github.com/Titan-Dynamics/TitanPlanner/issues/27))
+- Telemetry shows the latest reading: battery 1 and 2 voltages (as batteries 3 to 9), vertical speed, the HUD's target altitude and airspeed, and the SiK radio SNR, on the Dashboard, the HUD, the gauges and the Battery Monitor page; upstream blends each reading with the ones before
 - The EKF status window keeps working on long sessions instead of failing with a GDI+ error ([#31](https://github.com/Titan-Dynamics/TitanPlanner/issues/31))
 - SSH (terminal, SCP/SFTP log download, Solo tools) uses SSH.NET 2026, with current key exchanges and ciphers and the `ScpClient` security fixes (upstream PR [#3729](https://github.com/ArduPilot/MissionPlanner/pull/3729))
 - The Actions tab's **Parachute_Release** releases the parachute; upstream's Do_Parachute sends it as Disable, which turns the parachute off until a reboot (upstream PR [#3854](https://github.com/ArduPilot/MissionPlanner/pull/3854))

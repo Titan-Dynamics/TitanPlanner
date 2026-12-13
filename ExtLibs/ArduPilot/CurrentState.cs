@@ -78,12 +78,10 @@ namespace MissionPlanner
         private DateTime _lastcurrent = DateTime.MinValue;
 
         private DateTime _lastcurrent2 = DateTime.MinValue;
-        private float _localsnrdb;
 
         private uint _mode = 99999;
 
         private PointLatLngAlt _base = new PointLatLngAlt();
-        private float _remotesnrdb;
 
         private float _sonarrange;
         private int _rangefinderalt_index = int.MaxValue;
@@ -148,8 +146,6 @@ namespace MissionPlanner
         // for calc of sitl speedup
         internal DateTime lastimutime = DateTime.MinValue;
         private PointLatLngAlt lastpos = new PointLatLngAlt();
-        private DateTime lastremrssi = DateTime.Now;
-        private DateTime lastrssi = DateTime.Now;
 
         private DateTime lastsecondcounter = DateTime.Now;
 
@@ -1130,7 +1126,7 @@ namespace MissionPlanner
                 if (float.IsNaN(_verticalspeed)) _verticalspeed = 0;
                 return _verticalspeed * multiplierspeed;
             }
-            set => _verticalspeed = _verticalspeed * 0.4f + value * 0.6f;
+            set => _verticalspeed = value;
         }
 
         [DisplayText("Vertical Speed (fpm)")][GroupText("Position")] public double verticalspeed_fpm => vz * -3.28084 * 60;
@@ -1187,7 +1183,7 @@ namespace MissionPlanner
             {
                 if (_alt_error == value) return;
                 _alt_error = value;
-                targetalt = targetalt * 0.5f + (float)Math.Round(alt + alt_error, 0) * 0.5f;
+                targetalt = (float)Math.Round(alt + alt_error, 0);
             }
         }
 
@@ -1210,7 +1206,7 @@ namespace MissionPlanner
             {
                 if (_aspd_error == value) return;
                 _aspd_error = value;
-                targetairspeed = targetairspeed * 0.5f + (float)Math.Round(airspeed + aspd_error, 0) * 0.5f;
+                targetairspeed = (float)Math.Round(airspeed + aspd_error, 0);
             }
         }
 
@@ -1378,11 +1374,8 @@ namespace MissionPlanner
         public double battery_voltage
         {
             get => _battery_voltage;
-            set
-            {
-                if (_battery_voltage == 0) _battery_voltage = value;
-                _battery_voltage = value * 0.4f + _battery_voltage * 0.6f;
-            }
+            // the latest reading as the autopilot sends it, as for the other batteries
+            set => _battery_voltage = value;
         }
 
         [GroupText("Battery")]
@@ -1660,11 +1653,8 @@ namespace MissionPlanner
         public double battery_voltage2
         {
             get => _battery_voltage2;
-            set
-            {
-                if (_battery_voltage2 == 0) _battery_voltage2 = value;
-                _battery_voltage2 = value * 0.4f + _battery_voltage2 * 0.6f;
-            }
+            // the latest reading as the autopilot sends it, as for the other batteries
+            set => _battery_voltage2 = value;
         }
 
         [GroupText("Position")]
@@ -2015,30 +2005,12 @@ namespace MissionPlanner
         [GroupText("Telem")]
         [DisplayFieldName("localsnrdb.Field")]
         [DisplayText("Sik Radio snr")]
-        public float localsnrdb
-        {
-            get
-            {
-                if (lastrssi.AddSeconds(1) > DateTime.Now) return _localsnrdb;
-                lastrssi = DateTime.Now;
-                _localsnrdb = (rssi - noise) / 1.9f * 0.5f + _localsnrdb * 0.5f;
-                return _localsnrdb;
-            }
-        }
+        public float localsnrdb => (rssi - noise) / 1.9f;
 
         [GroupText("Telem")]
         [DisplayFieldName("remotesnrdb.Field")]
         [DisplayText("Sik Radio remote snr")]
-        public float remotesnrdb
-        {
-            get
-            {
-                if (lastremrssi.AddSeconds(1) > DateTime.Now) return _remotesnrdb;
-                lastremrssi = DateTime.Now;
-                _remotesnrdb = (remrssi - remnoise) / 1.9f * 0.5f + _remotesnrdb * 0.5f;
-                return _remotesnrdb;
-            }
-        }
+        public float remotesnrdb => (remrssi - remnoise) / 1.9f;
 
         [GroupText("Telem")]
         [DisplayFieldName("DistRSSIRemain.Field")]
