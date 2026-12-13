@@ -422,8 +422,62 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             table.Controls.Add(label33, 0, 4);
             table.Controls.Add(CMB_ratesensors, 1, 4);
 
+            // presets, in Hz for attitude, position, mode/status, RC and sensors
+            var presets = new FlowLayoutPanel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                FlowDirection = FlowDirection.LeftToRight,
+                WrapContents = false,
+                Margin = new Padding(0, 6, 0, 0)
+            };
+            presets.Controls.Add(RatePresetButton("Fast", 4, 4, 4, 4, 4));
+            // CurrentState's defaults
+            presets.Controls.Add(RatePresetButton("Medium", 4, 2, 2, 2, 2));
+            presets.Controls.Add(RatePresetButton("Slow", 2, 1, 1, 0, 1));
+            table.Controls.Add(presets, 0, 5);
+            table.SetColumnSpan(presets, 2);
+
             group.Controls.Add(table);
             return group;
+        }
+
+        private MyButton RatePresetButton(string text, int attitude, int position, int status, int rc, int sensors)
+        {
+            var button = new MyButton {Text = text, AutoSize = true};
+            button.Click += (s, e) => SetRates(attitude, position, status, rc, sensors);
+            return button;
+        }
+
+        // sets the rate boxes, then applies each as choosing it in its box does: saved, and requested of the vehicle
+        private void SetRates(int attitude, int position, int status, int rc, int sensors)
+        {
+            startup = true;
+            try
+            {
+                CMB_rateattitude.Text = attitude.ToString();
+                CMB_rateposition.Text = position.ToString();
+                CMB_ratestatus.Text = status.ToString();
+                CMB_raterc.Text = rc.ToString();
+                CMB_ratesensors.Text = sensors.ToString();
+            }
+            finally
+            {
+                startup = false;
+            }
+
+            try
+            {
+                CMB_rateattitude_SelectedIndexChanged(CMB_rateattitude, EventArgs.Empty);
+                CMB_rateposition_SelectedIndexChanged(CMB_rateposition, EventArgs.Empty);
+                CMB_ratestatus_SelectedIndexChanged(CMB_ratestatus, EventArgs.Empty);
+                CMB_raterc_SelectedIndexChanged(CMB_raterc, EventArgs.Empty);
+                CMB_ratesensors_SelectedIndexChanged(CMB_ratesensors, EventArgs.Empty);
+            }
+            catch (Exception ex)
+            {
+                CustomMessageBox.Show(ex.Message, Strings.ERROR);
+            }
         }
 
         private Control CreateUnitsGroup()
