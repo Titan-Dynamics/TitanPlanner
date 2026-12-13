@@ -1185,6 +1185,10 @@ namespace MissionPlanner.GCSViews
             // the tab built in code, after Params
             tabPages.Insert(tabPages.IndexOf(tabParams) + 1, tabSwarm);
 
+            // Status before Inspector
+            tabPages.Remove(tabStatus);
+            tabPages.Insert(tabPages.IndexOf(tabInspector), tabStatus);
+
             // Remove all tab pages from old control (so controls aren't disposed)
             tabControlactions.TabPages.Clear();
 
@@ -1419,22 +1423,17 @@ namespace MissionPlanner.GCSViews
             if (tabarray.Length == 0)
                 return;
 
-            foreach (var tabname in tabarray)
+            // The tabs it names, in the screen's order: the saved list only says which are shown (Customize Tabs),
+            // and the order it was saved in was the screen's then, so a tab moved since shows where it is now.
+            var shown = new HashSet<string>(tabarray);
+            foreach (TabPage tabPage in TabListOriginal)
             {
-                bool added = false;
-                foreach (TabPage tabPage in TabListOriginal)
+                var tabname = tabPage.Name;
+                if (shown.Contains(tabname) && ((TabListDisplay.ContainsKey(tabname) && TabListDisplay[tabname] == true) || !TabListDisplay.ContainsKey(tabname)))
                 {
-                    if (tabPage.Name == tabname && ((TabListDisplay.ContainsKey(tabname) && TabListDisplay[tabname] == true) || !TabListDisplay.ContainsKey(tabname)))
-                    {
-                        _themedTabStrip.AddTab(tabPage);
-                        log.Debug("add tabControlactions " + tabPage.Name);
-                        added = true;
-                        break;
-                    }
+                    _themedTabStrip.AddTab(tabPage);
+                    log.Debug("add tabControlactions " + tabPage.Name);
                 }
-
-                if(!added)
-                    log.Debug("not added to tabControlactions " + tabname);
             }
         }
 
