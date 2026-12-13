@@ -520,27 +520,24 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             table.Controls.Add(CHK_resetapmonconnect, 1, 2);
             table.SetColumnSpan(CHK_resetapmonconnect, 2);
 
-            table.Controls.Add(CHK_rtsresetesp32, 0, 3);
-            table.SetColumnSpan(CHK_rtsresetesp32, 3);
-
-            table.Controls.Add(CHK_autoconnectusb, 0, 4);
+            table.Controls.Add(CHK_autoconnectusb, 0, 3);
             table.SetColumnSpan(CHK_autoconnectusb, 3);
 
-            table.Controls.Add(CHK_mavdebug, 0, 5);
+            table.Controls.Add(CHK_mavdebug, 0, 4);
             table.SetColumnSpan(CHK_mavdebug, 3);
 
-            table.Controls.Add(chk_norcreceiver, 0, 6);
+            table.Controls.Add(chk_norcreceiver, 0, 5);
             table.SetColumnSpan(chk_norcreceiver, 3);
 
             txt_log_dir.Width = 260;
             txt_log_dir.MaximumSize = new Size(500, txt_log_dir.Height);
             // stretch with the column rather than run into the Browse button when the group is narrower
             txt_log_dir.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-            table.Controls.Add(label3, 0, 7);
-            table.Controls.Add(txt_log_dir, 1, 7);
-            table.Controls.Add(BUT_logdirbrowse, 2, 7);
+            table.Controls.Add(label3, 0, 6);
+            table.Controls.Add(txt_log_dir, 1, 6);
+            table.Controls.Add(BUT_logdirbrowse, 2, 6);
 
-            table.Controls.Add(BUT_Joystick, 0, 8);
+            table.Controls.Add(BUT_Joystick, 0, 7);
             table.SetColumnSpan(BUT_Joystick, 3);
 
             group.Controls.Add(table);
@@ -673,7 +670,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             // setup other config state
             SetCheckboxFromConfig("CHK_resetapmonconnect", CHK_resetapmonconnect);
-            SetCheckboxFromConfig("CHK_rtsresetesp32", CHK_rtsresetesp32);
 
             CMB_rateattitude.Text = MainV2.comPort.MAV.cs.rateattitude.ToString();
             CMB_rateposition.Text = MainV2.comPort.MAV.cs.rateposition.ToString();
@@ -1185,11 +1181,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         }
 
         private void CHK_resetapmonconnect_CheckedChanged(object sender, EventArgs e)
-        {
-            Settings.Instance[((CheckBox)sender).Name] = ((CheckBox)sender).Checked.ToString();
-        }
-
-        private void CHK_rtsresetesp32_CheckedChanged(object sender, EventArgs e)
         {
             Settings.Instance[((CheckBox)sender).Name] = ((CheckBox)sender).Checked.ToString();
         }

@@ -778,7 +778,7 @@ namespace MissionPlanner
             // define default basestream
             comPort.BaseStream = new SerialPort();
             comPort.BaseStream.BaudRate = 57600;
-            ((SerialPort)comPort.BaseStream).espFix = Settings.Instance.GetBoolean("CHK_rtsresetesp32", false);
+            AssertSerialLines(comPort.BaseStream);
 
             _connectionControl = toolStripConnectionControl.ConnectionControl;
             _connectionControl.CMB_baudrate.TextChanged += this.CMB_baudrate_TextChanged;
@@ -1704,7 +1704,7 @@ namespace MissionPlanner
                 if (speechEngine != null) // cancel all pending speech
                     speechEngine.SpeakAsyncCancelAll();
 
-                comPort.BaseStream.DtrEnable = false;
+                // the port drops RTS and then DTR as it closes; DTR alone first would reset an ESP32
                 comPort.Close();
             }
             catch (Exception ex)
@@ -1755,6 +1755,27 @@ namespace MissionPlanner
             this.MenuConnect.Image = global::MissionPlanner.Properties.Resources.light_connect_icon;
         }
 
+        /// <summary>
+        /// A MAVLink serial link opens with DTR and RTS both asserted, as TitanGroundControl's does: equal lines never
+        /// reset an ESP32 (an ELRS transmitter), the port sets them in an order that can't (<see cref="WinSerialPort"/>),
+        /// and a radio with RTS/CTS flow control sees CTS and transmits.
+        /// </summary>
+        private static void AssertSerialLines(ICommsSerial port)
+        {
+            if (!(port is SerialPort))
+                return;
+
+            try
+            {
+                port.DtrEnable = true;
+                port.RtsEnable = true;
+            }
+            catch (Exception ex)
+            {
+                log.Debug(ex);
+            }
+        }
+
         public void doConnect(MAVLinkInterface comPort, string portname, string baud, bool getparams = true, bool showui = true)
         {
             bool skipconnectcheck = false;
@@ -1778,8 +1799,6 @@ namespace MissionPlanner
                         {
                             _connectionControl.CMB_serialport.Text = comPort.BaseStream.PortName;
                             _connectionControl.CMB_baudrate.Text = comPort.BaseStream.BaudRate.ToString();
-                            ((SerialPort)comPort.BaseStream).espFix = Settings.Instance.GetBoolean("CHK_rtsresetesp32", false);
-
                         }
                     });
                     break;
@@ -1845,8 +1864,7 @@ namespace MissionPlanner
                     else
                     {
                         comPort.BaseStream = new SerialPort();
-                        ((SerialPort)comPort.BaseStream).espFix = Settings.Instance.GetBoolean("CHK_rtsresetesp32", false);
-
+                        AssertSerialLines(comPort.BaseStream);
                     }
                     break;
             }
@@ -5486,7 +5504,7 @@ namespace MissionPlanner
                                 port.PortName = matches.Groups[1].Value;
                                 port.BaudRate = int.Parse(matches.Groups[2].Value);
                                 mav.BaseStream = port;
-                                ((SerialPort)mav.BaseStream).espFix = Settings.Instance.GetBoolean("CHK_rtsresetesp32", false);
+                                AssertSerialLines(mav.BaseStream);
                                 mav.BaseStream.Open();
                             }
                             else

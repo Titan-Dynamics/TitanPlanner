@@ -146,10 +146,6 @@ namespace MissionPlanner.Comms
 
         public void Open()
         {
-            if (espFix && _baseport is WinSerialPort)
-            {
-                ((WinSerialPort)_baseport).espFix = true;
-            }
             _baseport.Open();
         }
 
@@ -197,9 +193,6 @@ namespace MissionPlanner.Comms
         {
             _baseport.toggleDTR();
         }
-
-
-        public bool espFix = false;
 
         private static readonly object locker = new object();
 
@@ -486,11 +479,18 @@ namespace MissionPlanner.Comms
         }
     }
 
+    /// <summary>
+    /// A serial port that opens and closes without resetting an ESP32 (an ELRS transmitter, for one). ESP32 boards
+    /// wire DTR and RTS through two transistors to the chip's enable and boot pins, and the native USB ones behave the
+    /// same: the chip is held in reset while RTS is asserted and DTR isn't. While both lines are the same it runs, so
+    /// opening and closing only ever change them in an order that never leaves RTS on its own: DTR is asserted before
+    /// RTS and RTS dropped before DTR. .NET's own open sets DTR off while leaving RTS as the driver had it, and its
+    /// close drops DTR alone, either of which resets the chip when RTS was on.
+    /// </summary>
     public class WinSerialPort : System.IO.Ports.SerialPort, ICommsSerial
     {
         private static readonly ILog log = LogManager.GetLogger(typeof(WinSerialPort));
 
-        public bool espFix = false;
         public WinSerialPort()
         {
         }
@@ -579,12 +579,29 @@ namespace MissionPlanner.Comms
                     throw new Exception("No such device");
 
 
-            if (espFix)
-                base.Handshake = System.IO.Ports.Handshake.RequestToSend;
+            // the lines asked for are set once the port is open, in the order that can't reset an ESP32; a handshake
+            // that drives RTS leaves the lines to the driver
+            bool ownLines = base.Handshake == System.IO.Ports.Handshake.None ||
+                            base.Handshake == System.IO.Ports.Handshake.XOnXOff;
+            bool dtr = base.DtrEnable, rts = base.RtsEnable;
+            if (ownLines)
+            {
+                base.DtrEnable = false;
+                base.RtsEnable = false;
+                SerialLines.Release(PortName);
+            }
 
             try
             {
                 base.Open();
+
+                if (ownLines)
+                {
+                    if (dtr)
+                        base.DtrEnable = true;
+                    if (rts)
+                        base.RtsEnable = true;
+                }
             }
             catch
             {
@@ -598,14 +615,35 @@ namespace MissionPlanner.Comms
 
                 throw;
             }
-            if (espFix)
-                base.Handshake = System.IO.Ports.Handshake.None;
         }
 
         public new void Close()
         {
             log.Info("Closing port " + PortName);
             base.Close();
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            // closing drops DTR alone, which resets an ESP32 if RTS is still on: RTS goes first
+            if (disposing)
+            {
+                try
+                {
+                    if (base.IsOpen && (base.Handshake == System.IO.Ports.Handshake.None ||
+                                        base.Handshake == System.IO.Ports.Handshake.XOnXOff))
+                    {
+                        base.RtsEnable = false;
+                        base.DtrEnable = false;
+                    }
+                }
+                catch (Exception ex)
+                {
+                    log.Debug(ex);
+                }
+            }
+
+            base.Dispose(disposing);
         }
 
         public void toggleDTR()
@@ -642,6 +680,78 @@ namespace MissionPlanner.Comms
 
             Console.WriteLine("toggleDTR done " + IsOpen);
         }
+    }
+
+    /// <summary>
+    /// Puts a Windows COM port's DTR and RTS down before .NET opens it. .NET's open sets DTR off and leaves RTS as the
+    /// driver last had it, so with RTS on (another program's session, or the driver's own state) the open itself would
+    /// reset an ESP32; with both already down it changes nothing. RTS is only dropped while DTR is on.
+    /// </summary>
+    public static class SerialLines
+    {
+        private static readonly ILog log = LogManager.GetLogger(typeof(SerialLines));
+
+        // DCB.Flags: fDtrControl is bits 4-5, fRtsControl bits 12-13
+        private const int DtrShift = 4, RtsShift = 12;
+        private const uint ControlDisable = 0, ControlEnable = 1;
+
+        public static void Release(string portName)
+        {
+            if (Environment.OSVersion.Platform != PlatformID.Win32NT || portName == null ||
+                !portName.StartsWith("COM", StringComparison.OrdinalIgnoreCase))
+                return;
+
+            try
+            {
+                using (var handle = CreateFile(@"\\.\" + portName, unchecked((int)0xC0000000), 0, IntPtr.Zero, 3, 0,
+                           IntPtr.Zero))
+                {
+                    // in use, or not a port: nothing to do, and the open reports it
+                    if (handle.IsInvalid)
+                        return;
+
+                    var dcb = new SerialPortFixer.Dcb { DCBlength = (uint)Marshal.SizeOf(typeof(SerialPortFixer.Dcb)) };
+                    if (!GetCommState(handle, ref dcb))
+                        return;
+
+                    uint dtr = (dcb.Flags >> DtrShift) & 3, rts = (dcb.Flags >> RtsShift) & 3;
+                    if (dtr == ControlDisable && rts == ControlDisable)
+                        return;
+
+                    log.Info($"{portName} releasing DTR ({dtr}) and RTS ({rts}) before open");
+                    if (rts != ControlDisable)
+                    {
+                        // DTR up first, so dropping RTS never leaves it on its own
+                        SetControl(ref dcb, DtrShift, ControlEnable);
+                        SetCommState(handle, ref dcb);
+                        SetControl(ref dcb, RtsShift, ControlDisable);
+                        SetCommState(handle, ref dcb);
+                    }
+
+                    SetControl(ref dcb, DtrShift, ControlDisable);
+                    SetCommState(handle, ref dcb);
+                }
+            }
+            catch (Exception ex)
+            {
+                log.Debug(ex);
+            }
+        }
+
+        private static void SetControl(ref SerialPortFixer.Dcb dcb, int shift, uint value)
+        {
+            dcb.Flags = (dcb.Flags & ~(3u << shift)) | (value << shift);
+        }
+
+        [DllImport("kernel32.dll", CharSet = CharSet.Auto, SetLastError = true)]
+        private static extern SafeFileHandle CreateFile(string lpFileName, int dwDesiredAccess, int dwShareMode,
+            IntPtr securityAttrs, int dwCreationDisposition, int dwFlagsAndAttributes, IntPtr hTemplateFile);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool GetCommState(SafeFileHandle hFile, ref SerialPortFixer.Dcb lpDcb);
+
+        [DllImport("kernel32.dll", SetLastError = true)]
+        private static extern bool SetCommState(SafeFileHandle hFile, ref SerialPortFixer.Dcb lpDcb);
     }
 
     public sealed class SerialPortFixer : IDisposable
@@ -816,7 +926,7 @@ namespace MissionPlanner.Comms
         [StructLayout(LayoutKind.Sequential)]
         public struct Dcb
         {
-            public readonly uint DCBlength;
+            public uint DCBlength;
             public readonly uint BaudRate;
             public uint Flags;
             public readonly ushort wReserved;

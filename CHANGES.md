@@ -177,7 +177,7 @@ A dedicated USB auto-connect path with VID coverage for all common flight contro
 The connect corner's port list follows serial ports as they are plugged in and out, and is read again each time it opens and closes. The ports and their names are read in the background, so the list never holds up the window: an open list takes the ports that come and loses those that go without moving the pick, and names fill in as they are found. Each port shows its device's name, including USB serial devices Windows' serial port list leaves out (most flight controllers), and a device later given the same port is named afresh.
 
 ## ELRS
-ELRS airport support added.
+ELRS airport support added. Connecting to and disconnecting from an ESP32 device over USB serial (an ELRS transmitter, for one) never resets it: a link opens with DTR and RTS both asserted, changed in an order that can't reset the chip, and they are dropped RTS first on close.
 
 ---
 
