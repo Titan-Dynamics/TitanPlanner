@@ -182,6 +182,9 @@ namespace MissionPlanner.GCSViews
 
             // the fixed wing autoland sequences' landing boxes, handles and panel
             InitAutoland();
+
+            // Insert Wp > Dynamic placement
+            InitDynamicPlacement();
 #endif
 
             MainMap.MapScaleInfoEnabled = false;
@@ -7797,6 +7800,8 @@ Column 1: Field type (RALLY is the only one at the moment -- may have RALLY_LAND
             MouseDownStartLocal = e.Location;
 
 #if !LIB
+            if (DynamicPlacementMouseDown(e))
+                return;
             if (AutolandMouseDown(e))
                 return;
 #endif
@@ -7832,6 +7837,10 @@ Column 1: Field type (RALLY is the only one at the moment -- may have RALLY_LAND
 
         private void MainMap_MouseMove(object sender, MouseEventArgs e)
         {
+#if !LIB
+            if (DynamicPlacementMouseMove(e))
+                return;
+#endif
             PointLatLng point = MainMap.FromLocalToLatLng(e.X, e.Y);
 
             if (MouseDownStart == point)
@@ -8022,6 +8031,11 @@ Column 1: Field type (RALLY is the only one at the moment -- may have RALLY_LAND
                 isMouseClickOffMenu = false;
                 return;
             }
+
+#if !LIB
+            if (DynamicPlacementMouseUp(e))
+                return;
+#endif
 
             // check if the mouse up happend over our button
             if (polyicon.Rectangle.Contains(e.Location))
