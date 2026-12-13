@@ -281,5 +281,8 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   graphed at once in a `MAVLinkFieldGraph`. A TreeView can't hide nodes, so it keeps every node it has made and the
   search rebuilds the tree from them (`Rebuild`), keeping what was open and the selection. A graph follows its field on the link itself and draws on a timer;
   `MAVLinkGraphWindow` holds a popped-out one, unowned so it outlives the inspector. Field values, units and the numbers
-  to graph are `Utilities/MAVLinkFields`, tested in `MissionPlannerTests/Utilities/MAVLinkFieldsTests.cs`.
+  to graph are `Utilities/MAVLinkFields`, tested in `MissionPlannerTests/Utilities/MAVLinkFieldsTests.cs`. The graph
+  redraws its curves from the readings it keeps on each draw (reusing its arrays and points), so Smooth, Best fit and
+  Derivative apply to all of them; that math and the statistics are `Utilities/SeriesAnalysis`, tested in
+  `MissionPlannerTests/Utilities/SeriesAnalysisTests.cs`.
 - **Commits.** Messages carry no AI attribution trailers. Do not commit or push unless asked.

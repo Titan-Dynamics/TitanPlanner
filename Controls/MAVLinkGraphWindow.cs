@@ -15,7 +15,9 @@ namespace MissionPlanner.Controls
     {
         private readonly MAVLinkFieldGraph _graph;
 
-        public MAVLinkGraphWindow(MAVLinkInterface mav, MAVLinkFieldKey key, IEnumerable<MAVLinkFieldGraph.Sample> seed)
+        /// <param name="derivative">Whether it starts graphing the rate of change, as the graph it came from was.</param>
+        public MAVLinkGraphWindow(MAVLinkInterface mav, MAVLinkFieldKey key, IEnumerable<MAVLinkFieldGraph.Sample> seed,
+            bool derivative = false)
         {
             Text = key.Title;
             ClientSize = new Size(720, 400);
@@ -24,8 +26,8 @@ namespace MissionPlanner.Controls
             ShowInTaskbar = true;
             Icon = MainV2.instance?.Icon;
 
-            // its own Points box, as the window's title names the field
-            _graph = new MAVLinkFieldGraph(true) {Dock = DockStyle.Fill};
+            // its own tools, and nothing to pop out to; Smooth, Best fit and Points are as last set
+            _graph = new MAVLinkFieldGraph(false) {Dock = DockStyle.Fill, Derivative = derivative};
             Controls.Add(_graph);
 
             ThemeManager.ApplyThemeTo(this);
