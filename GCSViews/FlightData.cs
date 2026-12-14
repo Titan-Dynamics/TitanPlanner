@@ -422,6 +422,9 @@ namespace MissionPlanner.GCSViews
         // the tabs being put on their sides again (ArrangeTabs), changes that aren't the user's
         private bool _arrangingTabs;
 
+        // the DATA map's zoom at first, at the field the SITL tab starts at: about 2 km across
+        private const double FirstMapZoom = 16;
+
         // Split ratio persistence
         private const double MinSplitRatio = 0.2;
         private const string SettingsKeyMainH = "Split.MainH";
@@ -1105,30 +1108,29 @@ namespace MissionPlanner.GCSViews
             CustomWarning.defaultsrc = MainV2.comPort.MAV.cs;
             MissionPlanner.Controls.PreFlight.CheckListItem.defaultsrc = MainV2.comPort.MAV.cs;
 
-            if (Settings.Instance["maplast_lat"] != "")
+            // The map where it was left (Deactivate keeps it, and the PLAN map takes it from there). At first, with
+            // nothing kept (or 0,0, from before there was a position), at Apollo XI Field, where the SITL tab starts.
+            try
             {
-                try
+                double lat = Settings.Instance.GetDouble("maplast_lat"), lng = Settings.Instance.GetDouble("maplast_lng");
+                double zoom;
+                if (lat != 0 || lng != 0)
                 {
-                    gMapControl1.Position = new PointLatLng(Settings.Instance.GetDouble("maplast_lat"),
-                        Settings.Instance.GetDouble("maplast_lng"));
-                    if (Math.Round(Settings.Instance.GetDouble("maplast_lat"), 1) == 0)
-                    {
-                        // no zoom in
-                        Zoomlevel.Value = 3;
-                        TRK_zoom.Value = 3;
-                    }
-                    else
-                    {
-                        var zoom = Settings.Instance.GetFloat("maplast_zoom");
-                        if (Zoomlevel.Maximum < (decimal) zoom)
-                            zoom = (float) Zoomlevel.Maximum;
-                        Zoomlevel.Value = (decimal) zoom;
-                        TRK_zoom.Value = (float) Zoomlevel.Value;
-                    }
+                    gMapControl1.Position = new PointLatLng(lat, lng);
+                    zoom = Settings.Instance.GetDouble("maplast_zoom", FirstMapZoom);
                 }
-                catch
+                else
                 {
+                    gMapControl1.Position = new PointLatLng(SITL.ApolloXIFieldLocation.Lat, SITL.ApolloXIFieldLocation.Lng);
+                    zoom = FirstMapZoom;
                 }
+
+                zoom = Math.Max((double) Zoomlevel.Minimum, Math.Min((double) Zoomlevel.Maximum, zoom));
+                Zoomlevel.Value = (decimal) zoom;
+                TRK_zoom.Value = (float) Zoomlevel.Value;
+            }
+            catch
+            {
             }
 
             // update tabs displayed

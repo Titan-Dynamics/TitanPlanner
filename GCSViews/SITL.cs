@@ -28,8 +28,8 @@ namespace MissionPlanner.GCSViews
     {
         internal static readonly ILog log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);
 
-        // Default Woodley location (always available)
-        private static readonly SITLLocation WoodleyLocation = new SITLLocation("Woodley", 34.174424, -118.480992, 324);
+        // Default Apollo XI Field location (always available), where the DATA map starts too
+        public static readonly SITLLocation ApolloXIFieldLocation = new SITLLocation("Apollo XI Field", 34.174424, -118.480992, 324);
 
         // List of saved locations
         private List<SITLLocation> _savedLocations = new List<SITLLocation>();
@@ -220,14 +220,14 @@ namespace MissionPlanner.GCSViews
         }
 
         /// <summary>
-        /// Populates the location dropdown with Woodley (default) and saved locations
+        /// Populates the location dropdown with Apollo XI Field (default) and saved locations
         /// </summary>
         private void PopulateLocationDropdown()
         {
             cmb_location.Items.Clear();
 
-            // Always add Woodley as first option (default)
-            cmb_location.Items.Add(WoodleyLocation);
+            // Always add Apollo XI Field as first option (default)
+            cmb_location.Items.Add(ApolloXIFieldLocation);
 
             // Add saved locations
             foreach (var loc in _savedLocations)
@@ -235,7 +235,7 @@ namespace MissionPlanner.GCSViews
                 cmb_location.Items.Add(loc);
             }
 
-            // Select Woodley by default
+            // Select Apollo XI Field by default
             cmb_location.SelectedIndex = 0;
         }
 
@@ -318,10 +318,10 @@ namespace MissionPlanner.GCSViews
                 return;
             }
 
-            // Don't allow overwriting Woodley
-            if (locationName.Equals("Woodley", StringComparison.OrdinalIgnoreCase))
+            // Don't allow overwriting Apollo XI Field
+            if (locationName.Equals("Apollo XI Field", StringComparison.OrdinalIgnoreCase))
             {
-                CustomMessageBox.Show("Cannot overwrite the default Woodley location.", "Invalid Name");
+                CustomMessageBox.Show("Cannot overwrite the default Apollo XI Field location.", "Invalid Name");
                 return;
             }
 
@@ -364,14 +364,14 @@ namespace MissionPlanner.GCSViews
         /// </summary>
         private void removeCustomLoc_Click(object sender, EventArgs e)
         {
-            // Only allow removal if there's more than just Woodley
+            // Only allow removal if there's more than just Apollo XI Field
             if (cmb_location.Items.Count <= 1)
                 return;
 
-            // Don't allow removing Woodley (index 0)
+            // Don't allow removing Apollo XI Field (index 0)
             if (cmb_location.SelectedIndex == 0)
             {
-                CustomMessageBox.Show("Cannot remove the default Woodley location.", "Cannot Remove");
+                CustomMessageBox.Show("Cannot remove the default Apollo XI Field location.", "Cannot Remove");
                 return;
             }
 
@@ -385,7 +385,7 @@ namespace MissionPlanner.GCSViews
                 _savedLocations.RemoveAll(l => l.Name == location.Name);
                 SaveLocations();
 
-                // Refresh dropdown and select Woodley
+                // Refresh dropdown and select Apollo XI Field
                 PopulateLocationDropdown();
                 cmb_location.SelectedIndex = 0;
 
@@ -399,7 +399,7 @@ namespace MissionPlanner.GCSViews
         /// </summary>
         private void UpdateRemoveButtonState()
         {
-            // Disable if only Woodley exists, or if Woodley is selected
+            // Disable if only Apollo XI Field exists, or if Apollo XI Field is selected
             removeCustomLoc.Enabled = cmb_location.Items.Count > 1 && cmb_location.SelectedIndex > 0;
         }
 
@@ -442,8 +442,8 @@ namespace MissionPlanner.GCSViews
             _isInitializing = true;
 
             // Load last selected location from settings
-            string lastLocationName = Settings.Instance.GetString("sitl_last_location", "Woodley");
-            SITLLocation selectedLocation = WoodleyLocation;
+            string lastLocationName = Settings.Instance.GetString("sitl_last_location", "Apollo XI Field");
+            SITLLocation selectedLocation = ApolloXIFieldLocation;
             int selectedIndex = 0;
 
             for (int i = 0; i < cmb_location.Items.Count; i++)
