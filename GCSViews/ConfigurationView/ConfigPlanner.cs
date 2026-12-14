@@ -26,6 +26,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         private GroupColumnsPanel layoutRoot;
         private readonly CheckBox CHK_startFullscreen;
         private readonly CheckBox CHK_paramsOthers;
+        private readonly CheckBox CHK_flightSummary;
 
         public ConfigPlanner()
         {
@@ -49,6 +50,17 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             };
             CHK_paramsOthers.CheckedChanged += (sender, e) =>
                 Settings.Instance[VehicleParamLoader.EnabledSetting] = CHK_paramsOthers.Checked.ToString();
+
+            // the summary after a flight, the same setting as the summary's own Show me again
+            CHK_flightSummary = new CheckBox
+            {
+                Name = "CHK_flightSummary",
+                AutoSize = true,
+                Text = "Show a flight summary on disarm",
+                Checked = FlightTracking.ShowSummary
+            };
+            CHK_flightSummary.CheckedChanged += (sender, e) =>
+                FlightTracking.ShowSummary = CHK_flightSummary.Checked;
 
             InitializeComponent();
             CMB_Layout.Items.Add(DisplayNames.Basic);
@@ -190,7 +202,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             table.SetColumnSpan(CMB_osdcolor, 2);
 
             var options = CreateCheckGrid(1, CHK_beta, CHK_startFullscreen, CHK_Password, CHK_AutoParamCommit,
-                chk_slowMachine, chk_analytics);
+                chk_slowMachine, CHK_flightSummary, chk_analytics);
             options.Margin = new Padding(0, 6, 0, 0);
             table.Controls.Add(options, 0, 4);
             table.SetColumnSpan(options, 3);

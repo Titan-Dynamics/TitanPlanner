@@ -16,7 +16,8 @@ using Newtonsoft.Json;
 namespace MissionPlanner.Utilities
 {
     /// <summary>
-    /// Anonymous usage statistics, sent to PostHog: the screens opened, firmware uploads, timings and exceptions, under
+    /// Anonymous usage statistics, sent to PostHog: the screens opened, firmware uploads, timings, exceptions and the
+    /// app's own events (the vehicles' flights, <c>MissionPlanner.Utilities.FlightTracking</c>), under
     /// the install's random id (<see cref="cid"/>) and without a person profile. They wait in a queue and go in batches
     /// from the thread pool; a failed send is dropped, and nothing is sent while <see cref="OptOut"/> is set.
     /// </summary>
@@ -112,6 +113,27 @@ namespace MissionPlanner.Utilities
                 }
 
                 Capture(string.IsNullOrEmpty(cat) ? "event" : cat, properties);
+            }
+            catch
+            {
+            }
+        }
+
+        /// <summary>
+        /// An event of the app's own by its name, such as vehicle_armed, with its properties: numbers, text, yes or
+        /// no, and lists of them. Nothing in them may say who or where the user is.
+        /// </summary>
+        public static void AddEvent(string name, IDictionary<string, object> properties)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(name))
+                    return;
+
+                Capture(name,
+                    properties == null
+                        ? new Dictionary<string, object>()
+                        : new Dictionary<string, object>(properties));
             }
             catch
             {

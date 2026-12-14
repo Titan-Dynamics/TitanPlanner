@@ -421,6 +421,8 @@ Settings, logs, map tiles, offline maps, elevation data and caches live in `Prog
 - No console window behind the main exe
 - The top menu highlights the screen being shown, including after SITL starts and on connect
 - Anonymous usage statistics (screens opened, firmware uploads, load and flashing times, errors) go to Titan Dynamics through PostHog, in place of upstream's Google Analytics; **Opt out of anonymous statistics** in the Planner settings stops them
+- The statistics include each vehicle's flights, drives and dives, from arming to disarming: the kind of vehicle, firmware, board and frame, the battery, GPS and link as it armed, and the time in the air or under way, distance, height, speeds, battery used, modes flown and any failsafes. They contain no location
+- A summary after each flight, drive or dive of over a minute and 100 m: the time armed and in the air, distance, farthest from home, height, speeds, battery used and voltage, efficiency, modes flown and alerts, in the display's units. **Show a flight summary on disarm** in the Planner settings (on by default) turns it off, as does its own Show me again
 
 ---
 

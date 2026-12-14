@@ -1309,6 +1309,149 @@ namespace MissionPlanner
         [DisplayFieldName("timeInAir.Field")]
         [DisplayText("Time in Air (sec)")][GroupText("Position")] public float timeInAir { get; set; }
 
+        // the flight going on: from the vehicle arming (or being first heard armed) to its disarming
+        private FlightRecord _flight;
+        private DateTime _flightSampled;
+        private bool _heartbeatSeen;
+
+        // the flight is sampled this often for its extremes, and its link is down after this without a packet
+        private static readonly TimeSpan FlightSampleInterval = TimeSpan.FromMilliseconds(200);
+        private static readonly TimeSpan FlightLinkTimeout = TimeSpan.FromSeconds(2);
+
+        /// <summary>
+        /// A vehicle armed, or was first heard armed (<see cref="FlightRecord.ArmedBeforeConnect"/>). Raised on the
+        /// thread that read its heartbeat, for every link, a log playing included.
+        /// </summary>
+        public static event Action<CurrentState, FlightRecord> FlightStarted;
+
+        /// <summary>
+        /// A flight ended, and why: disarmed, disconnected (its link closed or its vehicles cleared) or app_closed.
+        /// </summary>
+        public static event Action<CurrentState, FlightRecord, string> FlightEnded;
+
+        /// <summary>The flight going on, null while disarmed.</summary>
+        public FlightRecord GetFlight()
+        {
+            return _flight;
+        }
+
+        private void StartFlight(bool armedBeforeConnect)
+        {
+            var vehicle = parent == null ? VehicleKind.None : FlightInfo.Classify(parent.aptype);
+            if (vehicle == VehicleKind.None)
+                return;
+
+            var now = DateTime.UtcNow;
+            var flight = new FlightRecord(vehicle, FlightSampleNow(now, true), armedBeforeConnect);
+            _flightSampled = now;
+            _flight = flight;
+
+            try
+            {
+                FlightStarted?.Invoke(this, flight);
+            }
+            catch (Exception ex)
+            {
+                log.Error(ex);
+            }
+        }
+
+        /// <summary>
+        /// Ends the flight going on, if there is one: as the vehicle disarms, or as its link closes or the app does.
+        /// </summary>
+        public void EndFlight(string reason)
+        {
+            var flight = System.Threading.Interlocked.Exchange(ref _flight, null);
+            if (flight == null)
+                return;
+
+            // the state it disarmed in; a link closing or the app leaves the last one
+            if (reason == "disarmed")
+                flight.Add(FlightSampleNow(DateTime.UtcNow, true));
+
+            try
+            {
+                FlightEnded?.Invoke(this, flight, reason);
+            }
+            catch (Exception ex)
+            {
+                log.Error(ex);
+            }
+        }
+
+        /// <summary>The flight's sample, five times a second, as the state is updated (UpdateCurrentSettings).</summary>
+        private void SampleFlight()
+        {
+            var flight = _flight;
+            if (flight == null)
+                return;
+
+            var now = DateTime.UtcNow;
+            if (now - _flightSampled < FlightSampleInterval)
+                return;
+
+            _flightSampled = now;
+            flight.Add(FlightSampleNow(now, parent != null && now - parent.lastvalidpacket < FlightLinkTimeout));
+        }
+
+        /// <summary>
+        /// The state now in SI units, whatever the display's: <see cref="FlightRecord"/> keeps the position only for the
+        /// distance from home.
+        /// </summary>
+        private FlightSample FlightSampleNow(DateTime now, bool linkOk)
+        {
+            var sample = new FlightSample {Time = now, LinkOk = linkOk};
+            if (!linkOk)
+                return sample;
+
+            var dist = multiplierdist != 0 ? multiplierdist : 1;
+            var height = multiplieralt != 0 ? multiplieralt : 1;
+            var speed = multiplierspeed != 0 ? multiplierspeed : 1;
+
+            sample.Mode = mode;
+            sample.Altitude = alt / height;
+            sample.GroundSpeed = groundspeed / speed;
+            sample.AirSpeed = airspeed / speed;
+            sample.ClimbRate = climbrate / speed;
+            sample.HasPosition = lat != 0 || lng != 0;
+            sample.Lat = lat;
+            sample.Lng = lng;
+            sample.Roll = roll;
+            sample.Pitch = pitch;
+            sample.TimeInAir = timeSinceArmInAir;
+            sample.Distance = distTraveled / dist;
+
+            sample.Voltage = battery_voltage;
+            sample.Current = current;
+            sample.Remaining = battery_remaining;
+            sample.UsedMah = battery_usedmah;
+            sample.UsedWh = battery_usedwh;
+
+            // the cells, where the monitor reports them: one without sends the battery's voltage in the first
+            var cells = new[]
+            {
+                battery_cell1, battery_cell2, battery_cell3, battery_cell4, battery_cell5, battery_cell6,
+                battery_cell7, battery_cell8, battery_cell9, battery_cell10, battery_cell11, battery_cell12,
+                battery_cell13, battery_cell14
+            }.Where(v => v > 0).ToList();
+            if (cells.Count >= 2 && cells.All(v => v >= 2 && v <= 5))
+            {
+                sample.Cells = cells.Count;
+                sample.MinCell = cells.Min();
+            }
+
+            sample.GpsFix = (int) gpsstatus;
+            sample.Satellites = (int) satcount;
+            sample.Hdop = gpshdop;
+            sample.Ekf = ekfstatus;
+            sample.Vibration = Math.Max(vibex, Math.Max(vibey, vibez));
+            sample.Clipping = (long) vibeclip0 + vibeclip1 + vibeclip2;
+            sample.LinkQuality = linkqualitygcs;
+            sample.Failsafe = failsafe;
+
+            return sample;
+        }
+
         //Time in Air converted to min.sec format for easier reading
         [DisplayText("Time in Air (min.sec)")]
         [GroupText("Position")]
@@ -3052,6 +3195,10 @@ namespace MissionPlanner
                                     timeSinceArmInAir = 0;
                                 }
 
+                                var wasArmed = armed;
+                                var firstHeartbeat = !_heartbeatSeen;
+                                _heartbeatSeen = true;
+
                                 armed = newarmed;
 
                                 // saftey switch
@@ -3107,9 +3254,29 @@ namespace MissionPlanner
                                 {
                                     log.Error(ex);
                                 }
+
+                                // a flight starts as the vehicle arms (or is first heard armed), with its mode
+                                if (armed && !wasArmed)
+                                    StartFlight(firstHeartbeat);
+                                else if (!armed && wasArmed)
+                                    EndFlight("disarmed");
                             }
                         }
 
+
+                        break;
+                    case (uint)MAVLink.MAVLINK_MSG_ID.STATUSTEXT:
+                        {
+                            // the flight's alerts, from the first part of each text
+                            var flight = _flight;
+                            if (flight != null)
+                            {
+                                var text = mavLinkMessage.ToStructure<MAVLink.mavlink_statustext_t>();
+                                if (text.chunk_seq == 0)
+                                    flight.AddMessage(text.severity,
+                                        Encoding.ASCII.GetString(text.text).TrimEnd('\0'));
+                            }
+                        }
 
                         break;
                     case (uint)MAVLink.MAVLINK_MSG_ID.SYS_STATUS:
@@ -4418,7 +4585,6 @@ namespace MissionPlanner
                     case (uint)MAVLink.MAVLINK_MSG_ID.SENSOR_OFFSETS:
                     case (uint)MAVLink.MAVLINK_MSG_ID.ENCAPSULATED_DATA:
                     case (uint)MAVLink.MAVLINK_MSG_ID.DATA_TRANSMISSION_HANDSHAKE:
-                    case (uint)MAVLink.MAVLINK_MSG_ID.STATUSTEXT:
                     case (uint)MAVLink.MAVLINK_MSG_ID.REQUEST_DATA_STREAM:
                     case (uint)MAVLink.MAVLINK_MSG_ID.ALTITUDE:
                     case (uint)MAVLink.MAVLINK_MSG_ID.DEBUG_VECT:
@@ -4853,6 +5019,8 @@ namespace MissionPlanner
                         if (!gotwind)
                             dowindcalc();
                     }
+
+                    SampleFlight();
 
                     // re-request streams
                     if (!(lastdata.AddSeconds(8) > DateTime.Now) && mavinterface.BaseStream != null &&

@@ -83,6 +83,18 @@ namespace MissionPlanner.Mavlink
 
         public void Clear()
         {
+            // the flights going on end with their vehicles, which a reconnect makes again
+            foreach (var mav in this)
+            {
+                try
+                {
+                    mav.cs.EndFlight("disconnected");
+                }
+                catch
+                {
+                }
+            }
+
             lock (locker)
                 masterlist.Clear();
         }

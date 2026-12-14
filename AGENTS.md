@@ -331,5 +331,19 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   PostHog in batches from the thread pool: `$screen`, `firmware_upload`, `timing` and `$exception` (each distinct one
   once a run, its message without paths, IPs or the user name), person-less under the `guid` setting's id, dropped on
   failure, the last ones given a second at exit. Nothing is sent while `Tracking.OptOut` (Config, Planner's opt-out,
-  `analyticsoptout`) is set, and upstream's changes to its Google Analytics code don't apply here.
+  `analyticsoptout`) is set, and upstream's changes to its Google Analytics code don't apply here. `Tracking.AddEvent`
+  sends the app's own events.
+- **Flights.** `CurrentState` records each vehicle's flight (`GetFlight`, an `ExtLibs/ArduPilot/FlightRecord`) from
+  the heartbeat that arms it (or the first one heard, `ArmedBeforeConnect`) to the one that disarms it, its link's
+  vehicles cleared (`MAVList.Clear`, a reconnect) or a disconnect or exit (`FlightTracking.EndFlights`), and raises
+  `FlightStarted` and `FlightEnded`. `UpdateCurrentSettings` samples it five times a second for the extremes; the time
+  in the air, distance and battery used are what `timeSinceArmInAir`, `distTraveled` and the autopilot's mAh and Wh
+  went up by, counts that start again with a new connection added up. The position is kept only for the distance
+  from home. `Utilities/FlightTracking` turns the events into `vehicle_armed` and `vehicle_disarmed` (linked by
+  `flight_id`; not for a log playing, a vehicle on two links once) and, after one of a minute and 100 m, shows
+  `FlightInfo.SummaryText` in `Common.MessageShowAgain`, whose Show me again is Config, Planner's **Show a flight
+  summary on disarm** (`SHOWAGAIN_FlightSummary`). `FlightInfo` (what the vehicle is, its board without the serial
+  number, a hashed `vehicle_id`, alerts from status texts, the summary's text) and `FlightRecord` are pure, tested
+  with the heartbeats on a link in `MissionPlannerTests/ArduPilot/FlightRecordTests.cs`. Nothing sent may say where a
+  vehicle or the user is.
 - **Commits.** Messages carry no AI attribution trailers. Do not commit or push unless asked.

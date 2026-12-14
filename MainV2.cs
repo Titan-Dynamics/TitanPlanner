@@ -891,6 +891,9 @@ namespace MissionPlanner
 
             MissionPlanner.Utilities.Tracking.cid = new Guid(Settings.Instance["guid"].ToString());
 
+            // the vehicles' flights in the usage statistics
+            FlightTracking.Start();
+
             if (splash != null)
             {
                 this.Text = splash?.Text;
@@ -1708,6 +1711,9 @@ namespace MissionPlanner
             // the background parameter downloads of this link's vehicles stop with it
             VehicleParamLoader.Instance.Reset(comPort);
 
+            // and their flights going on end
+            FlightTracking.EndFlights(comPort, "disconnected");
+
             // Reset auto-connect flag so it can try again on next plug-in
             _usbAutoConnect?.ResetState();
 
@@ -2397,6 +2403,9 @@ namespace MissionPlanner
             base.OnClosing(e);
 
             log.Info("MainV2_FormClosing");
+
+            // the flights going on end before their links close
+            FlightTracking.Stop();
 
             MAVLinkInterface.ParamWritten -= OnParamWritten;
             _paramToastTimer.Stop();
