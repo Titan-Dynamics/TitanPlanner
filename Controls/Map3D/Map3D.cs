@@ -187,17 +187,26 @@ namespace MissionPlanner.Controls
             }
         }
 
-        /// <summary>True when a vehicle is connected and reporting a real position.</summary>
+        /// <summary>
+        /// True when a vehicle is connected, or its telemetry log is playing, and it is reporting a real position.
+        /// </summary>
         private static bool IsVehicleConnected
         {
             get
             {
-                if (MainV2.comPort?.BaseStream?.IsOpen != true)
+                var port = MainV2.comPort;
+                if (port?.BaseStream?.IsOpen != true && port?.logreadmode != true)
                     return false;
                 var loc = MainV2.comPort?.MAV?.cs?.Location;
                 return loc != null && (loc.Lat != 0 || loc.Lng != 0);
             }
         }
+
+        /// <summary>
+        /// Whether the vehicles, their trail and the camera are smoothed between reports: as set, but not while a
+        /// telemetry log plays, which pauses, speeds up and winds, and is drawn as it is, as the 2D map draws it.
+        /// </summary>
+        private bool SmoothMovement => _settings.SmoothMovement && MainV2.comPort?.logreadmode != true;
 
         public void Deactivate()
         {
@@ -425,7 +434,7 @@ namespace MissionPlanner.Controls
 
             var ownPosition = connected ? (cs?.Location ?? _viewCenter) : _viewCenter;
             _adsb.Draw(_lines, _frame, ownPosition, _settings.AdsbCircleSize, _camera.X, _camera.Y, _camera.Z,
-                _settings.FieldOfView, Width, Height, _settings.SmoothMovement, ref terrainProjection, ref _view);
+                _settings.FieldOfView, Width, Height, SmoothMovement, ref terrainProjection, ref _view);
 
             // after the terrain (which hides them behind hills) and traffic (which they veil from behind)
             if (_settings.CloudDensity > 0)
@@ -455,7 +464,7 @@ namespace MissionPlanner.Controls
                 if (_settings.ShowTrail)
                 {
                     var velocity = followed.Feed.Velocity;
-                    followed.Overlay.DrawTrail(_lines, _frame, _vehicle, cs?.armed == true, _settings.SmoothMovement,
+                    followed.Overlay.DrawTrail(_lines, _frame, _vehicle, cs?.armed == true, SmoothMovement,
                         velocity.X, velocity.Y, velocity.Z, ref overlayProjection, ref _view);
                 }
             }

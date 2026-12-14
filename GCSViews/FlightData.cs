@@ -5098,8 +5098,9 @@ namespace MissionPlanner.GCSViews
                             "here");
                     }
 
-                    // update 3D map: every vehicle with a position (disconnected, it follows the 2D map's centre).
-                    // Not while it is hidden: the terrain lookup would load back an SRTM cell the hide just freed.
+                    // update 3D map: every vehicle with a position, on a link or in a log playing, as the 2D map
+                    // (disconnected, it follows the 2D map's centre). Not while it is hidden: the terrain lookup would
+                    // load back an SRTM cell the hide just freed.
                     if (Map3D.instance != null && Map3D.instance.IsActive)
                     {
                         var selectedPort = MainV2.comPort;
@@ -5107,14 +5108,14 @@ namespace MissionPlanner.GCSViews
                         var vehicles = new List<Map3D.VehicleFeed>();
                         foreach (var port in MainV2.Comports.ToArray())
                         {
-                            if (port?.BaseStream?.IsOpen != true)
+                            if (!HasVehicleData(port))
                                 continue;
                             foreach (var MAV in port.MAVlist)
                                 if (MAV != selected)
                                     Add3DMapVehicle(vehicles, MAV);
                         }
 
-                        if (selectedPort.BaseStream?.IsOpen == true && Add3DMapVehicle(vehicles, selected))
+                        if (HasVehicleData(selectedPort) && Add3DMapVehicle(vehicles, selected))
                             Map3D.instance.WPs = selected.wps.Values.Select(a => (Locationwp) a).ToList();
 
                         Map3D.instance.SetVehicles(vehicles);
@@ -6600,7 +6601,7 @@ namespace MissionPlanner.GCSViews
                     QV.Dock = DockStyle.Fill;
                     QV.numberColorBackup = QV.numberColor;
                     QV.number = 0;
-                    QV.IsConnected = MainV2.comPort.BaseStream?.IsOpen == true;
+                    QV.IsConnected = HasVehicleData(MainV2.comPort);
 
                     // Enable drag and drop for rearranging
                     QV.AllowDrop = true;
@@ -8260,7 +8261,7 @@ namespace MissionPlanner.GCSViews
                     copyQV.isGauge = originalQV.isGauge;
                     copyQV.gaugeMin = originalQV.gaugeMin;
                     copyQV.gaugeMax = originalQV.gaugeMax;
-                    copyQV.IsConnected = MainV2.comPort.BaseStream?.IsOpen == true;
+                    copyQV.IsConnected = HasVehicleData(MainV2.comPort);
                     copyQV.Dock = DockStyle.Fill;
                     copyQV.Tag = originalQV.Tag;
 
@@ -8832,9 +8833,16 @@ namespace MissionPlanner.GCSViews
             }
         }
 
+        // whether a port has a vehicle's data coming: an open link, or a telemetry log playing
+        private static bool HasVehicleData(MAVLinkInterface port)
+        {
+            return port != null && (port.BaseStream?.IsOpen == true || port.logreadmode);
+        }
+
+        // the dashboard's values dimmed while no vehicle's data comes, a log playing counting as data
         private void UpdateQuickViewConnectionState()
         {
-            bool isConnected = MainV2.comPort.BaseStream?.IsOpen == true;
+            bool isConnected = HasVehicleData(MainV2.comPort);
 
             foreach (Control ctrl in tableLayoutPanelQuick.Controls)
             {

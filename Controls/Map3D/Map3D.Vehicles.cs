@@ -178,7 +178,7 @@ namespace MissionPlanner.Controls
                     view.Ground = ground;
 
                 view.Tracker.Update(_frame, feed.Position, feed.Time, feed.Velocity, feed.Attitude, view.Ground,
-                    cs.nav_bearing, cs.groundcourse, _settings.SmoothMovement, cs.armed, TailsitterExpect(view),
+                    cs.nav_bearing, cs.groundcourse, SmoothMovement, cs.armed, TailsitterExpect(view),
                     view.HoverAngle);
                 view.Overlay.RecordTrail(_frame, view.Tracker, _settings.ShowTrail, cs.armed);
             }

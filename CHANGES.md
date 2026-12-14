@@ -80,6 +80,7 @@ Terrain streams Google Earth style:
 - **Heading indicators** and dynamic render distance
 - **Trailing flight path** with Kalman-smoothed lines on all axes, curving into the vehicle along its velocity; render gated on stable telemetry
 - **Smooth Movement** setting (on by default): the vehicle's position, altitude and attitude, its trail and ADS-B traffic are carried along between telemetry updates and filtered; off, everything is drawn from the raw telemetry. Disarmed, or when the position jumps more than 100 m, the vehicle and the view go straight to it instead of gliding across the map
+- A telemetry log playing shows in the 3D map as in the 2D map: the vehicle, its trail and mission at the logged positions, unsmoothed, as the log pauses, speeds up and winds
 - **High-altitude rendering** improvements
 
 ## ADS-B in 3D
@@ -239,6 +240,7 @@ Arm/disarm indicator and a clickable GPS status popup with detailed real-time te
 
 ## Display Modes
 - **Gauge display mode** for any dashboard item
+- Values dim while no vehicle's data comes, but not while a telemetry log plays
 - 270° gauges with blinking on out-of-range values
 - Minimum 25% panel sizes enforced
 - Battery `Wh` used, and the instantaneous `mAh/km` and `Wh/km` (the present current and power over the ground speed), available as Quick tab metrics
