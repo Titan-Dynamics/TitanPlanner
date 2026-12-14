@@ -11,9 +11,10 @@ namespace MissionPlanner.Controls
     /// the settings button in the top-left corner (the 3D map's) with the Follow button under it, beside it along the
     /// top the mission's progress while there is a mission (its waypoints on a track filled as far as the vehicle has
     /// come), the zoom down the whole right edge (+ and − in its rounded ends, the level under the +, and a slider
-    /// between), and, when shown, the wind at the bottom left of the zoom (a disc with its speed, and a marker on the
-    /// rim where it blows to). As the map's <see cref="myGMAP.OverlayPanel"/> it takes the mouse over its buttons and
-    /// the zoom, so clicks and drags there don't reach the map.
+    /// between), when shown the wind at the bottom left of the zoom (a disc with its speed, and a marker on the rim
+    /// where it blows to), and the vehicle's position in the bottom-left corner (<see cref="Readout"/>). As the map's
+    /// <see cref="myGMAP.OverlayPanel"/> it takes the mouse over its buttons, the zoom and the position, so clicks and
+    /// drags there don't reach the map.
     /// </summary>
     public sealed class DataMapOverlay : IMapPanel
     {
@@ -23,6 +24,12 @@ namespace MissionPlanner.Controls
         private const int GearSize = 30;
         private const int WindSize = 56;
         private const int ProgressHeight = 22;
+        private const int ReadoutHeight = 24;
+        private const int ReadoutPadding = 10;
+        private const int ReadoutGap = 8;
+
+        /// <summary>How far up from the map's bottom the position reaches, for the scale bar to sit over it.</summary>
+        public const int ReadoutSpace = Margin + ReadoutHeight;
 
         // a calm wind has no direction to show
         private const double Calm = 0.5;
@@ -32,6 +39,10 @@ namespace MissionPlanner.Controls
         private static readonly Font SmallFont = new Font("Segoe UI", 8.25f, FontStyle.Bold);
         private static readonly Font WindFont = new Font("Segoe UI", 11f, FontStyle.Bold);
         private static readonly Font UnitFont = new Font("Segoe UI", 7f);
+        private static readonly Font ReadoutFont = new Font("Segoe UI", 9f);
+        private static readonly Font AttributionFont = new Font("Segoe UI", 7f);
+        // measured and drawn alike, without GDI+'s padding, so the position's parts sit where they were measured
+        private static readonly StringFormat Typographic = StringFormat.GenericTypographic;
         private static readonly Color Fill = MapButton.Glass;
         private static readonly Color Ring = Color.FromArgb(55, 255, 255, 255);
         private static readonly Color Text = Color.FromArgb(235, 236, 240, 245);
@@ -42,6 +53,7 @@ namespace MissionPlanner.Controls
             None,
             Settings,
             Follow,
+            Readout,
             ZoomIn,
             ZoomOut,
             Track
@@ -60,7 +72,7 @@ namespace MissionPlanner.Controls
         private Color _gearAccent;
 
         // where things were last drawn, for the mouse
-        private Rectangle _settings, _follow, _wind, _progressBounds;
+        private Rectangle _settings, _follow, _position, _wind, _progressBounds;
         private Rectangle _zoom, _zoomIn, _zoomOut, _readout, _track;
 
         public DataMapOverlay(myGMAP map, DistanceBar progress)
@@ -75,6 +87,21 @@ namespace MissionPlanner.Controls
 
         /// <summary>The Follow button was clicked.</summary>
         public event EventHandler FollowClicked;
+
+        /// <summary>
+        /// The vehicle's position for the bottom-left corner: a tag in the accent (the coordinate system), the text (the
+        /// position in it) and a note faded after it (the height above home), any of them null to leave out.
+        /// </summary>
+        public Func<(string Tag, string Text, string Note)> Readout { get; set; }
+
+        /// <summary>The position's tooltip.</summary>
+        public string ReadoutToolTip { get; set; }
+
+        /// <summary>The position was clicked.</summary>
+        public event EventHandler ReadoutClicked;
+
+        /// <summary>The position was right-clicked.</summary>
+        public event EventHandler ReadoutRightClicked;
 
         /// <summary>
         /// The wind: the direction it blows from in degrees (as <see cref="CurrentState.wind_dir"/>) and its speed in
@@ -112,6 +139,8 @@ namespace MissionPlanner.Controls
                 DrawProgress(g);
                 DrawWind(g);
                 DrawZoom(g);
+                DrawReadout(g);
+                DrawAttribution(g);
             }
             finally
             {
@@ -221,6 +250,104 @@ namespace MissionPlanner.Controls
 
             using (var brush = new SolidBrush(icon))
                 g.FillEllipse(brush, cx - 2.5f, cy - 2.5f, 5, 5);
+        }
+
+        /// <summary>
+        /// The vehicle's position in the bottom-left corner: a rounded panel with the coordinate system in the accent, the
+        /// position in it and the height faded after it, darker with an accent ring under the pointer. Without the height
+        /// when it doesn't fit beside the wind and the zoom, and not at all when the position doesn't.
+        /// </summary>
+        private void DrawReadout(Graphics g)
+        {
+            _position = Rectangle.Empty;
+            if (Readout == null)
+                return;
+
+            var size = _map.ClientSize;
+            int left = Margin, top = size.Height - Margin - ReadoutHeight;
+            int right = (_wind.IsEmpty ? _zoom.Left : _wind.Left) - Margin;
+            if (right - left < 90 || top < _follow.Bottom + Margin)
+                return;
+
+            var (tag, text, note) = Readout();
+            var parts = new[] {tag, text, note};
+            var fonts = new[] {SmallFont, ReadoutFont, ReadoutFont};
+            var widths = new float[3];
+            for (int i = 0; i < 3; i++)
+                widths[i] = string.IsNullOrEmpty(parts[i]) ? 0 : g.MeasureString(parts[i], fonts[i], PointF.Empty, Typographic).Width;
+
+            Func<float> width = () =>
+            {
+                float total = ReadoutPadding * 2;
+                int count = 0;
+                foreach (var w in widths)
+                {
+                    if (w <= 0)
+                        continue;
+                    total += w;
+                    count++;
+                }
+
+                return count == 0 ? 0 : total + ReadoutGap * (count - 1);
+            };
+
+            // the height left out first, then the whole when it still doesn't fit
+            if (width() > right - left)
+                widths[2] = 0;
+            if (width() <= 0 || width() > right - left)
+                return;
+
+            _position = new Rectangle(left, top, (int) Math.Ceiling(width()), ReadoutHeight);
+            bool hover = _hover == Part.Readout;
+            var rect = new RectangleF(_position.X + 0.5f, _position.Y + 0.5f, _position.Width - 1, _position.Height - 1);
+            using (var path = MapButton.RoundedRect(rect, ReadoutHeight / 2f))
+            {
+                using (var fill = new SolidBrush(hover ? MapButton.GlassHover : Fill))
+                    g.FillPath(fill, path);
+                using (var ring = new Pen(hover ? Color.FromArgb(210, MapButton.Accent) : Ring, 1f))
+                    g.DrawPath(ring, path);
+            }
+
+            var colors = new[] {MapButton.Accent, Text, Color.FromArgb(180, Text)};
+            float x = _position.X + ReadoutPadding;
+            for (int i = 0; i < 3; i++)
+            {
+                if (widths[i] <= 0)
+                    continue;
+                using (var brush = new SolidBrush(colors[i]))
+                    g.DrawString(parts[i], fonts[i], brush, x, _position.Y + (ReadoutHeight - fonts[i].GetHeight(g)) / 2f,
+                        Typographic);
+                x += widths[i] + ReadoutGap;
+            }
+        }
+
+        /// <summary>
+        /// The imagery's attribution (its provider's copyright), which the map has to show: small and light at the bottom,
+        /// against the wind (or the zoom) and clear of the position, wrapping onto more lines where it doesn't fit on one.
+        /// The map doesn't draw its own (GMapControl.ShowCopyright), which went in blue under the position.
+        /// </summary>
+        private void DrawAttribution(Graphics g)
+        {
+            var text = _map.MapProvider?.Copyright;
+            if (string.IsNullOrEmpty(text))
+                return;
+
+            var size = _map.ClientSize;
+            int left = _position.IsEmpty ? Margin : _position.Right + Margin;
+            int right = (_wind.IsEmpty ? _zoom.Left : _wind.Left) - Margin;
+            int bottom = size.Height - Margin;
+            if (right - left < 60 || bottom < Margin * 2)
+                return;
+
+            var area = new RectangleF(left, Margin, right - left, bottom - Margin);
+            using (var format = new StringFormat {Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Far})
+            using (var shadow = new SolidBrush(Color.FromArgb(150, 0, 0, 0)))
+            using (var brush = new SolidBrush(Color.FromArgb(200, Text)))
+            {
+                g.DrawString(text, AttributionFont, shadow, new RectangleF(area.X + 1, area.Y + 1, area.Width, area.Height),
+                    format);
+                g.DrawString(text, AttributionFont, brush, area, format);
+            }
         }
 
         /// <summary>
@@ -390,6 +517,8 @@ namespace MissionPlanner.Controls
         {
             if (InCircle(_settings, p))
                 return Part.Settings;
+            if (!_position.IsEmpty && _position.Contains(p))
+                return Part.Readout;
             if (!_follow.IsEmpty && InCircle(_follow, p))
                 return Part.Follow;
             if (_zoomIn.Contains(p))
@@ -428,6 +557,13 @@ namespace MissionPlanner.Controls
         {
             _tip.Hide();
 
+            // the position takes a right-click too
+            if (e.Button == MouseButtons.Right && PartAt(e.Location) == Part.Readout)
+            {
+                _pressed = Part.Readout;
+                return;
+            }
+
             if (e.Button != MouseButtons.Left)
                 return;
 
@@ -453,7 +589,17 @@ namespace MissionPlanner.Controls
                 return;
             }
 
-            if (e.Button != MouseButtons.Left || pressed == Part.None || PartAt(e.Location) != pressed)
+            if (pressed == Part.None || PartAt(e.Location) != pressed)
+                return;
+
+            if (e.Button == MouseButtons.Right)
+            {
+                if (pressed == Part.Readout)
+                    ReadoutRightClicked?.Invoke(this, EventArgs.Empty);
+                return;
+            }
+
+            if (e.Button != MouseButtons.Left)
                 return;
 
             switch (pressed)
@@ -464,6 +610,9 @@ namespace MissionPlanner.Controls
                     break;
                 case Part.Follow:
                     FollowClicked?.Invoke(this, EventArgs.Empty);
+                    break;
+                case Part.Readout:
+                    ReadoutClicked?.Invoke(this, EventArgs.Empty);
                     break;
                 case Part.ZoomIn:
                     Zoom(Math.Floor(_map.ZoomTarget + 1e-6) + 1);
@@ -532,6 +681,9 @@ namespace MissionPlanner.Controls
                     _tip.Set(Following()
                         ? "Following the vehicle. Drag the map to look around."
                         : "Follow the vehicle", _follow);
+                    break;
+                case Part.Readout:
+                    _tip.Set(ReadoutToolTip, _position);
                     break;
                 default:
                     _tip.Set(null, Rectangle.Empty);

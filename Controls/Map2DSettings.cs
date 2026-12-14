@@ -24,6 +24,13 @@ namespace MissionPlanner.Controls
             set => Settings.Instance["Map2D_ShowMissionProgress"] = value.ToString();
         }
 
+        /// <summary>The vehicle's position and height above home in the bottom-left corner.</summary>
+        public static bool ShowPosition
+        {
+            get => Settings.Instance.GetBoolean("Map2D_ShowPosition", true);
+            set => Settings.Instance["Map2D_ShowPosition"] = value.ToString();
+        }
+
         /// <summary>Double-clicking the map flies there (Guided).</summary>
         public static bool DoubleClickFlyToHere
         {
@@ -39,7 +46,7 @@ namespace MissionPlanner.Controls
         }
 
         /// <summary>
-        /// The coordinates the vehicle's position is shown in under the map: GEO, UTM or MGRS
+        /// The coordinates the vehicle's position is shown in on the map: GEO, UTM or MGRS
         /// (<see cref="Coords.CoordsSystems"/>).
         /// </summary>
         public static string CoordinateSystem

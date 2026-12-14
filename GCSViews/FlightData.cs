@@ -1013,20 +1013,32 @@ namespace MissionPlanner.GCSViews
 
             // Note: ThemedTabStrip wraps the tabs that don't fit onto more rows (FlatTabs), no need for Multiline
 
-            // The settings and Follow buttons, the mission's progress, the zoom and the wind are drawn on the map
-            // (DataMapOverlay), which takes the mouse over them; the rest of the map's settings are in its settings
-            // window (Map2DSettingsDialog). The designer's wind compass, zoom slider, zoom box and label and distance
-            // bar stay, hidden, to hold their values (the distance bar's, its progress, drawn by the overlay).
+            // The settings and Follow buttons, the mission's progress, the zoom, the wind and the vehicle's position are
+            // drawn on the map (DataMapOverlay), which takes the mouse over them; the rest of the map's settings are in
+            // its settings window (Map2DSettingsDialog). The designer's wind compass, zoom slider, zoom box and label and
+            // distance bar stay, hidden, to hold their values (the distance bar's, its progress, drawn by the overlay).
             _mapOverlay = new Controls.DataMapOverlay(gMapControl1, distanceBar1)
             {
                 Wind = () => (MainV2.comPort.MAV.cs.wind_dir, MainV2.comPort.MAV.cs.wind_vel),
                 ShowWind = () => Map2DSettings.ShowWind,
                 ShowProgress = () => Map2DSettings.ShowMissionProgress,
                 ZoomTo = ZoomMapTo,
-                Following = () => _follow
+                Following = () => _follow,
+                // the position in the bottom-left corner: a click changes its coordinates, a right-click copies it
+                Readout = () => Map2DSettings.ShowPosition ? PositionReadout() : default((string, string, string)),
+                ReadoutToolTip = "The vehicle's position and its height above home.\n" +
+                                 "Click for GEO, UTM or MGRS; right-click to copy it."
             };
             _mapOverlay.SettingsClicked += (s, e) => ShowMap2DSettings();
             _mapOverlay.FollowClicked += (s, e) => SetFollow(!_follow, true);
+            _mapOverlay.ReadoutClicked += (s, e) =>
+            {
+                Map2DSettings.CoordinateSystem = Map2DSettings.NextCoordinateSystem(Map2DSettings.CoordinateSystem);
+                ((Control) gMapControl1).Invalidate();
+            };
+            _mapOverlay.ReadoutRightClicked += (s, e) => ShowPositionMenu();
+            // the imagery's attribution drawn by the overlay, clear of the position, not in blue under it by the map
+            gMapControl1.ShowCopyright = false;
             gMapControl1.OverlayPanel = _mapOverlay;
             // the joystick's Disable button, while a joystick drives the vehicle, under the settings and Follow buttons
             but_disablejoystick.Location = new Point(8, 84);
@@ -3024,7 +3036,8 @@ namespace MissionPlanner.GCSViews
             return new PointLatLngAlt(cs.lat, cs.lng, cs.alt);
         }
 
-        // the readout at the right of the tabs under the map: the coordinate system, the position in it, the height
+        // the position in the map's bottom-left corner (DataMapOverlay): the coordinate system, the position in it, the
+        // height
         private (string Tag, string Text, string Note) PositionReadout()
         {
             var system = Map2DSettings.CoordinateSystem;
@@ -5908,7 +5921,13 @@ namespace MissionPlanner.GCSViews
 
         void mymap_Paint(object sender, PaintEventArgs e)
         {
-            _mapScaleBar?.DoPaintRemote(e, gMapControl1);
+            if (_mapScaleBar != null)
+            {
+                // over the position in the bottom-left corner while it shows
+                _mapScaleBar.DrawY = Map2DSettings.ShowPosition ? DataMapOverlay.ReadoutSpace + 14 : 20;
+                _mapScaleBar.DoPaintRemote(e, gMapControl1);
+            }
+
             _mapOverlay?.Draw(e.Graphics);
         }
 

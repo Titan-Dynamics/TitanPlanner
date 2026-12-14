@@ -493,13 +493,16 @@ namespace MissionPlanner.Controls
             pending.Check(progress, true, on => Map2DSettings.ShowMissionProgress = on);
             AddSpanning(column, Note("Its waypoints, filled as far as the vehicle has come, while there is a mission."));
 
-            // the tabs under the map read it again within a fifth of a second
+            var position = AddCheck(column, "Position", Map2DSettings.ShowPosition);
+            pending.Check(position, true, on => Map2DSettings.ShowPosition = on);
+
             var system = new ComboBox {DropDownStyle = ComboBoxStyle.DropDownList, Width = InputWidth};
             system.Items.AddRange(Enum.GetNames(typeof(Coords.CoordsSystems)));
             system.SelectedItem = Map2DSettings.CoordinateSystem;
             pending.Choice(system, Coords.CoordsSystems.GEO.ToString(), text => Map2DSettings.CoordinateSystem = text);
             AddRow(column, "Coordinates", system);
-            AddSpanning(column, Note("Of the vehicle's position under the map: click it to switch, right-click to copy it."));
+            AddSpanning(column, Note("The vehicle's position and height in the bottom-left corner: click it to switch, " +
+                                     "right-click to copy it."));
         }
 
         // the map's own settings; returns the rotation box, which the no-fly zones turn off (AddOverlays)

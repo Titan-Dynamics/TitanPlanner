@@ -147,6 +147,11 @@ namespace GMap.NET.WindowsForms
         public bool ShowCenter = true;
 
         /// <summary>
+        /// Whether the map draws its provider's copyright in its bottom-left corner; off where its owner draws it.
+        /// </summary>
+        public bool ShowCopyright = true;
+
+        /// <summary>
         /// pen for scale info
         /// </summary>
 #if !PocketPC
@@ -1664,7 +1669,7 @@ namespace GMap.NET.WindowsForms
 
             #region -- copyright --
 
-            if (!string.IsNullOrEmpty(Core.provider.Copyright))
+            if (ShowCopyright && !string.IsNullOrEmpty(Core.provider.Copyright))
             {
 #if !PocketPC
                 g.DrawString(Core.provider.Copyright, CopyrightFont, Brushes.Navy, 3,
