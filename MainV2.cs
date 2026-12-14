@@ -4896,7 +4896,7 @@ namespace MissionPlanner
         [KeyboardShortcut(Keys.Control | Keys.W, "Open the propagation settings")]
         private void ShortcutPropagation()
         {
-            new PropagationSettings().Show();
+            PropagationSettings.ShowWindow();
         }
 
         [KeyboardShortcut(Keys.Control | Keys.Z, "Ask the camera for its information and start its video stream")]
