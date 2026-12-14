@@ -7,6 +7,7 @@ using log4net;
 using Microsoft.Scripting.Utils;
 using MissionPlanner.ArduPilot;
 using MissionPlanner.Controls;
+using MissionPlanner.Controls.Logs;
 using MissionPlanner.GeoRef;
 using MissionPlanner.Joystick;
 using MissionPlanner.Log;
@@ -386,6 +387,10 @@ namespace MissionPlanner.GCSViews
         // the Swarm tab is built in code and joins the designer's tabs when they move to the ThemedTabStrip
         public TabPage tabSwarm;
         private Controls.SwarmControl _swarmControl;
+
+        // the Logs tab, Dataflash Logs and Telemetry Logs, and the telemetry log open for playback
+        private LogsPanel _logsPanel;
+        private string _tlogOpen;
 
         // The tabs under the map: the screen's tabs as under the HUD, each under one or the other or removed (dragged
         // from one to the other, removed with a right-click, added back with the +). Their pages are in the pane between
@@ -848,6 +853,9 @@ namespace MissionPlanner.GCSViews
             log.Info("Live Data Settings");
             AddLiveData();
 
+            // and the Logs tab's pages, the playback controls moved onto Telemetry Logs
+            BuildLogsTab();
+
             // Replace TabControl with ThemedTabStrip
             ReplaceTabControlWithThemedTabStrip();
             AddStackedOrbitMenuItem();
@@ -855,8 +863,6 @@ namespace MissionPlanner.GCSViews
             instance = this;
 
             ConfigureScriptsButtonsLayout();
-            ConfigureTelemetryLogLayout();
-            AddLegacyLogReview();
 
             this.SubMainLeft.Panel1.ControlAdded += (sender, e) => ManageLeftPanelVisibility();
             this.SubMainLeft.Panel1.ControlRemoved += (sender, e) => ManageLeftPanelVisibility();
@@ -1474,6 +1480,9 @@ namespace MissionPlanner.GCSViews
                     tracklog.Value = 0;
                     tracklog.Minimum = 0;
                     tracklog.Maximum = 100;
+
+                    _tlogOpen = file;
+                    _logsPanel?.Telemetry.ShowLoaded(file);
                 }
                 catch
                 {
@@ -1823,10 +1832,7 @@ namespace MissionPlanner.GCSViews
         [KeyboardShortcut(Keys.Subtract, "Slow the log playback down")]
         private bool ShortcutPlaybackSlower()
         {
-            if (LogPlayBackSpeed > 1)
-                LogPlayBackSpeed--;
-            else
-                LogPlayBackSpeed /= 2;
+            SetPlaybackSpeed(LogPlayBackSpeed > 1 ? LogPlayBackSpeed - 1 : LogPlayBackSpeed / 2);
 
             updateLogPlayPosition();
             return false;
@@ -1835,10 +1841,7 @@ namespace MissionPlanner.GCSViews
         [KeyboardShortcut(Keys.Add, "Speed the log playback up")]
         private bool ShortcutPlaybackFaster()
         {
-            if (LogPlayBackSpeed > 1)
-                LogPlayBackSpeed++;
-            else
-                LogPlayBackSpeed *= 2;
+            SetPlaybackSpeed(LogPlayBackSpeed > 1 ? LogPlayBackSpeed + 1 : LogPlayBackSpeed * 2);
 
             updateLogPlayPosition();
             return false;
@@ -2214,29 +2217,15 @@ namespace MissionPlanner.GCSViews
 
         private void BUT_loadtelem_Click(object sender, EventArgs e)
         {
-            LBL_logfn.Text = "";
-
-            if (MainV2.comPort.logplaybackfile != null)
-            {
-                try
-                {
-                    MainV2.comPort.logplaybackfile.Close();
-                    MainV2.comPort.logplaybackfile = null;
-                }
-                catch
-                {
-                }
-            }
-
             using (OpenFileDialog fd = new OpenFileDialog())
             {
                 fd.AddExtension = true;
                 fd.Filter = "Telemetry log (*.tlog)|*.tlog;*.tlog.*|Mavlink Log (*.mavlog)|*.mavlog";
                 fd.InitialDirectory = tlogdir;
                 fd.DefaultExt = ".tlog";
-                DialogResult result = fd.ShowDialog();
-                string file = fd.FileName;
-                LoadLogFile(file);
+                // the log open stays open unless another is picked
+                if (fd.ShowDialog() == DialogResult.OK && fd.FileName != "")
+                    OpenTelemetryLog(fd.FileName);
             }
         }
 
@@ -2328,24 +2317,6 @@ namespace MissionPlanner.GCSViews
             Form logbrowse = new LogBrowse();
             ThemeManager.ApplyThemeTo(logbrowse);
             logbrowse.Show();
-        }
-
-        /// <summary>
-        /// Review Log [Legacy] after Geo Reference Images in the DataFlash buttons' grid, for the log browser, now View
-        /// Log opens the web log viewer.
-        /// </summary>
-        private void AddLegacyLogReview()
-        {
-            var legacy = new MyButton
-            {
-                Name = "BUT_logbrowseLegacy",
-                Text = "Review Log [Legacy]",
-                Dock = DockStyle.Fill,
-                Margin = BUT_logbrowse.Margin,
-                TextColorNotEnabled = BUT_logbrowse.TextColorNotEnabled
-            };
-            legacy.Click += (s, e) => ReviewLogLegacy();
-            tableLayoutPanel2.Controls.Add(legacy, 1, 2);
         }
 
         private void BUT_matlab_Click(object sender, EventArgs e)
@@ -2678,7 +2649,18 @@ namespace MissionPlanner.GCSViews
             {
                 var formatted = speed.ToString(CultureInfo.InvariantCulture);
                 int idx = comboPlaybackSpeed.Items.IndexOf(formatted);
-                if (idx >= 0 && comboPlaybackSpeed.SelectedIndex != idx)
+                // a speed the + and - keys reach between the choices goes in among them, so the box shows it
+                if (idx < 0)
+                {
+                    idx = 0;
+                    while (idx < comboPlaybackSpeed.Items.Count &&
+                           double.TryParse(comboPlaybackSpeed.Items[idx].ToString(), NumberStyles.Float,
+                               CultureInfo.InvariantCulture, out var choice) && choice < speed)
+                        idx++;
+                    comboPlaybackSpeed.Items.Insert(idx, formatted);
+                }
+
+                if (comboPlaybackSpeed.SelectedIndex != idx)
                     comboPlaybackSpeed.SelectedIndex = idx;
             }
             UpdatePlaybackSpeedLabel();
@@ -3936,71 +3918,121 @@ namespace MissionPlanner.GCSViews
             }
         }
 
-        private void ConfigureTelemetryLogLayout()
+        /// <summary>
+        /// The Logs tab, built before the tab strips take the pages: Dataflash Logs (the vehicle's logs downloaded, the
+        /// ways to view a log, and this screen's log tools under their translated names) and Telemetry Logs (the tlogs in
+        /// the log folder, and this screen's playback controls, moved there). The designer's group boxes and tables of
+        /// them are left unused. Play plays the log picked in the list when it isn't the one open (PlayClicked).
+        /// </summary>
+        private void BuildLogsTab()
         {
-            var buttons = new[] {BUT_loadtelem, BUT_playlog, BUT_log2kml};
-            foreach (var button in buttons.Where(b => b != null))
-            {
-                button.AutoSize = false;
-                button.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-                button.Height = 26;
-                button.MinimumSize = new Size(140, 26);
-                if (button == BUT_loadtelem || button == BUT_playlog)
+            comboPlaybackSpeed.Items.Clear();
+            comboPlaybackSpeed.Items.AddRange(new object[] {"0.1", "0.25", "0.5", "1", "2", "5", "10"});
+            SetPlaybackSpeed(LogPlayBackSpeed);
+            // the box shows the speed, the + and - keys' too
+            lbl_playbackspeed.Visible = false;
+
+            var dataflash = new DataflashLogs();
+            dataflash.SetActions(
+                new[]
                 {
-                    button.Width = Math.Max(100, button.MinimumSize.Width);
-                }
-                else
+                    new LogAction(BUT_logbrowse.Text, "Open the UAV Log Viewer website in a window of its own",
+                        () => BUT_logbrowse_Click(BUT_logbrowse, EventArgs.Empty)) {Primary = true}
+                },
+                new[]
                 {
-                    button.Width = Math.Max(button.Width, button.MinimumSize.Width);
-                }
-                button.TextAlign = ContentAlignment.MiddleCenter;
-                if (button == BUT_log2kml && button.Width < 170)
+                    new LogAction("Review Log [Legacy]", "Open a log in the planner's own log browser",
+                        ReviewLogLegacy),
+                    new LogAction(but_dflogtokml.Text, "Make KML and GPX files of the flights in .bin or .log logs",
+                        () => but_dflogtokml_Click(but_dflogtokml, EventArgs.Empty)) {SeparatorBefore = true},
+                    dataflash.FirstPersonKml,
+                    new LogAction(but_bintolog.Text, "Convert .bin logs to text .log files beside them",
+                        () => but_bintolog_Click(but_bintolog, EventArgs.Empty)),
+                    new LogAction(BUT_matlab.Text, "Convert a log to a MATLAB file",
+                        () => BUT_matlab_Click(BUT_matlab, EventArgs.Empty)),
+                    new LogAction(BUT_loganalysis.Text, "Check a log for common problems",
+                        () => BUT_loganalysis_Click(BUT_loganalysis, EventArgs.Empty)) {SeparatorBefore = true},
+                    new LogAction(BUT_georefimage.Text, "Geotag a flight's photos from its log",
+                        () => BUT_georefimage_Click(BUT_georefimage, EventArgs.Empty))
+                });
+
+            var telemetry = new TelemetryLogs(new TelemetryLogs.Playback
+            {
+                Play = BUT_playlog,
+                Track = tracklog,
+                Position = lbl_logpercent,
+                SpeedLabel = label2,
+                Speed = comboPlaybackSpeed
+            });
+            telemetry.SetActions(
+                new LogAction(BUT_loadtelem.Text, "Play a telemetry log from anywhere",
+                    () => BUT_loadtelem_Click(BUT_loadtelem, EventArgs.Empty)),
+                new[]
                 {
-                    button.Width = 170; // extra room so text doesn't wrap/clip
-                }
+                    new LogAction(BUT_log2kml.Text, "Make KML of telemetry logs, or graph them",
+                        () => BUT_log2kml_Click(BUT_log2kml, EventArgs.Empty))
+                });
+            telemetry.OpenLog += OpenTelemetryLog;
 
-                if (string.IsNullOrWhiteSpace(button.Text))
+            BUT_playlog.Click -= BUT_playlog_Click;
+            BUT_playlog.Click += PlayClicked;
+
+            tabTLogs.Controls.Remove(tableLayoutPanelLogs);
+            _logsPanel = new LogsPanel(dataflash, telemetry) {Dock = DockStyle.Fill};
+            tabTLogs.Controls.Add(_logsPanel);
+        }
+
+        // Play: the log picked in the Logs tab's list if it isn't the one open, else the one open played or paused
+        private void PlayClicked(object sender, EventArgs e)
+        {
+            var picked = _logsPanel?.Telemetry.SelectedFile;
+            if (picked != null && !SameFile(picked, _tlogOpen))
+                OpenTelemetryLog(picked);
+            else
+                BUT_playlog_Click(sender, e);
+        }
+
+        private static bool SameFile(string a, string b)
+        {
+            if (string.IsNullOrEmpty(a) || string.IsNullOrEmpty(b))
+                return false;
+
+            try
+            {
+                return string.Equals(Path.GetFullPath(a), Path.GetFullPath(b), StringComparison.OrdinalIgnoreCase);
+            }
+            catch
+            {
+                return string.Equals(a, b, StringComparison.OrdinalIgnoreCase);
+            }
+        }
+
+        // a telemetry log played in place of the one open
+        private void OpenTelemetryLog(string file)
+        {
+            CloseTelemetryLog();
+            LoadLogFile(file);
+        }
+
+        // the telemetry log open for playback closed
+        private void CloseTelemetryLog()
+        {
+            LBL_logfn.Text = "";
+            if (MainV2.comPort.logplaybackfile != null)
+            {
+                try
                 {
-                    if (button == BUT_loadtelem)
-                        button.Text = "Load Tlog";
-                    else if (button == BUT_playlog)
-                        button.Text = "Play";
-                    else if (button == BUT_log2kml)
-                        button.Text = "Tlog > KML/Graph";
+                    MainV2.comPort.logplaybackfile.Close();
                 }
+                catch
+                {
+                }
+
+                MainV2.comPort.logplaybackfile = null;
             }
 
-            if (LBL_logfn != null)
-            {
-                var margin = LBL_logfn.Margin;
-                LBL_logfn.Margin = new Padding(margin.Left, margin.Top + 12, margin.Right, margin.Bottom);
-            }
-
-            if (comboPlaybackSpeed != null)
-            {
-                var speedOptions = new[] {"0.1", "0.25", "0.5", "1", "2", "5", "10"};
-                comboPlaybackSpeed.Items.Clear();
-                comboPlaybackSpeed.Items.AddRange(speedOptions);
-
-                var current = LogPlayBackSpeed.ToString(CultureInfo.InvariantCulture);
-                int index = Array.IndexOf(speedOptions, current);
-                comboPlaybackSpeed.SelectedIndex = index >= 0 ? index : Array.IndexOf(speedOptions, "1");
-            }
-
-            UpdatePlaybackSpeedLabel();
-
-            // Nudge speed labels down to align visually with buttons
-            if (label2 != null)
-            {
-                var m = label2.Margin;
-                label2.Margin = new Padding(m.Left, m.Top + 20, m.Right, m.Bottom);
-            }
-
-            if (lbl_playbackspeed != null)
-            {
-                var m = lbl_playbackspeed.Margin;
-                lbl_playbackspeed.Margin = new Padding(m.Left, m.Top + 20, m.Right, m.Bottom);
-            }
+            _tlogOpen = null;
+            _logsPanel?.Telemetry.ShowLoaded(null);
         }
 
         private void FlightData_Load(object sender, EventArgs e)
@@ -7464,6 +7496,10 @@ namespace MissionPlanner.GCSViews
                 _map3DShowing = true;
                 Toggle3DMap(true);
             }
+            else if (tab == tabTLogs)
+            {
+                _logsPanel?.Activate();
+            }
         }
 
         // a tab's page stopped as it hides
@@ -7483,6 +7519,10 @@ namespace MissionPlanner.GCSViews
             {
                 _map3DShowing = false;
                 Hide3DMap();
+            }
+            else if (tab == tabTLogs)
+            {
+                _logsPanel?.Deactivate();
             }
         }
 

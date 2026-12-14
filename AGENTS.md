@@ -327,6 +327,18 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   (`MAVState.packetspersecond`). The columns (`Utilities/MultiPlotGrid`, nearest 5:3 per graph; an even count
   only into columns that divide it, an odd one's short last row sharing its width) and the remembered list
   (`Utilities/MultiPlotGraph`, one setting) are pure, tested in `MissionPlannerTests/Utilities/MultiPlotTests.cs`.
+- **Logs tab.** `Controls/Logs/LogsPanel` is the FLY screen's Logs tab, built by `FlightData.BuildLogsTab` before the tab
+  strips take the pages (the designer's `tableLayoutPanelLogs` and its group boxes are left unused, and upstream's
+  `Log/LogDownloadMavLink` window with them): `DataflashLogs` and `TelemetryLogs` over flat tabs along its bottom
+  (`FlightData_LogsPage`). Dataflash Logs lists the vehicle's logs only on Refresh and downloads them on a thread of
+  their own, holding `VehicleParamLoader.Suspend()`; Cancel uses `MAVLinkInterface.GetLog`'s overload with a
+  `CancellationToken` (upstream's code), which sends LOG_REQUEST_END and deletes the part downloaded. The screen's log
+  tools are handed to it as `LogAction`s under their translated names. Telemetry Logs lists the tlogs under the log
+  folder as `LogSort` files them (`Utilities/TelemetryLogIndex`) and lays out the screen's playback controls
+  (`BUT_playlog`, `tracklog`, `lbl_logpercent`, the speed box), which `FlightData` goes on driving; Play plays the log
+  picked in the list when it isn't the one open (`PlayClicked`). Both lists are a `LogGrid`, a `DataGridView` that paints
+  itself, as the theme pass styles only the plain type and the main window themes a form again as it activates. The
+  index and the download's status line (`Utilities/LogDownloadText`) have tests in `MissionPlannerTests/Utilities/`.
 - **Usage statistics.** `ExtLibs/Utilities/Tracking.cs`, with upstream's public API, sends the anonymous statistics to
   PostHog in batches from the thread pool: `$screen`, `firmware_upload`, `timing` and `$exception` (each distinct one
   once a run, its message without paths, IPs or the user name), person-less under the `guid` setting's id, dropped on
