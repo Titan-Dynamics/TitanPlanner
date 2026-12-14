@@ -14,8 +14,9 @@ using Label = System.Windows.Forms.Label;
 namespace MissionPlanner.Controls
 {
     /// <summary>
-    /// A live graph of one MAVLink field (<see cref="MAVLinkFieldKey"/>), or of a Status value (<see cref="StatusValues"/>,
-    /// sampled 20 times a second): its last <see cref="Points"/> values, a line per element of an array field. Its tools: Smooth (a moving average drawn over the readings), Best fit (the
+    /// A live graph of one MAVLink field (<see cref="MAVLinkFieldKey"/>), or of Status values (<see cref="StatusValues"/>,
+    /// sampled 20 times a second; several for the DATA screen's Live Data): its last <see cref="Points"/> values, a line
+    /// per element of an array field or per Status value. Its tools: Smooth (a moving average drawn over the readings), Best fit (the
     /// straight line through them, with its slope), Derivative (the rate of change in place of the value), the
     /// statistics of what is shown under it, and Save Data As CSV on its right-click menu. The MAVLink Inspector shows
     /// the selected field in one and pops it out into a <see cref="MAVLinkGraphWindow"/>. Values arrive on the link's
@@ -123,16 +124,22 @@ namespace MissionPlanner.Controls
 
         private MAVLinkInterface _mav;
         private volatile MAVLinkFieldKey _key;
-        // or the Status value it samples, on _sampler
-        private volatile string _status;
+        // or the Status values it samples, on _sampler, a line each
+        private volatile string[] _statuses;
         private readonly Timer _sampler;
         private volatile int _capacity;
+
+        // the lines' names when it follows several Status values, else null (the field's name, an index for each
+        // element of an array)
+        private string[] _lineNames;
 
         // its lines' and file's names and its values' units, from the field or the Status value
         private string _name = "";
         private string _fileName = "";
         private string _units = "";
         private readonly Label _title;
+        // the row of tools over the graph
+        private readonly FlowLayoutPanel _tools;
         private bool _changed;
 
         /// <summary>Pop out was clicked.</summary>
@@ -241,7 +248,7 @@ namespace MissionPlanner.Controls
             tips.SetToolTip(points, "How many readings the graph keeps.");
 
             // wraps onto more rows where the graph is narrow
-            var tools = new FlowLayoutPanel
+            var tools = _tools = new FlowLayoutPanel
             {
                 Dock = DockStyle.Top,
                 AutoSize = true,
@@ -295,8 +302,15 @@ namespace MissionPlanner.Controls
         /// <summary>The field it follows, or null (none, or a Status value).</summary>
         public MAVLinkFieldKey Key => _key;
 
-        /// <summary>The Status value it follows, or null.</summary>
-        public string Status => _status;
+        /// <summary>The Status value it follows, or null (none, a field, or several values).</summary>
+        public string Status
+        {
+            get
+            {
+                var statuses = _statuses;
+                return statuses != null && statuses.Length == 1 ? statuses[0] : null;
+            }
+        }
 
         /// <summary>A name at the start of its row of tools, or "" for none.</summary>
         public string Title
@@ -315,12 +329,104 @@ namespace MissionPlanner.Controls
             set => _tips.SetToolTip(_title, value ?? "");
         }
 
+        /// <summary>
+        /// Adds a button at the start of its row of tools, before Smooth (Live Data's Choose Values), as wide as its text.
+        /// </summary>
+        /// <param name="secondary">Whether it's drawn as a <see cref="SecondaryButton"/>, of less weight than the rest.</param>
+        public MyButton AddLeadingButton(string text, string toolTip, EventHandler click, bool secondary = false)
+        {
+            var button = ToolButton(text, toolTip, click, secondary);
+            button.Margin = new Padding(0, 3, 14, 0);
+            _tools.Controls.Add(button);
+            _tools.Controls.SetChildIndex(button, 0);
+            return button;
+        }
+
+        // the buttons at the end of its row of tools, pushed to its right edge (PlaceTrailing)
+        private readonly List<Control> _trailing = new List<Control>();
+        private bool _placingTrailing;
+
+        /// <summary>
+        /// Adds a button at the end of its row of tools, against its right edge (Live Data's Command Center), as wide as
+        /// its text. Where the row is too narrow for it, it goes on the next line as the other tools do.
+        /// </summary>
+        public MyButton AddTrailingButton(string text, string toolTip, EventHandler click)
+        {
+            var button = ToolButton(text, toolTip, click, false);
+            button.Margin = new Padding(0, 3, 0, 0);
+            _tools.Controls.Add(button);
+            if (_trailing.Count == 0)
+            {
+                _tools.Layout += (s, e) => PlaceTrailing();
+                _tools.SizeChanged += (s, e) => PlaceTrailing();
+            }
+
+            _trailing.Add(button);
+            PlaceTrailing();
+            return button;
+        }
+
+        private MyButton ToolButton(string text, string toolTip, EventHandler click, bool secondary)
+        {
+            var button = secondary ? new SecondaryButton() : new MyButton();
+            button.Text = text;
+            button.Width = TextRenderer.MeasureText(text, Font).Width + 24;
+            button.Height = 24;
+            button.Click += click;
+            if (!string.IsNullOrEmpty(toolTip))
+                _tips.SetToolTip(button, toolTip);
+            return button;
+        }
+
+        // A FlowLayoutPanel has no right alignment: the first trailing button's left margin takes what the row has to
+        // spare on its first line, putting the trailing buttons at its right edge. Without room on the first line they
+        // wrap with no margin, as the row's other tools do.
+        private void PlaceTrailing()
+        {
+            if (_trailing.Count == 0 || _placingTrailing)
+                return;
+
+            _placingTrailing = true;
+            try
+            {
+                var first = _trailing[0];
+                int used = _tools.Padding.Left;
+                foreach (Control tool in _tools.Controls)
+                {
+                    if (tool == first)
+                        break;
+                    // the Title is hidden while it has no text (Visible is false whenever the graph isn't shown)
+                    if (tool == _title && _title.Text.Length == 0)
+                        continue;
+                    used += tool.Margin.Horizontal + tool.Width;
+                }
+
+                // the trailing buttons' widths and margins but the first's left one, which is what's being set
+                int trailing = _trailing.Sum(a => a.Width + a.Margin.Right) + _trailing.Skip(1).Sum(a => a.Margin.Left);
+                // a pixel short of the edge, so rounding can't push it onto the next line
+                int spare = _tools.ClientSize.Width - _tools.Padding.Right - used - trailing - 1;
+                int left = Math.Max(0, spare);
+                if (first.Margin.Left != left)
+                    first.Margin = new Padding(left, first.Margin.Top, first.Margin.Right, first.Margin.Bottom);
+            }
+            finally
+            {
+                _placingTrailing = false;
+            }
+        }
+
         /// <summary>How many points it keeps; setting it remembers it (<see cref="SavedPoints"/>).</summary>
         public int Points
         {
             get => _capacity;
             set => SetPoints(Math.Max(MinPoints, Math.Min(MaxPoints, value)));
         }
+
+        /// <summary>
+        /// Whether the statistics are listed under the graph (on unless set off: Live Data, whose legend has the lines'
+        /// minimum, maximum and mean).
+        /// </summary>
+        public bool ShowStatistics { get; set; } = true;
 
         /// <summary>Whether it graphs the rate of change, per second, in place of the value.</summary>
         public bool Derivative
@@ -368,35 +474,76 @@ namespace MissionPlanner.Controls
         /// </summary>
         public void FollowStatus(string name)
         {
+            FollowStatus(new[] {name}, null);
+        }
+
+        /// <summary>
+        /// Follows Status values (<see cref="StatusValues"/>) of the vehicle selected, a line each, read 20 times a
+        /// second, starting with no readings (none, for no values). <paramref name="labels"/> names the lines, in the
+        /// same order (the values' names when null). The value axis shows their units when they share them.
+        /// </summary>
+        public void FollowStatus(IList<string> names, IList<string> labels)
+        {
             Stop();
 
-            _status = name;
-            _name = name;
-            _fileName = "Status." + name;
-            _units = StatusValues.Units(MainV2.comPort?.MAV?.cs, name);
+            var statuses = names.ToArray();
+            var lines = labels != null && labels.Count == statuses.Length ? labels.ToArray() : statuses;
+            if (statuses.Length == 0)
+            {
+                _name = _fileName = _units = "";
+                Redraw();
+                return;
+            }
+
+            _name = statuses.Length == 1 ? lines[0] : "Status";
+            _lineNames = statuses.Length > 1 ? lines : null;
+            _fileName = statuses.Length == 1 ? "Status." + statuses[0] : "Status";
+            var cs = MainV2.comPort?.MAV?.cs;
+            var units = statuses.Select(a => StatusValues.Units(cs, a)).Distinct().ToList();
+            _units = units.Count == 1 ? units[0] : "";
+            _statuses = statuses;
             Redraw();
 
             _sampler.Start();
             _timer.Start();
         }
 
-        // the Status value's reading now, to draw with the rest
+        // the Status values' readings now, to draw with the rest; a value that can't be read is a gap in its line
         private void SampleStatus()
         {
-            var name = _status;
-            if (name == null)
+            var names = _statuses;
+            if (names == null)
                 return;
 
-            var value = StatusValues.Read(MainV2.comPort?.MAV?.cs, name);
-            if (!value.HasValue)
+            var cs = MainV2.comPort?.MAV?.cs;
+            var values = new double[names.Length];
+            bool any = false;
+            for (int i = 0; i < names.Length; i++)
+            {
+                var value = StatusValues.Read(cs, names[i]);
+                values[i] = value ?? double.NaN;
+                any |= value.HasValue;
+            }
+
+            if (!any)
                 return;
 
             lock (_lock)
             {
-                _pending.Add(new Sample {Time = DateTime.Now, Values = new[] {value.Value}});
+                _pending.Add(new Sample {Time = DateTime.Now, Values = values});
                 if (_pending.Count > _capacity * 2)
                     _pending.RemoveRange(0, _pending.Count - _capacity);
             }
+        }
+
+        // a line's name: the Status value's, or the field's with the element's index when it has several
+        private string LineName(int line, int lines)
+        {
+            if (_lineNames != null && line < _lineNames.Length)
+                return _lineNames[line];
+            if (_name.Length == 0)
+                return "";
+            return lines > 1 ? _name + "[" + line + "]" : _name;
         }
 
         /// <summary>Stops following, and clears the graph.</summary>
@@ -410,7 +557,8 @@ namespace MissionPlanner.Controls
             }
 
             _key = null;
-            _status = null;
+            _statuses = null;
+            _lineNames = null;
             _yHeld = false;
             _statsWidth = 0;
             _sampler.Stop();
@@ -559,12 +707,13 @@ namespace MissionPlanner.Controls
                 }
 
                 if (j < StatsRows)
-                    rows.Add(StatsRow(lines > 1 ? "[" + j + "]" : null, y, n, slope));
+                    rows.Add(StatsRow(lines <= 1 ? null : _lineNames != null ? LineName(j, lines) : "[" + j + "]", y, n,
+                        slope));
             }
 
             if (lines > StatsRows)
                 rows.Add("and " + (lines - StatsRows) + " more");
-            var text = string.Join(Environment.NewLine, rows);
+            var text = ShowStatistics ? string.Join(Environment.NewLine, rows) : "";
             if (_stats.Text != text)
                 _stats.Text = text;
             SizeStats();
@@ -580,6 +729,8 @@ namespace MissionPlanner.Controls
             _zg.AxisChange();
             if (HoldValueRange())
                 _zg.AxisChange();
+            // after AxisChange, which sets the time axis's unit from its span
+            PinTimeTicks(pane.XAxis.Scale);
             _zg.Invalidate();
         }
 
@@ -640,7 +791,7 @@ namespace MissionPlanner.Controls
             for (int j = 0; j < lines; j++)
             {
                 var color = lines > 1 ? Palette[j % Palette.Length] : MapButton.Accent;
-                var name = _name.Length == 0 ? "" : lines > 1 ? _name + "[" + j + "]" : _name;
+                var name = LineName(j, lines);
                 var series = new Series();
 
                 // the legend names the line drawn in full: the average, when there is one
@@ -762,25 +913,102 @@ namespace MissionPlanner.Controls
         private void FitAxes(int n)
         {
             var pane = _zg.GraphPane;
+            var scale = pane.XAxis.Scale;
             if (pane.ZoomStack.Count > 0)
+            {
+                FreeTimeTicks(scale);
                 return;
+            }
 
             pane.YAxis.Scale.MinAuto = pane.YAxis.Scale.MaxAuto = true;
 
-            var scale = pane.XAxis.Scale;
             if (n < 2 || _x[n - 1] <= _x[0])
             {
                 scale.MinAuto = scale.MaxAuto = true;
+                FreeTimeTicks(scale);
                 return;
             }
 
             scale.Min = _x[0];
             scale.Max = _x[n - 1];
+            ChooseTimeStep(scale);
+        }
+
+        // the time axis's steps in seconds, each dividing a day, and the minor step under each
+        private static readonly double[] TimeSteps = {1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200};
+        private static readonly double[] TimeMinorSteps = {1, 1, 1, 2, 5, 5, 10, 30, 60, 120, 300, 300, 600, 1200};
+
+        // the time axis's step in seconds as last chosen, 0 for ZedGraph's own
+        private double _timeStep;
+
+        /// <summary>
+        /// The time axis's step for its span (Min to Max), from <see cref="TimeSteps"/> for about 5 ticks across, kept while
+        /// it gives 3 to 8 so a span that wavers doesn't change it. Its ticks are set after AxisChange (PinTimeTicks).
+        /// </summary>
+        private void ChooseTimeStep(Scale scale)
+        {
+            double span = (scale.Max - scale.Min) * XDate.SecondsPerDay;
+            if (_timeStep <= 0 || span / _timeStep < 3 || span / _timeStep > 8)
+            {
+                int pick = TimeSteps.Length - 1;
+                for (int i = 0; i < TimeSteps.Length; i++)
+                {
+                    if (TimeSteps[i] >= span / 5)
+                    {
+                        pick = i;
+                        break;
+                    }
+                }
+
+                _timeStep = TimeSteps[pick];
+            }
+
+            scale.MajorStepAuto = false;
+            scale.MinorStepAuto = false;
+        }
+
+        /// <summary>
+        /// The time axis ticked at whole steps of the clock (every 5 s at :00, :05, :10 ...), so the grid and its times move
+        /// with the readings. ZedGraph's own ticks start at the first whole second after the axis's start, which keeps the
+        /// grid at the same place on the graph and jumps it a second at a time. Set after AxisChange: picking the scale
+        /// sets the major unit from the span (minutes past 3 minutes) whatever the step.
+        /// </summary>
+        private void PinTimeTicks(Scale scale)
+        {
+            if (_timeStep <= 0)
+                return;
+
+            int index = Array.IndexOf(TimeSteps, _timeStep);
+            scale.MajorUnit = DateUnit.Second;
+            scale.MinorUnit = DateUnit.Second;
+            scale.MajorStep = _timeStep;
+            scale.MinorStep = TimeMinorSteps[Math.Max(0, index)];
+
+            // the first whole step at or after the start; dates count from a midnight, and each step divides a day
+            double start = scale.Min * XDate.SecondsPerDay;
+            scale.BaseTic = Math.Ceiling(start / _timeStep - 1e-9) * _timeStep / XDate.SecondsPerDay;
+        }
+
+        // the time axis's ticks left to ZedGraph (zoomed in, or too few readings to span)
+        private void FreeTimeTicks(Scale scale)
+        {
+            _timeStep = 0;
+            scale.MajorStepAuto = true;
+            scale.MinorStepAuto = true;
+            scale.BaseTic = PointPairBase.Missing;
         }
 
         private void AddMenuItems(ZedGraphControl sender, ContextMenuStrip menu, Point mouse,
             ZedGraphControl.ContextMenuObjectState state)
         {
+            // ZedGraph's Undo All Zoom/Pan as Reset, back to following the readings; its Un-Zoom (a step back) and Set
+            // Scale to Default left out
+            menu.Items.RemoveByKey("unzoom");
+            menu.Items.RemoveByKey("set_default");
+            var reset = menu.Items["undo_all"];
+            if (reset != null)
+                reset.Text = "Reset";
+
             menu.Items.Add(new ToolStripMenuItem("Save Data As CSV...", null, (s, e) => SaveCsv())
                 {Enabled = _name.Length > 0 && _samples.Count > 0});
         }
@@ -788,10 +1016,13 @@ namespace MissionPlanner.Controls
         // the readings the graph holds, as received (not smoothed or derived), to a CSV file the user picks
         private void SaveCsv()
         {
-            var lineName = _name;
             var samples = Samples();
-            if (lineName.Length == 0 || samples.Count == 0)
+            if (_name.Length == 0 || samples.Count == 0)
                 return;
+
+            // the columns named before the dialog, as the lines are now
+            var lines = samples.Max(a => a.Values.Length);
+            var columns = Enumerable.Range(0, lines).Select(j => LineName(j, lines)).ToArray();
 
             var invalid = Path.GetInvalidFileNameChars();
             var name = new string(_fileName.Select(c => invalid.Contains(c) ? '_' : c).ToArray());
@@ -807,7 +1038,7 @@ namespace MissionPlanner.Controls
 
                 try
                 {
-                    File.WriteAllText(dialog.FileName, Csv(lineName, samples));
+                    File.WriteAllText(dialog.FileName, Csv(columns, samples));
                 }
                 catch (Exception ex)
                 {
@@ -817,12 +1048,12 @@ namespace MissionPlanner.Controls
         }
 
         // the time, then a column per line
-        private static string Csv(string name, List<Sample> samples)
+        private static string Csv(string[] columns, List<Sample> samples)
         {
-            var lines = samples.Max(a => a.Values.Length);
+            var lines = columns.Length;
             var text = new StringBuilder("time");
-            for (int j = 0; j < lines; j++)
-                text.Append(',').Append(lines > 1 ? name + "[" + j + "]" : name);
+            foreach (var column in columns)
+                text.Append(',').Append(column);
             text.AppendLine();
 
             foreach (var sample in samples)

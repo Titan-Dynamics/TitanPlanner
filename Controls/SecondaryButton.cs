@@ -1,0 +1,45 @@
+using System.Drawing;
+using System.Windows.Forms;
+using MissionPlanner.Utilities;
+
+namespace MissionPlanner.Controls
+{
+    /// <summary>
+    /// A button of less weight beside a <see cref="MyButton"/> (Live Data's Choose Values beside its Command Center): flat
+    /// in the controls' color with a faint outline, where a MyButton is filled in the theme's button color. It takes its
+    /// colors from the theme as it draws, as the theme pass styles only buttons of the type MyButton, so a new theme
+    /// shows.
+    /// </summary>
+    public class SecondaryButton : MyButton
+    {
+        protected override void OnPaint(PaintEventArgs pevent)
+        {
+            var fill = ThemeManager.ControlBGColor;
+            var text = ThemeManager.TextColor;
+            var outline = Blend(fill, text, 0.35);
+            var hover = Color.FromArgb(40, text);
+
+            // only when they differ: each setter draws the button again
+            if (BGGradTop != fill)
+                BGGradTop = fill;
+            if (BGGradBot != fill)
+                BGGradBot = fill;
+            if (TextColor != text)
+                TextColor = text;
+            if (Outline != outline)
+                Outline = outline;
+            if (ColorMouseOver != hover)
+                ColorMouseOver = hover;
+
+            base.OnPaint(pevent);
+        }
+
+        private static Color Blend(Color from, Color to, double amount)
+        {
+            return Color.FromArgb(
+                (int) (from.R + (to.R - from.R) * amount),
+                (int) (from.G + (to.G - from.G) * amount),
+                (int) (from.B + (to.B - from.B) * amount));
+        }
+    }
+}
