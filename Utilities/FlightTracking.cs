@@ -266,7 +266,7 @@ namespace MissionPlanner.Utilities
                 {"vehicle_type", FlightInfo.Words(mav.aptype)},
                 {"autopilot", FlightInfo.AutopilotName(mav.apname)},
                 {"firmware", FlightInfo.FirmwareName(mav.apname, vehicle)},
-                {"sitl", Param(mav, "SIM_SPEEDUP").HasValue},
+                {"sitl", Param(mav, "SIM_RATE_HZ").HasValue || Param(mav, "SIM_SPEEDUP").HasValue},
                 {"vehicles_connected", Math.Max(1, Vehicles().Count)}
             };
 

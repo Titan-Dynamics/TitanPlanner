@@ -481,13 +481,20 @@ namespace MissionPlanner.ArduPilot
             return Unit(value, 0, units.DistanceName);
         }
 
-        /// <summary>"12:34", or "1:02:03" from an hour.</summary>
-        static string Duration(double seconds)
+        /// <summary>
+        /// A time in its units, to the second: "45 sec", "2 min 20 sec", "2 min", "1 hr 2 min 3 sec"; "0 sec" for none.
+        /// </summary>
+        public static string Duration(double seconds)
         {
-            var time = TimeSpan.FromSeconds(Math.Max(0, Math.Round(seconds)));
-            return time.TotalHours >= 1
-                ? ((int) time.TotalHours).ToString(CultureInfo.InvariantCulture) + time.ToString(@"\:mm\:ss")
-                : ((int) time.TotalMinutes).ToString(CultureInfo.InvariantCulture) + time.ToString(@"\:ss");
+            var total = (long) Math.Round(Math.Max(0, seconds));
+            var parts = new List<string>();
+            if (total >= 3600)
+                parts.Add((total / 3600).ToString(CultureInfo.InvariantCulture) + " hr");
+            if (total % 3600 >= 60)
+                parts.Add((total % 3600 / 60).ToString(CultureInfo.InvariantCulture) + " min");
+            if (total % 60 > 0 || parts.Count == 0)
+                parts.Add((total % 60).ToString(CultureInfo.InvariantCulture) + " sec");
+            return string.Join(" ", parts);
         }
     }
 }

@@ -389,6 +389,10 @@ namespace MissionPlanner.ArduPilot
             var armedSeconds = (lastSeen - Start).TotalSeconds;
             Put(properties, "armed_time_s", armedSeconds, 0);
             Put(properties, aircraft ? "time_in_air_s" : "time_moving_s", timeInAir, 0);
+
+            // each time in its units too ("2 min 20 sec"), to read; the seconds are for sums and averages
+            properties["armed_time"] = FlightInfo.Duration(armedSeconds);
+            properties[aircraft ? "time_in_air" : "time_moving"] = FlightInfo.Duration(timeInAir);
             Put(properties, "distance_m", distance, 0);
             if (hasOrigin)
                 Put(properties, "max_distance_from_home_m", maxHomeDistance, 0);
@@ -475,6 +479,7 @@ namespace MissionPlanner.ArduPilot
                 properties["min_link_quality_pct"] = minLinkQuality;
             properties["link_lost_count"] = linkLostCount;
             Put(properties, "link_lost_s", linkLostSeconds, 0);
+            properties["link_lost_time"] = FlightInfo.Duration(linkLostSeconds);
 
             properties["flight_modes"] = new List<string>(modes);
             properties["mode_changes"] = modeChanges;

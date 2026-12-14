@@ -382,8 +382,8 @@ namespace MissionPlanner.ArduPilot.Tests
             record.AddMessage((byte) MAVLink.MAV_SEVERITY.CRITICAL, "Battery 1 is low 14.10V used 2210 mAh");
             var lines = Text(record, VehicleKind.Copter, Metric).Split('\n');
 
-            CollectionAssert.Contains(lines, "Time armed: 12:34");
-            CollectionAssert.Contains(lines, "Time in the air: 12:34");
+            CollectionAssert.Contains(lines, "Time armed: 12 min 34 sec");
+            CollectionAssert.Contains(lines, "Time in the air: 12 min 34 sec");
             CollectionAssert.Contains(lines, "Distance: 3.77 km");
             CollectionAssert.Contains(lines, "Farthest from home: 3.77 km");
             CollectionAssert.Contains(lines, "Highest: 20 m above home");
@@ -409,11 +409,31 @@ namespace MissionPlanner.ArduPilot.Tests
         }
 
         [TestMethod]
+        public void TimesAreInTheirUnits()
+        {
+            Assert.AreEqual("0 sec", FlightInfo.Duration(0));
+            Assert.AreEqual("45 sec", FlightInfo.Duration(44.6));
+            Assert.AreEqual("2 min 20 sec", FlightInfo.Duration(140));
+            Assert.AreEqual("2 min", FlightInfo.Duration(120));
+            Assert.AreEqual("1 hr 2 min 3 sec", FlightInfo.Duration(3723));
+            Assert.AreEqual("1 hr 5 sec", FlightInfo.Duration(3605));
+            Assert.AreEqual("2 hr", FlightInfo.Duration(7200));
+
+            // sent in their units too, with the seconds kept for sums and averages
+            var summary = Fly(VehicleKind.Copter, 140, 1).Summary("disarmed");
+            Assert.AreEqual("2 min 20 sec", summary["armed_time"]);
+            Assert.AreEqual("2 min 20 sec", summary["time_in_air"]);
+            Assert.AreEqual("0 sec", summary["link_lost_time"]);
+            Assert.AreEqual(140, Number(summary, "armed_time_s"), 0.5);
+            Assert.AreEqual("2 min 20 sec", Fly(VehicleKind.Rover, 140, 1).Summary("disarmed")["time_moving"]);
+        }
+
+        [TestMethod]
         public void TheSummaryLeavesOutWhatWasNotMeasured()
         {
             var text = Text(WithoutBattery(VehicleKind.Rover), VehicleKind.Rover, Metric);
 
-            StringAssert.Contains(text, "Time under way: 0:00");
+            StringAssert.Contains(text, "Time under way: 0 sec");
             Assert.IsFalse(text.Contains("Battery") || text.Contains("Efficiency") || text.Contains("Highest") ||
                            text.Contains("Alerts"), text);
         }
@@ -540,7 +560,7 @@ namespace MissionPlanner.ArduPilot.Tests
 
         // CurrentState on a link: a copter's heartbeats and status texts read from it
 
-        static byte[] Heartbeat(bool armed, int sequence)
+        static byte[] Heartbeat(bool armed, int sequence, uint sysid = 1)
         {
             var heartbeat = new MAVLink.mavlink_heartbeat_t
             {
@@ -553,7 +573,7 @@ namespace MissionPlanner.ArduPilot.Tests
                 mavlink_version = 3
             };
             return new MAVLink.MavlinkParse().GenerateMAVLinkPacket20(MAVLink.MAVLINK_MSG_ID.HEARTBEAT, heartbeat,
-                false, 1, 1, sequence);
+                false, sysid, 1, sequence);
         }
 
         static byte[] StatusText(string text, int sequence)
@@ -671,6 +691,22 @@ namespace MissionPlanner.ArduPilot.Tests
 
             Assert.AreEqual(1, ended.Count);
             Assert.AreEqual("disconnected", ended[0].reason);
+        }
+
+        [TestMethod]
+        public void EveryVehiclesClockRunsOnALink()
+        {
+            OnLink((read, port) =>
+            {
+                read(Heartbeat(false, 0, 1));
+                read(Heartbeat(false, 0, 2));
+                read(Heartbeat(false, 1, 2));
+
+                // the selected vehicle's and the other's: their distance and time in the air count by it
+                Assert.AreNotEqual(DateTime.MinValue, port.MAVlist[1, 1].cs.datetime);
+                Assert.AreNotEqual(DateTime.MinValue, port.MAVlist[2, 1].cs.datetime);
+            }, new List<FlightRecord>(),
+                new List<(FlightRecord flight, string reason, Dictionary<string, object> summary)>());
         }
 
         /// <summary>A link that reads what it is fed.</summary>

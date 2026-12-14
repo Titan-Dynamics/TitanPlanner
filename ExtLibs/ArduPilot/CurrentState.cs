@@ -2554,6 +2554,12 @@ namespace MissionPlanner
 
         private void Parent_OnPacketReceived(object sender, MAVLink.MAVLinkMessage mavLinkMessage)
         {
+            // the vehicle's clock, which times the distance and the time in the air: a live link sets it only for the
+            // selected vehicle as it reads, so every other one's is set by its own packets (a log playing sets all)
+            if (mavLinkMessage.sysid == parent.sysid && mavLinkMessage.compid == parent.compid &&
+                parent.parent != null && !parent.parent.logreadmode)
+                datetime = DateTime.Now;
+
             if (mavLinkMessage.sysid == parent.sysid && mavLinkMessage.compid == parent.compid
                 || mavLinkMessage.msgid == (uint)MAVLink.MAVLINK_MSG_ID.RADIO // propagate the RADIO/RADIO_STATUS message across all devices on this link
                 || mavLinkMessage.msgid == (uint)MAVLink.MAVLINK_MSG_ID.RADIO_STATUS
