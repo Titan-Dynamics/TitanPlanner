@@ -4535,6 +4535,8 @@ namespace MissionPlanner.GCSViews
             DateTime vidrec = DateTime.Now.AddSeconds(0);
 
             DateTime waypoints = DateTime.Now.AddSeconds(0);
+            // the vehicle's mission as last drawn (MissionSignature), to draw it again as soon as it changes
+            int drawnMission = 0;
 
             DateTime updatescreen = DateTime.Now;
 
@@ -4978,9 +4980,13 @@ namespace MissionPlanner.GCSViews
 
                         updateRoutePosition();
 
-                        // update programed wp course
-                        if (waypoints.AddSeconds(5) < DateTime.Now)
+                        // the mission: every 5 s, for the distance flown along it, and at once when it changes (read,
+                        // written, another vehicle chosen), which polling alone showed up to 5 s late, or later still
+                        // after the read had paused this loop
+                        var mission = MissionSignature(MainV2.comPort.MAV);
+                        if (waypoints.AddSeconds(5) < DateTime.Now || mission != drawnMission)
                         {
+                            drawnMission = mission;
                             //Console.WriteLine("Doing FD WP's");
                             updateClearMissionRouteMarkers();
 
@@ -5735,6 +5741,33 @@ namespace MissionPlanner.GCSViews
             }
 
             return found;
+        }
+
+        /// <summary>
+        /// What the map's mission drawing is made from, as one number that changes when it does: the vehicle, its
+        /// mission's items and home.
+        /// </summary>
+        private static int MissionSignature(MAVState mav)
+        {
+            unchecked
+            {
+                int hash = (int) mav.sysid * 397 ^ mav.compid;
+                foreach (var pair in mav.wps.ToArray().OrderBy(a => a.Key))
+                {
+                    var wp = pair.Value;
+                    hash = hash * 31 + pair.Key;
+                    hash = hash * 31 + wp.command;
+                    hash = hash * 31 + wp.x;
+                    hash = hash * 31 + wp.y;
+                    hash = hash * 31 + wp.z.GetHashCode();
+                    hash = hash * 31 + wp.frame;
+                }
+
+                var home = mav.cs.HomeLocation;
+                hash = hash * 31 + home.Lat.GetHashCode();
+                hash = hash * 31 + home.Lng.GetHashCode();
+                return hash;
+            }
         }
 
         // the waypoint last gone to by a click, and when: the second click of a double-click doesn't send it again
