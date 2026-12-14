@@ -479,6 +479,18 @@ namespace MissionPlanner.Controls.Logs
             Invalidate();
         }
 
+        // the text's color, dimmed while the list is off
+        private Color Ink(Color list)
+        {
+            return Enabled ? ThemeManager.TextColor : LogStyle.Blend(list, ThemeManager.TextColor, 0.45);
+        }
+
+        protected override void OnEnabledChanged(EventArgs e)
+        {
+            base.OnEnabledChanged(e);
+            Invalidate();
+        }
+
         protected override void OnFontChanged(EventArgs e)
         {
             base.OnFontChanged(e);
@@ -515,7 +527,7 @@ namespace MissionPlanner.Controls.Logs
             var g = e.Graphics;
             var r = e.RowBounds;
             var list = ThemeManager.ControlBGColor;
-            var text = ThemeManager.TextColor;
+            var text = Ink(list);
 
             bool lit = e.RowIndex == _hover ||
                        (_hover < 0 && Focused && CurrentCell != null && CurrentCell.RowIndex == e.RowIndex);
@@ -547,7 +559,7 @@ namespace MissionPlanner.Controls.Logs
             var g = e.Graphics;
             var r = e.CellBounds;
             var list = ThemeManager.ControlBGColor;
-            var text = ThemeManager.TextColor;
+            var text = Ink(list);
             var dim = LogStyle.Blend(list, text, 0.6);
 
             if (e.RowIndex < 0)

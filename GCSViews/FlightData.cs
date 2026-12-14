@@ -1821,7 +1821,7 @@ namespace MissionPlanner.GCSViews
         [KeyboardShortcut(Keys.Space, "Play or pause the log being played back")]
         private bool ShortcutPlayLog()
         {
-            if (MainV2.comPort.logplaybackfile == null)
+            if (MainV2.comPort.logplaybackfile == null || TelemetryLogs.PlaybackLocked)
                 return false;
 
             BUT_playlog_Click(null, null);
@@ -2217,6 +2217,9 @@ namespace MissionPlanner.GCSViews
 
         private void BUT_loadtelem_Click(object sender, EventArgs e)
         {
+            if (TelemetryLogs.PlaybackLocked)
+                return;
+
             using (OpenFileDialog fd = new OpenFileDialog())
             {
                 fd.AddExtension = true;
@@ -3985,6 +3988,10 @@ namespace MissionPlanner.GCSViews
         // Play: the log picked in the Logs tab's list if it isn't the one open, else the one open played or paused
         private void PlayClicked(object sender, EventArgs e)
         {
+            // not over the link of an armed vehicle (the page is off then too)
+            if (TelemetryLogs.PlaybackLocked)
+                return;
+
             var picked = _logsPanel?.Telemetry.SelectedFile;
             if (picked != null && !SameFile(picked, _tlogOpen))
                 OpenTelemetryLog(picked);
@@ -4010,6 +4017,9 @@ namespace MissionPlanner.GCSViews
         // a telemetry log played in place of the one open
         private void OpenTelemetryLog(string file)
         {
+            if (TelemetryLogs.PlaybackLocked)
+                return;
+
             CloseTelemetryLog();
             LoadLogFile(file);
         }

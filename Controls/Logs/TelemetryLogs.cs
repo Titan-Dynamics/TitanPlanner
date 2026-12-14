@@ -15,7 +15,8 @@ namespace MissionPlanner.Controls.Logs
     /// The Logs tab's Telemetry Logs page: the tlogs in the log folder, grouped as the planner sorts them, a group for
     /// each vehicle type (<see cref="TelemetryLogIndex"/>), newest first. A double-click or Enter plays one
     /// (<see cref="OpenLog"/>), and the owner's load action plays one from anywhere. Under the list, the log open and
-    /// the screen's playback controls, which the owner hands over (<see cref="Playback"/>) and goes on driving.
+    /// the screen's playback controls, which the owner hands over (<see cref="Playback"/>) and goes on driving. All of it
+    /// is off while a connected vehicle is armed (<see cref="PlaybackLocked"/>).
     /// </summary>
     public sealed class TelemetryLogs : UserControl
     {
@@ -39,6 +40,9 @@ namespace MissionPlanner.Controls.Logs
         private readonly LogGrid _list;
         private readonly StatusLine _open;
         private readonly FlowLayoutPanel _tools;
+        private readonly TableLayoutPanel _root;
+        // the page's lock looked at while it shows
+        private readonly System.Windows.Forms.Timer _lockWatch = new System.Windows.Forms.Timer {Interval = 500};
         private readonly ToolTip _tips = new ToolTip {AutomaticDelay = 400, ShowAlways = true};
         private readonly Font _font = new Font("Segoe UI", 9F);
         private readonly Font _titleFont = new Font("Segoe UI Semibold", 9.75F);
@@ -52,7 +56,7 @@ namespace MissionPlanner.Controls.Logs
 
         private string _loaded;
         private int _count;
-        private bool _scanned, _scanning, _rescan;
+        private bool _scanned, _scanning, _rescan, _locked;
 
         public TelemetryLogs(Playback playback)
         {
@@ -102,26 +106,27 @@ namespace MissionPlanner.Controls.Logs
             _tips.SetToolTip(openFolder, "Open the log folder, the log picked in the list picked out");
             _tools.Controls.Add(openFolder);
 
-            var root = new TableLayoutPanel
+            _root = new TableLayoutPanel
             {
                 Dock = DockStyle.Fill,
                 ColumnCount = 1,
                 RowCount = 5,
                 Margin = new Padding(0)
             };
-            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 26F));
-            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            root.Controls.Add(header, 0, 0);
-            root.Controls.Add(_list, 0, 1);
-            root.Controls.Add(_open, 0, 2);
-            root.Controls.Add(playRow, 0, 3);
-            root.Controls.Add(_tools, 0, 4);
-            Controls.Add(root);
+            _root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            _root.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
+            _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 26F));
+            _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            _root.Controls.Add(header, 0, 0);
+            _root.Controls.Add(_list, 0, 1);
+            _root.Controls.Add(_open, 0, 2);
+            _root.Controls.Add(playRow, 0, 3);
+            _root.Controls.Add(_tools, 0, 4);
+            Controls.Add(_root);
 
+            _lockWatch.Tick += (s, e) => UpdateLock();
             ShowOpen();
         }
 
@@ -186,20 +191,38 @@ namespace MissionPlanner.Controls.Logs
             ShowOpen();
         }
 
-        /// <summary>The page shows: the log folder looked through again.</summary>
+        /// <summary>
+        /// Whether playback is off: while a connected vehicle is armed, as a log playing is read in place of the link.
+        /// Not while a log plays, whose vehicle is then the one armed or not, so it can still be paused.
+        /// </summary>
+        public static bool PlaybackLocked
+        {
+            get
+            {
+                var port = MainV2.comPort;
+                return port != null && port.BaseStream?.IsOpen == true && !port.logreadmode &&
+                       port.MAV?.cs?.armed == true;
+            }
+        }
+
+        /// <summary>The page shows: its lock watched, and the log folder looked through again.</summary>
         public void Activate()
         {
+            _lockWatch.Start();
+            UpdateLock();
             Rescan();
         }
 
         public void Deactivate()
         {
+            _lockWatch.Stop();
         }
 
         protected override void Dispose(bool disposing)
         {
             if (disposing)
             {
+                _lockWatch.Dispose();
                 _tips.Dispose();
                 _titleFont.Dispose();
             }
@@ -309,9 +332,29 @@ namespace MissionPlanner.Controls.Logs
             }
         }
 
-        // the line under the list: the log open, or how to open one
+        // the page off while playback is (PlaybackLocked), and on again after
+        private void UpdateLock()
+        {
+            bool locked = PlaybackLocked;
+            if (locked == _locked)
+                return;
+
+            _locked = locked;
+            _root.Enabled = !locked;
+            ShowOpen();
+        }
+
+        // the line under the list: why the page is off, the log open, or how to open one
         private void ShowOpen()
         {
+            if (_locked)
+            {
+                _open.Set("Telemetry logs can't be played while the vehicle is connected and armed.",
+                    StatusTone.Warning);
+                _tips.SetToolTip(_open, "");
+                return;
+            }
+
             string text;
             if (_loaded != null)
                 text = "Open: " + Describe(_loaded);

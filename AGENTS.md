@@ -336,9 +336,11 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   tools are handed to it as `LogAction`s under their translated names. Telemetry Logs lists the tlogs under the log
   folder as `LogSort` files them (`Utilities/TelemetryLogIndex`) and lays out the screen's playback controls
   (`BUT_playlog`, `tracklog`, `lbl_logpercent`, the speed box), which `FlightData` goes on driving; Play plays the log
-  picked in the list when it isn't the one open (`PlayClicked`). Both lists are a `LogGrid`, a `DataGridView` that paints
-  itself, as the theme pass styles only the plain type and the main window themes a form again as it activates. The
-  index and the download's status line (`Utilities/LogDownloadText`) have tests in `MissionPlannerTests/Utilities/`.
+  picked in the list when it isn't the one open (`PlayClicked`). A log playing is read in place of the link, so playback
+  is off while a connected vehicle is armed (`TelemetryLogs.PlaybackLocked`: the page, Space, Play and Load Log). Both
+  lists are a `LogGrid`, a `DataGridView` that paints itself, as the theme pass styles only the plain type and the main
+  window themes a form again as it activates. The index and the download's status line (`Utilities/LogDownloadText`)
+  have tests in `MissionPlannerTests/Utilities/`.
 - **Usage statistics.** `ExtLibs/Utilities/Tracking.cs`, with upstream's public API, sends the anonymous statistics to
   PostHog in batches from the thread pool: `$screen`, `firmware_upload`, `timing` and `$exception` (each distinct one
   once a run, its message without paths, IPs or the user name), person-less under the `guid` setting's id, dropped on
