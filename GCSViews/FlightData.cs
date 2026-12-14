@@ -7116,41 +7116,26 @@ namespace MissionPlanner.GCSViews
             }
             else if (_themedTabStrip.SelectedTab == tabTuning)
             {
-                tabTuning.SuspendLayout();
+                // the vehicle's page (copter for any other firmware). Only the others are hidden, so the page the tab
+                // comes up with is this one as it was left, and Activate fills it in again in place
+                var firmware = MainV2.comPort.MAV.cs.firmware;
+                Control page = firmware == Firmwares.ArduPlane ? configArduplane1
+                    : firmware == Firmwares.ArduRover ? (Control) configArdurover1
+                    : configArducopter1;
+
+                // the tab strip moved the pages out of tabTuning into its own panel
+                var pages = page.Parent;
+                pages?.SuspendLayout();
                 try
                 {
-                    // Hide all tuning controls first
-                    configArduplane1.Visible = false;
-                    configArducopter1.Visible = false;
-                    configArdurover1.Visible = false;
+                    foreach (var tuningPage in new Control[] {configArduplane1, configArducopter1, configArdurover1})
+                        tuningPage.Visible = tuningPage == page;
 
-                    // Show and activate the appropriate tuning control based on firmware type
-                    var firmware = MainV2.comPort.MAV.cs.firmware;
-                    if (firmware == Firmwares.ArduPlane)
-                    {
-                        configArduplane1.Visible = true;
-                        configArduplane1.Activate();
-                    }
-                    else if (firmware == Firmwares.ArduCopter2)
-                    {
-                        configArducopter1.Visible = true;
-                        configArducopter1.Activate();
-                    }
-                    else if (firmware == Firmwares.ArduRover)
-                    {
-                        configArdurover1.Visible = true;
-                        configArdurover1.Activate();
-                    }
-                    else
-                    {
-                        // Default to copter for unknown firmware types
-                        configArducopter1.Visible = true;
-                        configArducopter1.Activate();
-                    }
+                    ((IActivate) page).Activate();
                 }
                 finally
                 {
-                    tabTuning.ResumeLayout(true);
+                    pages?.ResumeLayout(true);
                 }
             }
             else if (_themedTabStrip.SelectedTab == tabInspector)

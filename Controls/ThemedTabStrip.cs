@@ -287,11 +287,8 @@ namespace MissionPlanner.Controls
                     content.Visible = true;
                     content.BringToFront();
 
-                    foreach (Control child in content.Controls)
-                    {
-                        child.Visible = true;
-                    }
-
+                    // the tab's controls keep their own visibility: a tab shows one of several pages, or hides a
+                    // control until it applies, and showing them all here would paint the hidden ones first
                     content.PerformLayout();
                     content.Invalidate(true);
                     content.Refresh();
