@@ -37,12 +37,14 @@ namespace MissionPlanner.Controls
                 var left = NewColumn();
                 var right = NewColumn();
 
-                AddLegend(left);
-                AddVehicle(left, dialog);
-                AddInteraction(left);
-                var rotate = AddMap(right);
-                AddOverlays(right, rotate);
-                AddPropagation(right);
+                AddLegend(AddGroup(left, "Legend"));
+                AddVehicle(AddGroup(left, "Vehicle"), dialog);
+                AddInteraction(AddGroup(left, "On the Map"));
+                var rotate = AddMap(AddGroup(right, "Map"));
+                AddOverlays(AddGroup(right, "Overlays"), rotate);
+                AddPropagation(AddGroup(right, "Propagation"));
+                EvenWidths(left);
+                EvenWidths(right);
 
                 var columns = new FlowLayoutPanel
                 {
@@ -78,31 +80,53 @@ namespace MissionPlanner.Controls
 
         #region Building
 
-        private static TableLayoutPanel NewColumn()
+        // a column of group boxes, one under another
+        private static FlowLayoutPanel NewColumn()
         {
-            var column = new TableLayoutPanel
+            return new FlowLayoutPanel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                FlowDirection = FlowDirection.TopDown,
+                WrapContents = false,
+                Margin = new Padding(0, 0, 10, 0)
+            };
+        }
+
+        // a section: a group box, its rows in a table of a label and an input, or one across both
+        private static TableLayoutPanel AddGroup(FlowLayoutPanel column, string title)
+        {
+            var table = new TableLayoutPanel
             {
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 ColumnCount = 2,
-                Margin = new Padding(0, 0, 18, 0),
-                Padding = new Padding(4)
+                Dock = DockStyle.Fill
             };
-            column.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            column.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            return column;
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
+            var group = new GroupBox
+            {
+                Text = title,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Padding = new Padding(8, 6, 8, 6),
+                Margin = new Padding(0, 0, 0, 10)
+            };
+            group.Controls.Add(table);
+            column.Controls.Add(group);
+            return table;
         }
 
-        private static void AddHeading(TableLayoutPanel column, string text)
+        // the column's group boxes as wide as its widest
+        private static void EvenWidths(FlowLayoutPanel column)
         {
-            var heading = new Label
-            {
-                Text = text,
-                AutoSize = true,
-                Font = new Font("Segoe UI", 10f, FontStyle.Bold),
-                Margin = new Padding(0, column.Controls.Count == 0 ? 0 : 14, 3, 4)
-            };
-            AddSpanning(column, heading);
+            int widest = 0;
+            foreach (Control group in column.Controls)
+                widest = Math.Max(widest, group.GetPreferredSize(Size.Empty).Width);
+            foreach (Control group in column.Controls)
+                group.MinimumSize = new Size(widest, 0);
         }
 
         private static void AddSpanning(TableLayoutPanel column, Control control)
@@ -153,7 +177,6 @@ namespace MissionPlanner.Controls
         // The lines drawn from the vehicle, in their colors, each with whether it's drawn
         private static void AddLegend(TableLayoutPanel column)
         {
-            AddHeading(column, "Legend");
 
             AddLegendLine(column, "Current Heading", Color.Red, GMapMarkerBase.DisplayHeadingSetting,
                 on =>
@@ -225,7 +248,6 @@ namespace MissionPlanner.Controls
 
         private static void AddVehicle(TableLayoutPanel column, Form dialog)
         {
-            AddHeading(column, "Vehicle");
 
             // its icon: the default for its class, or an image of the user's
             var icon = new MyButton {Width = InputWidth, Height = 24};
@@ -318,7 +340,6 @@ namespace MissionPlanner.Controls
 
         private static void AddInteraction(TableLayoutPanel column)
         {
-            AddHeading(column, "On the Map");
 
             var flyToHere = AddCheck(column, "Double-click Fly to Here", Map2DSettings.DoubleClickFlyToHere);
             flyToHere.CheckedChanged += (s, e) => Map2DSettings.DoubleClickFlyToHere = flyToHere.Checked;
@@ -333,12 +354,19 @@ namespace MissionPlanner.Controls
                 Map2DSettings.ShowWind = wind.Checked;
                 GCSViews.FlightData.mymap?.Invalidate();
             };
+
+            var progress = AddCheck(column, "Mission progress along the top", Map2DSettings.ShowMissionProgress);
+            progress.CheckedChanged += (s, e) =>
+            {
+                Map2DSettings.ShowMissionProgress = progress.Checked;
+                GCSViews.FlightData.mymap?.Invalidate();
+            };
+            AddSpanning(column, Note("Its waypoints, filled as far as the vehicle has come, while there is a mission."));
         }
 
         // the map's own settings; returns the rotation box, which the no-fly zones turn off (AddOverlays)
         private static CheckBox AddMap(TableLayoutPanel column)
         {
-            AddHeading(column, "Map");
 
             var rotate = AddCheck(column, "Rotate the map to follow the vehicle",
                 Settings.Instance.GetBoolean("CHK_maprotation"));
@@ -381,7 +409,6 @@ namespace MissionPlanner.Controls
 
         private static void AddOverlays(TableLayoutPanel column, CheckBox rotate)
         {
-            AddHeading(column, "Overlays");
 
             var airports = AddCheck(column, "Airports", MainV2.ShowAirports);
             airports.CheckedChanged += (s, e) =>
@@ -461,7 +488,6 @@ namespace MissionPlanner.Controls
 
         private static void AddPropagation(TableLayoutPanel column)
         {
-            AddHeading(column, "Propagation");
             AddSpanning(column, Note("Terrain colors, RF coverage and the range left, drawn on the map."));
             var open = new MyButton {Text = "Propagation Settings…", Width = InputWidth, Height = 24};
             open.Click += (s, e) => PropagationSettings.ShowWindow();

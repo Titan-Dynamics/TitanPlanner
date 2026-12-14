@@ -8,9 +8,11 @@ namespace MissionPlanner.Controls
 {
     /// <summary>
     /// What the DATA screen draws over its 2D map, in the style of the map's round buttons (<see cref="MapButton"/>):
-    /// the settings button in the top-left corner (the 3D map's), the zoom down the whole right edge (+ and − in its
-    /// rounded ends, the level under the +, and a slider between), and, when shown, the wind left of the legend button
-    /// (a disc with its speed, and a marker on the rim where it blows to). As the map's
+    /// the settings button in the top-left corner (the 3D map's), beside it along the top the mission's progress while
+    /// there is a mission (its waypoints on a track filled as far as the vehicle has come), the zoom down the whole
+    /// right edge (+ and − in its
+    /// rounded ends, the level under the +, and a slider between), and, when shown, the wind at the bottom left of the
+    /// zoom (a disc with its speed, and a marker on the rim where it blows to). As the map's
     /// <see cref="myGMAP.OverlayPanel"/> it takes the mouse over the settings button and the zoom, so clicks and drags
     /// there don't reach the map.
     /// </summary>
@@ -21,6 +23,7 @@ namespace MissionPlanner.Controls
         private const int ZoomReadout = 18;
         private const int GearSize = 30;
         private const int WindSize = 56;
+        private const int ProgressHeight = 22;
 
         // a calm wind has no direction to show
         private const double Calm = 0.5;
@@ -45,6 +48,7 @@ namespace MissionPlanner.Controls
         }
 
         private readonly myGMAP _map;
+        private readonly DistanceBar _progress;
 
         private Part _hover;
         private Part _pressed;
@@ -55,18 +59,14 @@ namespace MissionPlanner.Controls
         private Color _gearAccent;
 
         // where things were last drawn, for the mouse
-        private Rectangle _settings, _wind;
+        private Rectangle _settings, _wind, _progressBounds;
         private Rectangle _zoom, _zoomIn, _zoomOut, _readout, _track;
 
-        public DataMapOverlay(myGMAP map)
+        public DataMapOverlay(myGMAP map, DistanceBar progress)
         {
             _map = map;
+            _progress = progress;
         }
-
-        /// <summary>
-        /// The width the zoom takes from the map's right edge, margin included: the legend button goes left of it.
-        /// </summary>
-        public static int RightColumn => Margin + ZoomWidth;
 
         /// <summary>
         /// The wind: the direction it blows from in degrees (as <see cref="CurrentState.wind_dir"/>) and its speed in
@@ -77,8 +77,10 @@ namespace MissionPlanner.Controls
         /// <summary>Whether the wind is drawn (<see cref="Map2DSettings.ShowWind"/>).</summary>
         public Func<bool> ShowWind { get; set; }
 
-        /// <summary>Where the legend button is: the wind goes left of it.</summary>
-        public Func<Rectangle> Legend { get; set; }
+        /// <summary>
+        /// Whether the mission's progress is drawn while there is a mission (<see cref="Map2DSettings.ShowMissionProgress"/>).
+        /// </summary>
+        public Func<bool> ShowProgress { get; set; }
 
         /// <summary>Zooms the map to a level (animated), keeping the screen's zoom controls in step.</summary>
         public Action<double> ZoomTo { get; set; }
@@ -98,6 +100,7 @@ namespace MissionPlanner.Controls
             {
                 Layout();
                 DrawSettings(g);
+                DrawProgress(g);
                 DrawWind(g);
                 DrawZoom(g);
             }
@@ -118,18 +121,22 @@ namespace MissionPlanner.Controls
             _settings = new Rectangle(Margin, Margin, GearSize, GearSize);
 
             // the zoom down the whole right edge: + and − are its rounded ends, the level under the +
-            _zoom = new Rectangle(size.Width - RightColumn, Margin, ZoomWidth,
+            _zoom = new Rectangle(size.Width - Margin - ZoomWidth, Margin, ZoomWidth,
                 Math.Max(ZoomWidth * 2 + ZoomReadout + 24, size.Height - Margin * 2));
             _zoomIn = new Rectangle(_zoom.X, _zoom.Y, ZoomWidth, ZoomWidth);
             _readout = new Rectangle(_zoom.X, _zoomIn.Bottom - 4, ZoomWidth, ZoomReadout);
             _zoomOut = new Rectangle(_zoom.X, _zoom.Bottom - ZoomWidth, ZoomWidth, ZoomWidth);
             _track = Rectangle.FromLTRB(_zoom.X, _readout.Bottom + 10, _zoom.Right, _zoomOut.Top - 8);
 
-            // the wind left of the legend button, their bottoms level
-            var legend = Legend?.Invoke() ?? Rectangle.Empty;
-            bool wind = Wind != null && (ShowWind?.Invoke() ?? true) && !legend.IsEmpty;
+            // the mission's progress along the top from the settings button to the zoom, level with the button's middle
+            _progressBounds = Rectangle.FromLTRB(_settings.Right + Margin,
+                _settings.Top + (GearSize - ProgressHeight) / 2, _zoom.Left - Margin,
+                _settings.Top + (GearSize - ProgressHeight) / 2 + ProgressHeight);
+
+            // the wind left of the zoom, their bottoms level
+            bool wind = Wind != null && (ShowWind?.Invoke() ?? true);
             _wind = wind
-                ? new Rectangle(legend.Left - Margin - WindSize, legend.Bottom - WindSize, WindSize, WindSize)
+                ? new Rectangle(_zoom.Left - Margin - WindSize, _zoom.Bottom - WindSize, WindSize, WindSize)
                 : Rectangle.Empty;
         }
 
@@ -163,6 +170,54 @@ namespace MissionPlanner.Controls
 
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.DrawImage(_hover == Part.Settings ? _gearHover : _gear, _settings);
+        }
+
+        /// <summary>
+        /// The mission's progress: a track with a dot for each waypoint, filled in the accent as far as the vehicle has
+        /// come and each waypoint passed filled too, and the vehicle on it. Only while there is a mission.
+        /// </summary>
+        private void DrawProgress(Graphics g)
+        {
+            if (_progress == null || !(ShowProgress?.Invoke() ?? true) || _progressBounds.Width < 60 ||
+                !_progress.GetProgress(out var total, out var traveled, out var waypoints))
+                return;
+
+            var r = _progressBounds;
+            var rect = new RectangleF(r.X + 0.5f, r.Y + 0.5f, r.Width - 1, r.Height - 1);
+            using (var path = MapButton.RoundedRect(rect, r.Height / 2f))
+            {
+                using (var fill = new SolidBrush(Fill))
+                    g.FillPath(fill, path);
+                using (var ring = new Pen(Ring, 1f))
+                    g.DrawPath(ring, path);
+            }
+
+            float left = r.X + 12, right = r.Right - 12, cy = r.Y + r.Height / 2f;
+            float along = Math.Max(0, Math.Min(1, traveled / total));
+            using (var faint = new Pen(Faint, 4f) {StartCap = LineCap.Round, EndCap = LineCap.Round})
+                g.DrawLine(faint, left, cy, right, cy);
+            if (along > 0)
+            {
+                using (var done = new Pen(MapButton.Accent, 4f) {StartCap = LineCap.Round, EndCap = LineCap.Round})
+                    g.DrawLine(done, left, cy, left + (right - left) * along, cy);
+            }
+
+            foreach (var at in waypoints)
+            {
+                float x = left + (right - left) * Math.Max(0, Math.Min(1, at / total));
+                bool passed = at <= traveled;
+                var dot = new RectangleF(x - 3.5f, cy - 3.5f, 7, 7);
+                using (var brush = new SolidBrush(passed ? MapButton.Accent : Color.FromArgb(40, 44, 50)))
+                    g.FillEllipse(brush, dot);
+                using (var pen = new Pen(passed ? Color.White : Color.FromArgb(200, 255, 255, 255), 1.2f))
+                    g.DrawEllipse(pen, dot);
+            }
+
+            float vx = left + (right - left) * along;
+            using (var glow = new SolidBrush(Color.FromArgb(90, MapButton.Accent)))
+                g.FillEllipse(glow, vx - 7, cy - 7, 14, 14);
+            using (var brush = new SolidBrush(Color.White))
+                g.FillEllipse(brush, vx - 4, cy - 4, 8, 8);
         }
 
         /// <summary>

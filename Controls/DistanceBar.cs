@@ -49,6 +49,30 @@ namespace MissionPlanner.Controls
             }
         }
 
+        /// <summary>
+        /// The mission's length, how far along it the vehicle is, and how far along it each point of the route is (all
+        /// in meters, as given); false without a route. The DATA map draws these (<see cref="DataMapOverlay"/>).
+        /// </summary>
+        public bool GetProgress(out float total, out float traveled, out float[] points)
+        {
+            lock (locker)
+            {
+                var along = new List<float>();
+                float sum = 0;
+                foreach (var dist in wpdist)
+                {
+                    sum += dist;
+                    along.Add(sum);
+                }
+
+                total = sum;
+                traveled = Math.Max(0, Math.Min(sum, _traveleddist));
+                // the first is the start ClearWPDist puts there
+                points = along.Skip(1).ToArray();
+                return sum > 0 && points.Length > 1;
+            }
+        }
+
         protected override CreateParams CreateParams
         {
             get

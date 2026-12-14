@@ -16,6 +16,13 @@ namespace MissionPlanner.Controls
             set => Settings.Instance["Map2D_ShowWind"] = value.ToString();
         }
 
+        /// <summary>The mission's progress along the top while there is a mission: its waypoints, and how far along it is.</summary>
+        public static bool ShowMissionProgress
+        {
+            get => Settings.Instance.GetBoolean("Map2D_ShowMissionProgress", true);
+            set => Settings.Instance["Map2D_ShowMissionProgress"] = value.ToString();
+        }
+
         /// <summary>Double-clicking the map flies there (Guided).</summary>
         public static bool DoubleClickFlyToHere
         {

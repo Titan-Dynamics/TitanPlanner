@@ -177,11 +177,9 @@ namespace MissionPlanner.GCSViews
         // Track param count to detect when params are loaded
         private int _lastParamCount = 0;
 
-        // Map scale bar, and the buttons, mission progress and zoom drawn over the map
+        // the map's scale bar, and its settings button, zoom and wind drawn over it
         private Controls.MapScaleBar _mapScaleBar;
         private Controls.DataMapOverlay _mapOverlay;
-        // the (i) in the map's bottom-right corner that shows the legend of the vehicle's lines
-        private readonly Controls.MapLegendButton _legendButton = new Controls.MapLegendButton();
 
         // Autopan eases the map towards the vehicle every frame (AutoPanTick) while it is on.
         private readonly System.Windows.Forms.Timer _autoPanTimer = new System.Windows.Forms.Timer { Interval = 15 };
@@ -804,15 +802,15 @@ namespace MissionPlanner.GCSViews
 
             // Note: ThemedTabStrip handles overflow with ToolStrip's built-in dropdown, no need for Multiline setting
 
-            // The settings button, the zoom and the wind are drawn on the map (DataMapOverlay), which takes the mouse
-            // over the button and the zoom; the rest of the map's settings are in its settings window
-            // (Map2DSettingsDialog). The designer's wind compass, zoom slider, zoom box and label and distance bar stay,
-            // hidden, to hold their values.
-            _mapOverlay = new Controls.DataMapOverlay(gMapControl1)
+            // The settings button, the mission's progress, the zoom and the wind are drawn on the map (DataMapOverlay),
+            // which takes the mouse over the button and the zoom; the rest of the map's settings are in its settings
+            // window (Map2DSettingsDialog). The designer's wind compass, zoom slider, zoom box and label and distance
+            // bar stay, hidden, to hold their values (the distance bar's, its progress, drawn by the overlay).
+            _mapOverlay = new Controls.DataMapOverlay(gMapControl1, distanceBar1)
             {
                 Wind = () => (MainV2.comPort.MAV.cs.wind_dir, MainV2.comPort.MAV.cs.wind_vel),
                 ShowWind = () => Map2DSettings.ShowWind,
-                Legend = () => _legendButton.Bounds(LegendArea()),
+                ShowProgress = () => Map2DSettings.ShowMissionProgress,
                 ZoomTo = ZoomMapTo
             };
             _mapOverlay.SettingsClicked += (s, e) => ShowMap2DSettings();
@@ -828,10 +826,9 @@ namespace MissionPlanner.GCSViews
             gMapControl1.DoubleClick += (s, e) =>
             {
                 var me = e as MouseEventArgs;
-                if (me != null && (_legendButton.HitTest(LegendArea(), me.Location) ||
-                                   Map2DSettings.ClickWaypointGoThere && WaypointAt(me.Location) != null))
+                if (me != null && Map2DSettings.ClickWaypointGoThere && WaypointAt(me.Location) != null)
                 {
-                    return; // Don't fly-to-here when double-clicking the map's buttons or a waypoint
+                    return; // Don't fly-to-here when double-clicking a waypoint
                 }
                 if (Map2DSettings.DoubleClickFlyToHere)
                 {
@@ -846,32 +843,6 @@ namespace MissionPlanner.GCSViews
             _mapScaleBar.SetMapControl(gMapControl1);
 
             _autoPanTimer.Tick += AutoPanTick;
-
-            // the legend button at the bottom right
-            gMapControl1.MouseMove += (s, e) =>
-            {
-                bool legendHover = _legendButton.HitTest(LegendArea(), e.Location);
-                if (_legendButton.SetHovered(legendHover))
-                    gMapControl1.Invalidate();
-
-                gMapControl1.Cursor = legendHover ? Cursors.Hand : Cursors.Default;
-            };
-
-            gMapControl1.MouseLeave += (s, e) =>
-            {
-                if (_legendButton.SetHovered(false))
-                    gMapControl1.Invalidate();
-            };
-
-            gMapControl1.MouseClick += (s, e) =>
-            {
-                if (e.Button == MouseButtons.Left && _legendButton.HitTest(LegendArea(), e.Location))
-                {
-                    _legendButton.Toggle();
-                    gMapControl1.Invalidate();
-                }
-            };
-
         }
 
         public void Activate()
@@ -5674,7 +5645,6 @@ namespace MissionPlanner.GCSViews
         {
             _mapScaleBar?.DoPaintRemote(e, gMapControl1);
             _mapOverlay?.Draw(e.Graphics);
-            _legendButton.Draw(e.Graphics, LegendArea());
         }
 
         // zooms the map (animated) from the map's zoom, keeping the hidden zoom slider and box at the level it's heading to
@@ -5798,17 +5768,6 @@ namespace MissionPlanner.GCSViews
             {
                 CustomMessageBox.Show(Strings.CommandFailed, Strings.ERROR);
             }
-        }
-
-        /// <summary>
-        /// The part of the map the legend button takes its corner from: left of the zoom, which the map's overlay draws
-        /// down its whole right edge.
-        /// </summary>
-        private Size LegendArea()
-        {
-            // qualified: Controls here is the screen's control collection
-            return new Size(Math.Max(0, gMapControl1.Width - MissionPlanner.Controls.DataMapOverlay.RightColumn),
-                gMapControl1.Height);
         }
 
         void NoFly_NoFlyEvent(object sender, NoFly.NoFly.NoFlyEventArgs e)
