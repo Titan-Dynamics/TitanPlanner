@@ -252,12 +252,12 @@ namespace MissionPlanner.Controls
                     break;
 
                 // VTOL / Quadplane types (via MAV_TYPE)
-                case MAVLink.MAV_TYPE.VTOL_DUOROTOR:
-                case MAVLink.MAV_TYPE.VTOL_QUADROTOR:
+                case MAVLink.MAV_TYPE.VTOL_TAILSITTER_DUOROTOR:
+                case MAVLink.MAV_TYPE.VTOL_TAILSITTER_QUADROTOR:
                 case MAVLink.MAV_TYPE.VTOL_TILTROTOR:
-                case MAVLink.MAV_TYPE.VTOL_RESERVED2:
-                case MAVLink.MAV_TYPE.VTOL_RESERVED3:
-                case MAVLink.MAV_TYPE.VTOL_RESERVED4:
+                case MAVLink.MAV_TYPE.VTOL_FIXEDROTOR:
+                case MAVLink.MAV_TYPE.VTOL_TAILSITTER:
+                case MAVLink.MAV_TYPE.VTOL_TILTWING:
                 case MAVLink.MAV_TYPE.VTOL_RESERVED5:
                     stl = MissionPlanner.Properties.Resources.quadplane_stl;
                     if (string.IsNullOrEmpty(stl)) stl = MissionPlanner.Properties.Resources.plane_stl;
