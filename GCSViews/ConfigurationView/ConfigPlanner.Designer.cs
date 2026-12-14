@@ -931,7 +931,7 @@
             //
             this.BUT_saveconfig.Name = "BUT_saveconfig";
             this.BUT_saveconfig.Size = new System.Drawing.Size(75, 23);
-            this.BUT_saveconfig.Text = "Save As";
+            this.BUT_saveconfig.Text = "Save";
             this.BUT_saveconfig.TextColorNotEnabled = System.Drawing.Color.FromArgb(((int)(((byte)(64)))), ((int)(((byte)(87)))), ((int)(((byte)(4)))));
             this.BUT_saveconfig.UseVisualStyleBackColor = true;
             this.BUT_saveconfig.Click += new System.EventHandler(this.BUT_saveconfig_Click);

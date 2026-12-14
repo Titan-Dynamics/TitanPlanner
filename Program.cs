@@ -215,6 +215,82 @@ namespace MissionPlanner
             }
         }
 
+        // the argument that starts TitanPlanner resetting its settings, with the last run's process id after it
+        private const string ResetSettingsArg = "/resetsettings";
+
+        // set to start TitanPlanner again once it has closed, with its settings reset
+        private static bool _restartResettingSettings;
+
+        /// <summary>
+        /// Closes TitanPlanner and starts it again with the settings in use back to their defaults (Config, Planner's
+        /// Reset All Settings). The new run waits for this one to have closed, and saved its settings as it does, before
+        /// it resets them (<see cref="ResetSettingsIfAsked"/>).
+        /// </summary>
+        public static void RestartResettingSettings()
+        {
+            _restartResettingSettings = true;
+            var main = MainV2.instance;
+            main?.Close();
+
+            // something called the close off
+            if (main != null && !main.IsDisposed && main.Visible)
+                _restartResettingSettings = false;
+        }
+
+        // TitanPlanner started again, told to reset the settings once this run has gone
+        private static void StartAgainResettingSettings()
+        {
+            try
+            {
+                var exe = Application.ExecutablePath;
+                var arguments = ResetSettingsArg + " " + Process.GetCurrentProcess().Id;
+                if (MONO)
+                    Process.Start("mono", "\"" + exe + "\" " + arguments);
+                else
+                    Process.Start(exe, arguments);
+            }
+            catch (Exception ex)
+            {
+                // not started again: the settings reset now, for the next start to have them
+                log.Error("Starting again to reset the settings failed", ex);
+                Settings.ResetCurrentConfig();
+            }
+        }
+
+        /// <summary>
+        /// A run started to reset the settings (<see cref="ResetSettingsArg"/> and the last run's process id): waits for
+        /// the last run to have closed, then puts the settings in use back to their defaults before anything reads them
+        /// (<see cref="Settings.ResetCurrentConfig"/>). Returns the arguments without those two.
+        /// </summary>
+        private static string[] ResetSettingsIfAsked(string[] args)
+        {
+            int at = Array.IndexOf(args, ResetSettingsArg);
+            if (at < 0)
+                return args;
+
+            int pid = 0;
+            bool hasPid = at + 1 < args.Length && int.TryParse(args[at + 1], out pid);
+            if (hasPid)
+            {
+                try
+                {
+                    using (var last = Process.GetProcessById(pid))
+                    {
+                        // the same program, not another that has since been given its id
+                        if (last.ProcessName == Process.GetCurrentProcess().ProcessName)
+                            last.WaitForExit(30000);
+                    }
+                }
+                catch
+                {
+                    // already gone
+                }
+            }
+
+            Settings.ResetCurrentConfig();
+            return args.Where((a, i) => i != at && !(hasPid && i == at + 1)).ToArray();
+        }
+
         [MethodImpl(MethodImplOptions.NoInlining)]
         public static void Start(string[] args)
         {
@@ -225,6 +301,9 @@ namespace MissionPlanner
             // Encoding.GetEncoding(0), because SharpZipLib caches the system default code page.
             Encoding.RegisterProvider(CodePagesEncodingProvider.Instance);
 #endif
+            // started again by Reset All Settings: the settings put back to their defaults once the last run has gone
+            args = ResetSettingsIfAsked(args);
+
             // before anything reads Settings: bring settings over from the previous data folder
             DataFolderMigration.CopySettings();
             HandleTDEditionUpgrade();
@@ -645,6 +724,9 @@ namespace MissionPlanner
             catch
             {
             }
+
+            if (_restartResettingSettings)
+                StartAgainResettingSettings();
         }
 
         private static string SerialPort_GetDeviceName(string port)

@@ -82,13 +82,13 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 Margin = new Padding(0)
             };
 
+            layoutRoot.Controls.Add(CreateConfigurationGroup());
             layoutRoot.Controls.Add(CreateConnectivityGroup());
             layoutRoot.Controls.Add(CreateLayoutAndAppearanceGroup());
             layoutRoot.Controls.Add(CreateTelemetryGroup());
             layoutRoot.Controls.Add(CreateUnitsGroup());
             layoutRoot.Controls.Add(CreateSpeechAndAudioGroup());
             layoutRoot.Controls.Add(CreateUpdatesGroup());
-            layoutRoot.Controls.Add(CreateConfigurationGroup());
             layoutRoot.Controls.Add(CreateKeyboardShortcutsGroup());
 
             Controls.Clear();
@@ -222,31 +222,80 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             return group;
         }
 
+        // the profile's box in a flat frame as tall as the buttons (a ComboBox is as tall as its font), made once and
+        // kept as the page is laid out again (BuildLayout)
+        private FlatComboFrame _profileFrame;
+        private const int ConfigRowHeight = 26;
+
+        /// <summary>
+        /// Configuration, first on the page, on one row: the profile in use, its box taking the room the buttons leave,
+        /// then Save, which asks for the name to keep the settings under (BUT_saveconfig_Click), and Reset in red.
+        /// </summary>
         private Control CreateConfigurationGroup()
         {
             var group = CreateGroupBox("Configuration");
-            var table = CreateTableLayout(3);
-
-            table.Controls.Add(label_configprofile, 0, 0);
-            table.Controls.Add(CMB_configprofile, 1, 0);
-            table.SetColumnSpan(CMB_configprofile, 2);
-
-            var saveFlow = new FlowLayoutPanel
+            var table = new TableLayoutPanel
             {
                 AutoSize = true,
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                FlowDirection = FlowDirection.LeftToRight,
-                WrapContents = false,
                 Dock = DockStyle.Fill,
-                Margin = new Padding(0)
+                ColumnCount = 4,
+                RowCount = 1
             };
-            saveFlow.Controls.Add(TXT_newconfigname);
-            saveFlow.Controls.Add(BUT_saveconfig);
-            table.Controls.Add(saveFlow, 1, 1);
-            table.SetColumnSpan(saveFlow, 2);
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+
+            if (_profileFrame == null)
+                _profileFrame = new FlatComboFrame(CMB_configprofile);
+            _profileFrame.MinimumSize = new Size(120, ConfigRowHeight);
+            _profileFrame.Height = ConfigRowHeight;
+            _profileFrame.Margin = new Padding(3);
+            _profileFrame.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+
+            label_configprofile.AutoSize = true;
+            label_configprofile.Anchor = AnchorStyles.Left;
+            label_configprofile.Margin = new Padding(3, 3, 12, 3);
+
+            BUT_saveconfig.Size = new Size(70, ConfigRowHeight);
+            BUT_saveconfig.Margin = new Padding(8, 3, 3, 3);
+            BUT_saveconfig.Anchor = AnchorStyles.None;
+
+            // every setting back to its default, in red as the parameter list's Write Params: it can't be undone
+            var reset = new MyButton
+            {
+                Text = "Reset",
+                Size = new Size(70, ConfigRowHeight),
+                Margin = new Padding(3),
+                Anchor = AnchorStyles.None
+            };
+            TuningLayout.StyleWrite(reset);
+            reset.Click += (s, e) => ResetAllSettings();
+
+            table.Controls.Add(label_configprofile, 0, 0);
+            table.Controls.Add(_profileFrame, 1, 0);
+            table.Controls.Add(BUT_saveconfig, 2, 0);
+            table.Controls.Add(reset, 3, 0);
 
             group.Controls.Add(table);
             return group;
+        }
+
+        /// <summary>
+        /// Reset: once confirmed, TitanPlanner closes and starts again with the settings in use (the
+        /// current profile's) back to their defaults, as at a first launch (Program.RestartResettingSettings).
+        /// </summary>
+        private void ResetAllSettings()
+        {
+            var profile = Settings.CurrentConfigName;
+            var question = "Reset all settings to their defaults" +
+                           (profile != "Default" ? " in the '" + profile + "' profile" : "") +
+                           "?\n\nTitanPlanner will close and start again.";
+            if (CustomMessageBox.Show(question, "Reset All Settings", MessageBoxButtons.YesNo) != (int) DialogResult.Yes)
+                return;
+
+            Program.RestartResettingSettings();
         }
 
         /// <summary>
@@ -672,6 +721,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             SetCheckboxFromConfig("Params_BG", CHK_params_bg);
             SetCheckboxFromConfig("SlowMachine", chk_slowMachine);
             SetCheckboxFromConfig("speech_armed_only", CHK_speechArmedOnly);
+            // what is spoken shown as speech is on or off, ADS-B alerts too (the designer showed it alone, unticked)
+            ShowSpeechOptions(CHK_enablespeech.Checked);
 
             // get wps on connect
             SetCheckboxFromConfig("loadwpsonconnect", CHK_loadwponconnect);
@@ -907,30 +958,18 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             if (MainV2.speechEngine != null)
                 MainV2.speechEngine.SpeakAsyncCancelAll();
 
-            if (CHK_enablespeech.Checked)
-            {
-                CHK_speechArmedOnly.Visible = true;
-                CHK_speechwaypoint.Visible = true;
-                CHK_speechaltwarning.Visible = true;
-                CHK_speechbattery.Visible = true;
-                CHK_speechcustom.Visible = true;
-                CHK_speechmode.Visible = true;
-                CHK_speecharmdisarm.Visible = true;
-                CHK_speechlowspeed.Visible = true;
-                CHK_speechadsb.Visible = true;
-            }
-            else
-            {
-                CHK_speechArmedOnly.Visible = false;
-                CHK_speechwaypoint.Visible = false;
-                CHK_speechaltwarning.Visible = false;
-                CHK_speechbattery.Visible = false;
-                CHK_speechcustom.Visible = false;
-                CHK_speechmode.Visible = false;
-                CHK_speecharmdisarm.Visible = false;
-                CHK_speechlowspeed.Visible = false;
-                CHK_speechadsb.Visible = false;
-            }
+            ShowSpeechOptions(CHK_enablespeech.Checked);
+        }
+
+        // what is spoken, shown only while speech is on
+        private void ShowSpeechOptions(bool shown)
+        {
+            foreach (var check in new Control[]
+                     {
+                         CHK_speechArmedOnly, CHK_speechwaypoint, CHK_speechaltwarning, CHK_speechbattery,
+                         CHK_speechcustom, CHK_speechmode, CHK_speecharmdisarm, CHK_speechlowspeed, CHK_speechadsb
+                     })
+                check.Visible = shown;
         }
 
         private void CMB_severity_SelectedIndexChanged(object sender, EventArgs e)
@@ -1854,31 +1893,48 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             }
         }
 
+        /// <summary>
+        /// Save: the settings in use kept as a profile under a name asked for (letters, numbers and underscores, as many
+        /// as the designer's name box took), asked again while it isn't one, and confirmed before replacing a profile.
+        /// </summary>
         private void BUT_saveconfig_Click(object sender, EventArgs e)
         {
-            var newName = TXT_newconfigname.Text.Trim();
-
-            if (string.IsNullOrEmpty(newName))
+            const string title = "Save Configuration";
+            var name = "";
+            while (true)
             {
-                CustomMessageBox.Show("Please enter a configuration name.", "Save Configuration");
-                return;
+                if (InputBox.Show(title, "Save the current settings as a profile named:", ref name) != DialogResult.OK)
+                    return;
+
+                name = (name ?? "").Trim();
+                string problem = null;
+                if (string.IsNullOrEmpty(name))
+                    problem = "Please enter a configuration name.";
+                else if (name.Length > TXT_newconfigname.MaxLength)
+                    problem = "Configuration names can be at most " + TXT_newconfigname.MaxLength + " characters long.";
+                else if (!Settings.IsValidConfigName(name))
+                    problem = "Configuration name can only contain letters (A-Z), numbers (0-9), and underscores.";
+
+                if (problem == null)
+                    break;
+                CustomMessageBox.Show(problem, title);
             }
 
-            if (!Settings.IsValidConfigName(newName))
-            {
-                CustomMessageBox.Show("Configuration name can only contain letters (A-Z), numbers (0-9), and underscores.", "Save Configuration");
+            var existing = name;
+            if (CMB_configprofile.Items.Cast<object>().Any(a => string.Equals(a?.ToString(), existing,
+                    StringComparison.OrdinalIgnoreCase)) &&
+                CustomMessageBox.Show("A profile named '" + name + "' exists. Replace it with the current settings?",
+                    title, MessageBoxButtons.YesNo) != (int) DialogResult.Yes)
                 return;
-            }
 
-            if (Settings.Instance.SaveConfigAs(newName))
+            if (Settings.Instance.SaveConfigAs(name))
             {
-                TXT_newconfigname.Text = "";
                 LoadConfigProfiles();
-                CustomMessageBox.Show($"Configuration saved as '{newName}'.", "Save Configuration");
+                CustomMessageBox.Show($"Configuration saved as '{name}'.", title);
             }
             else
             {
-                CustomMessageBox.Show("Failed to save configuration.", "Save Configuration");
+                CustomMessageBox.Show("Failed to save configuration.", title);
             }
         }
     }

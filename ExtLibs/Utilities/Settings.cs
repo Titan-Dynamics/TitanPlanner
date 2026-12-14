@@ -694,6 +694,32 @@ namespace MissionPlanner.Utilities
             return newpath;
         }
 
+        /// <summary>
+        /// Puts the settings in use (the current configuration profile's file) back to their defaults, before anything
+        /// has read them: the file is kept beside itself as a .bak and left empty, rather than deleted, so neither the
+        /// fallback to the default profile nor the first run's copy from an older version's folder
+        /// (DataFolderMigration) brings old settings back.
+        /// </summary>
+        public static void ResetCurrentConfig()
+        {
+            try
+            {
+                var name = CurrentConfigName;
+                var path = name != "Default"
+                    ? Path.Combine(GetUserDataDirectory(), $"config_{name}.xml")
+                    : GetConfigFullPath();
+
+                if (File.Exists(path))
+                    File.Copy(path, path + ".bak", true);
+                File.WriteAllText(path,
+                    "<?xml version=\"1.0\" encoding=\"utf-8\"?>" + Environment.NewLine + "<Config />" + Environment.NewLine);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine("Resetting the settings failed: " + ex);
+            }
+        }
+
         public void Load()
         {
             // Check if we should load a specific profile
