@@ -1,87 +1,60 @@
 using System;
 using System.Collections.Generic;
-using System.Linq;
 using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
 using MissionPlanner.Utilities;
 
 namespace MissionPlanner.Controls
 {
     /// <summary>
-    /// A themed tab strip control that replaces TabControl with a ToolStrip-based approach
-    /// for better theme support.
+    /// Tabs in place of a TabControl (the FLY screen's, the LRH Dashboard's): a row of <see cref="FlatTabs"/>, one always
+    /// open, over the open tab's page, the tabs that don't fit behind the row's » button. A designer TabPage's controls
+    /// move into a panel of its own (<see cref="AddTab(TabPage)"/>), which stays that TabPage's, so comparisons such as
+    /// SelectedTab == tabStatus still work.
     /// </summary>
     public class ThemedTabStrip : UserControl
     {
-        private ToolStrip _toolStrip;
-        private Panel _contentPanel;
-        private Dictionary<ToolStripButton, Control> _tabPages = new Dictionary<ToolStripButton, Control>();
-        private Dictionary<Control, TabPage> _originalTabPages = new Dictionary<Control, TabPage>();
-        private List<TabPage> _tabPagesList = new List<TabPage>();
-        private ToolStripButton _selectedButton;
+        private const int StripHeight = 28;
+
+        private readonly FlatTabs _strip;
+        private readonly Panel _contentPanel;
+        // each tab's page, in the tabs' order
+        private readonly List<Control> _contents = new List<Control>();
+        private readonly Dictionary<Control, TabPage> _originalTabPages = new Dictionary<Control, TabPage>();
+        private readonly List<TabPage> _tabPagesList = new List<TabPage>();
+        // the page showing
+        private int _shown = FlatTabs.None;
         private ContextMenuStrip _contextMenu;
 
         public event EventHandler SelectedIndexChanged;
 
         public ThemedTabStrip()
         {
-            this.AutoSize = false;
-            this.AutoScaleMode = AutoScaleMode.None;
+            AutoSize = false;
+            AutoScaleMode = AutoScaleMode.None;
 
-            InitializeComponent();
+            SuspendLayout();
+            _strip = new FlatTabs {Dock = DockStyle.Top, Height = StripHeight, Name = "themedTabStrip_tabs"};
+            _strip.SelectedChanged += (s, e) => ShowTab(_strip.Selected);
+            _strip.TabRightClicked += (index, location) => _contextMenu?.Show(_strip, location);
 
-            this.Load += (s, e) => UpdateContentPanelSize();
-            this.Layout += (s, e) => UpdateContentPanelSize();
-        }
-
-        private void UpdateContentPanelSize()
-        {
-            if (_contentPanel != null && _toolStrip != null && this.Height > 0)
+            _contentPanel = new Panel
             {
-                _contentPanel.Location = new Point(0, _toolStrip.Height);
-                _contentPanel.Size = new Size(this.Width, Math.Max(0, this.Height - _toolStrip.Height));
-            }
+                Dock = DockStyle.Fill,
+                BackColor = ThemeManager.BGColor,
+                Name = "themedTabStrip_contentPanel",
+                // the tabs fill the area; a page keeps its own padding (AddTab)
+                Padding = new Padding(0)
+            };
+
+            // the strip docks first (the last added), the pages fill what it leaves
+            Controls.Add(_contentPanel);
+            Controls.Add(_strip);
+            ResumeLayout(true);
         }
 
-        private void InitializeComponent()
-        {
-            _toolStrip = new ToolStrip();
-            _contentPanel = new Panel();
-
-            this.SuspendLayout();
-
-            // ToolStrip setup - dock to top
-            _toolStrip.Dock = DockStyle.Top;
-            _toolStrip.GripStyle = ToolStripGripStyle.Hidden;
-            _toolStrip.AutoSize = true;
-            _toolStrip.Padding = new Padding(0);
-            _toolStrip.BackColor = ThemeManager.BGColor;
-            _toolStrip.Renderer = new ThemedToolStripRenderer();
-            _toolStrip.LayoutStyle = ToolStripLayoutStyle.HorizontalStackWithOverflow;
-            _toolStrip.Name = "themedTabStrip_toolStrip";
-
-            _contentPanel.BackColor = ThemeManager.BGColor;
-            _contentPanel.Name = "themedTabStrip_contentPanel";
-            _contentPanel.Visible = true;
-            _contentPanel.Anchor = AnchorStyles.Top | AnchorStyles.Bottom | AnchorStyles.Left | AnchorStyles.Right;
-            // the tabs fill the area; a page keeps its own padding (AddTab)
-            _contentPanel.Padding = new Padding(0);
-
-            // Add ToolStrip first
-            this.Controls.Add(_toolStrip);
-
-            // Position content panel below toolstrip
-            _contentPanel.Location = new Point(0, _toolStrip.Height);
-            _contentPanel.Size = new Size(this.Width, this.Height - _toolStrip.Height);
-            this.Controls.Add(_contentPanel);
-
-            this.ResumeLayout(false);
-            this.PerformLayout();
-
-            this.Resize += (s, e) => UpdateContentPanelSize();
-            _toolStrip.Resize += (s, e) => UpdateContentPanelSize();
-        }
-
+        /// <summary>The menu a right-click on a tab opens.</summary>
         public ContextMenuStrip TabContextMenuStrip
         {
             get => _contextMenu;
@@ -89,81 +62,44 @@ namespace MissionPlanner.Controls
         }
 
         /// <summary>
-        /// Gets the original TabPage for the currently selected tab.
-        /// This allows comparisons like "SelectedTab == tabStatus" to work.
+        /// The original TabPage of the open tab, so comparisons like "SelectedTab == tabStatus" work.
         /// </summary>
         public TabPage SelectedTab
         {
             get
             {
-                if (_selectedButton != null && _tabPages.ContainsKey(_selectedButton))
-                {
-                    var content = _tabPages[_selectedButton];
-                    if (_originalTabPages.ContainsKey(content))
-                        return _originalTabPages[content];
-                }
-                return null;
+                var content = GetTabContent(_strip.Selected);
+                TabPage page;
+                return content != null && _originalTabPages.TryGetValue(content, out page) ? page : null;
             }
         }
 
-        /// <summary>
-        /// Gets the TabPages collection for compatibility with code that iterates tabs.
-        /// </summary>
+        /// <summary>The TabPages added, for code that iterates the tabs.</summary>
         public IReadOnlyList<TabPage> TabPages => _tabPagesList;
 
         public int SelectedIndex
         {
-            get
-            {
-                int index = 0;
-                foreach (var kvp in _tabPages)
-                {
-                    if (kvp.Key == _selectedButton)
-                        return index;
-                    index++;
-                }
-                return -1;
-            }
+            get => _strip.Selected;
             set
             {
-                int index = 0;
-                foreach (var kvp in _tabPages)
-                {
-                    if (index == value)
-                    {
-                        SelectTab(kvp.Key);
-                        return;
-                    }
-                    index++;
-                }
+                if (value >= 0 && value < _contents.Count)
+                    _strip.Selected = value;
             }
         }
 
         public void AddTab(string text, Control content)
         {
-            var button = new ToolStripButton(text);
-            button.DisplayStyle = ToolStripItemDisplayStyle.Text;
-            button.ForeColor = ThemeManager.TextColor;
-            button.Padding = new Padding(8, 4, 8, 4);
-            button.Click += TabButton_Click;
-            button.MouseUp += TabButton_MouseUp;
-
             // Don't change content's Dock - let it fill naturally
             content.Dock = DockStyle.Fill;
             content.Visible = false;
 
-            _tabPages[button] = content;
-            _toolStrip.Items.Add(button);
-
+            _contents.Add(content);
             _contentPanel.SuspendLayout();
             _contentPanel.Controls.Add(content);
             _contentPanel.ResumeLayout(false);
 
-            // Select first tab by default
-            if (_selectedButton == null)
-            {
-                SelectTab(button);
-            }
+            // the first tab opens (FlatTabs), which shows its page
+            _strip.AddTab(new FlatTabs.Tab {Text = text});
         }
 
         public void AddTab(TabPage tabPage)
@@ -248,51 +184,28 @@ namespace MissionPlanner.Controls
             AddTab(tabPage.Text, panel);
         }
 
-        private void TabButton_Click(object sender, EventArgs e)
+        // the tab's page shown in place of the last
+        private void ShowTab(int index)
         {
-            SelectTab((ToolStripButton)sender);
-        }
-
-        private void TabButton_MouseUp(object sender, MouseEventArgs e)
-        {
-            if (e.Button == MouseButtons.Right && _contextMenu != null)
-            {
-                _contextMenu.Show(_toolStrip, e.Location);
-            }
-        }
-
-        public void SelectTab(ToolStripButton button)
-        {
-            if (_selectedButton == button)
+            if (index == _shown)
                 return;
 
-            // Deselect previous
-            if (_selectedButton != null)
-            {
-                _selectedButton.Checked = false;
-                _selectedButton.BackColor = Color.Transparent;
-                if (_tabPages.ContainsKey(_selectedButton))
-                    _tabPages[_selectedButton].Visible = false;
-            }
+            var previous = GetTabContent(_shown);
+            if (previous != null)
+                previous.Visible = false;
 
-            // Select new
-            _selectedButton = button;
-            if (_selectedButton != null)
+            _shown = index;
+            var content = GetTabContent(index);
+            if (content != null)
             {
-                _selectedButton.Checked = true;
-                _selectedButton.BackColor = ThemeManager.ControlBGColor;
-                if (_tabPages.ContainsKey(_selectedButton))
-                {
-                    var content = _tabPages[_selectedButton];
-                    content.Visible = true;
-                    content.BringToFront();
+                content.Visible = true;
+                content.BringToFront();
 
-                    // the tab's controls keep their own visibility: a tab shows one of several pages, or hides a
-                    // control until it applies, and showing them all here would paint the hidden ones first
-                    content.PerformLayout();
-                    content.Invalidate(true);
-                    content.Refresh();
-                }
+                // the tab's controls keep their own visibility: a tab shows one of several pages, or hides a
+                // control until it applies, and showing them all here would paint the hidden ones first
+                content.PerformLayout();
+                content.Invalidate(true);
+                content.Refresh();
             }
 
             SelectedIndexChanged?.Invoke(this, EventArgs.Empty);
@@ -300,29 +213,17 @@ namespace MissionPlanner.Controls
 
         public void SelectTabByContent(Control content)
         {
-            foreach (var kvp in _tabPages)
-            {
-                if (kvp.Value == content)
-                {
-                    SelectTab(kvp.Key);
-                    return;
-                }
-            }
+            int index = _contents.IndexOf(content);
+            if (index >= 0)
+                _strip.Selected = index;
         }
 
         public Control GetTabContent(int index)
         {
-            int i = 0;
-            foreach (var kvp in _tabPages)
-            {
-                if (i == index)
-                    return kvp.Value;
-                i++;
-            }
-            return null;
+            return index >= 0 && index < _contents.Count ? _contents[index] : null;
         }
 
-        public int TabCount => _tabPages.Count;
+        public int TabCount => _contents.Count;
 
         /// <summary>
         /// Selects a tab by its original TabPage reference.
@@ -345,7 +246,7 @@ namespace MissionPlanner.Controls
         public void Clear()
         {
             // Detach content controls without disposing so they can be reused
-            foreach (var content in _tabPages.Values.ToList())
+            foreach (var content in _contents.ToList())
             {
                 if (content.Parent != null)
                 {
@@ -354,49 +255,21 @@ namespace MissionPlanner.Controls
                 content.Visible = false;
             }
 
-            _toolStrip.Items.Clear();
-            _tabPages.Clear();
+            _strip.ClearTabs();
+            _contents.Clear();
             _originalTabPages.Clear();
             _tabPagesList.Clear();
-            _selectedButton = null;
-        }
-
-        /// <summary>
-        /// Gets the button for a specific tab page.
-        /// </summary>
-        public ToolStripButton GetButtonForTabPage(TabPage tabPage)
-        {
-            foreach (var kvp in _originalTabPages)
-            {
-                if (kvp.Value == tabPage)
-                {
-                    foreach (var bp in _tabPages)
-                    {
-                        if (bp.Value == kvp.Key)
-                            return bp.Key;
-                    }
-                }
-            }
-            return null;
+            _shown = FlatTabs.None;
         }
 
         public void ApplyTheme()
         {
-            _toolStrip.BackColor = ThemeManager.BGColor;
             _contentPanel.BackColor = ThemeManager.BGColor;
+            foreach (var content in _contents)
+                content.BackColor = ThemeManager.BGColor;
 
-            foreach (var kvp in _tabPages)
-            {
-                kvp.Key.ForeColor = ThemeManager.TextColor;
-                kvp.Value.BackColor = ThemeManager.BGColor;
-
-                if (kvp.Key == _selectedButton)
-                    kvp.Key.BackColor = ThemeManager.ControlBGColor;
-                else
-                    kvp.Key.BackColor = Color.Transparent;
-            }
-
-            _toolStrip.Invalidate();
+            // the strip reads the theme's colors as it draws
+            _strip.Invalidate();
         }
     }
 
