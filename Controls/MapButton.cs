@@ -11,6 +11,13 @@ namespace MissionPlanner.Controls
     {
         static readonly Color Fallback = Color.FromArgb(255, 145, 27);
 
+        /// <summary>
+        /// The dark glass the maps draw their buttons and panels in (the gear, Follow, the zoom, the wind, the mission's
+        /// progress, the position), and the darker glass under the pointer.
+        /// </summary>
+        public static readonly Color Glass = Color.FromArgb(175, 18, 20, 24);
+        public static readonly Color GlassHover = Color.FromArgb(225, 18, 20, 24);
+
         /// <summary>The theme's button colour, as used by the Settings dialog's buttons.</summary>
         public static Color Accent
         {
@@ -24,7 +31,7 @@ namespace MissionPlanner.Controls
         /// <summary>Draws the disc and ring; returns the colour to draw the icon on it in.</summary>
         public static Color DrawDisc(Graphics g, RectangleF disc, bool hover, Color accent, float ringWidth)
         {
-            using (var fill = new SolidBrush(hover ? Color.FromArgb(205, 18, 20, 24) : Color.FromArgb(140, 18, 20, 24)))
+            using (var fill = new SolidBrush(hover ? GlassHover : Glass))
                 g.FillEllipse(fill, disc);
             using (var ring = new Pen(hover ? Color.FromArgb(210, accent) : Color.FromArgb(55, 255, 255, 255), ringWidth))
                 g.DrawEllipse(ring, disc);

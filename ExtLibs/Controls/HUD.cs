@@ -2303,10 +2303,18 @@ namespace MissionPlanner.Controls
                 // draw sky
                 if (bgon == true)
                 {
-                    RectangleF bg = new RectangleF(-halfwidth * 2, -halfheight * 2, this.Width * 2,
-                        halfheight * 2 + pitchoffset);
+                    // The sky and ground are drawn turned with the roll, so the HUD's corners can be as far as half its
+                    // diagonal from the middle in any direction: both reach at least that far, from the horizon to the
+                    // top or bottom and across, else a wide HUD rolled over shows the background past their ends. At
+                    // least the height and width they always had, for the same gradients on an ordinary shape.
+                    float reach = (float) Math.Sqrt((double) halfwidth * halfwidth + (double) halfheight * halfheight) + 2;
+                    float extentY = Math.Max(halfheight * 2, reach);
+                    float extentX = Math.Max(halfwidth * 2, reach);
 
-                    if (bg.Height != 0)
+                    // from the top to the horizon; none when the horizon is past the top (nose far up)
+                    RectangleF bg = new RectangleF(-extentX, -extentY, extentX * 2, extentY + pitchoffset);
+
+                    if (bg.Height > 0)
                     {
                         using (LinearGradientBrush linearBrush = new LinearGradientBrush(
                             bg, _skyColor1, _skyColor2, LinearGradientMode.Vertical))
@@ -2314,11 +2322,11 @@ namespace MissionPlanner.Controls
                             graphicsObject.FillRectangle(linearBrush, bg);
                         }
                     }
-                    // draw ground
+                    // draw ground: from the horizon to the bottom; none when the horizon is past the bottom
 
-                    bg = new RectangleF(-halfwidth * 2, pitchoffset, this.Width * 2, halfheight * 2 - pitchoffset);
+                    bg = new RectangleF(-extentX, pitchoffset, extentX * 2, extentY - pitchoffset);
 
-                    if (bg.Height != 0)
+                    if (bg.Height > 0)
                     {
                         using (
                             LinearGradientBrush linearBrush = new LinearGradientBrush(
@@ -2330,7 +2338,7 @@ namespace MissionPlanner.Controls
                     }
 
                     //draw centerline
-                    graphicsObject.DrawLine(this._whitePen, -halfwidth * 2, pitchoffset + 0, halfwidth * 2,
+                    graphicsObject.DrawLine(this._whitePen, -extentX, pitchoffset + 0, extentX,
                         pitchoffset + 0);
                 }
 
