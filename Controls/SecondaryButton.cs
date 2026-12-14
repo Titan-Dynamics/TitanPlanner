@@ -5,7 +5,7 @@ using MissionPlanner.Utilities;
 namespace MissionPlanner.Controls
 {
     /// <summary>
-    /// A button of less weight beside a <see cref="MyButton"/> (Live Data's Choose Values beside its Command Center): flat
+    /// A button of less weight beside a <see cref="MyButton"/> (Live Data's Choose Values beside its Multi Plot): flat
     /// in the controls' color with a faint outline, where a MyButton is filled in the theme's button color. It takes its
     /// colors from the theme as it draws, as the theme pass styles only buttons of the type MyButton, so a new theme
     /// shows.

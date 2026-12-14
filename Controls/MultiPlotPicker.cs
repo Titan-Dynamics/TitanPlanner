@@ -8,16 +8,16 @@ using System.Windows.Forms;
 namespace MissionPlanner.Controls
 {
     /// <summary>
-    /// The Command Center's Add Data: the Status values and the MAVLink fields of the messages heard on the link, in
+    /// The Multi Plot's Add Data: the Status values and the MAVLink fields of the messages heard on the link, in
     /// one list with a search (every word typed must match). Those chosen, several with Ctrl or Shift, are in
     /// <see cref="Chosen"/> once it closes with OK; a double-click adds one at once.
     /// </summary>
-    public class CommandCenterPicker : Form
+    public class MultiPlotPicker : Form
     {
         // a line of the list and the graph it adds
         private sealed class Entry
         {
-            public CommandCenterGraph Graph;
+            public MultiPlotGraph Graph;
             public string Text;
             public string Search;
 
@@ -33,9 +33,9 @@ namespace MissionPlanner.Controls
         private readonly MyButton _add;
 
         /// <summary>The graphs to add, in the list's order.</summary>
-        public List<CommandCenterGraph> Chosen { get; } = new List<CommandCenterGraph>();
+        public List<MultiPlotGraph> Chosen { get; } = new List<MultiPlotGraph>();
 
-        public CommandCenterPicker()
+        public MultiPlotPicker()
         {
             Text = "Add Data";
             ClientSize = new Size(620, 620);
@@ -190,7 +190,7 @@ namespace MissionPlanner.Controls
                 var text = "Status: " + name + (description != name ? "  (" + description + ")" : "");
                 entries.Add(new Entry
                 {
-                    Graph = CommandCenterGraph.ForStatus(name), Text = text, Search = text.ToLowerInvariant()
+                    Graph = MultiPlotGraph.ForStatus(name), Text = text, Search = text.ToLowerInvariant()
                 });
             }
 
@@ -234,7 +234,7 @@ namespace MissionPlanner.Controls
                         var text = key.Title + (units.Length > 0 ? "  [" + units + "]" : "");
                         fields.Add(new Entry
                         {
-                            Graph = CommandCenterGraph.ForField(mav.sysid, mav.compid, info.msgid, field.Name),
+                            Graph = MultiPlotGraph.ForField(mav.sysid, mav.compid, info.msgid, field.Name),
                             Text = text,
                             Search = text.ToLowerInvariant()
                         });

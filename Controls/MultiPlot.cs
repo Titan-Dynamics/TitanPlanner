@@ -8,25 +8,25 @@ using System.Windows.Forms;
 namespace MissionPlanner.Controls
 {
     /// <summary>
-    /// The Command Center (the button in Live Data's tools, under the DATA map): a window that plots as much data as the user adds,
-    /// Status values and MAVLink fields (<see cref="CommandCenterPicker"/>), each in the MAVLink Inspector's graph
+    /// The Multi Plot (the button in Live Data's tools, under the DATA map): a window that plots as much data as the user adds,
+    /// Status values and MAVLink fields (<see cref="MultiPlotPicker"/>), each in the MAVLink Inspector's graph
     /// (<see cref="MAVLinkFieldGraph"/>) under its name, with an x that removes it. The graphs' tools (Smooth, Best fit,
     /// Derivative, Points) are on the bar, beside Add Data and Remove All, and apply to all of them. They are laid out
-    /// in a grid whose column count keeps each graph nearest 5:3 at the window's size (<see cref="CommandCenterGrid"/>).
+    /// in a grid whose column count keeps each graph nearest 5:3 at the window's size (<see cref="MultiPlotGrid"/>).
     /// The graphs (and whether they show the derivative) and the window's size and place are remembered. One is open at
     /// a time, unowned, so it stays up with the planner minimized.
     /// </summary>
-    public class CommandCenter : Form
+    public class MultiPlot : Form
     {
-        private const string GraphsSetting = "CommandCenter_Graphs";
+        private const string GraphsSetting = "MultiPlot_Graphs";
         private const int Gap = 6;
 
-        private static CommandCenter _open;
+        private static MultiPlot _open;
 
         // a graph as remembered, and the graph showing it
         private sealed class Cell
         {
-            public CommandCenterGraph Graph;
+            public MultiPlotGraph Graph;
             public MAVLinkFieldGraph View;
         }
 
@@ -50,12 +50,12 @@ namespace MissionPlanner.Controls
         private readonly CheckBox _derivative;
         private readonly NumericUpDown _points;
 
-        /// <summary>Opens the Command Center, or brings it forward if it is open.</summary>
+        /// <summary>Opens the Multi Plot, or brings it forward if it is open.</summary>
         public static void ShowWindow()
         {
             if (_open == null || _open.IsDisposed)
             {
-                _open = new CommandCenter();
+                _open = new MultiPlot();
                 _open.Show();
                 return;
             }
@@ -65,16 +65,16 @@ namespace MissionPlanner.Controls
             _open.Activate();
         }
 
-        private CommandCenter()
+        private MultiPlot()
         {
-            Text = "Command Center";
+            Text = "Multi Plot";
             ClientSize = new Size(1250, 780);
             MinimumSize = new Size(480, 320);
             StartPosition = FormStartPosition.CenterScreen;
             ShowInTaskbar = true;
             Icon = MainV2.instance?.Icon;
 
-            var saved = CommandCenterGraph.ParseAll(Settings.Instance[GraphsSetting]);
+            var saved = MultiPlotGraph.ParseAll(Settings.Instance[GraphsSetting]);
             var tips = new ToolTip();
             Disposed += (s, e) => tips.Dispose();
 
@@ -181,7 +181,7 @@ namespace MissionPlanner.Controls
 
         private void AddGraphs()
         {
-            using (var picker = new CommandCenterPicker())
+            using (var picker = new MultiPlotPicker())
             {
                 if (picker.ShowDialog(this) != DialogResult.OK)
                     return;
@@ -205,7 +205,7 @@ namespace MissionPlanner.Controls
         /// A cell for the graph, following what it graphs; null (and nothing added) when that can't be: a Status
         /// value or a message field the planner doesn't have.
         /// </summary>
-        private MAVLinkFieldGraph AddCell(CommandCenterGraph graph)
+        private MAVLinkFieldGraph AddCell(MultiPlotGraph graph)
         {
             // its tools on the bar: the graph shows its name and the x
             var view = new MAVLinkFieldGraph(false, true) {ShowTools = false};
@@ -260,7 +260,7 @@ namespace MissionPlanner.Controls
         }
 
         // the field to follow, or null for a message or field the planner doesn't have, or one that can't be graphed
-        private static MAVLinkFieldKey Key(CommandCenterGraph graph)
+        private static MAVLinkFieldKey Key(MultiPlotGraph graph)
         {
             var info = MAVLink.MAVLINK_MESSAGE_INFOS.GetMessageInfo(graph.Msgid);
             if (info.type == null)
@@ -315,7 +315,7 @@ namespace MissionPlanner.Controls
         {
             foreach (var cell in _cells)
                 cell.Graph.Derivative = _derivative.Checked;
-            Settings.Instance[GraphsSetting] = CommandCenterGraph.FormatAll(_cells.Select(a => a.Graph));
+            Settings.Instance[GraphsSetting] = MultiPlotGraph.FormatAll(_cells.Select(a => a.Graph));
         }
 
         // the graphs in the grid, as many columns as keep each nearest 5:3
@@ -330,8 +330,8 @@ namespace MissionPlanner.Controls
             if (area.Width <= 0 || area.Height <= 0)
                 return;
 
-            var columns = CommandCenterGrid.Columns(_cells.Count, area.Size, Gap);
-            var bounds = CommandCenterGrid.Cells(_cells.Count, area, columns, Gap);
+            var columns = MultiPlotGrid.Columns(_cells.Count, area.Size, Gap);
+            var bounds = MultiPlotGrid.Cells(_cells.Count, area, columns, Gap);
 
             _grid.SuspendLayout();
             for (int i = 0; i < _cells.Count; i++)

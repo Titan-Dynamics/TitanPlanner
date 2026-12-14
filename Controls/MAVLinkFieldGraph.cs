@@ -37,7 +37,7 @@ namespace MissionPlanner.Controls
         // how many readings each Smooth choice averages over
         private static readonly int[] SmoothWindows = {1, 5, 15, 45};
 
-        // what the tools do, for theirs and the Command Center's, which sets them for all its graphs
+        // what the tools do, for theirs and the Multi Plot's, which sets them for all its graphs
         public const string SmoothTip = "Averages each reading with those around it, to show the trend under the noise.\n" +
                                         "The readings stay faint behind it.";
         public const string BestFitTip = "The straight line of best fit through the readings shown.";
@@ -95,7 +95,7 @@ namespace MissionPlanner.Controls
             }
         }
 
-        // The x that removes a graph (the Command Center's): drawn in the text color, faint until the pointer is on it,
+        // The x that removes a graph (the Multi Plot's): drawn in the text color, faint until the pointer is on it,
         // then on a round of its own.
         private sealed class CloseGlyph : Control
         {
@@ -212,7 +212,7 @@ namespace MissionPlanner.Controls
         /// <summary>The user set <see cref="Points"/>.</summary>
         public event EventHandler PointsChanged;
 
-        /// <summary>Remove was clicked (a graph made removable, the Command Center's).</summary>
+        /// <summary>Remove was clicked (a graph made removable, the Multi Plot's).</summary>
         public event EventHandler RemoveClicked;
 
         /// <param name="popOut">
@@ -412,7 +412,7 @@ namespace MissionPlanner.Controls
         private bool _placingTrailing;
 
         /// <summary>
-        /// Adds a button at the end of its row of tools, against its right edge (Live Data's Command Center), as wide as
+        /// Adds a button at the end of its row of tools, against its right edge (Live Data's Multi Plot), as wide as
         /// its text. Where the row is too narrow for it, it goes on the next line as the other tools do.
         /// </summary>
         public MyButton AddTrailingButton(string text, string toolTip, EventHandler click)
@@ -502,7 +502,7 @@ namespace MissionPlanner.Controls
 
         /// <summary>
         /// Whether its tools (Smooth, Best fit, Derivative, Points, Pop out) are in its row, over the graph: off, the row
-        /// has only its Title and the remove x, and the tools are set from outside (the Command Center's, for all its
+        /// has only its Title and the remove x, and the tools are set from outside (the Multi Plot's, for all its
         /// graphs).
         /// </summary>
         public bool ShowTools

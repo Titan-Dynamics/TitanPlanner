@@ -4,10 +4,10 @@ using System.Drawing;
 namespace MissionPlanner.Utilities
 {
     /// <summary>
-    /// How the Command Center lays out its graphs: as many columns as make each graph nearest a target shape (5:3 by
+    /// How the Multi Plot lays out its graphs: as many columns as make each graph nearest a target shape (5:3 by
     /// default) in the space there is, in rows filled left to right, the last row's graphs sharing its width.
     /// </summary>
-    public static class CommandCenterGrid
+    public static class MultiPlotGrid
     {
         /// <summary>The shape each graph is laid out nearest: 5 wide by 3 high.</summary>
         public const double TargetAspect = 5.0 / 3.0;

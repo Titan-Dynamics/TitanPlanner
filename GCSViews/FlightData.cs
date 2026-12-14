@@ -544,7 +544,7 @@ namespace MissionPlanner.GCSViews
         private const string CustomField = "customfield";
 
         /// <summary>
-        /// Live Data: the graph the Command Center and the MAVLink Inspector use (MAVLinkFieldGraph), following the
+        /// Live Data: the graph the Multi Plot and the MAVLink Inspector use (MAVLinkFieldGraph), following the
         /// Status values picked with Choose Values, a line each, in place of the designer's tuning graph (zg1, left
         /// hidden). The values are kept as the tuning graph kept them; roll, pitch and their targets until any are chosen.
         /// </summary>
@@ -580,12 +580,12 @@ namespace MissionPlanner.GCSViews
             zg1.Visible = false;
             // its legend has each line's minimum, maximum and mean, so not the statistics under it too
             _liveData = new Controls.MAVLinkFieldGraph(false) {Dock = DockStyle.Fill, ShowStatistics = false};
-            // Choose Values before Smooth, of less weight (SecondaryButton) than the Command Center (a window of graphs,
+            // Choose Values before Smooth, of less weight (SecondaryButton) than the Multi Plot (a window of graphs,
             // of these values and of MAVLink fields) at the right end of the row
             _liveData.AddLeadingButton("Choose Values\u2026", "Choose the values to graph", (s, e) => ChooseLiveData(),
                 secondary: true);
-            _liveData.AddTrailingButton("Command Center", "A window of graphs of Status values and MAVLink fields",
-                (s, e) => CommandCenter.ShowWindow());
+            _liveData.AddTrailingButton("Multi Plot", "A window of graphs of Status values and MAVLink fields",
+                (s, e) => MultiPlot.ShowWindow());
             tabLiveData = new TabPage
             {
                 Name = "tabLiveData", Text = "Live Data", ToolTipText = "A live graph of the values you choose"

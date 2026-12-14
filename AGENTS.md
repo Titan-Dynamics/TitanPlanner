@@ -318,14 +318,14 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   `MissionPlannerTests/Utilities/SeriesAnalysisTests.cs`. The value axis is held (`SeriesAnalysis.HoldRange`) rather
   than refitted every draw, and the statistics line is drawn double-buffered and only grows at a width, as both
   flickered at the 10 Hz redraw.
-- **Command Center.** `Controls/CommandCenter` (the Command Center button in Live Data's tools, one window at a time) is a
+- **Multi Plot.** `Controls/MultiPlot` (the Multi Plot button in Live Data's tools, one window at a time) is a
   grid of `MAVLinkFieldGraph`s, titled and removable (an x), their tools hidden (`ShowTools`) and set for all of them
   from the window's bar: each follows a MAVLink field as the inspector's does, or a
   Status value (`FollowStatus`: `Utilities/StatusValues` reads `CurrentState`'s number and yes/no properties 20 times
-  a second). `Controls/CommandCenterPicker` lists both, the fields of the messages each system and component has sent
-  (`MAVState.packetspersecond`). The columns (`Utilities/CommandCenterGrid`, nearest 5:3 per graph; an even count
+  a second). `Controls/MultiPlotPicker` lists both, the fields of the messages each system and component has sent
+  (`MAVState.packetspersecond`). The columns (`Utilities/MultiPlotGrid`, nearest 5:3 per graph; an even count
   only into columns that divide it, an odd one's short last row sharing its width) and the remembered list
-  (`Utilities/CommandCenterGraph`, one setting) are pure, tested in `MissionPlannerTests/Utilities/CommandCenterTests.cs`.
+  (`Utilities/MultiPlotGraph`, one setting) are pure, tested in `MissionPlannerTests/Utilities/MultiPlotTests.cs`.
 - **Usage statistics.** `ExtLibs/Utilities/Tracking.cs`, with upstream's public API, sends the anonymous statistics to
   PostHog in batches from the thread pool: `$screen`, `firmware_upload`, `timing` and `$exception` (each distinct one
   once a run, its message without paths, IPs or the user name), person-less under the `guid` setting's id, dropped on

@@ -6,11 +6,11 @@ using System.Linq;
 namespace MissionPlanner.Utilities
 {
     /// <summary>
-    /// One of the Command Center's graphs, as it is remembered: a Status value by name ("status:alt"), or a MAVLink
+    /// One of the Multi Plot's graphs, as it is remembered: a Status value by name ("status:alt"), or a MAVLink
     /// field by system, component, message id and field ("mavlink:1:1:30:roll"), and whether it shows the derivative
     /// (";d" after it). The list is kept in one setting, the graphs separated by '|'.
     /// </summary>
-    public sealed class CommandCenterGraph
+    public sealed class MultiPlotGraph
     {
         private const string StatusPrefix = "status:";
         private const string MavlinkPrefix = "mavlink:";
@@ -28,14 +28,14 @@ namespace MissionPlanner.Utilities
 
         public bool IsStatus => Status != null;
 
-        public static CommandCenterGraph ForStatus(string name)
+        public static MultiPlotGraph ForStatus(string name)
         {
-            return new CommandCenterGraph {Status = name};
+            return new MultiPlotGraph {Status = name};
         }
 
-        public static CommandCenterGraph ForField(uint sysid, byte compid, uint msgid, string field)
+        public static MultiPlotGraph ForField(uint sysid, byte compid, uint msgid, string field)
         {
-            return new CommandCenterGraph {Sysid = sysid, Compid = compid, Msgid = msgid, Field = field};
+            return new MultiPlotGraph {Sysid = sysid, Compid = compid, Msgid = msgid, Field = field};
         }
 
         /// <summary>What it graphs, without the derivative: the same for two graphs of the same thing.</summary>
@@ -50,14 +50,14 @@ namespace MissionPlanner.Utilities
         }
 
         /// <summary>A graph from its <see cref="ToString"/>, or null if the text isn't one.</summary>
-        public static CommandCenterGraph Parse(string text)
+        public static MultiPlotGraph Parse(string text)
         {
             text = (text ?? "").Trim();
             var derivative = text.EndsWith(DerivativeSuffix, StringComparison.Ordinal);
             if (derivative)
                 text = text.Substring(0, text.Length - DerivativeSuffix.Length);
 
-            CommandCenterGraph graph = null;
+            MultiPlotGraph graph = null;
             if (text.StartsWith(StatusPrefix, StringComparison.Ordinal))
             {
                 var name = text.Substring(StatusPrefix.Length);
@@ -81,7 +81,7 @@ namespace MissionPlanner.Utilities
         }
 
         /// <summary>The graphs in a saved list, in order, leaving out any that can't be read.</summary>
-        public static List<CommandCenterGraph> ParseAll(string saved)
+        public static List<MultiPlotGraph> ParseAll(string saved)
         {
             return (saved ?? "").Split(new[] {'|'}, StringSplitOptions.RemoveEmptyEntries)
                 .Select(Parse)
@@ -89,7 +89,7 @@ namespace MissionPlanner.Utilities
                 .ToList();
         }
 
-        public static string FormatAll(IEnumerable<CommandCenterGraph> graphs)
+        public static string FormatAll(IEnumerable<MultiPlotGraph> graphs)
         {
             return string.Join("|", graphs.Select(a => a.ToString()));
         }
