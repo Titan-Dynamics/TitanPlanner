@@ -137,6 +137,7 @@ namespace MissionPlanner.Controls
             _split.Panel1.Controls.Add(_tree);
             _split.Panel2.Controls.Add(_graph);
             _split.SizeChanged += (s, e) => Arrange();
+            SplitterBar.Apply(_split);
 
             // the search as the Status tab has it, and the GCS traffic box beside it on the same row
             _searchBox = new PlaceholderTextBox
