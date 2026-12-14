@@ -43,7 +43,7 @@ namespace MissionPlanner.Controls
 
             // Search box - same height as ConfigRawParams (26)
             _searchBox = new PlaceholderTextBox();
-            _searchBox.Dock = DockStyle.Fill;
+            _searchBox.Dock = DockStyle.Top;
             _searchBox.Font = new Font(this.Font.FontFamily, 10);
             _searchBox.PlaceholderText = "Search";
             _searchBox.PlaceholderColor = Color.Gray;
@@ -57,17 +57,9 @@ namespace MissionPlanner.Controls
             _contentPanel.AutoScroll = true;
             _contentPanel.Paint += ContentPanel_Paint;
 
-            // the Command Center (plots of these values and of MAVLink fields) beside the search
-            var commandCenter = new MyButton {Text = "Command Center", Dock = DockStyle.Right, Width = 130};
-            commandCenter.Click += (s, e) => CommandCenter.ShowWindow();
-            var searchRow = new Panel {Dock = DockStyle.Top, Height = 28};
-            searchRow.Controls.Add(_searchBox);
-            searchRow.Controls.Add(new Panel {Dock = DockStyle.Right, Width = 8});
-            searchRow.Controls.Add(commandCenter);
-
             // Add controls - order matters for docking
             this.Controls.Add(_contentPanel);
-            this.Controls.Add(searchRow);
+            this.Controls.Add(_searchBox);
 
             this.ResumeLayout(false);
         }

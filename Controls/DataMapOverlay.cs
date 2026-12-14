@@ -8,13 +8,12 @@ namespace MissionPlanner.Controls
 {
     /// <summary>
     /// What the DATA screen draws over its 2D map, in the style of the map's round buttons (<see cref="MapButton"/>):
-    /// the settings button in the top-left corner (the 3D map's), beside it along the top the mission's progress while
-    /// there is a mission (its waypoints on a track filled as far as the vehicle has come), the zoom down the whole
-    /// right edge (+ and − in its
-    /// rounded ends, the level under the +, and a slider between), and, when shown, the wind at the bottom left of the
-    /// zoom (a disc with its speed, and a marker on the rim where it blows to). As the map's
-    /// <see cref="myGMAP.OverlayPanel"/> it takes the mouse over the settings button and the zoom, so clicks and drags
-    /// there don't reach the map.
+    /// the settings button in the top-left corner (the 3D map's) with the Follow button under it, beside it along the
+    /// top the mission's progress while there is a mission (its waypoints on a track filled as far as the vehicle has
+    /// come), the zoom down the whole right edge (+ and − in its rounded ends, the level under the +, and a slider
+    /// between), and, when shown, the wind at the bottom left of the zoom (a disc with its speed, and a marker on the
+    /// rim where it blows to). As the map's <see cref="myGMAP.OverlayPanel"/> it takes the mouse over its buttons and
+    /// the zoom, so clicks and drags there don't reach the map.
     /// </summary>
     public sealed class DataMapOverlay : IMapPanel
     {
@@ -33,7 +32,7 @@ namespace MissionPlanner.Controls
         private static readonly Font SmallFont = new Font("Segoe UI", 8.25f, FontStyle.Bold);
         private static readonly Font WindFont = new Font("Segoe UI", 11f, FontStyle.Bold);
         private static readonly Font UnitFont = new Font("Segoe UI", 7f);
-        private static readonly Color Fill = Color.FromArgb(150, 18, 20, 24);
+        private static readonly Color Fill = MapButton.Glass;
         private static readonly Color Ring = Color.FromArgb(55, 255, 255, 255);
         private static readonly Color Text = Color.FromArgb(235, 236, 240, 245);
         private static readonly Color Faint = Color.FromArgb(70, 255, 255, 255);
@@ -42,6 +41,7 @@ namespace MissionPlanner.Controls
         {
             None,
             Settings,
+            Follow,
             ZoomIn,
             ZoomOut,
             Track
@@ -49,6 +49,7 @@ namespace MissionPlanner.Controls
 
         private readonly myGMAP _map;
         private readonly DistanceBar _progress;
+        private readonly HoverTip _tip;
 
         private Part _hover;
         private Part _pressed;
@@ -59,14 +60,21 @@ namespace MissionPlanner.Controls
         private Color _gearAccent;
 
         // where things were last drawn, for the mouse
-        private Rectangle _settings, _wind, _progressBounds;
+        private Rectangle _settings, _follow, _wind, _progressBounds;
         private Rectangle _zoom, _zoomIn, _zoomOut, _readout, _track;
 
         public DataMapOverlay(myGMAP map, DistanceBar progress)
         {
             _map = map;
             _progress = progress;
+            _tip = new HoverTip(map);
         }
+
+        /// <summary>Whether the map follows the vehicle, which lights the Follow button.</summary>
+        public Func<bool> Following { get; set; }
+
+        /// <summary>The Follow button was clicked.</summary>
+        public event EventHandler FollowClicked;
 
         /// <summary>
         /// The wind: the direction it blows from in degrees (as <see cref="CurrentState.wind_dir"/>) and its speed in
@@ -100,6 +108,7 @@ namespace MissionPlanner.Controls
             {
                 Layout();
                 DrawSettings(g);
+                DrawFollow(g);
                 DrawProgress(g);
                 DrawWind(g);
                 DrawZoom(g);
@@ -119,6 +128,9 @@ namespace MissionPlanner.Controls
             var size = _map.ClientSize;
 
             _settings = new Rectangle(Margin, Margin, GearSize, GearSize);
+            _follow = Following != null
+                ? new Rectangle(Margin, _settings.Bottom + Margin, GearSize, GearSize)
+                : Rectangle.Empty;
 
             // the zoom down the whole right edge: + and − are its rounded ends, the level under the +
             _zoom = new Rectangle(size.Width - Margin - ZoomWidth, Margin, ZoomWidth,
@@ -170,6 +182,45 @@ namespace MissionPlanner.Controls
 
             g.InterpolationMode = InterpolationMode.HighQualityBicubic;
             g.DrawImage(_hover == Part.Settings ? _gearHover : _gear, _settings);
+        }
+
+        /// <summary>
+        /// The Follow button under the settings button: a disc with a locate mark (a ring, four ticks and a dot), filled in
+        /// the accent while the map follows the vehicle.
+        /// </summary>
+        private void DrawFollow(Graphics g)
+        {
+            if (_follow.IsEmpty)
+                return;
+
+            bool hover = _hover == Part.Follow;
+            var disc = new RectangleF(_follow.X + 0.5f, _follow.Y + 0.5f, _follow.Width - 1, _follow.Height - 1);
+            Color icon;
+            if (Following())
+            {
+                using (var fill = new SolidBrush(Color.FromArgb(hover ? 255 : 225, MapButton.Accent)))
+                    g.FillEllipse(fill, disc);
+                using (var ring = new Pen(Color.FromArgb(hover ? 220 : 110, 255, 255, 255), 1f))
+                    g.DrawEllipse(ring, disc);
+                icon = Color.White;
+            }
+            else
+            {
+                icon = MapButton.DrawDisc(g, disc, hover, MapButton.Accent, 1f);
+            }
+
+            float cx = disc.X + disc.Width / 2, cy = disc.Y + disc.Height / 2;
+            using (var pen = new Pen(icon, 1.8f) {StartCap = LineCap.Round, EndCap = LineCap.Round})
+            {
+                g.DrawEllipse(pen, cx - 6, cy - 6, 12, 12);
+                g.DrawLine(pen, cx, cy - 10.5f, cx, cy - 7.5f);
+                g.DrawLine(pen, cx, cy + 7.5f, cx, cy + 10.5f);
+                g.DrawLine(pen, cx - 10.5f, cy, cx - 7.5f, cy);
+                g.DrawLine(pen, cx + 7.5f, cy, cx + 10.5f, cy);
+            }
+
+            using (var brush = new SolidBrush(icon))
+                g.FillEllipse(brush, cx - 2.5f, cy - 2.5f, 5, 5);
         }
 
         /// <summary>
@@ -339,6 +390,8 @@ namespace MissionPlanner.Controls
         {
             if (InCircle(_settings, p))
                 return Part.Settings;
+            if (!_follow.IsEmpty && InCircle(_follow, p))
+                return Part.Follow;
             if (_zoomIn.Contains(p))
                 return Part.ZoomIn;
             if (_zoomOut.Contains(p))
@@ -373,6 +426,8 @@ namespace MissionPlanner.Controls
 
         public void OnMouseDown(MouseEventArgs e)
         {
+            _tip.Hide();
+
             if (e.Button != MouseButtons.Left)
                 return;
 
@@ -406,6 +461,9 @@ namespace MissionPlanner.Controls
                 case Part.Settings:
                     SetHover(Part.None);
                     SettingsClicked?.Invoke(this, EventArgs.Empty);
+                    break;
+                case Part.Follow:
+                    FollowClicked?.Invoke(this, EventArgs.Empty);
                     break;
                 case Part.ZoomIn:
                     Zoom(Math.Floor(_map.ZoomTarget + 1e-6) + 1);
@@ -458,7 +516,27 @@ namespace MissionPlanner.Controls
             if (part == _hover)
                 return;
             _hover = part;
+            ShowTip(part);
             Repaint();
+        }
+
+        // what the buttons do, once the pointer rests on them
+        private void ShowTip(Part part)
+        {
+            switch (part)
+            {
+                case Part.Settings:
+                    _tip.Set("2D map settings", _settings);
+                    break;
+                case Part.Follow:
+                    _tip.Set(Following()
+                        ? "Following the vehicle. Drag the map to look around."
+                        : "Follow the vehicle", _follow);
+                    break;
+                default:
+                    _tip.Set(null, Rectangle.Empty);
+                    break;
+            }
         }
 
         // straight away, not through the map's throttled Invalidate

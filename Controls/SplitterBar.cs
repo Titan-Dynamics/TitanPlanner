@@ -54,8 +54,9 @@ namespace MissionPlanner.Controls
         }
 
         /// <summary>
-        /// Holds a styled split's bar where it is, or lets it move again. Locked, it is drawn without its grip and
-        /// can't be grabbed: for a split something else sets, such as the HUD's at a fixed aspect ratio.
+        /// Holds a styled split's bar where it is, or lets it move again: for a split something else sets, such as the
+        /// HUD's at a fixed aspect ratio. Locked, the bar is hidden, as thin as a split allows (a pixel) with nothing
+        /// drawn on it, so its panels have the room, and can't be grabbed.
         /// </summary>
         public static void SetLocked(SplitContainer split, bool locked)
         {
@@ -71,7 +72,16 @@ namespace MissionPlanner.Controls
                 bar.SetHover(false);
             }
 
-            bar.InvalidateBar();
+            try
+            {
+                split.SplitterWidth = locked ? 1 : BarWidth;
+            }
+            catch (ArgumentException)
+            {
+                // no room for it: left as it was
+            }
+
+            split.Invalidate();
         }
 
         /// <summary>
@@ -258,6 +268,10 @@ namespace MissionPlanner.Controls
 
         private void OnPaint(object sender, PaintEventArgs e)
         {
+            // hidden while held: the split's background in its pixel, as around the panels
+            if (_locked)
+                return;
+
             var bar = BarRectangle;
             if (bar.Width <= 0 || bar.Height <= 0 || !e.ClipRectangle.IntersectsWith(bar))
                 return;

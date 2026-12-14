@@ -1,3 +1,4 @@
+using System;
 using MissionPlanner.Utilities;
 
 namespace MissionPlanner.Controls
@@ -35,6 +36,27 @@ namespace MissionPlanner.Controls
         {
             get => Settings.Instance.GetBoolean("Map2D_ClickWaypointGoThere", true);
             set => Settings.Instance["Map2D_ClickWaypointGoThere"] = value.ToString();
+        }
+
+        /// <summary>
+        /// The coordinates the vehicle's position is shown in under the map: GEO, UTM or MGRS
+        /// (<see cref="Coords.CoordsSystems"/>).
+        /// </summary>
+        public static string CoordinateSystem
+        {
+            get
+            {
+                var value = Settings.Instance["Map2D_CoordinateSystem"];
+                return Enum.IsDefined(typeof(Coords.CoordsSystems), value ?? "") ? value : Coords.CoordsSystems.GEO.ToString();
+            }
+            set => Settings.Instance["Map2D_CoordinateSystem"] = value;
+        }
+
+        /// <summary>The coordinate system after <paramref name="system"/>, GEO after the last.</summary>
+        public static string NextCoordinateSystem(string system)
+        {
+            var names = Enum.GetNames(typeof(Coords.CoordsSystems));
+            return names[(Array.IndexOf(names, system) + 1) % names.Length];
         }
     }
 }

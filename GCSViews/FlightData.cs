@@ -178,11 +178,15 @@ namespace MissionPlanner.GCSViews
         // Track param count to detect when params are loaded
         private int _lastParamCount = 0;
 
-        // the map's scale bar, and its settings button, zoom and wind drawn over it
+        // the map's scale bar, and its buttons, zoom, wind and position drawn over it
         private Controls.MapScaleBar _mapScaleBar;
         private Controls.DataMapOverlay _mapOverlay;
 
-        // Autopan eases the map towards the vehicle every frame (AutoPanTick) while it is on.
+        // Following the vehicle (the map's Follow button), the map is eased towards it every frame (AutoPanTick). A
+        // drag on the map stops it until the button is clicked again; only the button's own changes are saved.
+        private bool _follow = true;
+        // where the left button went down on the map, for telling a drag from a click
+        private Point _mapPressedAt;
         private readonly System.Windows.Forms.Timer _autoPanTimer = new System.Windows.Forms.Timer { Interval = 15 };
         private readonly Stopwatch _autoPanClock = new Stopwatch();
         // the last position fix and how old it is, to carry the target along between fixes
@@ -383,7 +387,20 @@ namespace MissionPlanner.GCSViews
         public TabPage tabSwarm;
         private Controls.SwarmControl _swarmControl;
 
-        private CheckBox CB_3dmap;
+        // the tabs under the map, which open the pane between them and the map on one of these views (in their order)
+        private Controls.FlatTabs _paneTabs;
+
+        private enum PaneView
+        {
+            None = FlatTabs.None,
+            LiveData,
+            Params,
+            Map3D
+        }
+
+        private const string SettingsKeyPane = "FlightData_Pane";
+
+        private PaneView OpenPane => _paneTabs == null ? PaneView.None : (PaneView) _paneTabs.Selected;
 
         // Split ratio persistence
         private const double MinSplitRatio = 0.2;
@@ -435,34 +452,183 @@ namespace MissionPlanner.GCSViews
             splitContainer2.Panel2.Controls.Add(map3DHost);
         }
 
-        private void Add3DMapCheckbox()
+        /// <summary>
+        /// The tabs under the map, in the designer's strip (panel1): Live Data, Params and 3D Map, each opening its view
+        /// in the pane between them and the map, one at a time.
+        /// </summary>
+        private void AddPaneTabs()
         {
-            CB_3dmap = new CheckBox
+            // closable, and joined to the pane above them, before the tabs go in, so none opens yet
+            _paneTabs = new Controls.FlatTabs {Closable = true, AccentAtTop = true, Dock = DockStyle.Fill};
+            _paneTabs.AddTab(new Controls.FlatTabs.Tab
             {
-                Text = "3D Map",
-                AutoSize = true
+                Text = "Live Data", ToolTip = "A live graph of the values you choose"
+            });
+            _paneTabs.AddTab(new Controls.FlatTabs.Tab {Text = "Params", ToolTip = "The vehicle's parameters"});
+            _paneTabs.AddTab(new Controls.FlatTabs.Tab
+            {
+                Text = "3D Map", ToolTip = "The vehicle, its mission and the terrain in 3D"
+            });
+            _paneTabs.SelectedChanged += (s, e) => PaneChanged();
+
+            // the vehicle's position at the right of the tabs: a click changes its coordinates, a right-click copies it
+            _paneTabs.ReadoutSource = PositionReadout;
+            _paneTabs.ReadoutToolTip = "The vehicle's position and its height above home.\n" +
+                                       "Click for GEO, UTM or MGRS; right-click to copy it.";
+            _paneTabs.ReadoutClicked += (s, e) =>
+            {
+                Map2DSettings.CoordinateSystem = Map2DSettings.NextCoordinateSystem(Map2DSettings.CoordinateSystem);
+                _paneTabs.UpdateReadout();
             };
-            CB_3dmap.CheckedChanged += CB_3dmap_CheckedChanged;
-
-            panel1.Controls.Add(CB_3dmap);
-            Position3DMapCheckbox();
-            panel1.Resize += (s, e) => Position3DMapCheckbox();
-
-            // Restore saved state
+            _paneTabs.ReadoutRightClicked += (s, e) => ShowPositionMenu();
+            panel1.Controls.Add(_paneTabs);
         }
 
-        private void Position3DMapCheckbox()
+        // the pane saved, or from the checkboxes the tabs replace
+        private static PaneView SavedPane()
         {
-            if (CB_3dmap == null || CB_params == null || CHK_autopan == null)
+            PaneView pane;
+            var saved = Settings.Instance[SettingsKeyPane];
+            if (saved != null && Enum.TryParse(saved, out pane) && Enum.IsDefined(typeof(PaneView), pane))
+                return pane;
+
+            if (Settings.Instance.GetBoolean("CB_3dmap", false))
+                return PaneView.Map3D;
+            if (Settings.Instance.GetBoolean("CB_params", false))
+                return PaneView.Params;
+            if (Settings.Instance.GetBoolean("CB_tuning", false))
+                return PaneView.LiveData;
+            return PaneView.None;
+        }
+
+        private void PaneChanged()
+        {
+            var pane = OpenPane;
+            Settings.Instance[SettingsKeyPane] = pane.ToString();
+            if (pane == PaneView.Map3D)
+                Toggle3DMap(true);
+            UpdateSplitContainerLayout();
+        }
+
+        // Live Data, the graph in the pane under the map, and the Status values it follows, in the order chosen
+        private Controls.MAVLinkFieldGraph _liveData;
+        private readonly List<string> _liveDataValues = new List<string>();
+        private const int MaxLiveDataValues = 20;
+        // the key the tuning graph kept its values under
+        private const string SettingsKeyLiveData = "Tuning_Graph_Selected";
+        private const string CustomField = "customfield";
+
+        /// <summary>
+        /// Live Data: the graph the Command Center and the MAVLink Inspector use (MAVLinkFieldGraph), following the
+        /// Status values picked with Choose Values, a line each, in place of the designer's tuning graph (zg1, left
+        /// hidden). The values are kept as the tuning graph kept them; roll, pitch and their targets until any are chosen.
+        /// </summary>
+        private void AddLiveData()
+        {
+            var saved = Settings.Instance[SettingsKeyLiveData];
+            if (saved != null)
+            {
+                foreach (var option in saved.Split(new[] {'|'}, StringSplitOptions.RemoveEmptyEntries))
+                {
+                    var name = option;
+                    // a custom field is kept with its name after its key (customfield0Name), and listed under that
+                    // name until the vehicle sends its own
+                    if (option.StartsWith(CustomField, StringComparison.Ordinal))
+                    {
+                        int end = CustomField.Length;
+                        while (end < option.Length && char.IsDigit(option[end]))
+                            end++;
+                        name = option.Substring(0, end);
+                        if (!CurrentState.custom_field_names.ContainsKey(name))
+                            CurrentState.custom_field_names[name] = end < option.Length ? option.Substring(end) : "Unknown";
+                    }
+
+                    if (!_liveDataValues.Contains(name) && _liveDataValues.Count < MaxLiveDataValues)
+                        _liveDataValues.Add(name);
+                }
+            }
+            else
+            {
+                _liveDataValues.AddRange(new[] {"roll", "pitch", "nav_roll", "nav_pitch"});
+            }
+
+            zg1.Visible = false;
+            // its legend has each line's minimum, maximum and mean, so not the statistics under it too
+            _liveData = new Controls.MAVLinkFieldGraph(false) {Dock = DockStyle.Fill, ShowStatistics = false};
+            // Choose Values before Smooth, of less weight (SecondaryButton) than the Command Center (a window of graphs,
+            // of these values and of MAVLink fields) at the right end of the row
+            _liveData.AddLeadingButton("Choose Values\u2026", "Choose the values to graph", (s, e) => ChooseLiveData(),
+                secondary: true);
+            _liveData.AddTrailingButton("Command Center", "A window of graphs of Status values and MAVLink fields",
+                (s, e) => CommandCenter.ShowWindow());
+            splitContainer2.Panel1.Controls.Add(_liveData);
+            _liveData.BringToFront();
+            FollowLiveData();
+        }
+
+        // the graph following the values chosen, from no readings
+        private void FollowLiveData()
+        {
+            _liveData.FollowStatus(_liveDataValues, _liveDataValues.Select(LiveDataLabel).ToList());
+        }
+
+        // a value's name on its line: a custom field's own name, else the value's
+        private static string LiveDataLabel(string name)
+        {
+            string custom;
+            return name.StartsWith(CustomField, StringComparison.Ordinal) &&
+                   CurrentState.custom_field_names.TryGetValue(name, out custom)
+                ? custom
+                : name;
+        }
+
+        // Choose Values: every Status value with a box, those graphed ticked
+        private void ChooseLiveData()
+        {
+            var form = new Controls.DisplayThisForm(name => _liveDataValues.Contains(name), LiveDataChecked);
+            form.Show();
+        }
+
+        // a box in Choose Values ticked or unticked: the value added to the graph or taken off it, and kept
+        private void LiveDataChecked(object sender, EventArgs e)
+        {
+            var box = sender as CheckBox;
+            if (box == null)
                 return;
 
-            CB_3dmap.Location = new Point(CB_params.Right + 10, CB_params.Top);
-            CHK_autopan.Location = new Point(CB_3dmap.Right + 10, CHK_autopan.Top);
+            if (box.Checked)
+            {
+                if (_liveDataValues.Contains(box.Name))
+                    return;
+                if (_liveDataValues.Count >= MaxLiveDataValues)
+                {
+                    CustomMessageBox.Show("Max " + MaxLiveDataValues + " at a time.");
+                    return;
+                }
+
+                _liveDataValues.Add(box.Name);
+            }
+            else if (!_liveDataValues.Remove(box.Name))
+            {
+                return;
+            }
+
+            // a custom field with its name, for it to be listed again before the vehicle sends it
+            Settings.Instance[SettingsKeyLiveData] = string.Concat(_liveDataValues.Select(name =>
+            {
+                var label = LiveDataLabel(name);
+                return (label != name ? name + label : name) + "|";
+            }));
+            FollowLiveData();
         }
 
         private void SaveSplitRatio(SplitContainer split, string settingsKey)
         {
             if (split == null)
+                return;
+
+            // a closed pane (the map's with no tab open) has no place of its own to keep
+            if (split.Panel1Collapsed || split.Panel2Collapsed)
                 return;
 
             double total = split.Orientation == Orientation.Horizontal ? split.Height : split.Width;
@@ -472,6 +638,69 @@ namespace MissionPlanner.GCSViews
             double ratio = split.SplitterDistance / total;
             ratio = Math.Max(MinSplitRatio, Math.Min(1.0 - MinSplitRatio, ratio));
             Settings.Instance[settingsKey] = ratio.ToString(System.Globalization.CultureInfo.InvariantCulture);
+            log.InfoFormat("Split {0} saved {1:0.000} ({2} of {3})", settingsKey, ratio, split.SplitterDistance, total);
+        }
+
+        // whether the user has moved a split since the launch, after which the saved ratios aren't applied again
+        private bool _splitsMovedByUser;
+
+        // the splits' sizes when the saved ratios were last applied
+        private Size[] _appliedSplitSizes;
+
+        private Size[] SplitSizes()
+        {
+            return new[] {MainH.Size, SubMainLeft.Size, splitContainer1.Size, splitContainer2.Size};
+        }
+
+        /// <summary>
+        /// Every split's place kept, and the settings written, as soon as the user lets a split bar go: all of them, as
+        /// one bar moves the others (the middle one the HUD's, freeform). Kept then rather than at close, when the
+        /// screen is being taken apart.
+        /// </summary>
+        private void SaveSplitRatios()
+        {
+            _splitsMovedByUser = true;
+            SaveSplitRatio(MainH, SettingsKeyMainH);
+            SaveSplitRatio(SubMainLeft, SettingsKeySubMainLeft);
+            SaveSplitRatio(splitContainer1, SettingsKeyMapBottom);
+            SaveSplitRatio(splitContainer2, SettingsKeyTuningParams);
+            try
+            {
+                Settings.Instance.Save();
+            }
+            catch (Exception ex)
+            {
+                log.Error(ex);
+            }
+        }
+
+        // the saved ratios applied to the splits as they are now, the HUD's freeform within its limits
+        private void ApplySavedSplits()
+        {
+            ApplySplitRatio(MainH, SettingsKeyMainH);
+            ApplySplitRatio(SubMainLeft, SettingsKeySubMainLeft);
+            ApplySplitRatio(splitContainer1, SettingsKeyMapBottom);
+            ApplySplitRatio(splitContainer2, SettingsKeyTuningParams);
+        }
+
+        /// <summary>
+        /// The saved split ratios applied again if a split's size has changed since they were (the window, or a plugin,
+        /// laying the screen out again before it's used: the middle split keeps its left side's width as the screen
+        /// changes size, so its share would drift), until the user moves a split. MainV2 calls it once the window is
+        /// on screen and once the plugins have loaded.
+        /// </summary>
+        public void ReapplySplitsIfResized()
+        {
+            if (_pendingSplitLayout != null || _splitsMovedByUser || _appliedSplitSizes == null || IsDisposed)
+                return;
+            if (SplitSizes().SequenceEqual(_appliedSplitSizes))
+                return;
+
+            log.Info("Splits resized since the saved ratios were applied: applying them again");
+            ApplySavedSplits();
+            if (hud1.Freeform && hud1.Parent == SubMainLeft.Panel1)
+                ApplyFreeformHudSplit();
+            _appliedSplitSizes = SplitSizes();
         }
 
         private void ApplySplitRatio(SplitContainer split, string settingsKey, double defaultRatio = 0.5)
@@ -517,6 +746,8 @@ namespace MissionPlanner.GCSViews
             int distance = (int)Math.Round(total * ratio);
             distance = Math.Max(minSize, Math.Min((int)total - minSize, distance));
             split.SplitterDistance = distance;
+            log.InfoFormat("Split {0} applied {1:0.000}: {2} of {3}, now {4}", settingsKey, ratio, distance, total,
+                split.SplitterDistance);
         }
 
         // set once the startup layout has given the panels their sizes: until then the HUD's are the designer's
@@ -548,6 +779,9 @@ namespace MissionPlanner.GCSViews
             {
                 // no room
             }
+
+            log.InfoFormat("Split {0} applied freeform: {1} of {2} (HUD {3} wide), now {4}", SettingsKeySubMainLeft,
+                hudHeight, total, split.Width, split.SplitterDistance);
         }
 
         public FlightData()
@@ -556,7 +790,7 @@ namespace MissionPlanner.GCSViews
 
             InitializeComponent();
             MoveMapControlsAboveTuning();
-            Add3DMapCheckbox();
+            AddPaneTabs();
             AddAspectRatioItems();
 
             // swapped with the map, the HUD is letterboxed in the map's panel (CenterHudInPanel), the bars black as
@@ -566,6 +800,9 @@ namespace MissionPlanner.GCSViews
                 if (MainH.Panel2.Controls.Contains(hud1))
                     e.Graphics.Clear(Color.Black);
             };
+
+            // swapped with the map or back, the bar under the HUD's panel is held or freed (UpdateHudSplitLock)
+            hud1.ParentChanged += (sender, e) => UpdateHudSplitLock();
 
             log.Info("Components Done");
 
@@ -615,59 +852,8 @@ namespace MissionPlanner.GCSViews
 
             //  mymap.Manager.UseMemoryCache = false;
 
-            log.Info("Tunning Graph Settings");
-            // setup default tuning graph
-            if (Settings.Instance["Tuning_Graph_Selected"] != null)
-            {
-                string line = Settings.Instance["Tuning_Graph_Selected"].ToString();
-                string[] lines = line.Split(new[] {'|'}, StringSplitOptions.RemoveEmptyEntries);
-                foreach (string option in lines)
-                {
-                    string name = option;
-                    if (option.StartsWith("customfield"))
-                    {
-                        // add empty custom felids so the are un-tickable
-                        if (option.Length <= 12)
-                        {
-                            // string only contains key
-                            CurrentState.custom_field_names.Add(option, "Unknown");
-                        }
-                        else
-                        {
-                            // both key and name
-                            name = option.Substring(0,12);
-                            CurrentState.custom_field_names.Add(name, option.Substring(12));
-                        }
-                    }
-                    string desc = MainV2.comPort.MAV.cs.GetNameandUnit(name);
-                    using (var cb = new CheckBox {Name = name, Checked = true, Text = desc})
-                    {
-                        chk_box_tunningCheckedChanged(cb, EventArgs.Empty);
-                    }
-                }
-            }
-            else
-            {
-                using (var cb = new CheckBox {Name = "roll", Checked = true})
-                {
-                    chk_box_tunningCheckedChanged(cb, EventArgs.Empty);
-                }
-
-                using (var cb = new CheckBox {Name = "pitch", Checked = true})
-                {
-                    chk_box_tunningCheckedChanged(cb, EventArgs.Empty);
-                }
-
-                using (var cb = new CheckBox {Name = "nav_roll", Checked = true})
-                {
-                    chk_box_tunningCheckedChanged(cb, EventArgs.Empty);
-                }
-
-                using (var cb = new CheckBox {Name = "nav_pitch", Checked = true})
-                {
-                    chk_box_tunningCheckedChanged(cb, EventArgs.Empty);
-                }
-            }
+            log.Info("Live Data Settings");
+            AddLiveData();
 
             /* It comes from the Theme not from the settings
             if (!string.IsNullOrEmpty(Settings.Instance["hudcolor"]))
@@ -801,10 +987,10 @@ namespace MissionPlanner.GCSViews
             hud1.Freeform = Settings.Instance.GetBoolean("HUD_Freeform", false);
             hud1.displayicons = Settings.Instance.GetBoolean("HUD_showicons", false);
 
-            // Note: ThemedTabStrip handles overflow with ToolStrip's built-in dropdown, no need for Multiline setting
+            // Note: ThemedTabStrip puts the tabs that don't fit behind its » button (FlatTabs), no need for Multiline
 
-            // The settings button, the mission's progress, the zoom and the wind are drawn on the map (DataMapOverlay),
-            // which takes the mouse over the button and the zoom; the rest of the map's settings are in its settings
+            // The settings and Follow buttons, the mission's progress, the zoom and the wind are drawn on the map
+            // (DataMapOverlay), which takes the mouse over them; the rest of the map's settings are in its settings
             // window (Map2DSettingsDialog). The designer's wind compass, zoom slider, zoom box and label and distance
             // bar stay, hidden, to hold their values (the distance bar's, its progress, drawn by the overlay).
             _mapOverlay = new Controls.DataMapOverlay(gMapControl1, distanceBar1)
@@ -812,10 +998,14 @@ namespace MissionPlanner.GCSViews
                 Wind = () => (MainV2.comPort.MAV.cs.wind_dir, MainV2.comPort.MAV.cs.wind_vel),
                 ShowWind = () => Map2DSettings.ShowWind,
                 ShowProgress = () => Map2DSettings.ShowMissionProgress,
-                ZoomTo = ZoomMapTo
+                ZoomTo = ZoomMapTo,
+                Following = () => _follow
             };
             _mapOverlay.SettingsClicked += (s, e) => ShowMap2DSettings();
+            _mapOverlay.FollowClicked += (s, e) => SetFollow(!_follow, true);
             gMapControl1.OverlayPanel = _mapOverlay;
+            // the joystick's Disable button, while a joystick drives the vehicle, under the settings and Follow buttons
+            but_disablejoystick.Location = new Point(8, 84);
             TRK_zoom.Visible = false;
             Zoomlevel.Visible = false;
             label1.Visible = false;
@@ -852,13 +1042,9 @@ namespace MissionPlanner.GCSViews
 
             OnResize(EventArgs.Empty);
 
-            if (CB_tuning.Checked)
-                ZedGraphTimer.Start();
-
             hud1.altunit = CurrentState.AltUnit;
             hud1.speedunit = CurrentState.SpeedUnit;
             hud1.distunit = CurrentState.DistanceUnit;
-            coords1.AltUnit = CurrentState.AltUnit;
 
             if (MainV2.MONO)
             {
@@ -1157,7 +1343,7 @@ namespace MissionPlanner.GCSViews
             GraphPane myPane = zgc.GraphPane;
 
             // Set the titles and axis labels
-            myPane.Title.Text = "Tuning - Double click to change items";
+            myPane.Title.IsVisible = false;
             myPane.XAxis.Title.Text = "Time (s)";
             myPane.YAxis.Title.Text = "Unit";
             myPane.YAxis.Title.FontSpec.Size += 2;
@@ -1392,15 +1578,8 @@ namespace MissionPlanner.GCSViews
             MainV2.comPort.logreadmode = false;
             try
             {
-                if (hud1 != null)
-                {
-                    // Save all split ratios on app close
-                    SaveSplitRatio(MainH, SettingsKeyMainH);
-                    SaveSplitRatio(SubMainLeft, SettingsKeySubMainLeft);
-                    SaveSplitRatio(splitContainer1, SettingsKeyMapBottom);
-                    SaveSplitRatio(splitContainer2, SettingsKeyTuningParams);
-                }
-
+                // the split ratios are kept as the user leaves each bar (SaveSplitRatios), not here, where the screen
+                // has already been taken apart
                 Dispose3DMap();
             }
             catch
@@ -2567,49 +2746,15 @@ namespace MissionPlanner.GCSViews
             hud1.bgimage = camimage;
         }
 
-        private void CB_tuning_CheckedChanged(object sender, EventArgs e)
-        {
-            if (CB_tuning.Checked)
-            {
-                if (CB_params.Checked) CB_params.Checked = false;
-                if (CB_3dmap.Checked) CB_3dmap.Checked = false;
-            }
-            Settings.Instance["CB_tuning"] = CB_tuning.Checked.ToString();
-            UpdateSplitContainerLayout();
-        }
-
-        private void CB_params_CheckedChanged(object sender, EventArgs e)
-        {
-            if (CB_params.Checked)
-            {
-                if (CB_tuning.Checked) CB_tuning.Checked = false;
-                if (CB_3dmap.Checked) CB_3dmap.Checked = false;
-            }
-            Settings.Instance["CB_params"] = CB_params.Checked.ToString();
-            UpdateSplitContainerLayout();
-        }
-
-        private void CB_3dmap_CheckedChanged(object sender, EventArgs e)
-        {
-            if (CB_3dmap.Checked)
-            {
-                if (CB_tuning.Checked) CB_tuning.Checked = false;
-                if (CB_params.Checked) CB_params.Checked = false;
-            }
-            Settings.Instance["CB_3dmap"] = CB_3dmap.Checked.ToString();
-            Toggle3DMap(CB_3dmap.Checked);
-            UpdateSplitContainerLayout();
-        }
-
-        public bool Is3DMapEnabled => CB_3dmap != null && CB_3dmap.Checked;
+        public bool Is3DMapEnabled => OpenPane == PaneView.Map3D;
 
         // Force-hide the 3D map (used during app shutdown to ensure GL resources are released cleanly)
         public void ForceHide3DMap()
         {
             try
             {
-                if (CB_3dmap != null && CB_3dmap.Checked)
-                    CB_3dmap.Checked = false;
+                if (OpenPane == PaneView.Map3D)
+                    _paneTabs.Selected = FlatTabs.None;
             }
             catch
             {
@@ -2703,9 +2848,10 @@ namespace MissionPlanner.GCSViews
 
         private void UpdateSplitContainerLayout()
         {
-            bool tuningChecked = CB_tuning.Checked;
-            bool paramsChecked = CB_params.Checked;
-            bool map3DChecked = CB_3dmap != null && CB_3dmap.Checked;
+            var pane = OpenPane;
+            bool tuningChecked = pane == PaneView.LiveData;
+            bool paramsChecked = pane == PaneView.Params;
+            bool map3DChecked = pane == PaneView.Map3D;
 
             splitContainer1.Panel1Collapsed = false;
 
@@ -2714,8 +2860,13 @@ namespace MissionPlanner.GCSViews
                 map3DHost.Visible = false;
             if (configRawParams2 != null)
                 configRawParams2.Visible = true;
-            if (zg1 != null)
-                zg1.Visible = true;
+
+            // the designer's tuning graph stays hidden: Live Data is _liveData
+            ZedGraphTimer.Enabled = false;
+            ZedGraphTimer.Stop();
+            zg1.Visible = false;
+            if (_liveData != null)
+                _liveData.Visible = tuningChecked;
 
             if (!map3DChecked)
                 Hide3DMap();
@@ -2729,16 +2880,11 @@ namespace MissionPlanner.GCSViews
                 // Show only the 3D host
                 if (configRawParams2 != null)
                     configRawParams2.Visible = false;
-                if (zg1 != null)
-                    zg1.Visible = false;
                 if (map3DHost != null)
                 {
                     map3DHost.Visible = true;
                     map3DHost.BringToFront();
                 }
-
-                ZedGraphTimer.Enabled = false;
-                ZedGraphTimer.Stop();
             }
             else if (tuningChecked || paramsChecked)
             {
@@ -2746,27 +2892,8 @@ namespace MissionPlanner.GCSViews
                 splitContainer2.Panel1Collapsed = !tuningChecked;
                 splitContainer2.Panel2Collapsed = !paramsChecked;
 
-                if (tuningChecked && paramsChecked)
+                if (paramsChecked)
                 {
-                    ZedGraphTimer.Enabled = true;
-                    ZedGraphTimer.Start();
-                    zg1.Visible = true;
-                    zg1.Refresh();
-                    configRawParams2.InitialTreeCollapsed = true;
-                    configRawParams2.Activate();
-                }
-                else if (tuningChecked)
-                {
-                    ZedGraphTimer.Enabled = true;
-                    ZedGraphTimer.Start();
-                    zg1.Visible = true;
-                    zg1.Refresh();
-                }
-                else
-                {
-                    ZedGraphTimer.Enabled = false;
-                    ZedGraphTimer.Stop();
-                    zg1.Visible = false;
                     configRawParams2.InitialTreeCollapsed = true;
                     configRawParams2.Activate();
                 }
@@ -2776,10 +2903,6 @@ namespace MissionPlanner.GCSViews
                 splitContainer1.Panel2Collapsed = true;
                 splitContainer2.Panel1Collapsed = true;
                 splitContainer2.Panel2Collapsed = true;
-
-                ZedGraphTimer.Enabled = false;
-                ZedGraphTimer.Stop();
-                zg1.Visible = false;
             }
 
             splitContainer1_Panel2_Resize(null, null);
@@ -2790,12 +2913,103 @@ namespace MissionPlanner.GCSViews
             //this.Invoke((Action) delegate { preFlightChecklist1.BindData(); });
         }
 
-        private void CHK_autopan_CheckedChanged(object sender, EventArgs e)
+        /// <summary>
+        /// Starts or stops following the vehicle (the map's Follow button). <paramref name="save"/> keeps it for the next
+        /// launch, under the key the Auto Pan checkbox had: the button saves, a drag on the map doesn't.
+        /// </summary>
+        private void SetFollow(bool follow, bool save)
         {
-            Settings.Instance["CHK_autopan"] = CHK_autopan.Checked.ToString();
-            _autoPanTimer.Enabled = CHK_autopan.Checked;
+            _follow = follow;
+            _autoPanTimer.Enabled = follow;
+            if (save)
+                Settings.Instance["CHK_autopan"] = follow.ToString();
+            ((Control) gMapControl1).Invalidate();
+        }
 
-            //GCSViews.FlightPlanner.instance.autopan = CHK_autopan.Checked;
+        // the vehicle's position, its altitude the height above home, or null before a fix
+        private PointLatLngAlt VehiclePosition()
+        {
+            var cs = MainV2.comPort?.MAV?.cs;
+            if (cs == null || (cs.lat == 0 && cs.lng == 0))
+                return null;
+            return new PointLatLngAlt(cs.lat, cs.lng, cs.alt);
+        }
+
+        // the readout at the right of the tabs under the map: the coordinate system, the position in it, the height
+        private (string Tag, string Text, string Note) PositionReadout()
+        {
+            var system = Map2DSettings.CoordinateSystem;
+            var at = VehiclePosition();
+            if (at == null)
+                return (system, null, "No position");
+
+            return (system, Coords.Text(at.Lat, at.Lng, system) ?? "-",
+                "Alt " + at.Alt.ToString("0.0", CultureInfo.CurrentCulture) + " " + CurrentState.AltUnit);
+        }
+
+        // the readout's coordinates, in its coordinate system (GEO as "lat, lng"), or null before a fix
+        private string LocationText()
+        {
+            var at = VehiclePosition();
+            if (at == null)
+                return null;
+
+            var system = Map2DSettings.CoordinateSystem;
+            return system == Coords.CoordsSystems.GEO.ToString()
+                ? at.Lat.ToString("0.0000000", CultureInfo.InvariantCulture) + ", " +
+                  at.Lng.ToString("0.0000000", CultureInfo.InvariantCulture)
+                : Coords.Text(at.Lat, at.Lng, system);
+        }
+
+        // the whole readout as it reads, single-spaced ("GEO 37.4219983 -122.0840001 Alt 12.3 m"), or null before a fix
+        private string ReadoutText()
+        {
+            if (VehiclePosition() == null)
+                return null;
+
+            var readout = PositionReadout();
+            var text = string.Join(" ", new[] {readout.Tag, readout.Text, readout.Note});
+            return string.Join(" ", text.Split((char[]) null, StringSplitOptions.RemoveEmptyEntries));
+        }
+
+        private ContextMenuStrip _positionMenu;
+        private ToolStripMenuItem _copyLocation, _copyAll;
+
+        // the readout's right-click menu: Copy Location (the coordinates) and Copy All (the whole line)
+        private void ShowPositionMenu()
+        {
+            if (_positionMenu == null)
+            {
+                // no image margin, which is drawn in the system's light color
+                _positionMenu = new ContextMenuStrip {ShowImageMargin = false};
+                _copyLocation = new ToolStripMenuItem("Copy Location", null, (s, e) => CopyText(LocationText()));
+                _copyAll = new ToolStripMenuItem("Copy All", null, (s, e) => CopyText(ReadoutText()));
+                _positionMenu.Items.Add(_copyLocation);
+                _positionMenu.Items.Add(_copyAll);
+                ThemeManager.ApplyThemeTo(_positionMenu);
+            }
+
+            // nothing to copy before a fix
+            bool fix = VehiclePosition() != null;
+            _copyLocation.Enabled = fix;
+            _copyAll.Enabled = fix;
+            _positionMenu.Show(MousePosition);
+        }
+
+        private void CopyText(string text)
+        {
+            if (string.IsNullOrEmpty(text))
+                return;
+
+            try
+            {
+                Clipboard.SetText(text);
+            }
+            catch (Exception ex)
+            {
+                // the clipboard can be held by another program
+                log.Error(ex);
+            }
         }
 
         /// <summary>
@@ -3763,6 +3977,12 @@ namespace MissionPlanner.GCSViews
             splitContainer1.SuspendLayout();
             splitContainer2.SuspendLayout();
 
+            // the dividers as themed bars that resize the panels live as they are dragged
+            SplitterBar.Apply(MainH, SubMainLeft, splitContainer1, splitContainer2, map3DSplitContainer);
+            UpdateHudSplitLock();
+            foreach (var split in new[] {MainH, SubMainLeft, splitContainer1, splitContainer2})
+                SplitterBar.OnDragEnded(split, SaveSplitRatios);
+
             POI.POIModified += POI_POIModified;
 
             if (!Settings.Instance.ContainsKey("ShowNoFly") || Settings.Instance.GetBoolean("ShowNoFly"))
@@ -3792,18 +4012,10 @@ namespace MissionPlanner.GCSViews
                 }
             }
 
-            if (Settings.Instance["CHK_autopan"] != null)
-                CHK_autopan.Checked = Settings.Instance.GetBoolean("CHK_autopan");
-            _autoPanTimer.Enabled = CHK_autopan.Checked;
+            SetFollow(Settings.Instance.GetBoolean("CHK_autopan", true), false);
 
-            if (Settings.Instance["CB_tuning"] != null)
-                CB_tuning.Checked = Settings.Instance.GetBoolean("CB_tuning");
-
-            if (Settings.Instance["CB_params"] != null)
-                CB_params.Checked = Settings.Instance.GetBoolean("CB_params");
-
-            if (Settings.Instance["CB_3dmap"] != null)
-                CB_3dmap.Checked = Settings.Instance.GetBoolean("CB_3dmap");
+            // the pane under the map as it was left (opening it lays it out)
+            _paneTabs.Selected = (int) SavedPane();
 
             // ConfigureLinuxActionLayout() is not called: it resizes the legacy action table and the
             // HUD splitter, which FlightDataActions and the split-ratio persistence replace.
@@ -3843,17 +4055,8 @@ namespace MissionPlanner.GCSViews
             {
                 try
                 {
-                    // 1. Apply MainH (left/right) split first
-                    ApplySplitRatio(MainH, SettingsKeyMainH);
-
-                    // 2. Apply SubMainLeft ratio
-                    ApplySplitRatio(SubMainLeft, SettingsKeySubMainLeft);
-
-                    // 3. Apply map/bottom panel split
-                    ApplySplitRatio(splitContainer1, SettingsKeyMapBottom);
-
-                    // 4. Apply tuning/params split
-                    ApplySplitRatio(splitContainer2, SettingsKeyTuningParams);
+                    // the middle (left/right) split first, then the HUD's, the map's and the pane's
+                    ApplySavedSplits();
                 }
                 finally
                 {
@@ -3875,6 +4078,11 @@ namespace MissionPlanner.GCSViews
                     hud1.Bounds != SubMainLeft.Panel1.DisplayRectangle)
                     hud1.Bounds = SubMainLeft.Panel1.DisplayRectangle;
                 hud1.doResize();
+
+                // the sizes the ratios went on, to apply them again if the screen is laid out again before it's used
+                // (ReapplySplitsIfResized), and the HUD's bar held or free for the aspect it starts in
+                _appliedSplitSizes = SplitSizes();
+                UpdateHudSplitLock();
             };
             BeginInvoke((Action) ApplyPendingLayout);
         }
@@ -4086,6 +4294,7 @@ namespace MissionPlanner.GCSViews
         {
             MouseDownStart = gMapControl1.FromLocalToLatLng(e.X, e.Y);
             MouseDownStartLocal = e.Location;
+            _mapPressedAt = e.Location;
             Console.WriteLine("gMapControl1_MouseDown "+ MouseDownStart);
 
             if (ModifierKeys == Keys.Control)
@@ -4130,6 +4339,11 @@ namespace MissionPlanner.GCSViews
 
                 if (dx == 0 && dy == 0)
                     return;
+
+                // dragging the map to look around stops following the vehicle (a click's jitter doesn't)
+                if (_follow && (Math.Abs(e.X - _mapPressedAt.X) > SystemInformation.DragSize.Width ||
+                                Math.Abs(e.Y - _mapPressedAt.Y) > SystemInformation.DragSize.Height))
+                    SetFollow(false, false);
 
                 // Move the drawn map by the mouse's pixels (pixel space has no pole singularity). On a rotated map
                 // the screen delta is turned back into the map's unrotated space: GMap draws it at -Bearing.
@@ -4460,6 +4674,12 @@ namespace MissionPlanner.GCSViews
                         // no room
                     }
                 }
+
+                // The HUD put in its panel as moved: this comes in the middle of the panel's layout, which doesn't lay
+                // the HUD out again, so it would keep the size past its limits (a split bar dragged step by step, the
+                // HUD's own or the one beside it, left it so).
+                if (hud1.Dock == DockStyle.Fill && hud1.Bounds != SubMainLeft.Panel1.DisplayRectangle)
+                    hud1.Bounds = SubMainLeft.Panel1.DisplayRectangle;
 
                 return;
             }
@@ -4869,7 +5089,7 @@ namespace MissionPlanner.GCSViews
                     Vario.SetValue(MainV2.comPort.MAV.cs.climbrate);
 
                     // udpate tunning tab
-                    if (tunning.AddMilliseconds(75) < DateTime.Now && CB_tuning.Checked)
+                    if (tunning.AddMilliseconds(75) < DateTime.Now && OpenPane == PaneView.LiveData)
                     {
                         double time = (Environment.TickCount - tickStart) / 1000.0;
                         if (list1item != null)
@@ -5645,8 +5865,6 @@ namespace MissionPlanner.GCSViews
             {
                 log.Error(ex);
             }
-
-            coords1.AltUnit = CurrentState.AltUnit;
         }
 
         private void modifyandSetAlt_Click(object sender, EventArgs e)
@@ -6214,6 +6432,19 @@ namespace MissionPlanner.GCSViews
                 CenterHudInPanel(MainH.Panel2);
             hud1.doResize();
             hud1.Invalidate();
+            UpdateHudSplitLock();
+        }
+
+        /// <summary>
+        /// The bar under the HUD is held while the HUD is above the tabs at 4:3 or 16:9, where its shape sets the split
+        /// (hud1_Resize); freeform, or swapped with the map, it moves.
+        /// </summary>
+        private void UpdateHudSplitLock()
+        {
+            bool held = hud1.Parent == SubMainLeft.Panel1 && !hud1.Freeform;
+            SplitterBar.SetLocked(SubMainLeft, held);
+            log.InfoFormat("HUD split bar {0} (freeform {1}, HUD above the tabs {2})", held ? "held" : "free",
+                hud1.Freeform, hud1.Parent == SubMainLeft.Panel1);
         }
 
         private void setEKFHomeHereToolStripMenuItem_Click(object sender, EventArgs e)
@@ -6972,7 +7203,7 @@ namespace MissionPlanner.GCSViews
             // 66% for map if tuning, params, or 3dmap is shown; 50% otherwise
             if (movingMapToLeft && SubMainLeft.Height > 0)
             {
-                bool bottomPanelShown = CB_tuning.Checked || CB_params.Checked || CB_3dmap.Checked;
+                bool bottomPanelShown = OpenPane != PaneView.None;
                 double mapRatio = bottomPanelShown ? 0.66 : 0.5;
 
                 int minSize = (int)(SubMainLeft.Height * MinSplitRatio);

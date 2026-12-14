@@ -81,6 +81,34 @@ namespace MissionPlanner.Controls
             MGRS
         }
 
+        /// <summary>
+        /// A position as one line in a coordinate system ("GEO", "UTM" or "MGRS", as <see cref="System"/>), or null
+        /// where UTM and MGRS don't reach (past 84°N or 80°S).
+        /// </summary>
+        public static string Text(double lat, double lng, string system)
+        {
+            if (system != CoordsSystems.UTM.ToString() && system != CoordsSystems.MGRS.ToString())
+                return lat.ToString("0.0000000") + "  " + lng.ToString("0.0000000");
+
+            if (lat > 84 || lat < -80 || lng >= 180 || lng <= -180)
+                return null;
+
+            try
+            {
+                var point = new Geographic(lng, lat);
+                if (system == CoordsSystems.UTM.ToString())
+                    return ((UTM) point).ToString();
+
+                var mgrs = (MGRS) point;
+                mgrs.Precision = 5;
+                return mgrs.ToString();
+            }
+            catch
+            {
+                return null;
+            }
+        }
+
         public Coords()
         {
             Vertical = false;

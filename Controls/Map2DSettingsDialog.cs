@@ -362,6 +362,14 @@ namespace MissionPlanner.Controls
                 GCSViews.FlightData.mymap?.Invalidate();
             };
             AddSpanning(column, Note("Its waypoints, filled as far as the vehicle has come, while there is a mission."));
+
+            // the tabs under the map read it again within a fifth of a second
+            var system = new ComboBox {DropDownStyle = ComboBoxStyle.DropDownList, Width = InputWidth};
+            system.Items.AddRange(Enum.GetNames(typeof(Coords.CoordsSystems)));
+            system.SelectedItem = Map2DSettings.CoordinateSystem;
+            system.SelectedIndexChanged += (s, e) => Map2DSettings.CoordinateSystem = system.Text;
+            AddRow(column, "Coordinates", system);
+            AddSpanning(column, Note("Of the vehicle's position under the map: click it to switch, right-click to copy it."));
         }
 
         // the map's own settings; returns the rotation box, which the no-fly zones turn off (AddOverlays)

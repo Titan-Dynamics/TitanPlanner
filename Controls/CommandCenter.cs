@@ -8,7 +8,7 @@ using System.Windows.Forms;
 namespace MissionPlanner.Controls
 {
     /// <summary>
-    /// The Command Center (the Status tab's Command Center button): a window that plots as much data as the user adds,
+    /// The Command Center (the button in Live Data's tools, under the DATA map): a window that plots as much data as the user adds,
     /// Status values and MAVLink fields (<see cref="CommandCenterPicker"/>), each in the MAVLink Inspector's graph
     /// (<see cref="MAVLinkFieldGraph"/>) with its name and a Remove button. They are laid out in a grid whose column
     /// count keeps each graph nearest 5:3 at the window's size (<see cref="CommandCenterGrid"/>). The graphs (and
