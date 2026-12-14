@@ -47,5 +47,17 @@ namespace MissionPlanner.Utilities.Tests
             Assert.AreEqual("1.0 MB", FileSetDownload.FormatSize(1024 * 1024));
             Assert.AreEqual("8.5 MB", FileSetDownload.FormatSize((long)(8.5 * 1024 * 1024)));
         }
+
+        [TestMethod]
+        public void ProgressWritesTheTotalsUnitOnce()
+        {
+            Assert.AreEqual("4.5/30.4 MB",
+                FileSetDownload.FormatProgress((long)(4.5 * 1024 * 1024), (long)(30.4 * 1024 * 1024)));
+            Assert.AreEqual("200/512 KB", FileSetDownload.FormatProgress(200 * 1024, 512 * 1024));
+            // what's done in the total's unit, even under a megabyte
+            Assert.AreEqual("0.3/2.0 MB", FileSetDownload.FormatProgress(300 * 1024, 2 * 1024 * 1024));
+            // no total yet: only what's done
+            Assert.AreEqual("8.5 MB", FileSetDownload.FormatProgress((long)(8.5 * 1024 * 1024), 0));
+        }
     }
 }

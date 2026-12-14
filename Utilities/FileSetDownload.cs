@@ -311,6 +311,29 @@ namespace MissionPlanner.Utilities
             return (bytes / (1024.0 * 1024.0)).ToString("0.0", CultureInfo.InvariantCulture) + " MB";
         }
 
+        /// <summary>
+        /// How much of a total is done, short enough for a narrow column: both in the total's unit, which is written
+        /// once ("4.5/30.4 MB", "200/512 KB"); only what's done while the total isn't known.
+        /// </summary>
+        public static string FormatProgress(long done, long total)
+        {
+            if (total <= 0)
+                return FormatSize(done);
+            if (total < 1024 * 1024)
+                return Kilobytes(done) + "/" + Kilobytes(total) + " KB";
+            return Megabytes(done) + "/" + Megabytes(total) + " MB";
+        }
+
+        private static string Kilobytes(long bytes)
+        {
+            return Math.Max(0, (bytes + 512) / 1024).ToString(CultureInfo.InvariantCulture);
+        }
+
+        private static string Megabytes(long bytes)
+        {
+            return (Math.Max(0, bytes) / (1024.0 * 1024.0)).ToString("0.0", CultureInfo.InvariantCulture);
+        }
+
         private static string Reason(Exception ex)
         {
             while (ex.InnerException != null && (ex is HttpRequestException || ex is AggregateException))

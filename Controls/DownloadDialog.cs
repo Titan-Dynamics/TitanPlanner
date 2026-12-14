@@ -235,7 +235,7 @@ namespace MissionPlanner.Controls
             Stat(g, 0, "Files", checking ? "—" : string.Format("{0} / {1}", _download.FilesDone, _download.FilesToGet),
                 ForeColor);
             Stat(g, 1, "Downloaded",
-                checking ? "—" : FileSetDownload.FormatSize(_download.Done) + " / " + FileSetDownload.FormatSize(_download.Total),
+                checking ? "—" : FileSetDownload.FormatProgress(_download.Done, _download.Total),
                 ForeColor);
             var downloading = state == FileSetDownload.Stage.Downloading && _speed > 0;
             Stat(g, 2, "Speed", downloading ? FileSetDownload.FormatSize((long)_speed) + "/s" : "—", ForeColor);
