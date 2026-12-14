@@ -203,8 +203,8 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   `AutoPanTick`; a drag on the map turns it off without saving. The legend of the vehicle's lines is in its settings,
   which are `Controls/Map2DSettingsDialog` (the gear, or Config, Planner's 2D Map Settings; it took over Config,
   Planner's Map & Display group and keeps its setting keys, whose designer controls are left unshown) and
-  `Controls/Map2DSettings` for its own (wind, mission progress, the position's coordinates, Double-click Fly to
-  Here, Click on a waypoint to go there: `FlightData.WaypointAt` / `GoToWaypoint`, set current then Auto after
+  `Controls/Map2DSettings` for its own (wind, mission progress, the position's coordinates, Double-click to go there,
+  Click on a waypoint to go there: `FlightData.WaypointAt` / `GoToWaypoint`, set current then Auto after
   `Common.MessageShowAgain`). Under the map, in the designer's `panel1`, `Controls/FlatTabs` (`Closable`, the same
   tabs as the FLY screen's `ThemedTabStrip`, which always has one open; Live Data, Params,
   3D Map) chooses the one view in `splitContainer1`'s lower pane (`FlightData.UpdateSplitContainerLayout`), saved as
