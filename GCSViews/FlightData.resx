@@ -4043,7 +4043,7 @@
     <value>7</value>
   </data>
   <data name="BUT_logbrowse.Text" xml:space="preserve">
-    <value>Review a Log</value>
+    <value>View Log</value>
   </data>
   <data name="&gt;&gt;BUT_logbrowse.Name" xml:space="preserve">
     <value>BUT_logbrowse</value>

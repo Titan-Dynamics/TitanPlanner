@@ -856,6 +856,7 @@ namespace MissionPlanner.GCSViews
 
             ConfigureScriptsButtonsLayout();
             ConfigureTelemetryLogLayout();
+            AddLegacyLogReview();
 
             this.SubMainLeft.Panel1.ControlAdded += (sender, e) => ManageLeftPanelVisibility();
             this.SubMainLeft.Panel1.ControlRemoved += (sender, e) => ManageLeftPanelVisibility();
@@ -2315,11 +2316,36 @@ namespace MissionPlanner.GCSViews
             }
         }
 
+        // View Log: the UAV Log Viewer website in a window of its own
         private void BUT_logbrowse_Click(object sender, EventArgs e)
+        {
+            LogViewerWindow.ShowWindow();
+        }
+
+        // Review Log [Legacy]: the log browser View Log used to open
+        private void ReviewLogLegacy()
         {
             Form logbrowse = new LogBrowse();
             ThemeManager.ApplyThemeTo(logbrowse);
             logbrowse.Show();
+        }
+
+        /// <summary>
+        /// Review Log [Legacy] after Geo Reference Images in the DataFlash buttons' grid, for the log browser, now View
+        /// Log opens the web log viewer.
+        /// </summary>
+        private void AddLegacyLogReview()
+        {
+            var legacy = new MyButton
+            {
+                Name = "BUT_logbrowseLegacy",
+                Text = "Review Log [Legacy]",
+                Dock = DockStyle.Fill,
+                Margin = BUT_logbrowse.Margin,
+                TextColorNotEnabled = BUT_logbrowse.TextColorNotEnabled
+            };
+            legacy.Click += (s, e) => ReviewLogLegacy();
+            tableLayoutPanel2.Controls.Add(legacy, 1, 2);
         }
 
         private void BUT_matlab_Click(object sender, EventArgs e)
