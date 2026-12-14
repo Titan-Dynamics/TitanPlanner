@@ -133,7 +133,7 @@
     <value>87</value>
   </data>
   <data name="label33.Text" xml:space="preserve">
-    <value>Sensor</value>
+    <value>Sensors</value>
   </data>
   <data name="&gt;&gt;label33.Name" xml:space="preserve">
     <value>label33</value>
@@ -364,7 +364,7 @@
     <value>83</value>
   </data>
   <data name="CHK_loadwponconnect.Text" xml:space="preserve">
-    <value>Load Waypoints on connect?</value>
+    <value>Load waypoints on connect</value>
   </data>
   <data name="&gt;&gt;CHK_loadwponconnect.Name" xml:space="preserve">
     <value>CHK_loadwponconnect</value>
@@ -445,7 +445,7 @@
     <value>79</value>
   </data>
   <data name="CHK_speechaltwarning.Text" xml:space="preserve">
-    <value>Alt Warning</value>
+    <value>Altitude warning</value>
   </data>
   <data name="CHK_speechaltwarning.Visible" type="System.Boolean, mscorlib">
     <value>False</value>
@@ -505,7 +505,7 @@
     <value>46</value>
   </data>
   <data name="CHK_resetapmonconnect.Text" xml:space="preserve">
-    <value>Reset on USB Connect (toggle DTR)</value>
+    <value>Reset the autopilot on USB connect (toggles DTR)</value>
   </data>
   <data name="&gt;&gt;CHK_resetapmonconnect.Name" xml:space="preserve">
     <value>CHK_resetapmonconnect</value>
@@ -535,7 +535,7 @@
     <value>47</value>
   </data>
   <data name="CHK_mavdebug.Text" xml:space="preserve">
-    <value>Mavlink Message Debug</value>
+    <value>Debug MAVLink messages</value>
   </data>
   <data name="&gt;&gt;CHK_mavdebug.Name" xml:space="preserve">
     <value>CHK_mavdebug</value>
@@ -961,8 +961,7 @@
     <value>57</value>
   </data>
   <data name="label99.Text" xml:space="preserve">
-    <value>NOTE: The Configuration Tab will NOT display these units, as those are raw values.
-</value>
+    <value>The Config screens show raw values, not these units.</value>
   </data>
   <data name="&gt;&gt;label99.Name" xml:space="preserve">
     <value>label99</value>
@@ -992,7 +991,7 @@
     <value>58</value>
   </data>
   <data name="label98.Text" xml:space="preserve">
-    <value>Speed Units</value>
+    <value>Speed</value>
   </data>
   <data name="&gt;&gt;label98.Name" xml:space="preserve">
     <value>label98</value>
@@ -1022,7 +1021,7 @@
     <value>59</value>
   </data>
   <data name="label97.Text" xml:space="preserve">
-    <value>Dist Units</value>
+    <value>Distance</value>
   </data>
   <data name="&gt;&gt;label97.Name" xml:space="preserve">
     <value>label97</value>
@@ -1154,7 +1153,7 @@
     <value>64</value>
   </data>
   <data name="CHK_speechbattery.Text" xml:space="preserve">
-    <value>Battery Warning</value>
+    <value>Battery warning</value>
   </data>
   <data name="CHK_speechbattery.Visible" type="System.Boolean, mscorlib">
     <value>False</value>
@@ -1187,7 +1186,7 @@
     <value>65</value>
   </data>
   <data name="CHK_speechcustom.Text" xml:space="preserve">
-    <value>30s Interval</value>
+    <value>Custom message every 30 s</value>
   </data>
   <data name="CHK_speechcustom.Visible" type="System.Boolean, mscorlib">
     <value>False</value>
@@ -1220,7 +1219,7 @@
     <value>66</value>
   </data>
   <data name="CHK_speechmode.Text" xml:space="preserve">
-    <value>Mode </value>
+    <value>Mode changes</value>
   </data>
   <data name="CHK_speechmode.Visible" type="System.Boolean, mscorlib">
     <value>False</value>
@@ -1253,7 +1252,7 @@
     <value>67</value>
   </data>
   <data name="CHK_speechwaypoint.Text" xml:space="preserve">
-    <value>Waypoint</value>
+    <value>Waypoints</value>
   </data>
   <data name="CHK_speechwaypoint.Visible" type="System.Boolean, mscorlib">
     <value>False</value>
@@ -1286,7 +1285,7 @@
     <value>68</value>
   </data>
   <data name="label94.Text" xml:space="preserve">
-    <value>OSD Color</value>
+    <value>OSD color</value>
   </data>
   <data name="&gt;&gt;label94.Name" xml:space="preserve">
     <value>label94</value>
@@ -1379,7 +1378,7 @@
     <value>71</value>
   </data>
   <data name="label93.Text" xml:space="preserve">
-    <value>UI Language</value>
+    <value>Language</value>
   </data>
   <data name="&gt;&gt;label93.Name" xml:space="preserve">
     <value>label93</value>
@@ -1409,7 +1408,7 @@
     <value>72</value>
   </data>
   <data name="CHK_enablespeech.Text" xml:space="preserve">
-    <value>Enable Speech</value>
+    <value>Enable speech</value>
   </data>
   <data name="&gt;&gt;CHK_enablespeech.Name" xml:space="preserve">
     <value>CHK_enablespeech</value>
@@ -1709,7 +1708,7 @@
     <value>93</value>
   </data>
   <data name="label3.Text" xml:space="preserve">
-    <value>Log Path</value>
+    <value>Log folder</value>
   </data>
   <data name="&gt;&gt;label3.Name" xml:space="preserve">
     <value>label3</value>
@@ -1865,7 +1864,7 @@
     <value>99</value>
   </data>
   <data name="CHK_speecharmdisarm.Text" xml:space="preserve">
-    <value>Arm/Disarm</value>
+    <value>Arm and disarm</value>
   </data>
   <data name="CHK_speecharmdisarm.Visible" type="System.Boolean, mscorlib">
     <value>False</value>
@@ -1925,7 +1924,7 @@
     <value>102</value>
   </data>
   <data name="chk_analytics.Text" xml:space="preserve">
-    <value>OptOut Anon Stats</value>
+    <value>Opt out of anonymous statistics</value>
   </data>
   <data name="&gt;&gt;chk_analytics.Name" xml:space="preserve">
     <value>chk_analytics</value>
@@ -1985,7 +1984,7 @@
     <value>104</value>
   </data>
   <data name="CHK_Password.Text" xml:space="preserve">
-    <value>Password Protect Config</value>
+    <value>Password-protect the Config screens</value>
   </data>
   <data name="&gt;&gt;CHK_Password.Name" xml:space="preserve">
     <value>CHK_Password</value>
@@ -2015,7 +2014,7 @@
     <value>105</value>
   </data>
   <data name="CHK_speechlowspeed.Text" xml:space="preserve">
-    <value>Low Speed</value>
+    <value>Low speed</value>
   </data>
   <data name="CHK_speechlowspeed.Visible" type="System.Boolean, mscorlib">
     <value>False</value>
@@ -2168,7 +2167,7 @@
     <value>111</value>
   </data>
   <data name="chk_norcreceiver.Text" xml:space="preserve">
-    <value>No RC Receiver</value>
+    <value>No RC receiver</value>
   </data>
   <data name="&gt;&gt;chk_norcreceiver.Name" xml:space="preserve">
     <value>chk_norcreceiver</value>
@@ -2246,7 +2245,7 @@
     <value>116</value>
   </data>
   <data name="CHK_AutoParamCommit.Text" xml:space="preserve">
-    <value>Auto Commit Params</value>
+    <value>Commit parameters automatically</value>
   </data>
   <data name="&gt;&gt;CHK_AutoParamCommit.Name" xml:space="preserve">
     <value>CHK_AutoParamCommit</value>
@@ -2306,7 +2305,7 @@
     <value>118</value>
   </data>
   <data name="label6.Text" xml:space="preserve">
-    <value>Alt Units</value>
+    <value>Altitude</value>
   </data>
   <data name="&gt;&gt;label6.Name" xml:space="preserve">
     <value>label6</value>
@@ -2408,7 +2407,7 @@
     <value>122</value>
   </data>
   <data name="CHK_params_bg.Text" xml:space="preserve">
-    <value>Params Download in BackGround</value>
+    <value>Download parameters in the background</value>
   </data>
   <data name="&gt;&gt;CHK_params_bg.Name" xml:space="preserve">
     <value>CHK_params_bg</value>
@@ -2438,7 +2437,7 @@
     <value>123</value>
   </data>
   <data name="chk_slowMachine.Text" xml:space="preserve">
-    <value>Runing on a slow computer</value>
+    <value>Running on a slow computer</value>
   </data>
   <data name="&gt;&gt;chk_slowMachine.Name" xml:space="preserve">
     <value>chk_slowMachine</value>
@@ -2468,7 +2467,7 @@
     <value>124</value>
   </data>
   <data name="CHK_speechArmedOnly.Text" xml:space="preserve">
-    <value>Only when Armed</value>
+    <value>Only when armed</value>
   </data>
   <data name="CHK_speechArmedOnly.Visible" type="System.Boolean, mscorlib">
     <value>False</value>
@@ -2498,7 +2497,7 @@
     <value>126</value>
   </data>
   <data name="label8.Text" xml:space="preserve">
-    <value>NOTE: Set the low level of SEVERITY to speak</value>
+    <value>Messages at this severity or above are spoken.</value>
   </data>
   <data name="&gt;&gt;label8.Name" xml:space="preserve">
     <value>label8</value>
@@ -2915,7 +2914,7 @@
     <value>131</value>
   </data>
   <data name="CHK_speechadsb.Text" xml:space="preserve">
-    <value>ADSB Alerts</value>
+    <value>ADS-B alerts</value>
   </data>
   <data name="&gt;&gt;CHK_speechadsb.Name" xml:space="preserve">
     <value>CHK_speechadsb</value>
@@ -2942,7 +2941,7 @@
     <value>128</value>
   </data>
   <data name="CHK_autoconnectusb.Text" xml:space="preserve">
-    <value>Auto Connect on USB</value>
+    <value>Connect automatically on USB</value>
   </data>
   <data name="&gt;&gt;CHK_autoconnectusb.Name" xml:space="preserve">
     <value>CHK_autoconnectusb</value>

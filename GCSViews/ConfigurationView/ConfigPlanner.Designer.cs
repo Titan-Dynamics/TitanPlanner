@@ -911,7 +911,7 @@
             //
             this.label_configprofile.AutoSize = true;
             this.label_configprofile.Name = "label_configprofile";
-            this.label_configprofile.Text = "Configuration";
+            this.label_configprofile.Text = "Profile";
             //
             // CMB_configprofile
             //

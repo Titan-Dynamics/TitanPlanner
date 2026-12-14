@@ -35,7 +35,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             {
                 Name = "CHK_startFullscreen",
                 AutoSize = true,
-                Text = "Always start fullscreen"
+                Text = "Always start full screen"
             };
             CHK_startFullscreen.CheckedChanged += CHK_startFullscreen_CheckedChanged;
 
@@ -44,7 +44,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             {
                 Name = "CHK_paramsOthers",
                 AutoSize = true,
-                Text = "Download Other Aircraft's Params in Background",
+                Text = "Download other aircraft's parameters in the background",
                 Checked = VehicleParamLoader.Enabled
             };
             CHK_paramsOthers.CheckedChanged += (sender, e) =>
@@ -147,6 +147,27 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             };
         }
 
+        // check boxes in columns, filled across then down, so they line up rather than wrap ragged
+        private TableLayoutPanel CreateCheckGrid(int columns, params Control[] checks)
+        {
+            var grid = new TableLayoutPanel
+            {
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = columns,
+                Margin = new Padding(0)
+            };
+            for (int i = 0; i < columns; i++)
+                grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            for (int i = 0; i < checks.Length; i++)
+            {
+                checks[i].Margin = new Padding(3, 3, 16, 3);
+                grid.Controls.Add(checks[i], i % columns, i / columns);
+            }
+
+            return grid;
+        }
+
         private Control CreateLayoutAndAppearanceGroup()
         {
             var group = CreateGroupBox($"{label5.Text} / {label4.Text}");
@@ -168,25 +189,11 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             table.Controls.Add(CMB_osdcolor, 1, 3);
             table.SetColumnSpan(CMB_osdcolor, 2);
 
-            var severityLabel = new Label { AutoSize = true, Text = "Severity" };
-            table.Controls.Add(severityLabel, 0, 4);
-            table.Controls.Add(CMB_severity, 1, 4);
-            table.SetColumnSpan(CMB_severity, 2);
-
-            table.Controls.Add(label8, 0, 5);
-            table.SetColumnSpan(label8, 3);
-
-            var optionsFlow = CreateWrapFlow();
-            optionsFlow.Controls.Add(chk_analytics);
-            optionsFlow.Controls.Add(CHK_beta);
-            optionsFlow.Controls.Add(CHK_Password);
-            optionsFlow.Controls.Add(CHK_params_bg);
-            optionsFlow.Controls.Add(CHK_paramsOthers);
-            optionsFlow.Controls.Add(CHK_AutoParamCommit);
-            optionsFlow.Controls.Add(chk_slowMachine);
-            optionsFlow.Controls.Add(CHK_startFullscreen);
-            table.Controls.Add(optionsFlow, 0, 6);
-            table.SetColumnSpan(optionsFlow, 3);
+            var options = CreateCheckGrid(1, CHK_beta, CHK_startFullscreen, CHK_Password, CHK_AutoParamCommit,
+                chk_slowMachine, chk_analytics);
+            options.Margin = new Padding(0, 6, 0, 0);
+            table.Controls.Add(options, 0, 4);
+            table.SetColumnSpan(options, 3);
 
             // the maps' settings: the same windows their gears open
             var mapsFlow = CreateWrapFlow();
@@ -208,7 +215,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             };
             mapsFlow.Controls.Add(map2D);
             mapsFlow.Controls.Add(map3D);
-            table.Controls.Add(mapsFlow, 0, 7);
+            table.Controls.Add(mapsFlow, 0, 5);
             table.SetColumnSpan(mapsFlow, 3);
 
             group.Controls.Add(table);
@@ -288,32 +295,34 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         private Control CreateSpeechAndAudioGroup()
         {
             var group = CreateGroupBox(label95.Text);
-            var table = CreateTableLayout(1);
+            var table = CreateTableLayout(2);
 
             table.Controls.Add(CHK_enablespeech, 0, 0);
+            table.SetColumnSpan(CHK_enablespeech, 2);
 
-            var speechFlow = CreateWrapFlow();
-            speechFlow.Controls.Add(CHK_speechArmedOnly);
-            speechFlow.Controls.Add(CHK_speechwaypoint);
-            speechFlow.Controls.Add(CHK_speechmode);
-            speechFlow.Controls.Add(CHK_speechcustom);
-            speechFlow.Controls.Add(CHK_speechbattery);
-            speechFlow.Controls.Add(CHK_speechaltwarning);
-            speechFlow.Controls.Add(CHK_speecharmdisarm);
-            speechFlow.Controls.Add(CHK_speechlowspeed);
-            speechFlow.Controls.Add(CHK_speechadsb);
-            table.Controls.Add(speechFlow, 0, 1);
+            // what is spoken, in two even columns under Enable speech
+            var speech = CreateCheckGrid(2, CHK_speechArmedOnly, CHK_speechwaypoint, CHK_speechmode, CHK_speechbattery,
+                CHK_speechaltwarning, CHK_speechlowspeed, CHK_speecharmdisarm, CHK_speechadsb, CHK_speechcustom);
+            speech.Margin = new Padding(16, 0, 0, 6);
+            table.Controls.Add(speech, 0, 1);
+            table.SetColumnSpan(speech, 2);
 
-            var audioFlow = CreateWrapFlow();
-            audioFlow.Controls.Add(BUT_Vario);
-            table.Controls.Add(audioFlow, 0, 2);
+            // the autopilot's messages spoken, by severity
+            var severityLabel = new Label
+            {
+                AutoSize = true, Text = "Lowest severity", Anchor = AnchorStyles.Left, Margin = new Padding(3, 7, 10, 3)
+            };
+            table.Controls.Add(severityLabel, 0, 2);
+            CMB_severity.Anchor = AnchorStyles.Left;
+            table.Controls.Add(CMB_severity, 1, 2);
+            label8.Margin = new Padding(3, 2, 3, 8);
+            table.Controls.Add(label8, 0, 3);
+            table.SetColumnSpan(label8, 2);
+
+            table.Controls.Add(BUT_Vario, 0, 4);
+            table.SetColumnSpan(BUT_Vario, 2);
 
             group.Controls.Add(table);
-
-            // In a one-column table the flow sets the column's width, so it would be measured as one row and the
-            // group sized too short for the rows it wraps into; capping it at the group's width measures it wrapped.
-            group.SizeChanged += (s, e) => speechFlow.MaximumSize = new Size(
-                Math.Max(1, group.DisplayRectangle.Width - table.Padding.Horizontal - speechFlow.Margin.Horizontal), 0);
             return group;
         }
 
@@ -501,7 +510,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         private Control CreateUnitsGroup()
         {
-            var group = CreateGroupBox("Units & Measurement");
+            var group = CreateGroupBox("Units");
             var table = CreateTableLayout(2);
 
             table.Controls.Add(label97, 0, 0);
@@ -529,32 +538,21 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             table.Controls.Add(num_gcsid, 1, 0);
             table.SetColumnSpan(num_gcsid, 2);
 
-            table.Controls.Add(label24, 0, 1);
-            table.Controls.Add(CHK_loadwponconnect, 1, 1);
-            table.SetColumnSpan(CHK_loadwponconnect, 2);
-
-            table.Controls.Add(label108, 0, 2);
-            table.Controls.Add(CHK_resetapmonconnect, 1, 2);
-            table.SetColumnSpan(CHK_resetapmonconnect, 2);
-
-            table.Controls.Add(CHK_autoconnectusb, 0, 3);
-            table.SetColumnSpan(CHK_autoconnectusb, 3);
-
-            table.Controls.Add(CHK_mavdebug, 0, 4);
-            table.SetColumnSpan(CHK_mavdebug, 3);
-
-            table.Controls.Add(chk_norcreceiver, 0, 5);
-            table.SetColumnSpan(chk_norcreceiver, 3);
+            var checks = CreateCheckGrid(1, CHK_loadwponconnect, CHK_resetapmonconnect, CHK_autoconnectusb,
+                chk_norcreceiver, CHK_params_bg, CHK_paramsOthers, CHK_mavdebug);
+            checks.Margin = new Padding(0, 4, 0, 4);
+            table.Controls.Add(checks, 0, 1);
+            table.SetColumnSpan(checks, 3);
 
             txt_log_dir.Width = 260;
             txt_log_dir.MaximumSize = new Size(500, txt_log_dir.Height);
             // stretch with the column rather than run into the Browse button when the group is narrower
             txt_log_dir.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-            table.Controls.Add(label3, 0, 6);
-            table.Controls.Add(txt_log_dir, 1, 6);
-            table.Controls.Add(BUT_logdirbrowse, 2, 6);
+            table.Controls.Add(label3, 0, 2);
+            table.Controls.Add(txt_log_dir, 1, 2);
+            table.Controls.Add(BUT_logdirbrowse, 2, 2);
 
-            table.Controls.Add(BUT_Joystick, 0, 7);
+            table.Controls.Add(BUT_Joystick, 0, 3);
             table.SetColumnSpan(BUT_Joystick, 3);
 
             group.Controls.Add(table);
