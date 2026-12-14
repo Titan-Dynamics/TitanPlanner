@@ -3946,7 +3946,8 @@ namespace MissionPlanner.GCSViews
             dataflash.SetActions(
                 new[]
                 {
-                    new LogAction(BUT_logbrowse.Text, "Open the UAV Log Viewer website in a window of its own",
+                    new LogAction(BUT_logbrowse.Text,
+                        "Pick a log (.bin or .tlog) and open it in the UAV Log Viewer, in a window of its own",
                         () => BUT_logbrowse_Click(BUT_logbrowse, EventArgs.Empty)) {Primary = true}
                 },
                 new[]
