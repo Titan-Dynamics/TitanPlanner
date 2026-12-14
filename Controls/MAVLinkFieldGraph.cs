@@ -25,15 +25,24 @@ namespace MissionPlanner.Controls
     public class MAVLinkFieldGraph : UserControl
     {
         public const int DefaultPoints = 250;
-        private const int MinPoints = 10;
-        private const int MaxPoints = 20000;
+        public const int MinPoints = 10;
+        public const int MaxPoints = 20000;
         private const string PointsSetting = "MAVLinkInspector_GraphPoints";
         private const string SmoothSetting = "MAVLinkInspector_GraphSmooth";
         private const string BestFitSetting = "MAVLinkInspector_GraphBestFit";
 
-        // the Smooth choices, and how many readings each averages over
-        private static readonly string[] SmoothNames = {"Off", "Light", "Medium", "Heavy"};
+        /// <summary>The Smooth choices (<see cref="Smooth"/>), none to the most.</summary>
+        public static readonly string[] SmoothNames = {"Off", "Light", "Medium", "Heavy"};
+
+        // how many readings each Smooth choice averages over
         private static readonly int[] SmoothWindows = {1, 5, 15, 45};
+
+        // what the tools do, for theirs and the Command Center's, which sets them for all its graphs
+        public const string SmoothTip = "Averages each reading with those around it, to show the trend under the noise.\n" +
+                                        "The readings stay faint behind it.";
+        public const string BestFitTip = "The straight line of best fit through the readings shown.";
+        public const string DerivativeTip = "Graphs how fast the value changes, per second, in place of the value.";
+        public const string PointsTip = "How many readings the graph keeps.";
 
         // the most lines of an array field the statistics list, one row each
         private const int StatsRows = 4;
@@ -86,6 +95,57 @@ namespace MissionPlanner.Controls
             }
         }
 
+        // The x that removes a graph (the Command Center's): drawn in the text color, faint until the pointer is on it,
+        // then on a round of its own.
+        private sealed class CloseGlyph : Control
+        {
+            private bool _hover;
+
+            public CloseGlyph()
+            {
+                SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                         ControlStyles.OptimizedDoubleBuffer | ControlStyles.SupportsTransparentBackColor, true);
+                SetStyle(ControlStyles.Selectable, false);
+                BackColor = Color.Transparent;
+                Size = new Size(24, 24);
+                Cursor = Cursors.Hand;
+            }
+
+            protected override void OnMouseEnter(EventArgs e)
+            {
+                base.OnMouseEnter(e);
+                _hover = true;
+                Invalidate();
+            }
+
+            protected override void OnMouseLeave(EventArgs e)
+            {
+                base.OnMouseLeave(e);
+                _hover = false;
+                Invalidate();
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                var g = e.Graphics;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                var text = ThemeManager.TextColor;
+                if (_hover)
+                {
+                    using (var round = new SolidBrush(Color.FromArgb(50, text)))
+                        g.FillEllipse(round, 2, 2, Width - 5, Height - 5);
+                }
+
+                float cx = (Width - 1) / 2f, cy = (Height - 1) / 2f, r = 4.5f;
+                using (var pen = new Pen(_hover ? text : Color.FromArgb(150, text), 1.6f)
+                       {StartCap = LineCap.Round, EndCap = LineCap.Round})
+                {
+                    g.DrawLine(pen, cx - r, cy - r, cx + r, cy + r);
+                    g.DrawLine(pen, cx - r, cy + r, cx + r, cy - r);
+                }
+            }
+        }
+
         // a line's curves: its readings, and when they're on, their moving average and line of best fit
         private class Series
         {
@@ -98,6 +158,10 @@ namespace MissionPlanner.Controls
         private readonly ComboBox _smooth;
         private readonly CheckBox _bestFit;
         private readonly CheckBox _derivative;
+        private readonly NumericUpDown _pointsBox;
+        // the tools ShowTools hides: Smooth, Best fit, Derivative, Points and Pop out
+        private readonly List<Control> _toolControls = new List<Control>();
+        private bool _showTools = true;
         private readonly StatsLabel _stats;
 
         // the width the statistics' height was found at: at it, the height only grows (SizeStats)
@@ -202,9 +266,7 @@ namespace MissionPlanner.Controls
                 Settings.Instance[SmoothSetting] = _smooth.SelectedIndex.ToString(CultureInfo.InvariantCulture);
                 _changed = true;
             };
-            tips.SetToolTip(_smooth,
-                "Averages each reading with those around it, to show the trend under the noise.\n" +
-                "The readings stay faint behind it.");
+            tips.SetToolTip(_smooth, SmoothTip);
 
             _bestFit = new CheckBox
             {
@@ -219,8 +281,7 @@ namespace MissionPlanner.Controls
                 _changed = true;
             };
             tips.SetToolTip(_bestFit,
-                "The straight line of best fit through the readings shown.\n" +
-                "Its slope, the change per second, is in the statistics under the graph.");
+                BestFitTip + "\nIts slope, the change per second, is in the statistics under the graph.");
 
             _derivative = new CheckBox {Text = "Derivative", AutoSize = true, Margin = new Padding(0, 6, 12, 0)};
             _derivative.CheckedChanged += (s, e) =>
@@ -229,9 +290,9 @@ namespace MissionPlanner.Controls
                 _yHeld = false;
                 _changed = true;
             };
-            tips.SetToolTip(_derivative, "Graphs how fast the value changes, per second, in place of the value.");
+            tips.SetToolTip(_derivative, DerivativeTip);
 
-            var points = new NumericUpDown
+            var points = _pointsBox = new NumericUpDown
             {
                 Minimum = MinPoints,
                 Maximum = MaxPoints,
@@ -245,7 +306,7 @@ namespace MissionPlanner.Controls
                 Points = (int) points.Value;
                 PointsChanged?.Invoke(this, EventArgs.Empty);
             };
-            tips.SetToolTip(points, "How many readings the graph keeps.");
+            tips.SetToolTip(points, PointsTip);
 
             // wraps onto more rows where the graph is narrow
             var tools = _tools = new FlowLayoutPanel
@@ -266,25 +327,29 @@ namespace MissionPlanner.Controls
                 Visible = false
             };
             tools.Controls.Add(_title);
-            tools.Controls.Add(new Label {Text = "Smooth", AutoSize = true, Margin = new Padding(0, 7, 0, 0)});
-            tools.Controls.Add(_smooth);
-            tools.Controls.Add(_bestFit);
-            tools.Controls.Add(_derivative);
-            tools.Controls.Add(new Label {Text = "Points", AutoSize = true, Margin = new Padding(0, 7, 0, 0)});
-            tools.Controls.Add(points);
+            _toolControls.Add(new Label {Text = "Smooth", AutoSize = true, Margin = new Padding(0, 7, 0, 0)});
+            _toolControls.Add(_smooth);
+            _toolControls.Add(_bestFit);
+            _toolControls.Add(_derivative);
+            _toolControls.Add(new Label {Text = "Points", AutoSize = true, Margin = new Padding(0, 7, 0, 0)});
+            _toolControls.Add(points);
             if (popOut)
             {
                 var button = new MyButton {Text = "Pop out", Width = 80, Height = 24, Margin = new Padding(0, 3, 0, 0)};
                 button.Click += (s, e) => PopOut?.Invoke(this, EventArgs.Empty);
-                tools.Controls.Add(button);
+                _toolControls.Add(button);
             }
 
+            foreach (var tool in _toolControls)
+                tools.Controls.Add(tool);
+
+            // a small x at the right end of the row, which removes the graph
             if (removable)
             {
-                var remove = new MyButton {Text = "Remove", Width = 70, Height = 24, Margin = new Padding(0, 3, 0, 0)};
+                var remove = new CloseGlyph {Margin = new Padding(0, 3, 0, 0)};
                 remove.Click += (s, e) => RemoveClicked?.Invoke(this, EventArgs.Empty);
-                tips.SetToolTip(remove, "Removes this from the window.");
-                tools.Controls.Add(remove);
+                tips.SetToolTip(remove, "Remove");
+                AddTrailing(remove);
             }
 
             // the graph fills what the tools and statistics leave
@@ -354,16 +419,22 @@ namespace MissionPlanner.Controls
         {
             var button = ToolButton(text, toolTip, click, false);
             button.Margin = new Padding(0, 3, 0, 0);
-            _tools.Controls.Add(button);
+            AddTrailing(button);
+            return button;
+        }
+
+        // a control at the end of the row, pushed to its right edge with the others there
+        private void AddTrailing(Control control)
+        {
+            _tools.Controls.Add(control);
             if (_trailing.Count == 0)
             {
                 _tools.Layout += (s, e) => PlaceTrailing();
                 _tools.SizeChanged += (s, e) => PlaceTrailing();
             }
 
-            _trailing.Add(button);
+            _trailing.Add(control);
             PlaceTrailing();
-            return button;
         }
 
         private MyButton ToolButton(string text, string toolTip, EventHandler click, bool secondary)
@@ -395,8 +466,9 @@ namespace MissionPlanner.Controls
                 {
                     if (tool == first)
                         break;
-                    // the Title is hidden while it has no text (Visible is false whenever the graph isn't shown)
-                    if (tool == _title && _title.Text.Length == 0)
+                    // the Title is hidden while it has no text, the tools while ShowTools is off (Visible is false
+                    // whenever the graph isn't shown)
+                    if ((tool == _title && _title.Text.Length == 0) || (!_showTools && _toolControls.Contains(tool)))
                         continue;
                     used += tool.Margin.Horizontal + tool.Width;
                 }
@@ -427,6 +499,46 @@ namespace MissionPlanner.Controls
         /// minimum, maximum and mean).
         /// </summary>
         public bool ShowStatistics { get; set; } = true;
+
+        /// <summary>
+        /// Whether its tools (Smooth, Best fit, Derivative, Points, Pop out) are in its row, over the graph: off, the row
+        /// has only its Title and the remove x, and the tools are set from outside (the Command Center's, for all its
+        /// graphs).
+        /// </summary>
+        public bool ShowTools
+        {
+            get => _showTools;
+            set
+            {
+                if (value == _showTools)
+                    return;
+                _showTools = value;
+                foreach (var tool in _toolControls)
+                    tool.Visible = value;
+                PlaceTrailing();
+            }
+        }
+
+        /// <summary>The Smooth choice, an index into <see cref="SmoothNames"/>.</summary>
+        public int Smooth
+        {
+            get => Math.Max(0, _smooth.SelectedIndex);
+            set => _smooth.SelectedIndex = Math.Max(0, Math.Min(SmoothNames.Length - 1, value));
+        }
+
+        /// <summary>Whether the line of best fit is drawn through each line.</summary>
+        public bool BestFit
+        {
+            get => _bestFit.Checked;
+            set => _bestFit.Checked = value;
+        }
+
+        /// <summary>The Smooth choice graphs start with: the last one set.</summary>
+        public static int SavedSmooth =>
+            Math.Max(0, Math.Min(SmoothNames.Length - 1, Settings.Instance.GetInt32(SmoothSetting, 0)));
+
+        /// <summary>Whether graphs start with the line of best fit: as last set.</summary>
+        public static bool SavedBestFit => Settings.Instance.GetBoolean(BestFitSetting);
 
         /// <summary>Whether it graphs the rate of change, per second, in place of the value.</summary>
         public bool Derivative
@@ -635,6 +747,8 @@ namespace MissionPlanner.Controls
                 return;
             _capacity = points;
             SavedPoints = points;
+            if (_pointsBox.Value != points)
+                _pointsBox.Value = points;
 
             while (_samples.Count > _capacity)
                 _samples.Dequeue();

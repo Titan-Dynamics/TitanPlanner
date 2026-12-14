@@ -305,7 +305,8 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   than refitted every draw, and the statistics line is drawn double-buffered and only grows at a width, as both
   flickered at the 10 Hz redraw.
 - **Command Center.** `Controls/CommandCenter` (the Command Center button in Live Data's tools, one window at a time) is a
-  grid of `MAVLinkFieldGraph`s made removable and titled: each follows a MAVLink field as the inspector's does, or a
+  grid of `MAVLinkFieldGraph`s, titled and removable (an x), their tools hidden (`ShowTools`) and set for all of them
+  from the window's bar: each follows a MAVLink field as the inspector's does, or a
   Status value (`FollowStatus`: `Utilities/StatusValues` reads `CurrentState`'s number and yes/no properties 20 times
   a second). `Controls/CommandCenterPicker` lists both, the fields of the messages each system and component has sent
   (`MAVState.packetspersecond`). The columns (`Utilities/CommandCenterGrid`, nearest 5:3 per graph; an even count

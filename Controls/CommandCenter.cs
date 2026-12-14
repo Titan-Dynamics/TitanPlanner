@@ -10,10 +10,11 @@ namespace MissionPlanner.Controls
     /// <summary>
     /// The Command Center (the button in Live Data's tools, under the DATA map): a window that plots as much data as the user adds,
     /// Status values and MAVLink fields (<see cref="CommandCenterPicker"/>), each in the MAVLink Inspector's graph
-    /// (<see cref="MAVLinkFieldGraph"/>) with its name and a Remove button. They are laid out in a grid whose column
-    /// count keeps each graph nearest 5:3 at the window's size (<see cref="CommandCenterGrid"/>). The graphs (and
-    /// which show the derivative) and the window's size and place are remembered. One is open at a time, unowned, so
-    /// it stays up with the planner minimized.
+    /// (<see cref="MAVLinkFieldGraph"/>) under its name, with an x that removes it. The graphs' tools (Smooth, Best fit,
+    /// Derivative, Points) are on the bar, beside Add Data and Remove All, and apply to all of them. They are laid out
+    /// in a grid whose column count keeps each graph nearest 5:3 at the window's size (<see cref="CommandCenterGrid"/>).
+    /// The graphs (and whether they show the derivative) and the window's size and place are remembered. One is open at
+    /// a time, unowned, so it stays up with the planner minimized.
     /// </summary>
     public class CommandCenter : Form
     {
@@ -42,7 +43,12 @@ namespace MissionPlanner.Controls
         private readonly GridPanel _grid;
         private readonly Label _empty;
         private readonly MyButton _removeAll;
-        private readonly Label _count;
+
+        // the tools on the bar, for all the graphs
+        private readonly ComboBox _smooth;
+        private readonly CheckBox _bestFit;
+        private readonly CheckBox _derivative;
+        private readonly NumericUpDown _points;
 
         /// <summary>Opens the Command Center, or brings it forward if it is open.</summary>
         public static void ShowWindow()
@@ -68,23 +74,69 @@ namespace MissionPlanner.Controls
             ShowInTaskbar = true;
             Icon = MainV2.instance?.Icon;
 
+            var saved = CommandCenterGraph.ParseAll(Settings.Instance[GraphsSetting]);
+            var tips = new ToolTip();
+            Disposed += (s, e) => tips.Dispose();
+
             var add = new MyButton {Text = "Add Data", Width = 100, Height = 26, Margin = new Padding(0, 0, 8, 0)};
             add.Click += (s, e) => AddGraphs();
-            _removeAll = new MyButton {Text = "Remove All", Width = 100, Height = 26, Margin = new Padding(0, 0, 12, 0)};
+            _removeAll = new SecondaryButton {Text = "Remove All", Width = 100, Height = 26, Margin = new Padding(0, 0, 24, 0)};
             _removeAll.Click += (s, e) => RemoveAll();
-            _count = new Label {AutoSize = true, Margin = new Padding(0, 6, 0, 0)};
 
+            // the graphs' tools, set on all of them; Smooth, Best fit and Points as the inspector's graph last had them,
+            // the derivative as the graphs were saved
+            _smooth = new ComboBox {DropDownStyle = ComboBoxStyle.DropDownList, Width = 76, Margin = new Padding(4, 2, 16, 0)};
+            _smooth.Items.AddRange(MAVLinkFieldGraph.SmoothNames.Cast<object>().ToArray());
+            _smooth.SelectedIndex = MAVLinkFieldGraph.SavedSmooth;
+            _smooth.SelectedIndexChanged += (s, e) => ForEachGraph(a => a.Smooth = _smooth.SelectedIndex);
+            tips.SetToolTip(_smooth, MAVLinkFieldGraph.SmoothTip);
+
+            _bestFit = new CheckBox
+            {
+                Text = "Best fit", AutoSize = true, Margin = new Padding(0, 4, 16, 0),
+                Checked = MAVLinkFieldGraph.SavedBestFit
+            };
+            _bestFit.CheckedChanged += (s, e) => ForEachGraph(a => a.BestFit = _bestFit.Checked);
+            tips.SetToolTip(_bestFit, MAVLinkFieldGraph.BestFitTip);
+
+            _derivative = new CheckBox
+            {
+                Text = "Derivative", AutoSize = true, Margin = new Padding(0, 4, 16, 0),
+                Checked = saved.Any(a => a.Derivative)
+            };
+            _derivative.CheckedChanged += (s, e) =>
+            {
+                ForEachGraph(a => a.Derivative = _derivative.Checked);
+                Save();
+            };
+            tips.SetToolTip(_derivative, MAVLinkFieldGraph.DerivativeTip);
+
+            _points = new NumericUpDown
+            {
+                Minimum = MAVLinkFieldGraph.MinPoints, Maximum = MAVLinkFieldGraph.MaxPoints, Increment = 50,
+                Value = MAVLinkFieldGraph.SavedPoints, Width = 72, Margin = new Padding(4, 2, 0, 0)
+            };
+            _points.ValueChanged += (s, e) => ForEachGraph(a => a.Points = (int) _points.Value);
+            tips.SetToolTip(_points, MAVLinkFieldGraph.PointsTip);
+
+            // wraps onto more rows where the window is narrow
             var bar = new FlowLayoutPanel
             {
                 Dock = DockStyle.Top,
-                Height = 38,
+                AutoSize = true,
+                AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 FlowDirection = FlowDirection.LeftToRight,
-                WrapContents = false,
+                WrapContents = true,
                 Padding = new Padding(Gap, 6, Gap, 6)
             };
             bar.Controls.Add(add);
             bar.Controls.Add(_removeAll);
-            bar.Controls.Add(_count);
+            bar.Controls.Add(new Label {Text = "Smooth", AutoSize = true, Margin = new Padding(0, 6, 0, 0)});
+            bar.Controls.Add(_smooth);
+            bar.Controls.Add(_bestFit);
+            bar.Controls.Add(_derivative);
+            bar.Controls.Add(new Label {Text = "Points", AutoSize = true, Margin = new Padding(0, 6, 0, 0)});
+            bar.Controls.Add(_points);
 
             _grid = new GridPanel {Dock = DockStyle.Fill};
             _grid.Resize += (s, e) => LayoutGrid();
@@ -102,7 +154,7 @@ namespace MissionPlanner.Controls
             Controls.Add(_grid);
             Controls.Add(bar);
 
-            foreach (var graph in CommandCenterGraph.ParseAll(Settings.Instance[GraphsSetting]))
+            foreach (var graph in saved)
                 AddCell(graph);
 
             this.RestoreStartupLocation();
@@ -155,7 +207,8 @@ namespace MissionPlanner.Controls
         /// </summary>
         private MAVLinkFieldGraph AddCell(CommandCenterGraph graph)
         {
-            var view = new MAVLinkFieldGraph(false, true);
+            // its tools on the bar: the graph shows its name and the x
+            var view = new MAVLinkFieldGraph(false, true) {ShowTools = false};
             if (graph.IsStatus)
             {
                 if (!StatusValues.IsGraphable(graph.Status))
@@ -182,7 +235,10 @@ namespace MissionPlanner.Controls
                 view.Follow(MainV2.comPort, key, Enumerable.Empty<MAVLinkFieldGraph.Sample>());
             }
 
-            view.Derivative = graph.Derivative;
+            view.Smooth = _smooth.SelectedIndex;
+            view.BestFit = _bestFit.Checked;
+            view.Derivative = _derivative.Checked;
+            view.Points = (int) _points.Value;
 
             var cell = new Cell {Graph = graph, View = view};
             view.RemoveClicked += (s, e) => Remove(cell);
@@ -247,11 +303,18 @@ namespace MissionPlanner.Controls
             LayoutGrid();
         }
 
-        // the graphs as they are, with whether each shows the derivative
+        // a tool on the bar set on every graph
+        private void ForEachGraph(Action<MAVLinkFieldGraph> set)
+        {
+            foreach (var cell in _cells)
+                set(cell.View);
+        }
+
+        // the graphs as they are, with the derivative as the bar has it (each graph keeps it, as the list always has)
         private void Save()
         {
             foreach (var cell in _cells)
-                cell.Graph.Derivative = cell.View.Derivative;
+                cell.Graph.Derivative = _derivative.Checked;
             Settings.Instance[GraphsSetting] = CommandCenterGraph.FormatAll(_cells.Select(a => a.Graph));
         }
 
@@ -260,7 +323,6 @@ namespace MissionPlanner.Controls
         {
             _empty.Visible = _cells.Count == 0;
             _removeAll.Enabled = _cells.Count > 0;
-            _count.Text = _cells.Count == 0 ? "" : _cells.Count == 1 ? "1 item" : _cells.Count + " items";
             if (_cells.Count == 0)
                 return;
 

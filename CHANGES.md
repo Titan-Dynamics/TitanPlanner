@@ -115,7 +115,7 @@ Replaced the dated FlightData tab bar with a modern themed strip and refreshed i
 - **Swarm tab** in FlightData for commands sent to several aircraft at once (see Multiple Aircraft)
 - **Logs tab** unifying former Dataflash and Telemetry tabs
 - Working **Status tab** in FlightData, before the Inspector tab
-- **Command Center** (the button at the right of the Live Data tab's tools, under the DATA map): a window that plots as much data as you add, Status values and MAVLink fields (**Add Data** searches both, Ctrl or Shift picks several), each in the Inspector's graph with its tools, its name and a **Remove** button. They are laid out in a grid with as many columns as keep each plot nearest 5:3 at the window's size, an even number of them split evenly so every row is full. The data shown, which plots show the derivative, and the window's size and place are remembered
+- **Command Center** (the button at the right of the Live Data tab's tools, under the DATA map): a window that plots as much data as you add, Status values and MAVLink fields (**Add Data** searches both, Ctrl or Shift picks several), each in the Inspector's graph under its name, with an × that removes it. **Smooth**, **Best fit**, **Derivative** and **Points** are on the bar beside Add Data and Remove All, and apply to every plot. They are laid out in a grid with as many columns as keep each plot nearest 5:3 at the window's size, an even number of them split evenly so every row is full. The data shown, the derivative, and the window's size and place are remembered
 - **Help tab** hidden by default; Gauges tab hidden by default
 
 ## Splits, Sizing & Defaults
