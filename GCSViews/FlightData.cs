@@ -387,27 +387,46 @@ namespace MissionPlanner.GCSViews
         public TabPage tabSwarm;
         private Controls.SwarmControl _swarmControl;
 
-        // the tabs under the map, which open the pane between them and the map on one of these views (in their order)
-        private Controls.FlatTabs _paneTabs;
+        // The tabs under the map: the screen's tabs as under the HUD, each under one or the other or removed (dragged
+        // from one to the other, removed with a right-click, added back with the +). Their pages are in the pane between
+        // them and the map, which closes with none open.
+        private Controls.ThemedTabStrip _mapTabStrip;
+        private const string SettingsKeyHudTabs = "FlightData_HudTabs";
+        private const string SettingsKeyMapTabs = "FlightData_MapTabs";
+        private const string SettingsKeyRemovedTabs = "FlightData_RemovedTabs";
+        private const string SettingsKeyMapTabOpen = "FlightData_MapTabOpen";
 
-        private enum PaneView
+        // Each side's tabs at first (a new install, an upgrade, Reset Tabs), in their order, the first under the HUD and
+        // the 3D map open (of the two Actions tabs the display configuration shows one, the simple one in Basic). The
+        // others start removed, for the + to add, but for any these don't name (a plugin's), at the end of the HUD's.
+        private static readonly string[] HudTabDefaults =
         {
-            None = FlatTabs.None,
-            LiveData,
-            Params,
-            Map3D
-        }
+            "tabQuick", "tabActions", "tabActionsSimple", "tabVideo", "tabTuning", "tabStatus", "tabInspector",
+            "tabPagePreFlight", "tabScripts", "tabTLogs"
+        };
 
-        private const string SettingsKeyPane = "FlightData_Pane";
+        private static readonly string[] MapTabDefaults = {"tab3DMap", "tabPagemessages", "tabParams", "tabLiveData"};
+        private static readonly string[] RemovedTabDefaults = {"tabGauges", "tabTransponder", "tabSwarm"};
+        private const string MapTabOpenDefault = "tab3DMap";
+        // the group the two strips share, for their tabs to be dragged between them
+        private static readonly object TabGroup = new object();
 
-        private PaneView OpenPane => _paneTabs == null ? PaneView.None : (PaneView) _paneTabs.Selected;
+        // Live Data and the 3D map as tabs, built in code as Swarm is, on either side
+        public TabPage tabLiveData;
+        public TabPage tab3DMap;
+
+        // the tabs showing (one under the HUD, one under the map), each started as it shows and stopped as it hides
+        private HashSet<TabPage> _tabsShowing;
+        // as read by the update loop
+        private volatile bool _liveDataShowing, _paramsShowing, _map3DShowing;
+        // the tabs being put on their sides again (ArrangeTabs), changes that aren't the user's
+        private bool _arrangingTabs;
 
         // Split ratio persistence
         private const double MinSplitRatio = 0.2;
         private const string SettingsKeyMainH = "Split.MainH";
         private const string SettingsKeySubMainLeft = "Split.SubMainLeft";
         private const string SettingsKeyMapBottom = "Split.MapBottom";
-        private const string SettingsKeyTuningParams = "Split.TuningParams";
 
         private void MoveMapControlsAboveTuning()
         {
@@ -419,9 +438,9 @@ namespace MissionPlanner.GCSViews
             MapPanel.Controls.Clear();
             splitContainer1.Panel2.Controls.Clear();
 
-            // Move tuning container to the bottom panel
+            // the designer's graph and parameters split (splitContainer2) is left out: the pane under the map holds the
+            // open page of the tabs under it (AddMapTabs)
             splitContainer1.Panel1.Controls.Clear();
-            splitContainer1.Panel2.Controls.Add(splitContainer2);
 
             map3DSplitContainer = new SplitContainer
             {
@@ -447,70 +466,73 @@ namespace MissionPlanner.GCSViews
 
             map3DSplitContainer.Panel1.Resize += splitContainer1_Panel2_Resize;
 
-            // Host for 3D map in the bottom area (shared with params/tuning)
+            // the 3D map's host, in a tab of its own that can be on either side (shown while the map is: Toggle3DMap)
             map3DHost = new Panel { Dock = DockStyle.Fill, Visible = false, Name = "map3DHost" };
-            splitContainer2.Panel2.Controls.Add(map3DHost);
+            tab3DMap = new TabPage
+            {
+                Name = "tab3DMap", Text = "3D Map", ToolTipText = "The vehicle, its mission and the terrain in 3D"
+            };
+            tab3DMap.Controls.Add(map3DHost);
         }
 
         /// <summary>
-        /// The tabs under the map, in the designer's strip (panel1): Live Data, Params and 3D Map, each opening its view
-        /// in the pane between them and the map, one at a time.
+        /// The tabs under the map, at the bottom of the screen in the designer's strip (panel1), with their pages in the
+        /// pane between them and the map: the screen's tabs as under the HUD, each on one side. A click on the open tab
+        /// closes it, and the pane with it.
         /// </summary>
-        private void AddPaneTabs()
+        private void AddMapTabs()
         {
-            // closable, and joined to the pane above them, before the tabs go in, so none opens yet
-            _paneTabs = new Controls.FlatTabs {Closable = true, AccentAtTop = true, Dock = DockStyle.Fill};
-            _paneTabs.AddTab(new Controls.FlatTabs.Tab
+            // closable, and joined to the pane over them; a row of them as tall as the designer's strip, which is as tall
+            // as the rows they wrap onto
+            var header = new Controls.FlatTabs {Closable = true, AccentAtTop = true, Dock = DockStyle.Fill};
+            var bar = tableMap.RowStyles[1];
+            header.RowHeight = (int) bar.Height;
+            header.PreferredHeightChanged += (s, e) => bar.Height = header.PreferredHeight;
+            panel1.Controls.Add(header);
+            _mapTabStrip = new Controls.ThemedTabStrip(header) {Dock = DockStyle.Fill, Name = "mapTabStrip"};
+            splitContainer1.Panel2.Controls.Add(_mapTabStrip);
+            _mapTabStrip.SelectedIndexChanged += (s, e) =>
             {
-                Text = "Live Data", ToolTip = "A live graph of the values you choose"
-            });
-            _paneTabs.AddTab(new Controls.FlatTabs.Tab {Text = "Params", ToolTip = "The vehicle's parameters"});
-            _paneTabs.AddTab(new Controls.FlatTabs.Tab
-            {
-                Text = "3D Map", ToolTip = "The vehicle, its mission and the terrain in 3D"
-            });
-            _paneTabs.SelectedChanged += (s, e) => PaneChanged();
+                if (_arrangingTabs)
+                    return;
 
-            // the vehicle's position at the right of the tabs: a click changes its coordinates, a right-click copies it
-            _paneTabs.ReadoutSource = PositionReadout;
-            _paneTabs.ReadoutToolTip = "The vehicle's position and its height above home.\n" +
-                                       "Click for GEO, UTM or MGRS; right-click to copy it.";
-            _paneTabs.ReadoutClicked += (s, e) =>
-            {
-                Map2DSettings.CoordinateSystem = Map2DSettings.NextCoordinateSystem(Map2DSettings.CoordinateSystem);
-                _paneTabs.UpdateReadout();
+                // the one open kept, the pane opened or closed, and what it shows started
+                Settings.Instance[SettingsKeyMapTabOpen] = _mapTabStrip.SelectedTab?.Name ?? "";
+                UpdateSplitContainerLayout();
+                tabControl1_SelectedIndexChanged(s, e);
             };
-            _paneTabs.ReadoutRightClicked += (s, e) => ShowPositionMenu();
-            panel1.Controls.Add(_paneTabs);
+            SetUpTabStrip(_mapTabStrip);
         }
 
-        // the pane saved, or from the checkboxes the tabs replace
-        private static PaneView SavedPane()
+        // a strip's tabs dragged within it and to the other, removed with a right-click, added back with the +, and
+        // both put back as at a first launch with a right-click off them
+        private void SetUpTabStrip(Controls.ThemedTabStrip strip)
         {
-            PaneView pane;
-            var saved = Settings.Instance[SettingsKeyPane];
-            if (saved != null && Enum.TryParse(saved, out pane) && Enum.IsDefined(typeof(PaneView), pane))
-                return pane;
-
-            if (Settings.Instance.GetBoolean("CB_3dmap", false))
-                return PaneView.Map3D;
-            if (Settings.Instance.GetBoolean("CB_params", false))
-                return PaneView.Params;
-            if (Settings.Instance.GetBoolean("CB_tuning", false))
-                return PaneView.LiveData;
-            return PaneView.None;
+            strip.DragGroup = TabGroup;
+            strip.TabsRearranged += (s, e) => SaveTabs();
+            strip.TabRightClicked += (page, at) => ShowTabMenu(strip, page, at);
+            strip.Header.EmptyRightClicked += at => ShowStripMenu(strip, at);
+            strip.Header.AddMenuOpening += items => FillAddMenu(strip, items);
         }
 
-        private void PaneChanged()
+        // the tab open under the map as it was left ("" for none), at first the 3D map
+        private static string SavedMapTab()
         {
-            var pane = OpenPane;
-            Settings.Instance[SettingsKeyPane] = pane.ToString();
-            if (pane == PaneView.Map3D)
-                Toggle3DMap(true);
-            UpdateSplitContainerLayout();
+            return Settings.Instance[SettingsKeyMapTabOpen] ?? MapTabOpenDefault;
         }
 
-        // Live Data, the graph in the pane under the map, and the Status values it follows, in the order chosen
+        // the tab open under the map as it was left, or none
+        private void OpenSavedMapTab()
+        {
+            var name = SavedMapTab();
+            var tab = _mapTabStrip.TabPages.FirstOrDefault(a => a.Name == name);
+            if (tab != null)
+                _mapTabStrip.SelectTabByTabPage(tab);
+            else
+                _mapTabStrip.Header.Selected = FlatTabs.None;
+        }
+
+        // Live Data, a graph in a tab of its own (on either side), and the Status values it follows, in the order chosen
         private Controls.MAVLinkFieldGraph _liveData;
         private readonly List<string> _liveDataValues = new List<string>();
         private const int MaxLiveDataValues = 20;
@@ -561,8 +583,11 @@ namespace MissionPlanner.GCSViews
                 secondary: true);
             _liveData.AddTrailingButton("Command Center", "A window of graphs of Status values and MAVLink fields",
                 (s, e) => CommandCenter.ShowWindow());
-            splitContainer2.Panel1.Controls.Add(_liveData);
-            _liveData.BringToFront();
+            tabLiveData = new TabPage
+            {
+                Name = "tabLiveData", Text = "Live Data", ToolTipText = "A live graph of the values you choose"
+            };
+            tabLiveData.Controls.Add(_liveData);
             FollowLiveData();
         }
 
@@ -649,7 +674,7 @@ namespace MissionPlanner.GCSViews
 
         private Size[] SplitSizes()
         {
-            return new[] {MainH.Size, SubMainLeft.Size, splitContainer1.Size, splitContainer2.Size};
+            return new[] {MainH.Size, SubMainLeft.Size, splitContainer1.Size};
         }
 
         /// <summary>
@@ -663,7 +688,6 @@ namespace MissionPlanner.GCSViews
             SaveSplitRatio(MainH, SettingsKeyMainH);
             SaveSplitRatio(SubMainLeft, SettingsKeySubMainLeft);
             SaveSplitRatio(splitContainer1, SettingsKeyMapBottom);
-            SaveSplitRatio(splitContainer2, SettingsKeyTuningParams);
             try
             {
                 Settings.Instance.Save();
@@ -680,7 +704,6 @@ namespace MissionPlanner.GCSViews
             ApplySplitRatio(MainH, SettingsKeyMainH);
             ApplySplitRatio(SubMainLeft, SettingsKeySubMainLeft);
             ApplySplitRatio(splitContainer1, SettingsKeyMapBottom);
-            ApplySplitRatio(splitContainer2, SettingsKeyTuningParams);
         }
 
         /// <summary>
@@ -790,7 +813,7 @@ namespace MissionPlanner.GCSViews
 
             InitializeComponent();
             MoveMapControlsAboveTuning();
-            AddPaneTabs();
+            AddMapTabs();
             AddAspectRatioItems();
 
             // swapped with the map, the HUD is letterboxed in the map's panel (CenterHudInPanel), the bars black as
@@ -817,6 +840,10 @@ namespace MissionPlanner.GCSViews
             _swarmControl.MapChanged += (sender, e) => UpdateSwarmOverlay();
             tabSwarm = new TabPage {Name = "tabSwarm", Text = "Swarm"};
             tabSwarm.Controls.Add(_swarmControl);
+
+            // and Live Data's, a tab built here too
+            log.Info("Live Data Settings");
+            AddLiveData();
 
             // Replace TabControl with ThemedTabStrip
             ReplaceTabControlWithThemedTabStrip();
@@ -851,9 +878,6 @@ namespace MissionPlanner.GCSViews
             }
 
             //  mymap.Manager.UseMemoryCache = false;
-
-            log.Info("Live Data Settings");
-            AddLiveData();
 
             /* It comes from the Theme not from the settings
             if (!string.IsNullOrEmpty(Settings.Instance["hudcolor"]))
@@ -987,7 +1011,7 @@ namespace MissionPlanner.GCSViews
             hud1.Freeform = Settings.Instance.GetBoolean("HUD_Freeform", false);
             hud1.displayicons = Settings.Instance.GetBoolean("HUD_showicons", false);
 
-            // Note: ThemedTabStrip puts the tabs that don't fit behind its » button (FlatTabs), no need for Multiline
+            // Note: ThemedTabStrip wraps the tabs that don't fit onto more rows (FlatTabs), no need for Multiline
 
             // The settings and Follow buttons, the mission's progress, the zoom and the wind are drawn on the map
             // (DataMapOverlay), which takes the mouse over them; the rest of the map's settings are in its settings
@@ -1252,7 +1276,7 @@ namespace MissionPlanner.GCSViews
             _themedTabStrip = new Controls.ThemedTabStrip();
             _themedTabStrip.Name = "themedTabStrip";
             _themedTabStrip.Dock = DockStyle.Fill;  // Force Fill like original TabControl
-            _themedTabStrip.TabContextMenuStrip = contextMenuStripactionstab;
+            SetUpTabStrip(_themedTabStrip);
 
             // Copy all tab pages from the TabControl
             var tabPages = new List<TabPage>();
@@ -1267,6 +1291,10 @@ namespace MissionPlanner.GCSViews
             // Status before Inspector
             tabPages.Remove(tabStatus);
             tabPages.Insert(tabPages.IndexOf(tabInspector), tabStatus);
+
+            // Live Data and the 3D map, built here, at the end of the screen's order (ArrangeTabs puts each on its side)
+            tabPages.Add(tabLiveData);
+            tabPages.Add(tab3DMap);
 
             // Remove all tab pages from old control (so controls aren't disposed)
             tabControlactions.TabPages.Clear();
@@ -1474,62 +1502,178 @@ namespace MissionPlanner.GCSViews
             TabListDisplay.Add(tabSwarm.Name, MainV2.DisplayConfiguration.displaySwarmTab);
         }
 
-        private void loadTabControlActions()
+        // whether a tab is shown at all, as the display configuration has it
+        private bool Displayed(TabPage tabPage)
+        {
+            return !TabListDisplay.ContainsKey(tabPage.Name) || TabListDisplay[tabPage.Name];
+        }
+
+        /// <summary>
+        /// The tabs on each side as kept (TabArrangement), the open one under the map as it was left. They are put back
+        /// only when that differs from what they show, so what's open stays open as the screen comes back.
+        /// </summary>
+        private void ArrangeTabs()
         {
             if (TabListOriginal == null || TabListOriginal.Count == 0)
                 return;
 
-            string tabs = Settings.Instance["tabcontrolactions"];
-
-            _themedTabStrip.Clear();
-
-            // If no saved configuration, show all tabs by default
-            if (String.IsNullOrEmpty(tabs))
+            // the tabs that can show, in the screen's order
+            var byName = new Dictionary<string, TabPage>();
+            var names = new List<string>();
+            foreach (var page in TabListOriginal.Where(Displayed))
             {
-                foreach (TabPage tabPage in TabListOriginal)
-                {
-                    if ((TabListDisplay.ContainsKey(tabPage.Name) && TabListDisplay[tabPage.Name] == true) || !TabListDisplay.ContainsKey(tabPage.Name))
-                    {
-                        _themedTabStrip.AddTab(tabPage);
-                        log.Debug("add tabControlactions (default) " + tabPage.Name);
-                    }
-                }
-                return;
+                if (string.IsNullOrEmpty(page.Name) || byName.ContainsKey(page.Name))
+                    continue;
+                byName[page.Name] = page;
+                names.Add(page.Name);
             }
 
-            string[] tabarray = tabs.Split(';');
+            var sides = TabArrangement.Arrange(names, HudTabDefaults, MapTabDefaults, RemovedTabDefaults,
+                Settings.Instance[SettingsKeyHudTabs], Settings.Instance[SettingsKeyMapTabs],
+                Settings.Instance[SettingsKeyRemovedTabs]);
 
-            if (tabarray.Length == 0)
-                return;
-
-            // The tabs it names, in the screen's order: the saved list only says which are shown (Customize Tabs),
-            // and the order it was saved in was the screen's then, so a tab moved since shows where it is now.
-            var shown = new HashSet<string>(tabarray);
-            foreach (TabPage tabPage in TabListOriginal)
+            bool same = _themedTabStrip.TabPages.Select(a => a.Name).SequenceEqual(sides.Hud) &&
+                        _mapTabStrip.TabPages.Select(a => a.Name).SequenceEqual(sides.Map);
+            if (!same)
             {
-                var tabname = tabPage.Name;
-                if (shown.Contains(tabname) && ((TabListDisplay.ContainsKey(tabname) && TabListDisplay[tabname] == true) || !TabListDisplay.ContainsKey(tabname)))
+                var open = _themedTabStrip.SelectedTab;
+                _arrangingTabs = true;
+                try
                 {
-                    _themedTabStrip.AddTab(tabPage);
-                    log.Debug("add tabControlactions " + tabPage.Name);
+                    _themedTabStrip.Clear();
+                    _mapTabStrip.Clear();
+                    foreach (var name in sides.Hud)
+                        _themedTabStrip.AddTab(byName[name]);
+                    foreach (var name in sides.Map)
+                        _mapTabStrip.AddTab(byName[name]);
+
+                    if (open != null && _themedTabStrip.HasTab(open))
+                        _themedTabStrip.SelectTabByTabPage(open);
+                    OpenSavedMapTab();
+                }
+                finally
+                {
+                    _arrangingTabs = false;
                 }
             }
+
+            UpdateAddButtons();
+            UpdateSplitContainerLayout();
+            tabControl1_SelectedIndexChanged(this, EventArgs.Empty);
         }
 
         public void updateDisplayView()
         {
             updateDisplayTabControlActions();
 
-            loadTabControlActions();
-
-            //we want to at least have one tabpage
-            if (_themedTabStrip.TabCount == 0)
-            {
-                _themedTabStrip.AddTab(tabQuick);
-                _themedTabStrip.SelectedIndex = 0;
-            }
+            ArrangeTabs();
 
             _themedTabStrip.ApplyTheme();
+            _mapTabStrip.ApplyTheme();
+        }
+
+        // the tabs the display configuration shows that are on neither side, in the screen's order
+        private List<TabPage> RemovedTabs()
+        {
+            return TabListOriginal
+                .Where(a => Displayed(a) && !_themedTabStrip.HasTab(a) && !_mapTabStrip.HasTab(a))
+                .ToList();
+        }
+
+        // the + on both strips while there are tabs to add back
+        private void UpdateAddButtons()
+        {
+            bool removed = RemovedTabs().Count > 0;
+            _themedTabStrip.Header.ShowAdd = removed;
+            _mapTabStrip.Header.ShowAdd = removed;
+        }
+
+        private ContextMenuStrip _tabMenu;
+
+        // a tab's right-click menu: Remove, which takes it off its side (the + adds it back)
+        private void ShowTabMenu(Controls.ThemedTabStrip strip, TabPage page, Point at)
+        {
+            if (page == null)
+                return;
+
+            _tabMenu?.Dispose();
+            // no image margin, which is drawn in the system's light color
+            _tabMenu = new ContextMenuStrip {ShowImageMargin = false};
+            _tabMenu.Items.Add(new ToolStripMenuItem("Remove", null, (s, e) =>
+            {
+                strip.RemoveTab(page);
+                SaveTabs();
+            }));
+            ThemeManager.ApplyThemeTo(_tabMenu);
+            _tabMenu.Show(strip.Header, at);
+        }
+
+        // the right-click menu off the tabs: Reset Tabs, both sides as at a first launch
+        private void ShowStripMenu(Controls.ThemedTabStrip strip, Point at)
+        {
+            _tabMenu?.Dispose();
+            _tabMenu = new ContextMenuStrip {ShowImageMargin = false};
+            _tabMenu.Items.Add(new ToolStripMenuItem("Reset Tabs", null, (s, e) => ResetTabs()));
+            ThemeManager.ApplyThemeTo(_tabMenu);
+            _tabMenu.Show(strip.Header, at);
+        }
+
+        /// <summary>
+        /// Both sides' tabs as at a first launch: what was kept of them forgotten, each side its defaults, the first tab
+        /// under the HUD open and the 3D map under the map. They are kept again as they are then (plugins read the old
+        /// list SaveTabs writes).
+        /// </summary>
+        private void ResetTabs()
+        {
+            foreach (var key in new[] {SettingsKeyHudTabs, SettingsKeyMapTabs, SettingsKeyRemovedTabs, SettingsKeyMapTabOpen})
+                Settings.Instance.Remove(key);
+
+            ArrangeTabs();
+            if (_themedTabStrip.TabCount > 0)
+                _themedTabStrip.SelectedIndex = 0;
+            OpenSavedMapTab();
+            SaveTabs();
+        }
+
+        // the + menu: the tabs removed, each added at the end of this side and opened
+        private void FillAddMenu(Controls.ThemedTabStrip strip, ToolStripItemCollection items)
+        {
+            foreach (var page in RemovedTabs())
+            {
+                var tab = page;
+                items.Add(new ToolStripMenuItem(string.IsNullOrEmpty(tab.Text) ? tab.Name : tab.Text, null, (s, e) =>
+                {
+                    strip.InsertTab(strip.TabCount, tab, true);
+                    SaveTabs();
+                }));
+            }
+        }
+
+        /// <summary>
+        /// Opens a tab where it is, or adds it back at the end of the tabs under the HUD if it was removed; false if the
+        /// display configuration doesn't show it.
+        /// </summary>
+        public bool ShowTabPage(TabPage page)
+        {
+            if (_themedTabStrip.HasTab(page))
+                _themedTabStrip.SelectTabByTabPage(page);
+            else if (_mapTabStrip.HasTab(page))
+                _mapTabStrip.SelectTabByTabPage(page);
+            else if (Displayed(page))
+            {
+                _themedTabStrip.InsertTab(_themedTabStrip.TabCount, page, true);
+                SaveTabs();
+            }
+            else
+                return false;
+
+            return true;
+        }
+
+        // whether a tab's page is showing, under the HUD or under the map
+        private bool IsShowing(TabPage page)
+        {
+            return page != null && (_themedTabStrip?.SelectedTab == page || _mapTabStrip?.SelectedTab == page);
         }
 
         internal void BUT_run_script_Click(object sender, EventArgs e)
@@ -2746,20 +2890,13 @@ namespace MissionPlanner.GCSViews
             hud1.bgimage = camimage;
         }
 
-        public bool Is3DMapEnabled => OpenPane == PaneView.Map3D;
+        /// <summary>Whether the 3D map's tab is showing, under the HUD or under the map.</summary>
+        public bool Is3DMapEnabled => _map3DShowing;
 
-        // Force-hide the 3D map (used during app shutdown to ensure GL resources are released cleanly)
+        // Force-hide the 3D map (used during app shutdown to ensure GL resources are released cleanly); its tab stays
+        // open, to show it again at the next launch
         public void ForceHide3DMap()
         {
-            try
-            {
-                if (OpenPane == PaneView.Map3D)
-                    _paneTabs.Selected = FlatTabs.None;
-            }
-            catch
-            {
-            }
-
             try
             {
                 Toggle3DMap(false);
@@ -2846,64 +2983,16 @@ namespace MissionPlanner.GCSViews
             Map3D.instance = null;
         }
 
+        // the pane under the map open while one of the tabs under it is
         private void UpdateSplitContainerLayout()
         {
-            var pane = OpenPane;
-            bool tuningChecked = pane == PaneView.LiveData;
-            bool paramsChecked = pane == PaneView.Params;
-            bool map3DChecked = pane == PaneView.Map3D;
-
             splitContainer1.Panel1Collapsed = false;
-
-            // Reset visibility defaults
-            if (map3DHost != null)
-                map3DHost.Visible = false;
-            if (configRawParams2 != null)
-                configRawParams2.Visible = true;
+            splitContainer1.Panel2Collapsed = _mapTabStrip == null || _mapTabStrip.SelectedTab == null;
 
             // the designer's tuning graph stays hidden: Live Data is _liveData
             ZedGraphTimer.Enabled = false;
             ZedGraphTimer.Stop();
             zg1.Visible = false;
-            if (_liveData != null)
-                _liveData.Visible = tuningChecked;
-
-            if (!map3DChecked)
-                Hide3DMap();
-
-            if (map3DChecked)
-            {
-                splitContainer1.Panel2Collapsed = false;
-                splitContainer2.Panel1Collapsed = true;
-                splitContainer2.Panel2Collapsed = false;
-
-                // Show only the 3D host
-                if (configRawParams2 != null)
-                    configRawParams2.Visible = false;
-                if (map3DHost != null)
-                {
-                    map3DHost.Visible = true;
-                    map3DHost.BringToFront();
-                }
-            }
-            else if (tuningChecked || paramsChecked)
-            {
-                splitContainer1.Panel2Collapsed = false;
-                splitContainer2.Panel1Collapsed = !tuningChecked;
-                splitContainer2.Panel2Collapsed = !paramsChecked;
-
-                if (paramsChecked)
-                {
-                    configRawParams2.InitialTreeCollapsed = true;
-                    configRawParams2.Activate();
-                }
-            }
-            else
-            {
-                splitContainer1.Panel2Collapsed = true;
-                splitContainer2.Panel1Collapsed = true;
-                splitContainer2.Panel2Collapsed = true;
-            }
 
             splitContainer1_Panel2_Resize(null, null);
         }
@@ -3707,102 +3796,6 @@ namespace MissionPlanner.GCSViews
             }));
         }
 
-        private void customizeToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            using (Form customForm = new Form())
-            {
-                customForm.Text = "Customize Tabs";
-                customForm.StartPosition = FormStartPosition.CenterParent;
-                customForm.Icon = this.ParentForm?.Icon;
-                customForm.Padding = new Padding(4);
-                customForm.FormBorderStyle = FormBorderStyle.FixedDialog;
-                customForm.MaximizeBox = false;
-                customForm.MinimizeBox = false;
-
-                // Create a 3-column table layout
-                TableLayoutPanel tableLayout = new TableLayoutPanel();
-                tableLayout.Dock = DockStyle.Fill;
-                tableLayout.ColumnCount = 3;
-                tableLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33F));
-                tableLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33F));
-                tableLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.34F));
-                tableLayout.AutoSize = true;
-                tableLayout.Padding = new Padding(4);
-
-                customForm.Controls.Add(tableLayout);
-
-                string tabs = Settings.Instance["tabcontrolactions"];
-
-                // setup default if doesnt exist
-                if (tabs == null)
-                {
-                    saveTabControlActions();
-                    tabs = Settings.Instance["tabcontrolactions"];
-                }
-
-                string[] tabarray = tabs.Split(';').Distinct().ToArray();
-
-                // Map checkboxes to TabPages for lookup when saving
-                var checkboxMap = new Dictionary<CheckBox, TabPage>();
-                var checkboxes = new List<CheckBox>();
-
-                foreach (TabPage tabPage in TabListOriginal)
-                {
-                    if ((TabListDisplay.ContainsKey(tabPage.Name) && TabListDisplay[tabPage.Name] == true) || !TabListDisplay.ContainsKey(tabPage.Name))
-                    {
-                        // Use the tab's Text (display name) for the checkbox, but track by Name
-                        string displayName = string.IsNullOrEmpty(tabPage.Text) ? tabPage.Name : tabPage.Text;
-
-                        CheckBox chk = new CheckBox();
-                        chk.Text = displayName;
-                        chk.Checked = tabarray.Contains(tabPage.Name);
-                        chk.AutoSize = true;
-                        chk.Margin = new Padding(4);
-
-                        checkboxMap[chk] = tabPage;
-                        checkboxes.Add(chk);
-                    }
-                }
-
-                // Calculate rows needed for 3 columns
-                int rowCount = (int)Math.Ceiling(checkboxes.Count / 3.0);
-                tableLayout.RowCount = rowCount;
-                for (int i = 0; i < rowCount; i++)
-                {
-                    tableLayout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-                }
-
-                // Add checkboxes to table in column order
-                for (int i = 0; i < checkboxes.Count; i++)
-                {
-                    int col = i % 3;
-                    int row = i / 3;
-                    tableLayout.Controls.Add(checkboxes[i], col, row);
-                }
-
-                ThemeManager.ApplyThemeTo(customForm);
-
-                // Auto-size the form to fit content
-                customForm.AutoSize = true;
-                customForm.AutoSizeMode = AutoSizeMode.GrowAndShrink;
-
-                customForm.ShowDialog();
-
-                string answer = "";
-                foreach (var kvp in checkboxMap)
-                {
-                    if (kvp.Key.Checked)
-                    {
-                        answer += kvp.Value.Name + ";";
-                    }
-                }
-
-                Settings.Instance["tabcontrolactions"] = answer;
-
-                updateDisplayView();
-            }
-        }
-
         private void deleteToolStripMenuItem_Click(object sender, EventArgs e)
         {
             if (CurrentGMapMarker == null || !(CurrentGMapMarker is GMapMarkerPOI))
@@ -3975,12 +3968,11 @@ namespace MissionPlanner.GCSViews
             MainH.SuspendLayout();
             SubMainLeft.SuspendLayout();
             splitContainer1.SuspendLayout();
-            splitContainer2.SuspendLayout();
 
             // the dividers as themed bars that resize the panels live as they are dragged
-            SplitterBar.Apply(MainH, SubMainLeft, splitContainer1, splitContainer2, map3DSplitContainer);
+            SplitterBar.Apply(MainH, SubMainLeft, splitContainer1, map3DSplitContainer);
             UpdateHudSplitLock();
-            foreach (var split in new[] {MainH, SubMainLeft, splitContainer1, splitContainer2})
+            foreach (var split in new[] {MainH, SubMainLeft, splitContainer1})
                 SplitterBar.OnDragEnded(split, SaveSplitRatios);
 
             POI.POIModified += POI_POIModified;
@@ -4014,8 +4006,9 @@ namespace MissionPlanner.GCSViews
 
             SetFollow(Settings.Instance.GetBoolean("CHK_autopan", true), false);
 
-            // the pane under the map as it was left (opening it lays it out)
-            _paneTabs.Selected = (int) SavedPane();
+            // the tabs on their sides, and the one under the map open as it was left (opening the pane under the map),
+            // before the splits are applied
+            updateDisplayView();
 
             // ConfigureLinuxActionLayout() is not called: it resizes the legacy action table and the
             // HUD splitter, which FlightDataActions and the split-ratio persistence replace.
@@ -4061,7 +4054,6 @@ namespace MissionPlanner.GCSViews
                 finally
                 {
                     // Resume layout (suspended at start of FlightData_Load)
-                    splitContainer2.ResumeLayout(true);
                     splitContainer1.ResumeLayout(true);
                     SubMainLeft.ResumeLayout(true);
                     MainH.ResumeLayout(true);
@@ -4970,14 +4962,16 @@ namespace MissionPlanner.GCSViews
                     updateBindingSource();
                     // Console.WriteLine(DateTime.Now.Millisecond + " done ");
 
-                    // Check if params were just loaded and activate configRawParams2 if visible
+                    // the parameters just loaded: the Params tab filled in, if it's showing
                     int currentParamCount = MainV2.comPort.MAV.param.Count;
-                    if (currentParamCount > 0 && _lastParamCount == 0 && configRawParams2 != null && configRawParams2.Visible)
+                    if (currentParamCount > 0 && _lastParamCount == 0 && _paramsShowing)
                     {
                         this.BeginInvoke((Action)(() =>
                         {
-                            configRawParams2.InitialTreeCollapsed = true;
-                            configRawParams2.Activate();
+                            if (!IsShowing(tabParams))
+                                return;
+                            configRawParams1.InitialTreeCollapsed = true;
+                            configRawParams1.Activate();
                         }));
                     }
                     _lastParamCount = currentParamCount;
@@ -5089,7 +5083,7 @@ namespace MissionPlanner.GCSViews
                     Vario.SetValue(MainV2.comPort.MAV.cs.climbrate);
 
                     // udpate tunning tab
-                    if (tunning.AddMilliseconds(75) < DateTime.Now && OpenPane == PaneView.LiveData)
+                    if (tunning.AddMilliseconds(75) < DateTime.Now && _liveDataShowing)
                     {
                         double time = (Environment.TickCount - tickStart) / 1000.0;
                         if (list1item != null)
@@ -6118,12 +6112,9 @@ namespace MissionPlanner.GCSViews
 
             _swarmControl.SetCentre(new PointLatLngAlt(MouseDownStart.Lat, MouseDownStart.Lng));
 
-            // nothing is sent from here: the tab shows the stack and has the Send button
-            if (_themedTabStrip.TabPages.Contains(tabSwarm))
-                _themedTabStrip.SelectTabByTabPage(tabSwarm);
-            else
-                CustomMessageBox.Show(
-                    "The center is set. Show the Swarm tab to send the stack (right-click the tabs, Customize Tabs).",
+            // nothing is sent from here: the tab shows the stack and has the Send button (added back if it was removed)
+            if (!ShowTabPage(tabSwarm))
+                CustomMessageBox.Show("The center is set. The display configuration hides the Swarm tab, which sends the stack.",
                     "Stacked Orbit");
         }
 
@@ -6351,16 +6342,30 @@ namespace MissionPlanner.GCSViews
             POI.POISave();
         }
 
+        /// <summary>The tabs on each side kept in their order, and those removed, as they are now.</summary>
         public void saveTabControlActions()
         {
-            string answer = "";
+            SaveTabs();
+        }
 
-            foreach (TabPage tabPage in _themedTabStrip.TabPages)
+        // The tabs kept as the user leaves them (TabArrangement reads them back), and the + shown if any were removed.
+        // The old list of the tabs under the HUD is written too, for plugins (OpenDroneID asks for a restart while it is
+        // missing); nothing here reads it.
+        private void SaveTabs()
+        {
+            Settings.Instance["tabcontrolactions"] = TabArrangement.Join(_themedTabStrip.TabPages.Select(a => a.Name));
+            Settings.Instance[SettingsKeyHudTabs] = TabArrangement.Join(_themedTabStrip.TabPages.Select(a => a.Name));
+            Settings.Instance[SettingsKeyMapTabs] = TabArrangement.Join(_mapTabStrip.TabPages.Select(a => a.Name));
+            Settings.Instance[SettingsKeyRemovedTabs] = TabArrangement.Join(RemovedTabs().Select(a => a.Name));
+            UpdateAddButtons();
+            try
             {
-                answer += tabPage.Name + ";";
+                Settings.Instance.Save();
             }
-
-            Settings.Instance["tabcontrolactions"] = answer;
+            catch (Exception ex)
+            {
+                log.Error(ex);
+            }
         }
 
         private void scriptChecker_Tick(object sender, EventArgs e)
@@ -7203,7 +7208,7 @@ namespace MissionPlanner.GCSViews
             // 66% for map if tuning, params, or 3dmap is shown; 50% otherwise
             if (movingMapToLeft && SubMainLeft.Height > 0)
             {
-                bool bottomPanelShown = OpenPane != PaneView.None;
+                bool bottomPanelShown = _mapTabStrip.SelectedTab != null;
                 double mapRatio = bottomPanelShown ? 0.66 : 0.5;
 
                 int minSize = (int)(SubMainLeft.Height * MinSplitRatio);
@@ -7316,36 +7321,65 @@ namespace MissionPlanner.GCSViews
             }
         }
 
+        /// <summary>
+        /// The tabs that started or stopped showing, under the HUD or under the map, each started or stopped as it does:
+        /// there is one open on each side, and a tab is started once as it shows, not again as the other side changes.
+        /// </summary>
         private void tabControl1_SelectedIndexChanged(object sender, EventArgs e)
         {
-            Messagetabtimer.Stop();
+            if (_arrangingTabs)
+                return;
 
-            if (_themedTabStrip.SelectedTab == tabStatus)
+            var showing = new HashSet<TabPage>();
+            if (_themedTabStrip?.SelectedTab != null)
+                showing.Add(_themedTabStrip.SelectedTab);
+            if (_mapTabStrip?.SelectedTab != null)
+                showing.Add(_mapTabStrip.SelectedTab);
+
+            var was = _tabsShowing;
+            _tabsShowing = showing;
+
+            // at first, what a tab starts stopped unless it shows
+            if (was == null)
+            {
+                was = new HashSet<TabPage>();
+                foreach (var page in new[] {tabStatus, tabSwarm, tabPagemessages, tabParams, tabLiveData, tab3DMap})
+                {
+                    if (!showing.Contains(page))
+                        TabHidden(page);
+                }
+            }
+
+            foreach (var page in was.Where(a => !showing.Contains(a)).ToList())
+                TabHidden(page);
+            foreach (var page in showing.Where(a => !was.Contains(a)).ToList())
+                TabShown(page);
+        }
+
+        // a tab's page started as it shows
+        private void TabShown(TabPage tab)
+        {
+            if (tab == tabStatus)
             {
                 _statusControl.Start();
                 _statusControl.ApplyTheme();
             }
-            else
-            {
-                _statusControl.Stop();
-            }
-
             // the aircraft list only updates while it is showing
-            if (_themedTabStrip.SelectedTab == tabSwarm)
+            else if (tab == tabSwarm)
+            {
                 _swarmControl.Activate();
-            else
-                _swarmControl.Deactivate();
-
-            if (_themedTabStrip.SelectedTab == tabPagemessages)
+            }
+            else if (tab == tabPagemessages)
             {
                 Messagetabtimer.Start();
             }
-            else if (_themedTabStrip.SelectedTab == tabParams)
+            else if (tab == tabParams)
             {
+                _paramsShowing = true;
                 configRawParams1.InitialTreeCollapsed = true;
                 configRawParams1.Activate();
             }
-            else if (_themedTabStrip.SelectedTab == tabTuning)
+            else if (tab == tabTuning)
             {
                 // the vehicle's page (copter for any other firmware). Only the others are hidden, so the page the tab
                 // comes up with is this one as it was left, and Activate fills it in again in place
@@ -7369,22 +7403,38 @@ namespace MissionPlanner.GCSViews
                     pages?.ResumeLayout(true);
                 }
             }
-            else if (_themedTabStrip.SelectedTab == tabInspector)
+            else if (tab == tabInspector)
             {
                 mavlinkInspectorControl1.Activate();
             }
-            else
+            else if (tab == tabLiveData)
             {
-                // foreach (Control temp in tabStatus.Controls)
-                // {
-                //   temp.DataBindings.Clear();
-                //  temp.Dispose();
-                //  tabStatus.Controls.Remove(temp);
-                // }
+                _liveDataShowing = true;
+            }
+            else if (tab == tab3DMap)
+            {
+                _map3DShowing = true;
+                Toggle3DMap(true);
+            }
+        }
 
-                if (_themedTabStrip.SelectedTab == tabQuick)
-                {
-                }
+        // a tab's page stopped as it hides
+        private void TabHidden(TabPage tab)
+        {
+            if (tab == tabStatus)
+                _statusControl.Stop();
+            else if (tab == tabSwarm)
+                _swarmControl.Deactivate();
+            else if (tab == tabPagemessages)
+                Messagetabtimer.Stop();
+            else if (tab == tabParams)
+                _paramsShowing = false;
+            else if (tab == tabLiveData)
+                _liveDataShowing = false;
+            else if (tab == tab3DMap)
+            {
+                _map3DShowing = false;
+                Hide3DMap();
             }
         }
 
@@ -7647,21 +7697,14 @@ namespace MissionPlanner.GCSViews
                         bindingSourceHud.UpdateDataSource(MainV2.comPort.MAV.cs));
                     //Console.WriteLine("DONE ");
 
-                    if (_themedTabStrip.SelectedTab == tabStatus)
-                    {
-                        // StatusControl handles its own updates via timer
-                    }
-                    else if (_themedTabStrip.SelectedTab == tabQuick)
+                    // the tabs showing, under the HUD and under the map (Status updates itself)
+                    if (IsShowing(tabQuick))
                     {
                         MainV2.comPort.MAV.cs.UpdateCurrentSettings(
                             bindingSourceQuickTab.UpdateDataSource(MainV2.comPort.MAV.cs));
                     }
-                    else if (_themedTabStrip.SelectedTab == tabGauges)
-                    {
-                        MainV2.comPort.MAV.cs.UpdateCurrentSettings(
-                            bindingSourceGaugesTab.UpdateDataSource(MainV2.comPort.MAV.cs));
-                    }
-                    else if (_themedTabStrip.SelectedTab == tabPagePreFlight)
+
+                    if (IsShowing(tabGauges) || IsShowing(tabPagePreFlight))
                     {
                         MainV2.comPort.MAV.cs.UpdateCurrentSettings(
                             bindingSourceGaugesTab.UpdateDataSource(MainV2.comPort.MAV.cs));

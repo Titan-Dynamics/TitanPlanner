@@ -9,54 +9,66 @@ using MissionPlanner.Utilities;
 namespace MissionPlanner.Controls
 {
     /// <summary>
-    /// A row of flat tabs in the colors of the FLY screen's tabs (<see cref="ThemedToolStripRenderer.TabStripBackColor"/>),
-    /// the open one filled and marked by a line in the accent on the side joined to what it shows. The FLY screen's tabs
-    /// (<see cref="ThemedTabStrip"/>) always have one open; the tabs under the DATA map are <see cref="Closable"/>: a
-    /// click on the open tab, or on the hide button at the right, closes it, and the open tab can offer a button at the
-    /// right too (<see cref="Tab.Action"/>) beside a readout (the vehicle's position). Tabs that don't fit go behind a
-    /// » button at the end of the row, which lists them; the open tab always stays in the row.
+    /// Flat tabs in the colors of the FLY screen's tabs (<see cref="ThemedToolStripRenderer.TabStripBackColor"/>), the
+    /// open one filled and marked by a line in the accent on the side joined to what it shows. They wrap onto as many
+    /// rows as they need, <see cref="PreferredHeight"/> telling the owner how tall that is. The FLY screen's tabs under
+    /// the HUD (<see cref="ThemedTabStrip"/>) always have one open; those under the DATA map are <see cref="Closable"/>:
+    /// a click on the open tab closes it. With a <see cref="DragGroup"/>, a tab is
+    /// dragged to another place among them or to another row of the group (<see cref="TabDropped"/>), and a + button at
+    /// the right edge (<see cref="ShowAdd"/>) offers what its owner has to add. A right-click off the tabs is the owner's
+    /// too (<see cref="EmptyRightClicked"/>).
     /// </summary>
     public sealed class FlatTabs : Control
     {
-        /// <summary>A tab: its name and tooltip, and the button it shows at the right while open, if any.</summary>
+        /// <summary>A tab: its name and tooltip, and its owner's object for it.</summary>
         public sealed class Tab
         {
             public string Text;
             public string ToolTip;
-            public string Action;
-            public string ActionToolTip;
+
+            /// <summary>Its owner's object for it (a <see cref="ThemedTabStrip"/>'s TabPage).</summary>
+            public object Tag;
         }
 
         /// <summary>No tab open (<see cref="Selected"/>).</summary>
         public const int None = -1;
 
-        // what's under the pointer besides a tab
-        private const int Nothing = -1, ActionPart = -2, HidePart = -3, ReadoutPart = -4, OverflowPart = -5;
+        // what's under the pointer besides a tab, and the row pressed off its tabs and buttons
+        private const int Nothing = -1, AddPart = -2, EmptyPart = -3;
 
         private const int TabPadding = 12;
-        private const int HideWidth = 28;
-        private const int OverflowWidth = 22;
-        private const int ReadoutPadding = 10;
-        private const int ReadoutGap = 8;
+        private const int AddWidth = 28;
+        // the + button's glyph kept clear of a split bar beside the row
+        private const int EdgeGap = 4;
 
-        private const TextFormatFlags ReadoutFlags = TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter |
-                                                     TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
+        // the rows tabs can be dragged between, those with a group
+        private static readonly List<FlatTabs> Rows = new List<FlatTabs>();
 
         private readonly List<Tab> _tabs = new List<Tab>();
-        // where each tab is in the row, empty for one behind the » button
+        // where each tab is
         private readonly List<Rectangle> _tabBounds = new List<Rectangle>();
-        private Rectangle _action, _hide, _overflow, _readoutBounds;
+        private Rectangle _add;
+        private int _rows = 1;
+        private int _rowHeight = 28;
         private int _selected = None;
         private int _hover = Nothing;
         private int _pressed = Nothing;
         private readonly HoverTip _tip;
-        private ContextMenuStrip _overflowMenu;
+        private ContextMenuStrip _addMenu;
+        private bool _showAdd;
+        private object _dragGroup;
 
-        // the readout as last read, and its parts' widths as laid out (0 for a part left out)
-        private (string Tag, string Text, string Note) _readout;
-        private readonly int[] _readoutWidths = new int[3];
-        private readonly Font _tagFont = new Font("Segoe UI", 8.25f, FontStyle.Bold);
-        private readonly Timer _readoutTimer = new Timer {Interval = 200};
+        // a tab pressed, which a move past the drag distance picks up, and where it was pressed
+        private int _dragTab = Nothing;
+        private Point _dragFrom;
+        private bool _dragging;
+        // while a tab is dragged: the row under the pointer, the tab drawn there, and Escape to put it back
+        private FlatTabs _dropRow;
+        private DragGhost _ghost;
+        private EscapeFilter _escape;
+        // where a tab dragged over this row would go (before the tab at this index), or None, and the line showing it
+        private int _dropAt = None;
+        private Rectangle _dropLine;
 
         public FlatTabs(params Tab[] tabs)
         {
@@ -68,38 +80,166 @@ namespace MissionPlanner.Controls
 
             foreach (var tab in tabs)
                 AddTab(tab);
-
-            _readoutTimer.Tick += (s, e) =>
-            {
-                if (Visible && ReadoutSource != null)
-                    UpdateReadout();
-            };
-            _readoutTimer.Start();
         }
 
         /// <summary>
-        /// Whether a click on the open tab closes it, a hide button showing at the right while one is open (the tabs
-        /// under the DATA map). Otherwise a click on a tab only opens it.
+        /// Whether a click on the open tab closes it, leaving none open (the tabs under the DATA map). Otherwise a click
+        /// on a tab only opens it.
         /// </summary>
         public bool Closable { get; set; }
 
         /// <summary>Whether the open tab's line is along its top, joined to what is above, rather than its bottom.</summary>
         public bool AccentAtTop { get; set; }
 
+        /// <summary>The height of a row of tabs.</summary>
+        public int RowHeight
+        {
+            get { return _rowHeight; }
+            set
+            {
+                _rowHeight = Math.Max(1, value);
+                DoLayout();
+                Invalidate();
+            }
+        }
+
+        /// <summary>How tall the tabs need it to be: a row's height for each row they wrap onto.</summary>
+        public int PreferredHeight => _rows * _rowHeight;
+
+        /// <summary>The tabs wrapped onto more or fewer rows, changing <see cref="PreferredHeight"/>.</summary>
+        public event EventHandler PreferredHeightChanged;
+
         /// <summary>The tabs, in their order.</summary>
         public int Count => _tabs.Count;
 
         public Tab this[int index] => _tabs[index];
 
+        /// <summary>
+        /// Its tabs can be dragged to another place in it, and to and from the rows with an equal group; null (the
+        /// default) for neither.
+        /// </summary>
+        public object DragGroup
+        {
+            get { return _dragGroup; }
+            set
+            {
+                _dragGroup = value;
+                Rows.Remove(this);
+                if (value != null)
+                    Rows.Add(this);
+            }
+        }
+
+        /// <summary>Whether a + button shows at the right edge, its menu filled by <see cref="AddMenuOpening"/>.</summary>
+        public bool ShowAdd
+        {
+            get { return _showAdd; }
+            set
+            {
+                if (_showAdd == value)
+                    return;
+                _showAdd = value;
+                if (_hover == AddPart)
+                    SetHover(Nothing);
+                DoLayout();
+                Invalidate();
+            }
+        }
+
         /// <summary>Adds a tab at the end; the first opens, unless <see cref="Closable"/>.</summary>
         public void AddTab(Tab tab)
         {
-            _tabs.Add(tab);
-            _tabBounds.Add(Rectangle.Empty);
+            InsertTab(_tabs.Count, tab);
+        }
+
+        /// <summary>
+        /// Puts a tab in before the one at <paramref name="index"/> (at the end for <see cref="Count"/>), the open one
+        /// staying open; the first opens, unless <see cref="Closable"/>.
+        /// </summary>
+        public void InsertTab(int index, Tab tab)
+        {
+            index = Math.Max(0, Math.Min(index, _tabs.Count));
+            _tabs.Insert(index, tab);
+            _tabBounds.Insert(index, Rectangle.Empty);
+            if (_selected >= index)
+                _selected++;
+            ForgetPointer();
             DoLayout();
             Invalidate();
             if (!Closable && _selected == None)
                 Selected = 0;
+        }
+
+        /// <summary>
+        /// Takes out the tab at <paramref name="index"/>. If it was open, the one that takes its place opens (the one
+        /// before it, for the last), none if <see cref="Closable"/>, and <see cref="SelectedChanged"/> is raised.
+        /// </summary>
+        public void RemoveTab(int index)
+        {
+            if (index < 0 || index >= _tabs.Count)
+                return;
+
+            _tabs.RemoveAt(index);
+            _tabBounds.RemoveAt(index);
+            ForgetPointer();
+            bool wasOpen = index == _selected;
+            if (wasOpen)
+                _selected = Closable || _tabs.Count == 0 ? None : Math.Min(index, _tabs.Count - 1);
+            else if (_selected > index)
+                _selected--;
+
+            DoLayout();
+            Invalidate();
+            if (wasOpen)
+                SelectedChanged?.Invoke(this, EventArgs.Empty);
+        }
+
+        /// <summary>
+        /// Moves the tab at <paramref name="from"/> to before the one at <paramref name="to"/> (as the tabs are before
+        /// the move; <see cref="Count"/> for the end), the open one staying open.
+        /// </summary>
+        public void MoveTab(int from, int to)
+        {
+            if (from < 0 || from >= _tabs.Count)
+                return;
+
+            int at = MovedTo(from, to, _tabs.Count);
+            if (at == from)
+                return;
+
+            var tab = _tabs[from];
+            _tabs.RemoveAt(from);
+            _tabBounds.RemoveAt(from);
+            _tabs.Insert(at, tab);
+            _tabBounds.Insert(at, Rectangle.Empty);
+            _selected = MovedIndex(_selected, from, at);
+            ForgetPointer();
+            DoLayout();
+            Invalidate();
+        }
+
+        /// <summary>
+        /// Where a tab moved from <paramref name="from"/> to before the one at <paramref name="to"/> ends up, among
+        /// <paramref name="count"/> tabs.
+        /// </summary>
+        public static int MovedTo(int from, int to, int count)
+        {
+            to = Math.Max(0, Math.Min(to, count));
+            return to > from ? to - 1 : to;
+        }
+
+        /// <summary>Where the tab at <paramref name="index"/> is once the one at <paramref name="from"/> is at <paramref name="at"/>.</summary>
+        public static int MovedIndex(int index, int from, int at)
+        {
+            if (index == None)
+                return None;
+            if (index == from)
+                return at;
+            if (index > from)
+                index--;
+            if (index >= at)
+                index++;
+            return index;
         }
 
         /// <summary>Removes every tab, leaving none open without raising <see cref="SelectedChanged"/>.</summary>
@@ -108,9 +248,7 @@ namespace MissionPlanner.Controls
             _tabs.Clear();
             _tabBounds.Clear();
             _selected = None;
-            _hover = Nothing;
-            _pressed = Nothing;
-            _tip.Hide();
+            ForgetPointer();
             DoLayout();
             Invalidate();
         }
@@ -126,7 +264,6 @@ namespace MissionPlanner.Controls
                 if (value == _selected)
                     return;
                 _selected = value;
-                DoLayout();
                 Invalidate();
                 SelectedChanged?.Invoke(this, EventArgs.Empty);
             }
@@ -135,37 +272,31 @@ namespace MissionPlanner.Controls
         /// <summary>A tab was opened, or the open one closed.</summary>
         public event EventHandler SelectedChanged;
 
-        /// <summary>The open tab's button was clicked.</summary>
-        public event EventHandler ActionClicked;
-
         /// <summary>A tab was right-clicked: its index, and where in this control.</summary>
         public event Action<int, Point> TabRightClicked;
 
+        /// <summary>The row was right-clicked off its tabs and buttons: where, in this control.</summary>
+        public event Action<Point> EmptyRightClicked;
+
         /// <summary>
-        /// The readout at the right of the tabs, read five times a second: a tag in the accent, the text, and a note
-        /// faded after it, any of them null to leave out.
+        /// A tab was dragged and let go over a row of its <see cref="DragGroup"/>, this one or another: the tab's index
+        /// here, the row, and where it goes there (before the tab at that index as the row is now, its Count for the
+        /// end). Not raised for a tab let go where it was. The owners move it.
         /// </summary>
-        public Func<(string Tag, string Text, string Note)> ReadoutSource { get; set; }
+        public event Action<int, FlatTabs, int> TabDropped;
 
-        /// <summary>The readout's tooltip.</summary>
-        public string ReadoutToolTip { get; set; }
+        /// <summary>The + button was clicked: its menu, empty, for the owner to fill (shown if it has anything).</summary>
+        public event Action<ToolStripItemCollection> AddMenuOpening;
 
-        /// <summary>The readout was clicked.</summary>
-        public event EventHandler ReadoutClicked;
-
-        /// <summary>The readout was right-clicked.</summary>
-        public event EventHandler ReadoutRightClicked;
-
-        /// <summary>Reads the readout again now, and redraws it if it changed.</summary>
-        public void UpdateReadout()
+        // the pointer's hover, press and drag let go of, as the tabs under it changed
+        private void ForgetPointer()
         {
-            var readout = ReadoutSource != null ? ReadoutSource() : default((string, string, string));
-            if (readout.Equals(_readout))
-                return;
-
-            _readout = readout;
-            DoLayout();
-            Invalidate();
+            if (_dragging)
+                EndDrag(false);
+            _hover = Nothing;
+            _pressed = Nothing;
+            _dragTab = Nothing;
+            _tip.Hide();
         }
 
         #region Layout
@@ -182,127 +313,44 @@ namespace MissionPlanner.Controls
             DoLayout();
         }
 
-        // where the tabs, the » button, the buttons at the right and the readout go, for drawing and for the mouse
+        // Where the + and the tabs go, for drawing and for the mouse: the + at the right edge of the first row, and the
+        // tabs from the left, a new row wherever the next doesn't fit before it.
         private void DoLayout()
         {
             // not yet constructed
             if (_tabs == null || _tabBounds == null)
                 return;
 
-            _hide = Closable && _selected != None
-                ? new Rectangle(Width - HideWidth - 2, 0, HideWidth, Height)
-                : Rectangle.Empty;
-            // the tabs' room reaches the right edge, for the » button to sit against it
-            int right = _hide.IsEmpty ? Width : _hide.Left - 4;
-
-            // the open tab's button, if the tabs leave it room (they come first)
-            string action = _selected != None ? _tabs[_selected].Action : null;
-            int actionWidth = string.IsNullOrEmpty(action) ? 0 : TextRenderer.MeasureText(action, Font).Width + 20;
-            int tabsEnd = LayoutTabs(right - (actionWidth > 0 ? actionWidth + 8 : 0));
-
-            _action = Rectangle.Empty;
-            if (actionWidth > 0 && right - actionWidth > tabsEnd + 8)
+            int right = Width - EdgeGap;
+            _add = Rectangle.Empty;
+            if (_showAdd)
             {
-                _action = new Rectangle(right - actionWidth, 3, actionWidth, Math.Max(10, Height - 6));
-                right = _action.Left - 4;
+                _add = new Rectangle(right - AddWidth, 0, AddWidth, _rowHeight);
+                right = _add.Left;
             }
 
-            LayoutReadout(tabsEnd + 12, right);
-        }
-
-        // The tabs from the left, as many as fit before right, the rest behind the » button at right; the open tab takes
-        // the last place in the row when it would be behind it. Returns where the row ends.
-        private int LayoutTabs(int right)
-        {
-            int left = 4;
-            var widths = _tabs.Select(a => TextRenderer.MeasureText(a.Text ?? "", Font).Width + TabPadding * 2).ToList();
-            for (int i = 0; i < _tabBounds.Count; i++)
-                _tabBounds[i] = Rectangle.Empty;
-            _overflow = Rectangle.Empty;
-
-            if (left + widths.Sum() <= right)
+            right -= 4;
+            // on one row until it has a width, not a row for each tab
+            bool wrap = Width > 0;
+            int left = 4, x = left, row = 0;
+            for (int i = 0; i < _tabs.Count; i++)
             {
-                int x = left;
-                for (int i = 0; i < _tabs.Count; i++)
+                int width = TextRenderer.MeasureText(_tabs[i].Text ?? "", Font).Width + TabPadding * 2;
+                if (wrap && x > left && x + width > right)
                 {
-                    _tabBounds[i] = new Rectangle(x, 0, widths[i], Height);
-                    x += widths[i];
+                    row++;
+                    x = left;
                 }
 
-                return x;
+                _tabBounds[i] = new Rectangle(x, row * _rowHeight, width, _rowHeight);
+                x += width;
             }
 
-            // with the » button: the tabs that fit from the left, the open one in place of the last if need be
-            int room = right - OverflowWidth - left;
-            var shown = new List<int>();
-            int used = 0;
-            for (int i = 0; i < _tabs.Count && used + widths[i] <= room; i++)
+            if (row + 1 != _rows)
             {
-                shown.Add(i);
-                used += widths[i];
+                _rows = row + 1;
+                PreferredHeightChanged?.Invoke(this, EventArgs.Empty);
             }
-
-            if (_selected != None && !shown.Contains(_selected))
-            {
-                while (shown.Count > 0 && used + widths[_selected] > room)
-                {
-                    used -= widths[shown[shown.Count - 1]];
-                    shown.RemoveAt(shown.Count - 1);
-                }
-
-                if (used + widths[_selected] <= room)
-                    shown.Add(_selected);
-            }
-
-            int at = left;
-            foreach (var i in shown)
-            {
-                _tabBounds[i] = new Rectangle(at, 0, widths[i], Height);
-                at += widths[i];
-            }
-
-            // at the end of the room the tabs have, wherever the last tab ends
-            _overflow = new Rectangle(Math.Max(at, right - OverflowWidth), 0, OverflowWidth, Height);
-            return _overflow.Right;
-        }
-
-        // the readout right-aligned between the tabs and the buttons: without its note if it doesn't fit, else not at all
-        private void LayoutReadout(int left, int right)
-        {
-            _readoutBounds = Rectangle.Empty;
-            _readoutWidths[0] = Measure(_readout.Tag, _tagFont);
-            _readoutWidths[1] = Measure(_readout.Text, Font);
-            _readoutWidths[2] = Measure(_readout.Note, Font);
-
-            int width = ReadoutWidth();
-            if (width > 0 && width > right - left)
-            {
-                _readoutWidths[2] = 0;
-                width = ReadoutWidth();
-            }
-
-            if (width > 0 && width <= right - left)
-                _readoutBounds = new Rectangle(right - width, 0, width, Height);
-        }
-
-        // the readout's width from its parts', with the gaps between them and the padding at its ends; 0 for none
-        private int ReadoutWidth()
-        {
-            int width = 0, parts = 0;
-            foreach (var part in _readoutWidths)
-            {
-                if (part <= 0)
-                    continue;
-                width += part;
-                parts++;
-            }
-
-            return parts == 0 ? 0 : width + ReadoutGap * (parts - 1) + ReadoutPadding * 2;
-        }
-
-        private static int Measure(string text, Font font)
-        {
-            return string.IsNullOrEmpty(text) ? 0 : TextRenderer.MeasureText(text, font, Size.Empty, ReadoutFlags).Width;
         }
 
         #endregion
@@ -311,8 +359,6 @@ namespace MissionPlanner.Controls
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            DoLayout();
-
             var g = e.Graphics;
             var back = ThemedToolStripRenderer.TabStripBackColor;
             var open = ThemeManager.ControlBGColor;
@@ -328,8 +374,10 @@ namespace MissionPlanner.Controls
                 if (r.IsEmpty)
                     continue;
 
+                // the tab being dragged stays in its place, faded, until it's let go
+                bool lifted = _dragging && i == _dragTab;
                 bool selected = i == _selected;
-                if (selected || i == _hover)
+                if (selected || (i == _hover && !lifted))
                 {
                     using (var brush = new SolidBrush(selected ? open : Color.FromArgb(100, open)))
                         g.FillRectangle(brush, r);
@@ -338,117 +386,39 @@ namespace MissionPlanner.Controls
                 // the open tab is joined to what it shows by a line in the accent along that side
                 if (selected)
                 {
-                    using (var brush = new SolidBrush(accent))
-                        g.FillRectangle(brush, r.X, AccentAtTop ? 0 : r.Bottom - 2, r.Width, 2);
+                    using (var brush = new SolidBrush(lifted ? Color.FromArgb(110, accent) : accent))
+                        g.FillRectangle(brush, r.X, AccentAtTop ? r.Y : r.Bottom - 2, r.Width, 2);
                 }
 
                 TextRenderer.DrawText(g, _tabs[i].Text, Font, r,
-                    selected || i == _hover ? text : Fade(text, back, 0.7f),
+                    lifted ? Fade(text, back, 0.4f) : selected || i == _hover ? text : Fade(text, back, 0.7f),
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix |
                     TextFormatFlags.SingleLine);
             }
 
-            if (!_overflow.IsEmpty)
-                DrawOverflow(g, _hover == OverflowPart ? accent : Fade(text, back, 0.7f), open);
-
-            DrawReadout(g, text, back, accent, open);
-
-            if (!_action.IsEmpty)
-                DrawAction(g, _tabs[_selected].Action, text, accent, open);
-
-            if (!_hide.IsEmpty)
-                DrawHide(g, _hover == HidePart ? accent : Fade(text, back, 0.7f));
-        }
-
-        // the » button: two chevrons pointing on, against its right side, lit as a tab is under the pointer
-        private void DrawOverflow(Graphics g, Color color, Color open)
-        {
-            if (_hover == OverflowPart)
+            if (_dropAt != None)
             {
-                using (var brush = new SolidBrush(Color.FromArgb(100, open)))
-                    g.FillRectangle(brush, _overflow);
+                // where a dragged tab would go: a line in the accent between the tabs
+                using (var brush = new SolidBrush(accent))
+                    g.FillRectangle(brush, _dropLine);
             }
 
-            var smoothing = g.SmoothingMode;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            // the chevrons reach 3.5 px right of cx: their tips 8 px in from the button's right side, clear of a split
-            // bar beside the strip
-            float cx = _overflow.Right - 11.5f, cy = _overflow.Y + _overflow.Height / 2f;
-            using (var pen = new Pen(color, 1.8f)
-                   {StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round})
-            {
-                foreach (var dx in new[] {-3.5f, 1.5f})
-                {
-                    g.DrawLines(pen, new[]
-                    {
-                        new PointF(cx + dx - 1.5f, cy - 4), new PointF(cx + dx + 2, cy), new PointF(cx + dx - 1.5f, cy + 4)
-                    });
-                }
-            }
-
-            g.SmoothingMode = smoothing;
+            if (!_add.IsEmpty)
+                DrawAdd(g, _hover == AddPart ? accent : Fade(text, back, 0.7f));
         }
 
-        // the readout: its tag in the accent, its text, and its note faded, lit as a tab is under the pointer
-        private void DrawReadout(Graphics g, Color text, Color back, Color accent, Color open)
-        {
-            if (_readoutBounds.IsEmpty)
-                return;
-
-            if (_hover == ReadoutPart)
-            {
-                using (var brush = new SolidBrush(Color.FromArgb(100, open)))
-                    g.FillRectangle(brush, _readoutBounds);
-            }
-
-            int x = _readoutBounds.X + ReadoutPadding;
-            x = DrawPart(g, _readout.Tag, _tagFont, accent, x, _readoutWidths[0]);
-            x = DrawPart(g, _readout.Text, Font, text, x, _readoutWidths[1]);
-            DrawPart(g, _readout.Note, Font, Fade(text, back, 0.7f), x, _readoutWidths[2]);
-        }
-
-        private int DrawPart(Graphics g, string part, Font font, Color color, int x, int width)
-        {
-            if (width <= 0)
-                return x;
-
-            TextRenderer.DrawText(g, part, font, new Rectangle(x, 0, width + 2, Height), color, ReadoutFlags);
-            return x + width + ReadoutGap;
-        }
-
-        // the open tab's button: a rounded outline, filled while the pointer is on it
-        private void DrawAction(Graphics g, string action, Color text, Color accent, Color fill)
-        {
-            bool hover = _hover == ActionPart;
-            var smoothing = g.SmoothingMode;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            var r = new RectangleF(_action.X + 0.5f, _action.Y + 0.5f, _action.Width - 1, _action.Height - 1);
-            using (var path = MapButton.RoundedRect(r, r.Height / 2))
-            {
-                if (hover)
-                {
-                    using (var brush = new SolidBrush(fill))
-                        g.FillPath(brush, path);
-                }
-
-                using (var pen = new Pen(hover ? accent : Color.FromArgb(90, text), 1f))
-                    g.DrawPath(pen, path);
-            }
-
-            g.SmoothingMode = smoothing;
-            TextRenderer.DrawText(g, action, Font, _action, hover ? accent : text,
-                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix |
-                TextFormatFlags.SingleLine);
-        }
-
-        // the hide button: a chevron pointing down, towards where the pane goes
-        private void DrawHide(Graphics g, Color color)
+        // the + button: a plus, in the accent under the pointer
+        private void DrawAdd(Graphics g, Color color)
         {
             var smoothing = g.SmoothingMode;
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            float cx = _hide.X + _hide.Width / 2f, cy = _hide.Y + _hide.Height / 2f;
-            using (var pen = new Pen(color, 1.8f) {StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round})
-                g.DrawLines(pen, new[] {new PointF(cx - 5, cy - 2.5f), new PointF(cx, cy + 2.5f), new PointF(cx + 5, cy - 2.5f)});
+            float cx = _add.X + _add.Width / 2f, cy = _add.Y + _add.Height / 2f;
+            using (var pen = new Pen(color, 1.8f) {StartCap = LineCap.Round, EndCap = LineCap.Round})
+            {
+                g.DrawLine(pen, cx - 5, cy, cx + 5, cy);
+                g.DrawLine(pen, cx, cy - 5, cx, cy + 5);
+            }
+
             g.SmoothingMode = smoothing;
         }
 
@@ -467,14 +437,8 @@ namespace MissionPlanner.Controls
 
         private int PartAt(Point p)
         {
-            if (!_action.IsEmpty && _action.Contains(p))
-                return ActionPart;
-            if (!_hide.IsEmpty && _hide.Contains(p))
-                return HidePart;
-            if (!_overflow.IsEmpty && _overflow.Contains(p))
-                return OverflowPart;
-            if (!_readoutBounds.IsEmpty && _readoutBounds.Contains(p))
-                return ReadoutPart;
+            if (!_add.IsEmpty && _add.Contains(p))
+                return AddPart;
             for (int i = 0; i < _tabBounds.Count; i++)
             {
                 if (!_tabBounds[i].IsEmpty && _tabBounds[i].Contains(p))
@@ -487,13 +451,31 @@ namespace MissionPlanner.Controls
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e);
+
+            // a tab held down is picked up once the pointer leaves the drag distance (the row has the mouse till then)
+            if (_dragTab != Nothing && (e.Button & MouseButtons.Left) != 0)
+            {
+                if (!_dragging)
+                {
+                    var drag = SystemInformation.DragSize;
+                    if (new Rectangle(_dragFrom.X - drag.Width / 2, _dragFrom.Y - drag.Height / 2, drag.Width,
+                            drag.Height).Contains(e.Location))
+                        return;
+                    StartDrag();
+                }
+
+                DragTo(PointToScreen(e.Location));
+                return;
+            }
+
             SetHover(PartAt(e.Location));
         }
 
         protected override void OnMouseLeave(EventArgs e)
         {
             base.OnMouseLeave(e);
-            SetHover(Nothing);
+            if (!_dragging)
+                SetHover(Nothing);
         }
 
         protected override void OnMouseDown(MouseEventArgs e)
@@ -501,76 +483,208 @@ namespace MissionPlanner.Controls
             base.OnMouseDown(e);
             _tip.Hide();
             int part = PartAt(e.Location);
-            // the readout and the tabs take a right-click too
-            _pressed = e.Button == MouseButtons.Left ||
-                       (e.Button == MouseButtons.Right && (part == ReadoutPart || part >= 0))
-                ? part
-                : Nothing;
+            // the tabs take a right-click too, and so does the row off them
+            if (e.Button == MouseButtons.Right)
+                _pressed = part >= 0 ? part : part == Nothing ? EmptyPart : Nothing;
+            else
+                _pressed = e.Button == MouseButtons.Left ? part : Nothing;
+            // in a row with a group, a tab pressed can be dragged
+            _dragTab = e.Button == MouseButtons.Left && part >= 0 && _dragGroup != null ? part : Nothing;
+            _dragFrom = e.Location;
         }
 
         protected override void OnMouseUp(MouseEventArgs e)
         {
             base.OnMouseUp(e);
+            if (_dragging)
+            {
+                EndDrag(true);
+                return;
+            }
+
+            _dragTab = Nothing;
             int pressed = _pressed;
             _pressed = Nothing;
-            if (pressed == Nothing || PartAt(e.Location) != pressed)
+            int part = PartAt(e.Location);
+            if (pressed == Nothing || part != (pressed == EmptyPart ? Nothing : pressed))
                 return;
 
             if (e.Button == MouseButtons.Right)
             {
-                if (pressed == ReadoutPart)
-                    ReadoutRightClicked?.Invoke(this, EventArgs.Empty);
-                else if (pressed >= 0)
+                if (pressed >= 0)
                     TabRightClicked?.Invoke(pressed, e.Location);
+                else if (pressed == EmptyPart)
+                    EmptyRightClicked?.Invoke(e.Location);
                 return;
             }
 
             if (e.Button != MouseButtons.Left)
                 return;
 
-            if (pressed == ActionPart)
-                ActionClicked?.Invoke(this, EventArgs.Empty);
-            else if (pressed == HidePart)
-                Selected = None;
-            else if (pressed == OverflowPart)
-                ShowOverflow();
-            else if (pressed == ReadoutPart)
-                ReadoutClicked?.Invoke(this, EventArgs.Empty);
+            if (pressed == AddPart)
+                ShowAddMenu();
             else if (pressed == _selected)
             {
                 if (Closable)
                     Selected = None;
             }
-            else
+            else if (pressed >= 0)
                 Selected = pressed;
 
-            // the parts move with what's open
             SetHover(PartAt(e.Location));
         }
 
-        // the tabs behind the » button, in their order, under it
-        private void ShowOverflow()
+        protected override void OnMouseCaptureChanged(EventArgs e)
         {
-            // no image margin: the tabs have no pictures, and the margin is drawn in the system's light color
-            if (_overflowMenu == null)
-                _overflowMenu = new ContextMenuStrip {ShowImageMargin = false};
+            base.OnMouseCaptureChanged(e);
+            // another window took the mouse (a dialog, Alt+Tab): the tab goes back where it was
+            if (_dragging && !Capture)
+                EndDrag(false);
+        }
 
-            _overflowMenu.Items.Clear();
-            for (int i = 0; i < _tabs.Count; i++)
+        // the tab pressed picked up: drawn under the pointer, faded in its place, until it's let go
+        private void StartDrag()
+        {
+            _dragging = true;
+            _tip.Hide();
+            var r = _tabBounds[_dragTab];
+            _ghost = new DragGhost(_tabs[_dragTab].Text, Font, r.Size, new Point(_dragFrom.X - r.X, _dragFrom.Y - r.Y));
+            _escape = new EscapeFilter(() => EndDrag(false));
+            Application.AddMessageFilter(_escape);
+            Invalidate();
+        }
+
+        // the dragged tab moved to a point on the screen: the row under it shows where it would go
+        private void DragTo(Point screen)
+        {
+            var row = RowAt(screen);
+            if (row != _dropRow)
             {
-                if (!_tabBounds[i].IsEmpty)
-                    continue;
-                int index = i;
-                _overflowMenu.Items.Add(new ToolStripMenuItem(_tabs[i].Text, null, (s, e) => Selected = index)
-                    {ToolTipText = _tabs[i].ToolTip});
+                _dropRow?.SetDropAt(None, Rectangle.Empty);
+                _dropRow = row;
             }
 
-            if (_overflowMenu.Items.Count == 0)
+            if (row != null)
+            {
+                Rectangle line;
+                int at = row.DropIndexAt(row.PointToClient(screen), out line);
+                // where it is already: no line, and nothing done if it's let go there
+                if (row == this && (at == _dragTab || at == _dragTab + 1))
+                    at = None;
+                row.SetDropAt(at, line);
+            }
+
+            // not over a row it can go to: letting go puts it back
+            Cursor.Current = row != null ? Cursors.Default : Cursors.No;
+            _ghost?.MoveTo(screen);
+        }
+
+        // the drag over, the tab dropped where the line is, or put back
+        private void EndDrag(bool drop)
+        {
+            if (!_dragging)
                 return;
 
-            // lined up with the button's right edge, the end of the row
-            ThemeManager.ApplyThemeTo(_overflowMenu);
-            _overflowMenu.Show(this, new Point(_overflow.Right, AccentAtTop ? 0 : Height),
+            var row = _dropRow;
+            int at = row?._dropAt ?? None;
+            int tab = _dragTab;
+            _dragging = false;
+            _dragTab = Nothing;
+            _pressed = Nothing;
+            _dropRow = null;
+            row?.SetDropAt(None, Rectangle.Empty);
+            if (_escape != null)
+            {
+                Application.RemoveMessageFilter(_escape);
+                _escape = null;
+            }
+
+            _ghost?.Dispose();
+            _ghost = null;
+            if (Capture)
+                Capture = false;
+            Invalidate();
+
+            if (drop && row != null && at != None)
+                TabDropped?.Invoke(tab, row, at);
+
+            if (!IsDisposed)
+                SetHover(PartAt(PointToClient(MousePosition)));
+        }
+
+        // the row of this one's group under a point on the screen, a little above and below it counting
+        private FlatTabs RowAt(Point screen)
+        {
+            foreach (var row in Rows)
+            {
+                if (!Equals(row._dragGroup, _dragGroup) || row.IsDisposed || !row.IsHandleCreated || !row.Visible)
+                    continue;
+
+                var bounds = row.RectangleToScreen(row.ClientRectangle);
+                bounds.Inflate(0, 10);
+                if (bounds.Contains(screen))
+                    return row;
+            }
+
+            return null;
+        }
+
+        // Where a tab let go at p goes, and the line showing it, in the row of tabs p is on: before the first tab there
+        // whose middle is right of p, else after the last tab there.
+        private int DropIndexAt(Point p, out Rectangle line)
+        {
+            int row = Math.Max(0, Math.Min(_rows - 1, (int) Math.Floor(p.Y / (double) _rowHeight)));
+            int index = 0, x = 4;
+            for (int i = 0; i < _tabs.Count; i++)
+            {
+                var r = _tabBounds[i];
+                int tabRow = r.Y / _rowHeight;
+                if (tabRow > row)
+                    break;
+                if (tabRow == row && p.X < r.X + r.Width / 2)
+                {
+                    x = r.X;
+                    index = i;
+                    line = new Rectangle(x - 1, row * _rowHeight + 4, 3, _rowHeight - 8);
+                    return index;
+                }
+
+                index = i + 1;
+                if (tabRow == row)
+                    x = r.Right;
+            }
+
+            line = new Rectangle(x - 1, row * _rowHeight + 4, 3, _rowHeight - 8);
+            return index;
+        }
+
+        private void SetDropAt(int at, Rectangle line)
+        {
+            if (at == _dropAt && (at == None || line == _dropLine))
+                return;
+            _dropAt = at;
+            _dropLine = line;
+            Invalidate();
+        }
+
+        // what the + button adds, as its owner lists it, from the button
+        private void ShowAddMenu()
+        {
+            // no image margin: the tabs have no pictures, and the margin is drawn in the system's light color
+            if (_addMenu == null)
+                _addMenu = new ContextMenuStrip {ShowImageMargin = false};
+
+            var old = _addMenu.Items.Cast<ToolStripItem>().ToList();
+            _addMenu.Items.Clear();
+            foreach (var item in old)
+                item.Dispose();
+            AddMenuOpening?.Invoke(_addMenu.Items);
+            if (_addMenu.Items.Count == 0)
+                return;
+
+            // lined up with the button's right edge, the row's, opening away from what the row is joined to
+            ThemeManager.ApplyThemeTo(_addMenu);
+            _addMenu.Show(this, new Point(_add.Right, AccentAtTop ? _add.Top : _add.Bottom),
                 AccentAtTop ? ToolStripDropDownDirection.AboveLeft : ToolStripDropDownDirection.BelowLeft);
         }
 
@@ -581,14 +695,10 @@ namespace MissionPlanner.Controls
                 return;
             _hover = part;
 
-            if (part == ActionPart)
-                _tip.Set(_tabs[_selected].ActionToolTip, _action);
-            else if (part == HidePart)
-                _tip.Set("Close the pane", _hide);
-            else if (part == OverflowPart)
-                _tip.Set("More tabs", _overflow);
-            else if (part == ReadoutPart)
-                _tip.Set(ReadoutToolTip, _readoutBounds);
+            if (part == AddPart)
+                _tip.Set(_dragGroup != null
+                    ? "Add a tab\nTabs can be dragged to reorder them, or dropped on the other strip"
+                    : "Add a tab", _add);
             else if (part >= 0)
                 _tip.Set(_tabs[part].ToolTip, _tabBounds[part]);
             else
@@ -603,13 +713,94 @@ namespace MissionPlanner.Controls
         {
             if (disposing)
             {
-                _readoutTimer.Dispose();
+                EndDrag(false);
+                Rows.Remove(this);
                 _tip.Dispose();
-                _tagFont.Dispose();
-                _overflowMenu?.Dispose();
+                _addMenu?.Dispose();
             }
 
             base.Dispose(disposing);
+        }
+
+        // the tab being dragged, under the pointer where it was picked up: a window that takes neither the focus nor
+        // the mouse
+        private sealed class DragGhost : Form
+        {
+            private readonly string _text;
+            private readonly Point _grip;
+
+            public DragGhost(string text, Font font, Size size, Point grip)
+            {
+                _text = text;
+                _grip = grip;
+                AutoScaleMode = AutoScaleMode.None;
+                FormBorderStyle = FormBorderStyle.None;
+                ShowInTaskbar = false;
+                StartPosition = FormStartPosition.Manual;
+                Opacity = 0.9;
+                Font = font;
+                ClientSize = size;
+                SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                         ControlStyles.OptimizedDoubleBuffer, true);
+            }
+
+            protected override bool ShowWithoutActivation => true;
+
+            protected override CreateParams CreateParams
+            {
+                get
+                {
+                    var cp = base.CreateParams;
+                    // WS_EX_TOOLWINDOW (not in the taskbar or Alt+Tab), WS_EX_NOACTIVATE, WS_EX_TRANSPARENT (the mouse
+                    // goes through it) and WS_EX_TOPMOST, set here as TopMost would activate it as it shows
+                    cp.ExStyle |= 0x80 | 0x08000000 | 0x20 | 0x08;
+                    return cp;
+                }
+            }
+
+            /// <summary>Put under the pointer, held where the tab was picked up, and shown.</summary>
+            public void MoveTo(Point screen)
+            {
+                Location = new Point(screen.X - _grip.X, screen.Y - _grip.Y);
+                if (!Visible)
+                    Show();
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                var g = e.Graphics;
+                var r = ClientRectangle;
+                var accent = MapButton.Accent;
+                using (var brush = new SolidBrush(ThemeManager.ControlBGColor))
+                    g.FillRectangle(brush, r);
+                using (var brush = new SolidBrush(accent))
+                    g.FillRectangle(brush, 0, 0, r.Width, 2);
+                using (var pen = new Pen(Color.FromArgb(140, accent)))
+                    g.DrawRectangle(pen, 0, 0, r.Width - 1, r.Height - 1);
+                TextRenderer.DrawText(g, _text, Font, r, ThemeManager.TextColor,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix |
+                    TextFormatFlags.SingleLine);
+            }
+        }
+
+        // Escape, while a tab is dragged, puts it back
+        private sealed class EscapeFilter : IMessageFilter
+        {
+            private const int WM_KEYDOWN = 0x0100;
+            private readonly Action _cancel;
+
+            public EscapeFilter(Action cancel)
+            {
+                _cancel = cancel;
+            }
+
+            public bool PreFilterMessage(ref Message m)
+            {
+                if (m.Msg != WM_KEYDOWN || (Keys) m.WParam.ToInt32() != Keys.Escape)
+                    return false;
+                _cancel();
+                return true;
+            }
         }
     }
 }
