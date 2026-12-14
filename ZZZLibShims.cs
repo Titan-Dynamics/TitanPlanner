@@ -535,6 +535,25 @@ public class Map3D: OpenGLtest
     public void ToggleFpvMode()
     {
     }
+
+    public void ShowSettings()
+    {
+    }
+}
+
+public class Map3DSettings
+{
+    public static Map3DSettings Load()
+    {
+        return new Map3DSettings();
+    }
+}
+
+public static class Map3DSettingsDialog
+{
+    public static void Show(IWin32Window owner, Map3DSettings settings)
+    {
+    }
 }
 
 

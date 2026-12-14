@@ -66,9 +66,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             CMB_severity.Items.Add(SeverityLevel.Info);
             CMB_severity.Items.Add(SeverityLevel.Debug);
 
-            cmb_secondarydisplaystyle.DataSource = Enum.GetNames(typeof(Maps.GMapMarkerBase.InactiveDisplayStyleEnum));
-            cmb_secondarydisplaystyle.Text = Maps.GMapMarkerBase.InactiveDisplayStyle.ToString();
-
             BuildLayout();
         }
 
@@ -87,7 +84,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             layoutRoot.Controls.Add(CreateConnectivityGroup());
             layoutRoot.Controls.Add(CreateLayoutAndAppearanceGroup());
-            layoutRoot.Controls.Add(CreateMapAndDisplayGroup());
             layoutRoot.Controls.Add(CreateTelemetryGroup());
             layoutRoot.Controls.Add(CreateUnitsGroup());
             layoutRoot.Controls.Add(CreateSpeechAndAudioGroup());
@@ -191,6 +187,29 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             optionsFlow.Controls.Add(CHK_startFullscreen);
             table.Controls.Add(optionsFlow, 0, 6);
             table.SetColumnSpan(optionsFlow, 3);
+
+            // the maps' settings: the same windows their gears open
+            var mapsFlow = CreateWrapFlow();
+            var map2D = new MyButton {Text = "2D Map Settings", Width = 140, Height = 26};
+            map2D.Click += (s, e) =>
+            {
+                if (FlightData.instance != null)
+                    FlightData.instance.ShowMap2DSettings();
+                else
+                    Map2DSettingsDialog.Show(this);
+            };
+            var map3D = new MyButton {Text = "3D Map Settings", Width = 140, Height = 26};
+            map3D.Click += (s, e) =>
+            {
+                if (FlightData.instance != null)
+                    FlightData.instance.ShowMap3DSettings();
+                else
+                    Map3DSettingsDialog.Show(this, Map3DSettings.Load());
+            };
+            mapsFlow.Controls.Add(map2D);
+            mapsFlow.Controls.Add(map3D);
+            table.Controls.Add(mapsFlow, 0, 7);
+            table.SetColumnSpan(mapsFlow, 3);
 
             group.Controls.Add(table);
             return group;
@@ -501,62 +520,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             return group;
         }
 
-        private Control CreateMapAndDisplayGroup()
-        {
-            var group = CreateGroupBox("Map & Display");
-            var table = CreateTableLayout(3);
-
-            table.Controls.Add(label1, 0, 0);
-            table.Controls.Add(CHK_maprotation, 1, 0);
-            table.SetColumnSpan(CHK_maprotation, 2);
-
-            table.Controls.Add(label2, 0, 1);
-            table.Controls.Add(CHK_disttohomeflightdata, 1, 1);
-            table.SetColumnSpan(CHK_disttohomeflightdata, 2);
-
-            table.Controls.Add(label23, 0, 2);
-            table.Controls.Add(NUM_tracklength, 1, 2);
-            table.SetColumnSpan(NUM_tracklength, 2);
-
-            table.Controls.Add(label11, 0, 3);
-            table.Controls.Add(num_linelength, 1, 3);
-            table.SetColumnSpan(num_linelength, 2);
-
-            table.Controls.Add(label13, 0, 4);
-            table.Controls.Add(CMB_mapCache, 1, 4);
-            table.Controls.Add(BUT_mapCacheDir, 2, 4);
-
-            table.Controls.Add(label9, 0, 5);
-            table.Controls.Add(cmb_secondarydisplaystyle, 1, 5);
-            table.SetColumnSpan(cmb_secondarydisplaystyle, 2);
-
-            table.Controls.Add(label10, 0, 6);
-            var iconFlow = CreateWrapFlow();
-            iconFlow.Controls.Add(chk_displaycog);
-            iconFlow.Controls.Add(chk_displayheading);
-            iconFlow.Controls.Add(chk_displaynavbearing);
-            iconFlow.Controls.Add(chk_displayradius);
-            iconFlow.Controls.Add(chk_displaytarget);
-            iconFlow.Controls.Add(chk_displaytooltip);
-            table.Controls.Add(iconFlow, 1, 6);
-            table.SetColumnSpan(iconFlow, 2);
-
-            var overlaysFlow = CreateWrapFlow();
-            overlaysFlow.Controls.Add(CHK_showairports);
-            overlaysFlow.Controls.Add(chk_shownofly);
-            overlaysFlow.Controls.Add(chk_ADSB);
-            overlaysFlow.Controls.Add(chk_tfr);
-            overlaysFlow.Controls.Add(chk_temp);
-            table.Controls.Add(overlaysFlow, 0, 7);
-            table.SetColumnSpan(overlaysFlow, 3);
-
-            table.Controls.Add(label_customicon, 0, 8);
-            table.Controls.Add(BUT_customicon, 1, 8);
-
-            group.Controls.Add(table);
-            return group;
-        }
-
         private Control CreateConnectivityGroup()
         {
             var group = CreateGroupBox("Connection && Data");
@@ -706,18 +669,11 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             SetCheckboxFromConfig("speechadsbenabled", CHK_speechadsb);
             SetCheckboxFromConfig("beta_updates", CHK_beta);
             SetCheckboxFromConfig("password_protect", CHK_Password);
-            SetCheckboxFromConfig("showairports", CHK_showairports);
-            SetCheckboxFromConfig("enableadsb", chk_ADSB);
             SetCheckboxFromConfig("norcreceiver", chk_norcreceiver);
-            SetCheckboxFromConfig("showtfr", chk_tfr);
             SetCheckboxFromConfig("autoParamCommit", CHK_AutoParamCommit);
-            SetCheckboxFromConfig("ShowNoFly", chk_shownofly);
             SetCheckboxFromConfig("Params_BG", CHK_params_bg);
             SetCheckboxFromConfig("SlowMachine", chk_slowMachine);
             SetCheckboxFromConfig("speech_armed_only", CHK_speechArmedOnly);
-
-            // this can't fail because it set at startup
-            NUM_tracklength.Value = Settings.Instance.GetInt32("NUM_tracklength", 200);
 
             // get wps on connect
             SetCheckboxFromConfig("loadwpsonconnect", CHK_loadwponconnect);
@@ -734,9 +690,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             SetCheckboxFromConfig("analyticsoptout", chk_analytics);
 
             SetCheckboxFromConfig("CHK_GDIPlus", CHK_GDIPlus);
-            SetCheckboxFromConfig("CHK_maprotation", CHK_maprotation);
-
-            SetCheckboxFromConfig("CHK_disttohomeflightdata", CHK_disttohomeflightdata);
 
             CHK_AutoParamCommit.Visible = MainV2.DisplayConfiguration.displayParamCommitButton;
 
@@ -786,29 +739,13 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             txt_log_dir.Text = Settings.Instance.LogDir;
 
-            // Setup aircraft icon settings
-            chk_displaycog.Checked = Settings.Instance.GetBoolean("GMapMarkerBase_DisplayCOG", true);
-            chk_displayheading.Checked = Settings.Instance.GetBoolean("GMapMarkerBase_DisplayHeading", true);
-            chk_displaynavbearing.Checked = Settings.Instance.GetBoolean("GMapMarkerBase_DisplayNavBearing", true);
-            chk_displayradius.Checked = Settings.Instance.GetBoolean("GMapMarkerBase_DisplayRadius", true);
-            chk_displaytarget.Checked = Settings.Instance.GetBoolean("GMapMarkerBase_DisplayTarget", true);
-            chk_displaytooltip.Checked = Settings.Instance.GetString("mapicondesc", "") != "";
-            num_linelength.Value = Settings.Instance.GetInt32("GMapMarkerBase_Length", 500);
-
-            CMB_mapCache.DataSource = Enum.GetNames(typeof(GMap.NET.AccessMode));
-            try
-            {
-                CMB_mapCache.SelectedIndex = CMB_mapCache.Items.IndexOf(Settings.Instance["mapCache"] ?? GMap.NET.GMaps.Instance.Mode.ToString());
-            }
-            catch
-            {
-            }
+            // the map's settings (the Map & Display group these controls were in) are the 2D map's settings window's
+            // now (Map2DSettingsDialog): their controls here aren't shown, or loaded, so they write nothing
 
             CHK_autoconnectusb.Checked = Settings.Instance.GetBoolean("auto_connect_usb", true);
 
             EnsureVideoSourcesLoaded();
 
-            UpdateCustomIconUI();
             LoadConfigProfiles();
 
             startup = false;

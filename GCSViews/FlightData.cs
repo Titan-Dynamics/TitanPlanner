@@ -174,15 +174,12 @@ namespace MissionPlanner.GCSViews
         //The file path of the selected script
         internal string selectedscript = "";
 
-        // Double-click fly to here feature
-        private bool _doubleClickFlyToHereEnabled = true;
-
         // Track param count to detect when params are loaded
         private int _lastParamCount = 0;
 
-        // Map scale bar and zoom buttons
+        // Map scale bar, and the buttons, mission progress and zoom drawn over the map
         private Controls.MapScaleBar _mapScaleBar;
-        private bool _zoomInHover;
+        private Controls.DataMapOverlay _mapOverlay;
         // the (i) in the map's bottom-right corner that shows the legend of the vehicle's lines
         private readonly Controls.MapLegendButton _legendButton = new Controls.MapLegendButton();
 
@@ -194,7 +191,6 @@ namespace MissionPlanner.GCSViews
         private readonly Stopwatch _autoPanFixAge = new Stopwatch();
         // what OffsetMap left over below a whole pixel, applied with the next offset
         private double _offsetCarryX, _offsetCarryY;
-        private bool _zoomOutHover;
 
         private static readonly ILog log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);
         AviWriter aviwriter;
@@ -808,143 +804,68 @@ namespace MissionPlanner.GCSViews
 
             // Note: ThemedTabStrip handles overflow with ToolStrip's built-in dropdown, no need for Multiline setting
 
-            // Add Tools button to top-right of map
-            var btnTools = new Controls.MyButton
+            // The settings button, the zoom and the wind are drawn on the map (DataMapOverlay), which takes the mouse
+            // over the button and the zoom; the rest of the map's settings are in its settings window
+            // (Map2DSettingsDialog). The designer's wind compass, zoom slider, zoom box and label and distance bar stay,
+            // hidden, to hold their values.
+            _mapOverlay = new Controls.DataMapOverlay(gMapControl1)
             {
-                Text = "Tools",
-                Size = new Size(50, 23),
-                Anchor = AnchorStyles.Top | AnchorStyles.Right
+                Wind = () => (MainV2.comPort.MAV.cs.wind_dir, MainV2.comPort.MAV.cs.wind_vel),
+                ShowWind = () => Map2DSettings.ShowWind,
+                Legend = () => _legendButton.Bounds(LegendArea()),
+                ZoomTo = ZoomMapTo
             };
-            btnTools.Click += (s, e) => temp.ShowWindow();
-            MapContentPanel.Controls.Add(btnTools);
-            btnTools.BringToFront();
-            // Position it at top-left
-            btnTools.Anchor = AnchorStyles.Top | AnchorStyles.Left;
-            btnTools.Location = new Point(70, 25);
+            _mapOverlay.SettingsClicked += (s, e) => ShowMap2DSettings();
+            gMapControl1.OverlayPanel = _mapOverlay;
+            TRK_zoom.Visible = false;
+            Zoomlevel.Visible = false;
+            label1.Visible = false;
+            distanceBar1.Visible = false;
+            windDir1.Visible = false;
 
-            // Add Propagation button to the right of Tools
-            var btnPropagation = new Controls.MyButton
-            {
-                Text = "Propagation",
-                Size = new Size(80, 23),
-                Anchor = AnchorStyles.Top | AnchorStyles.Left
-            };
-            btnPropagation.Click += (s, e) =>
-            {
-                new PropagationSettings().Show();
-            };
-            MapContentPanel.Controls.Add(btnPropagation);
-            btnPropagation.BringToFront();
-            btnPropagation.Location = new Point(70 + btnTools.Width + 5, 25);
-
-            // Add double-click fly to here checkbox (declare first so it can be referenced in 3D map handler)
-            // Load setting from config (default to true for fresh installs)
-            _doubleClickFlyToHereEnabled = Settings.Instance.GetBoolean("DoubleClickFlyToHere", true);
-            var chkDoubleClickFlyToHere = new CheckBox
-            {
-                Text = "Double-click Fly to Here",
-                AutoSize = true,
-                Anchor = AnchorStyles.Top | AnchorStyles.Left,
-                BackColor = Color.Transparent,
-                ForeColor = Color.White,
-                Checked = _doubleClickFlyToHereEnabled
-            };
-            chkDoubleClickFlyToHere.CheckedChanged += (s, e) =>
-            {
-                _doubleClickFlyToHereEnabled = chkDoubleClickFlyToHere.Checked;
-                Settings.Instance["DoubleClickFlyToHere"] = _doubleClickFlyToHereEnabled.ToString();
-            };
-
-            // Add checkbox to map panel
-            MapContentPanel.Controls.Add(chkDoubleClickFlyToHere);
-            chkDoubleClickFlyToHere.BringToFront();
-            chkDoubleClickFlyToHere.Location = new Point(70 + btnTools.Width + 5 + btnPropagation.Width + 5, 28);
-
-            // Add double-click handler for map (but not on zoom buttons)
+            // Double-click flies there (the overlay keeps double-clicks on its own buttons), but not on a waypoint, which
+            // a click takes to (GoToWaypointAt)
             gMapControl1.DoubleClick += (s, e) =>
             {
                 var me = e as MouseEventArgs;
-                if (me != null && (GetZoomInRect().Contains(me.Location) || GetZoomOutRect().Contains(me.Location) ||
-                                   _legendButton.HitTest(LegendArea(), me.Location)))
+                if (me != null && (_legendButton.HitTest(LegendArea(), me.Location) ||
+                                   Map2DSettings.ClickWaypointGoThere && WaypointAt(me.Location) != null))
                 {
-                    return; // Don't fly-to-here when double-clicking the map's buttons
+                    return; // Don't fly-to-here when double-clicking the map's buttons or a waypoint
                 }
-                if (_doubleClickFlyToHereEnabled)
+                if (Map2DSettings.DoubleClickFlyToHere)
                 {
                     goHereToolStripMenuItem_Click(null, null);
                 }
             };
 
-            // Add zoom controls and scale bar at bottom-left of map
-            // Draw directly on map for true transparency
+            // the scale bar in the bottom-left corner, drawn on the map
             _mapScaleBar = new Controls.MapScaleBar();
+            _mapScaleBar.DrawX = 8;
             _mapScaleBar.DrawY = 20;
             _mapScaleBar.SetMapControl(gMapControl1);
 
             _autoPanTimer.Tick += AutoPanTick;
 
-            // Track zoom button states and positions
-            _zoomInHover = false;
-            _zoomOutHover = false;
-
-            // Handle mouse events on the map for zoom buttons
+            // the legend button at the bottom right
             gMapControl1.MouseMove += (s, e) =>
             {
-                var zoomInRect = GetZoomInRect();
-                var zoomOutRect = GetZoomOutRect();
-
-                bool newZoomInHover = zoomInRect.Contains(e.Location);
-                bool newZoomOutHover = zoomOutRect.Contains(e.Location);
-
-                if (newZoomInHover != _zoomInHover || newZoomOutHover != _zoomOutHover)
-                {
-                    _zoomInHover = newZoomInHover;
-                    _zoomOutHover = newZoomOutHover;
-                    gMapControl1.Invalidate();
-                }
-
                 bool legendHover = _legendButton.HitTest(LegendArea(), e.Location);
                 if (_legendButton.SetHovered(legendHover))
                     gMapControl1.Invalidate();
 
-                // Change cursor when over buttons
-                gMapControl1.Cursor = (newZoomInHover || newZoomOutHover || legendHover) ? Cursors.Hand : Cursors.Default;
+                gMapControl1.Cursor = legendHover ? Cursors.Hand : Cursors.Default;
             };
 
             gMapControl1.MouseLeave += (s, e) =>
             {
-                if (_zoomInHover || _zoomOutHover)
-                {
-                    _zoomInHover = false;
-                    _zoomOutHover = false;
-                    gMapControl1.Invalidate();
-                }
-
                 if (_legendButton.SetHovered(false))
                     gMapControl1.Invalidate();
             };
 
             gMapControl1.MouseClick += (s, e) =>
             {
-                if (GetZoomInRect().Contains(e.Location))
-                {
-                    if (gMapControl1.ZoomTarget < gMapControl1.MaxZoom)
-                    {
-                        gMapControl1.AnimateZoom(gMapControl1.ZoomTarget + 1);
-                        TRK_zoom.Value = (float)gMapControl1.ZoomTarget;
-                        Zoomlevel.Value = Convert.ToDecimal(gMapControl1.ZoomTarget);
-                    }
-                }
-                else if (GetZoomOutRect().Contains(e.Location))
-                {
-                    if (gMapControl1.ZoomTarget > gMapControl1.MinZoom)
-                    {
-                        gMapControl1.AnimateZoom(gMapControl1.ZoomTarget - 1);
-                        TRK_zoom.Value = (float)gMapControl1.ZoomTarget;
-                        Zoomlevel.Value = Convert.ToDecimal(gMapControl1.ZoomTarget);
-                    }
-                }
-                else if (e.Button == MouseButtons.Left && _legendButton.HitTest(LegendArea(), e.Location))
+                if (e.Button == MouseButtons.Left && _legendButton.HitTest(LegendArea(), e.Location))
                 {
                     _legendButton.Toggle();
                     gMapControl1.Invalidate();
@@ -5751,67 +5672,143 @@ namespace MissionPlanner.GCSViews
 
         void mymap_Paint(object sender, PaintEventArgs e)
         {
-            distanceBar1.DoPaintRemote(e);
             _mapScaleBar?.DoPaintRemote(e, gMapControl1);
-            DrawZoomButtons(e);
+            _mapOverlay?.Draw(e.Graphics);
             _legendButton.Draw(e.Graphics, LegendArea());
         }
 
+        // zooms the map (animated) from the map's zoom, keeping the hidden zoom slider and box at the level it's heading to
+        private void ZoomMapTo(double level)
+        {
+            gMapControl1.AnimateZoom(level);
+            try
+            {
+                TRK_zoom.Value = (float) gMapControl1.ZoomTarget;
+                Zoomlevel.Value = Convert.ToDecimal(gMapControl1.ZoomTarget);
+            }
+            catch
+            {
+            }
+
+            UpdateOverlayVisibility();
+        }
+
+        /// <summary>The DATA map's settings window (its gear, and Config, Planner's 2D Map Settings).</summary>
+        public void ShowMap2DSettings()
+        {
+            Map2DSettingsDialog.Show(this);
+            ((Control) gMapControl1).Invalidate();
+        }
+
         /// <summary>
-        /// The part of the map the legend button takes its corner from: left of the zoom slider, which sits on
-        /// top of the map down its right edge.
+        /// The 3D map's settings window (Config, Planner's 3D Map Settings): the 3D map's own while it is open, so its
+        /// changes show at once, else the saved settings, which it loads when it opens.
+        /// </summary>
+        public void ShowMap3DSettings()
+        {
+            if (map3DControl != null && !map3DControl.IsDisposed)
+                map3DControl.ShowSettings();
+            else
+                Map3DSettingsDialog.Show(this, Map3DSettings.Load());
+        }
+
+        /// <summary>
+        /// The mission waypoint whose marker is at a point on the map (the topmost), or null: a navigation command of
+        /// the vehicle's mission, not home or an ROI.
+        /// </summary>
+        private int? WaypointAt(Point location)
+        {
+            int? found = null;
+            GMapOverlay[] overlays;
+            try
+            {
+                // the update loop changes the overlays on its own thread
+                overlays = gMapControl1.Overlays.ToArray();
+            }
+            catch
+            {
+                return null;
+            }
+
+            foreach (var overlay in overlays)
+            {
+                if (overlay == null || !overlay.IsVisibile)
+                    continue;
+
+                GMapMarker[] markers;
+                try
+                {
+                    markers = overlay.Markers.ToArray();
+                }
+                catch
+                {
+                    continue;
+                }
+
+                foreach (var marker in markers)
+                {
+                    if (!(marker is GMapMarkerWP) || !marker.IsVisible ||
+                        !int.TryParse(marker.Tag as string, out var seq) || seq < 1)
+                        continue;
+
+                    // the marker's picture: its point is the pin's tip, the picture offset from it
+                    var tip = gMapControl1.FromLatLngToMapLocal(marker.Position);
+                    var box = new RectangleF(tip.X + marker.Offset.X, tip.Y + marker.Offset.Y, marker.Size.Width,
+                        marker.Size.Height);
+                    if (!box.Contains(location))
+                        continue;
+
+                    if (MainV2.comPort.MAV.wps.TryGetValue(seq, out var item) &&
+                        item.command < (ushort) MAVLink.MAV_CMD.LAST)
+                        found = seq;
+                }
+            }
+
+            return found;
+        }
+
+        // the waypoint last gone to by a click, and when: the second click of a double-click doesn't send it again
+        private int _clickedWaypoint;
+        private DateTime _clickedWaypointAt;
+
+        /// <summary>
+        /// A click on a mission waypoint (Map2DSettings.ClickWaypointGoThere): once confirmed (the prompt can be turned
+        /// off), it becomes the current waypoint and the vehicle switches to Auto, so it heads there.
+        /// </summary>
+        private void GoToWaypoint(int seq)
+        {
+            if (MainV2.comPort.BaseStream == null || !MainV2.comPort.BaseStream.IsOpen)
+                return;
+            if (seq == _clickedWaypoint && DateTime.Now - _clickedWaypointAt < TimeSpan.FromSeconds(1))
+                return;
+
+            if (Common.MessageShowAgain("Go to Waypoint",
+                    "Go to waypoint " + seq + "?\n\nIt becomes the current waypoint and the vehicle switches to Auto.",
+                    true, "Map2DClickWaypointGoThere") != DialogResult.OK)
+                return;
+
+            _clickedWaypoint = seq;
+            _clickedWaypointAt = DateTime.Now;
+            try
+            {
+                MainV2.comPort.setWPCurrent(MainV2.comPort.MAV.sysid, MainV2.comPort.MAV.compid, (ushort) seq);
+                MainV2.comPort.setMode(MainV2.comPort.MAV.sysid, MainV2.comPort.MAV.compid, "AUTO");
+            }
+            catch
+            {
+                CustomMessageBox.Show(Strings.CommandFailed, Strings.ERROR);
+            }
+        }
+
+        /// <summary>
+        /// The part of the map the legend button takes its corner from: left of the zoom, which the map's overlay draws
+        /// down its whole right edge.
         /// </summary>
         private Size LegendArea()
         {
-            int right = gMapControl1.Width;
-            if (TRK_zoom.Visible && TRK_zoom.Parent != null)
-                right = Math.Min(right, gMapControl1.PointToClient(TRK_zoom.Parent.PointToScreen(TRK_zoom.Location)).X);
-            return new Size(right, gMapControl1.Height);
-        }
-
-        private Rectangle GetZoomInRect()
-        {
-            int bottom = gMapControl1.Height - 20;
-            return new Rectangle(8, bottom - 26, 26, 26);
-        }
-
-        private Rectangle GetZoomOutRect()
-        {
-            int bottom = gMapControl1.Height - 20;
-            return new Rectangle(36, bottom - 26, 26, 26);
-        }
-
-        private void DrawZoomButtons(PaintEventArgs e)
-        {
-            var g = e.Graphics;
-            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-
-            var zoomInRect = GetZoomInRect();
-            var zoomOutRect = GetZoomOutRect();
-
-            // Draw zoom in button
-            using (var bgBrush = new SolidBrush(_zoomInHover ? Color.FromArgb(0xAA, 0x00, 0x00, 0x00) : Color.FromArgb(0x88, 0x00, 0x00, 0x00)))
-            {
-                g.FillRectangle(bgBrush, zoomInRect);
-            }
-            using (var font = new Font("Segoe UI", 12f, FontStyle.Bold))
-            using (var brush = new SolidBrush(Color.White))
-            {
-                var size = g.MeasureString("+", font);
-                g.DrawString("+", font, brush, zoomInRect.X + (zoomInRect.Width - size.Width) / 2, zoomInRect.Y + (zoomInRect.Height - size.Height) / 2);
-            }
-
-            // Draw zoom out button
-            using (var bgBrush = new SolidBrush(_zoomOutHover ? Color.FromArgb(0xAA, 0x00, 0x00, 0x00) : Color.FromArgb(0x88, 0x00, 0x00, 0x00)))
-            {
-                g.FillRectangle(bgBrush, zoomOutRect);
-            }
-            using (var font = new Font("Segoe UI", 12f, FontStyle.Bold))
-            using (var brush = new SolidBrush(Color.White))
-            {
-                var size = g.MeasureString("−", font);
-                g.DrawString("−", font, brush, zoomOutRect.X + (zoomOutRect.Width - size.Width) / 2, zoomOutRect.Y + (zoomOutRect.Height - size.Height) / 2);
-            }
+            // qualified: Controls here is the screen's control collection
+            return new Size(Math.Max(0, gMapControl1.Width - MissionPlanner.Controls.DataMapOverlay.RightColumn),
+                gMapControl1.Height);
         }
 
         void NoFly_NoFlyEvent(object sender, NoFly.NoFly.NoFlyEventArgs e)
@@ -7825,6 +7822,14 @@ namespace MissionPlanner.GCSViews
             if (Math.Abs(posstart.X - e.X) <=2 && Math.Abs(posstart.Y - e.Y) <=2 && e.Button == MouseButtons.Left)
             {
                // contextMenuStripMap.Show(gMapControl1, e.Location);
+
+                // a click on a mission waypoint goes there, once confirmed
+                if (Map2DSettings.ClickWaypointGoThere && ModifierKeys == Keys.None)
+                {
+                    var seq = WaypointAt(e.Location);
+                    if (seq != null)
+                        GoToWaypoint(seq.Value);
+                }
             }
         }
 

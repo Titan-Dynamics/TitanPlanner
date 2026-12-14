@@ -16,7 +16,10 @@ namespace MissionPlanner.Controls
             using (var dialog = new Form())
             {
                 dialog.Text = "3D Map Settings";
-                dialog.FormBorderStyle = FormBorderStyle.FixedDialog;
+                // as the 2D map's and Propagation's: a fixed window with the planner's icon
+                dialog.FormBorderStyle = FormBorderStyle.FixedSingle;
+                dialog.ShowInTaskbar = false;
+                dialog.Icon = MainV2.instance?.Icon;
                 dialog.StartPosition = FormStartPosition.CenterParent;
                 dialog.MaximizeBox = false;
                 dialog.MinimizeBox = false;

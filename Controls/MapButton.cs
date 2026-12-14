@@ -32,6 +32,60 @@ namespace MissionPlanner.Controls
             return hover ? accent : Color.FromArgb(225, 236, 240, 245);
         }
 
+        /// <summary>
+        /// The maps' settings button (the 3D map's and the 2D map's, in their top-left corners): the disc with a gear,
+        /// drawn into a square bitmap <paramref name="size"/> pixels across. They draw it at twice its size on screen,
+        /// so the gear stays crisp scaled down.
+        /// </summary>
+        public static Bitmap GearBitmap(int size, bool hover, Color accent)
+        {
+            var bitmap = new Bitmap(size, size, System.Drawing.Imaging.PixelFormat.Format32bppArgb);
+            using (var g = Graphics.FromImage(bitmap))
+            {
+                g.Clear(Color.Transparent);
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+
+                var disc = new RectangleF(1, 1, size - 2, size - 2);
+                var gearColor = DrawDisc(g, disc, hover, accent, size / 30f);
+                using (var gear = Gear(size / 2f, size / 2f, size * 0.30f, size * 0.235f, size * 0.10f, 8))
+                using (var brush = new SolidBrush(gearColor))
+                using (var soften = new Pen(gearColor, size / 40f) {LineJoin = LineJoin.Round})
+                {
+                    g.FillPath(brush, gear);
+                    g.DrawPath(soften, gear);
+                }
+            }
+
+            return bitmap;
+        }
+
+        /// <summary>A gear outline with a hole in the middle (filled with the alternate rule).</summary>
+        static GraphicsPath Gear(float cx, float cy, float outer, float root, float hole, int teeth)
+        {
+            var points = new PointF[teeth * 5];
+            double step = 2 * System.Math.PI / teeth;
+            int o = 0;
+            for (int i = 0; i < teeth; i++)
+            {
+                double a = i * step - System.Math.PI / 2;
+                points[o++] = Polar(cx, cy, root, a - step * 0.27);
+                points[o++] = Polar(cx, cy, outer, a - step * 0.16);
+                points[o++] = Polar(cx, cy, outer, a + step * 0.16);
+                points[o++] = Polar(cx, cy, root, a + step * 0.27);
+                points[o++] = Polar(cx, cy, root, a + step * 0.5);
+            }
+
+            var path = new GraphicsPath(FillMode.Alternate);
+            path.AddPolygon(points);
+            path.AddEllipse(cx - hole, cy - hole, hole * 2, hole * 2);
+            return path;
+        }
+
+        static PointF Polar(float cx, float cy, float radius, double angle)
+        {
+            return new PointF(cx + radius * (float) System.Math.Cos(angle), cy + radius * (float) System.Math.Sin(angle));
+        }
+
         /// <summary>A rectangle with round corners, for the panels drawn over the maps.</summary>
         public static GraphicsPath RoundedRect(RectangleF r, float radius)
         {

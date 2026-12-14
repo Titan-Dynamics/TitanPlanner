@@ -79,54 +79,9 @@ namespace MissionPlanner.Controls.Scene3D
 
         static int CreateTexture(bool hover, Color accent)
         {
-            using (var bitmap = new Bitmap(TextureSize, TextureSize, System.Drawing.Imaging.PixelFormat.Format32bppArgb))
-            {
-                using (var g = Graphics.FromImage(bitmap))
-                {
-                    g.Clear(Color.Transparent);
-                    g.SmoothingMode = SmoothingMode.AntiAlias;
-
-                    var disc = new RectangleF(1, 1, TextureSize - 2, TextureSize - 2);
-                    var gearColor = MapButton.DrawDisc(g, disc, hover, accent, 2f);
-                    using (var gear = Gear(TextureSize / 2f, TextureSize / 2f, TextureSize * 0.30f, TextureSize * 0.235f,
-                        TextureSize * 0.10f, 8))
-                    using (var brush = new SolidBrush(gearColor))
-                    using (var soften = new Pen(gearColor, 1.5f) { LineJoin = LineJoin.Round })
-                    {
-                        g.FillPath(brush, gear);
-                        g.DrawPath(soften, gear);
-                    }
-                }
-
+            // the same button the 2D map draws (MapButton.GearBitmap)
+            using (var bitmap = MapButton.GearBitmap(TextureSize, hover, accent))
                 return GLTextures.CreateFromImage(bitmap, false);
-            }
-        }
-
-        /// <summary>A gear outline with a hole in the middle (filled with the alternate rule).</summary>
-        static GraphicsPath Gear(float cx, float cy, float outer, float root, float hole, int teeth)
-        {
-            var points = new PointF[teeth * 5];
-            double step = 2 * Math.PI / teeth;
-            int o = 0;
-            for (int i = 0; i < teeth; i++)
-            {
-                double a = i * step - Math.PI / 2;
-                points[o++] = Polar(cx, cy, root, a - step * 0.27);
-                points[o++] = Polar(cx, cy, outer, a - step * 0.16);
-                points[o++] = Polar(cx, cy, outer, a + step * 0.16);
-                points[o++] = Polar(cx, cy, root, a + step * 0.27);
-                points[o++] = Polar(cx, cy, root, a + step * 0.5);
-            }
-
-            var path = new GraphicsPath(FillMode.Alternate);
-            path.AddPolygon(points);
-            path.AddEllipse(cx - hole, cy - hole, hole * 2, hole * 2);
-            return path;
-        }
-
-        static PointF Polar(float cx, float cy, float radius, double angle)
-        {
-            return new PointF(cx + radius * (float)Math.Cos(angle), cy + radius * (float)Math.Sin(angle));
         }
 
         public void Dispose()

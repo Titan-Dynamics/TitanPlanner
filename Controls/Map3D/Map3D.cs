@@ -733,6 +733,12 @@ namespace MissionPlanner.Controls
             Invalidate();
         }
 
+        /// <summary>Opens the 3D map's settings, as its gear does (Config, Planner's 3D Map Settings).</summary>
+        public void ShowSettings()
+        {
+            OpenSettings();
+        }
+
         private void OpenSettings()
         {
             Map3DSettingsDialog.Show(this, _settings);

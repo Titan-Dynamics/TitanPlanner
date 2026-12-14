@@ -195,7 +195,14 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   through `myGMAP.AnimateZoom` / `SetZoom`, and zoom controls sync to `ZoomTarget`, not `Zoom`, so the
   write-back doesn't cut the animation short. Hidden shapes are skipped by that re-projection, which is why
   `FlightData.UpdateOverlayVisibility` hides the no-fly shapes (`NoFly/*.kmz`, ~200k points worldwide) away
-  from the view.
+  from the view. The DATA map's settings gear (`MapButton.GearBitmap`, the 3D map's too), zoom and wind compass are
+  drawn on it by `Controls/DataMapOverlay`, its `myGMAP.OverlayPanel` (which takes the mouse over the gear and the
+  zoom); the designer's `windDir1`, `TRK_zoom`, `Zoomlevel` and `distanceBar1` are hidden and only hold values, and
+  the legend button sits left of the zoom (`DataMapOverlay.RightColumn`). Its settings are
+  `Controls/Map2DSettingsDialog` (the gear, or Config, Planner's 2D Map Settings; it took over Config, Planner's Map &
+  Display group and keeps its setting keys, whose designer controls are left unshown) and `Controls/Map2DSettings`
+  for its own (wind, Double-click Fly to Here, Click on a waypoint to go there: `FlightData.WaypointAt` /
+  `GoToWaypoint`, set current then Auto after `Common.MessageShowAgain`).
 - **GMap fractional zoom.** A fractional zoom is drawn scaled (and rotated) about `Core.renderOffset`, which
   is the view centre only after a whole-level zoom or a `Position` set; a `Core.DragOffset` pan moves it, and
   `Core.FromLocalToLatLng` / `FromLatLngToLocal` leave the scale out. Pan with `myGMAP.Pan` (keeps

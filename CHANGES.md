@@ -288,20 +288,21 @@ The WPOverlay2 rendering pipeline with its MissionStyleEditor, `MissionSegmentiz
 
 # Map (2D) UX
 
-- **Double-click "Fly to Here"** for one-click GUIDED-mode entry, with a persistent enable toggle
-- **Tools button** on map for the former "temp" / `Ctrl+F` window
-- The Tools window (`Ctrl+F`) lists its tools by section (Vehicle, Firmware & Hardware, Logs, Maps & Terrain, Outputs & Links, Swarm, Video, Planner, Developer), each with what it does, under a search box, beside a readable list of the vehicle's sensors (enabled, present, healthy); `Ctrl+F` or the Tools button brings an open window forward instead of opening another
-- **Propagation** settings (`Ctrl+W`, or the map's Propagation button) in sections: the terrain colors (off, the height above the ground or the ground's height, the cell size, an altitude band, the color scale), RF coverage (antenna height, range, clearance, azimuth step) and the range-left rings (around home or the vehicle, with a margin ring)
+- **Double-click "Fly to Here"** for one-click GUIDED-mode entry, on or off in the 2D map's settings
+- **Click on a waypoint to go there** (on by default): a click on a mission waypoint on the DATA map makes it the current waypoint and switches to Auto, after a confirmation that can be turned off
+- The Tools window (`Ctrl+F`) lists its tools by section (Vehicle, Firmware & Hardware, Logs, Maps & Terrain, Outputs & Links, Swarm, Video, Planner, Developer), each with what it does, under a search box, beside a readable list of the vehicle's sensors (enabled, present, healthy); `Ctrl+F` brings an open window forward instead of opening another
+- **Propagation** settings (`Ctrl+W`, or the 2D map's settings) in sections: the terrain colors (off, the height above the ground or the ground's height, the cell size, an altitude band, the color scale), RF coverage (antenna height, range, clearance, azimuth step) and the range-left rings (around home or the vehicle, with a margin ring)
 - **Find Location** added to the PLAN tab
 - **Offline Maps** button on the PLAN tab (see [Offline Maps](#offline-maps) below)
 - Custom SITL locations; Woodley default
 - SITL's download shows its progress: the file coming and its size, files and megabytes done, the speed and the time left, with Cancel; files already up to date aren't fetched again, and copies on disk are used offline
 - Larger fonts on Sats/HDOP labels with new VDOP readout
-- Zoom buttons and scale bar on map
+- On the DATA map, in the style of its **(i)** button and nothing else on it: the zoom down the whole right edge (+ and − in its rounded ends, the level, and a slider between, where the mouse wheel zooms too), the **(i)** at the bottom beside it, the wind compass left of that (a disc with the speed and a marker on the rim where it blows to, turned with the map), the scale bar in the bottom-left corner, and the 3D map's settings gear in the top-left corner
+- The gear opens the **2D Map Settings**: the legend of the vehicle's lines (Current Heading, Direction to WP, Target Heading, Ground Track, Turn Radius) with a box to hide each; the vehicle's icon, its line length and tooltip, and how other vehicles are drawn; the map's rotation, distance to home, track length, map access and cache folder; the overlays (airports, no-fly zones, ADS-B, TFRs); Double-click Fly to Here, Click on a waypoint to go there and the wind compass; and Propagation. Config > Planner opens it, and the 3D map's, with **2D Map Settings** and **3D Map Settings**
 - Smooth dragging on the DATA map, and an autopan that glides after the vehicle instead of jumping every few seconds
 - Animated zoom on the maps: the mouse wheel, zoom slider, zoom box and zoom buttons ease to the new level, about the centre of the view
 - An **(i)** button in the DATA map's corner toggles the legend of the vehicle's lines (Current Heading, Direction to WP, Target Heading, Ground Track)
-- With several vehicles connected, the ones not selected are drawn at half opacity without their lines; Config > Planner's secondary display style can show them solid or hide them
+- With several vehicles connected, the ones not selected are drawn at half opacity without their lines; the 2D map's settings (Other Vehicles) can show them solid or hide them
 - Clean pixel-perfect bottom-bar layout
 - Auto-pan on parameter button swap
 
