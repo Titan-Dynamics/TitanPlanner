@@ -196,21 +196,32 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   write-back doesn't cut the animation short. Hidden shapes are skipped by that re-projection, which is why
   `FlightData.UpdateOverlayVisibility` hides the no-fly shapes (`NoFly/*.kmz`, ~200k points worldwide) away
   from the view. The DATA map's settings gear (`MapButton.GearBitmap`, the 3D map's too), Follow button, mission
-  progress, zoom and wind compass are drawn on it by `Controls/DataMapOverlay`, its
+  progress, zoom, wind compass and the vehicle's position (`FlightData.PositionReadout`, `Coords.Text`; the scale bar
+  is raised over it) are drawn on it by `Controls/DataMapOverlay`, its
   `myGMAP.OverlayPanel` (which takes the mouse over them, with `Controls/HoverTip` tooltips); the designer's `windDir1`,
   `TRK_zoom`, `Zoomlevel` and `distanceBar1` are hidden and only hold values (the progress is
   `DistanceBar.GetProgress`). Follow (`FlightData.SetFollow`, saved under the old Auto Pan key `CHK_autopan`) runs
   `AutoPanTick`; a drag on the map turns it off without saving. The legend of the vehicle's lines is in its settings,
   which are `Controls/Map2DSettingsDialog` (the gear, or Config, Planner's 2D Map Settings; it took over Config,
   Planner's Map & Display group and keeps its setting keys, whose designer controls are left unshown) and
-  `Controls/Map2DSettings` for its own (wind, mission progress, the position's coordinates, Double-click to go there,
-  Click on a waypoint to go there: `FlightData.WaypointAt` / `GoToWaypoint`, set current then Auto after
-  `Common.MessageShowAgain`). Under the map, in the designer's `panel1`, `Controls/FlatTabs` (`Closable`, the same
-  tabs as the FLY screen's `ThemedTabStrip`, which always has one open; Live Data, Params,
-  3D Map) chooses the one view in `splitContainer1`'s lower pane (`FlightData.UpdateSplitContainerLayout`), saved as
-  `FlightData_Pane`, and shows the vehicle's position at their right (`FlightData.PositionReadout`, `Coords.Text`).
+  `Controls/Map2DSettings` for its own (wind, mission progress, the position and its coordinates, Double-click to go
+  there, Click on a waypoint to go there: `FlightData.WaypointAt` / `GoToWaypoint`, set current then Auto after
+  `Common.MessageShowAgain`). Under the map is a second `ThemedTabStrip` (`_mapTabStrip`): its tabs, a `Closable`
+  `Controls/FlatTabs`, are in the designer's `panel1`, whose `tableMap` row grows with the rows they wrap onto
+  (`FlatTabs.PreferredHeight`; there is no overflow menu), and its pages in `splitContainer1`'s lower pane, open while a
+  tab is (`FlightData.UpdateSplitContainerLayout`). Both strips hold the screen's tabs (`TabListOriginal`, Live Data
+  and the 3D map tabs built in code as Swarm is), each on one side or removed: dragged between them (`DragGroup`,
+  `FlatTabs.TabDropped`), Remove on a tab's right-click, the + (`ShowAdd`) adding a removed one back.
+  `Utilities/TabArrangement` (tested in `MissionPlannerTests/Utilities/TabArrangementTests.cs`) reads the sides
+  from `FlightData_HudTabs`, `FlightData_MapTabs` and `FlightData_RemovedTabs`, and the one open under the map is
+  `FlightData_MapTabOpen`. Until they are kept (a new install, an upgrade) each side is `FlightData.HudTabDefaults` /
+  `MapTabDefaults` with the 3D map open, and `RemovedTabDefaults` start removed; the old `tabcontrolactions` is
+  written for plugins but not read. Reset Tabs (a right-click off the tabs, `FlatTabs.EmptyRightClicked`) forgets
+  the four keys and keeps the defaults. A tab's page is started as it shows and stopped as it hides
+  (`tabControl1_SelectedIndexChanged`, `TabShown` / `TabHidden`), not on every change of the other side.
   Live Data is a `MAVLinkFieldGraph` following several Status values (`FollowStatus(names, labels)`), kept under the
-  old tuning graph's `Tuning_Graph_Selected`; the designer's `zg1` and its `list1`..`list20` code are left hidden.
+  old tuning graph's `Tuning_Graph_Selected`; the designer's `zg1` and its `list1`..`list20` code, and its graph and
+  parameters split (`splitContainer2`), are left hidden.
 - **GMap fractional zoom.** A fractional zoom is drawn scaled (and rotated) about `Core.renderOffset`, which
   is the view centre only after a whole-level zoom or a `Position` set; a `Core.DragOffset` pan moves it, and
   `Core.FromLocalToLatLng` / `FromLatLngToLocal` leave the scale out. Pan with `myGMAP.Pan` (keeps
@@ -281,7 +292,10 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   (`SplitterBar.OnDragEnded`), not at close. Upstream's `example*.cs` plugins aren't shipped: one
   `None Remove` block at the end of `MissionPlanner.csproj` undoes their copy items (left as upstream has them, for
   merges), and `Program.CleanupFiles` deletes an install's copies. The log keeps `%file:%line`; the per-launch Mono
-  checks aren't logged.
+  checks aren't logged. Config, Planner's Reset (`Program.RestartResettingSettings`) closes the window and,
+  once `Application.Run` returns, starts the app again with `/resetsettings <pid>`; that run waits for the old process
+  to exit (it saves its settings as it closes), then, before anything reads `Settings`, `Settings.ResetCurrentConfig`
+  keeps the current profile's file as a `.bak` and leaves it empty, so `HandleTDEditionUpgrade` sets up a first run.
 - **Updates.** `Update.DoUpdate` hashes the installed files against the release's `checksums.txt` and fetches the
   differing ones out of `TitanPlanner.zip` with `Utilities/UpdateDownload`: it reads the zip's central directory by
   HTTP range, then each changed file's bytes (files near each other in one request) into a `.new` for `Updater.exe`,
@@ -312,4 +326,9 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   (`MAVState.packetspersecond`). The columns (`Utilities/CommandCenterGrid`, nearest 5:3 per graph; an even count
   only into columns that divide it, an odd one's short last row sharing its width) and the remembered list
   (`Utilities/CommandCenterGraph`, one setting) are pure, tested in `MissionPlannerTests/Utilities/CommandCenterTests.cs`.
+- **Usage statistics.** `ExtLibs/Utilities/Tracking.cs`, with upstream's public API, sends the anonymous statistics to
+  PostHog in batches from the thread pool: `$screen`, `firmware_upload`, `timing` and `$exception` (each distinct one
+  once a run, its message without paths, IPs or the user name), person-less under the `guid` setting's id, dropped on
+  failure, the last ones given a second at exit. Nothing is sent while `Tracking.OptOut` (Config, Planner's opt-out,
+  `analyticsoptout`) is set, and upstream's changes to its Google Analytics code don't apply here.
 - **Commits.** Messages carry no AI attribution trailers. Do not commit or push unless asked.
