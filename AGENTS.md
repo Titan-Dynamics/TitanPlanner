@@ -195,14 +195,22 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   through `myGMAP.AnimateZoom` / `SetZoom`, and zoom controls sync to `ZoomTarget`, not `Zoom`, so the
   write-back doesn't cut the animation short. Hidden shapes are skipped by that re-projection, which is why
   `FlightData.UpdateOverlayVisibility` hides the no-fly shapes (`NoFly/*.kmz`, ~200k points worldwide) away
-  from the view. The DATA map's settings gear (`MapButton.GearBitmap`, the 3D map's too), mission progress, zoom and
-  wind compass are drawn on it by `Controls/DataMapOverlay`, its `myGMAP.OverlayPanel` (which takes the mouse over the
-  gear and the zoom); the designer's `windDir1`, `TRK_zoom`, `Zoomlevel` and `distanceBar1` are hidden and only hold
-  values (the progress is `DistanceBar.GetProgress`). The legend of the vehicle's lines is in its settings, which are
-  `Controls/Map2DSettingsDialog` (the gear, or Config, Planner's 2D Map Settings; it took over Config, Planner's Map &
-  Display group and keeps its setting keys, whose designer controls are left unshown) and `Controls/Map2DSettings`
-  for its own (wind, mission progress, Double-click Fly to Here, Click on a waypoint to go there:
-  `FlightData.WaypointAt` / `GoToWaypoint`, set current then Auto after `Common.MessageShowAgain`).
+  from the view. The DATA map's settings gear (`MapButton.GearBitmap`, the 3D map's too), Follow button, mission
+  progress, zoom and wind compass are drawn on it by `Controls/DataMapOverlay`, its
+  `myGMAP.OverlayPanel` (which takes the mouse over them, with `Controls/HoverTip` tooltips); the designer's `windDir1`,
+  `TRK_zoom`, `Zoomlevel` and `distanceBar1` are hidden and only hold values (the progress is
+  `DistanceBar.GetProgress`). Follow (`FlightData.SetFollow`, saved under the old Auto Pan key `CHK_autopan`) runs
+  `AutoPanTick`; a drag on the map turns it off without saving. The legend of the vehicle's lines is in its settings,
+  which are `Controls/Map2DSettingsDialog` (the gear, or Config, Planner's 2D Map Settings; it took over Config,
+  Planner's Map & Display group and keeps its setting keys, whose designer controls are left unshown) and
+  `Controls/Map2DSettings` for its own (wind, mission progress, the position's coordinates, Double-click Fly to
+  Here, Click on a waypoint to go there: `FlightData.WaypointAt` / `GoToWaypoint`, set current then Auto after
+  `Common.MessageShowAgain`). Under the map, in the designer's `panel1`, `Controls/FlatTabs` (`Closable`, the same
+  tabs as the FLY screen's `ThemedTabStrip`, which always has one open; Live Data, Params,
+  3D Map) chooses the one view in `splitContainer1`'s lower pane (`FlightData.UpdateSplitContainerLayout`), saved as
+  `FlightData_Pane`, and shows the vehicle's position at their right (`FlightData.PositionReadout`, `Coords.Text`).
+  Live Data is a `MAVLinkFieldGraph` following several Status values (`FollowStatus(names, labels)`), kept under the
+  old tuning graph's `Tuning_Graph_Selected`; the designer's `zg1` and its `list1`..`list20` code are left hidden.
 - **GMap fractional zoom.** A fractional zoom is drawn scaled (and rotated) about `Core.renderOffset`, which
   is the view centre only after a whole-level zoom or a `Position` set; a `Core.DragOffset` pan moves it, and
   `Core.FromLocalToLatLng` / `FromLatLngToLocal` leave the scale out. Pan with `myGMAP.Pan` (keeps
@@ -268,7 +276,9 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   window from creation (DWM's `DWMWA_CLOAK`, `OnHandleCreated`: shown and painting, unseen) and `AfterFirstShow`,
   posted at the end of `OnLoad`, reveals it in place of the splash on the first idle, then loads the plugins on the next
   (as the compiled .cs plugins always were; `MainV2.OnLoad` doesn't call the base, so `Shown` never fires). FlightData's
-  saved split ratios are applied before that (`FlightData.ApplyPendingLayout`). Upstream's `example*.cs` plugins aren't shipped: one
+  saved split ratios are applied before that (`FlightData.ApplyPendingLayout`), again if the window or a plugin lays
+  the screen out again before it's used (`ReapplySplitsIfResized`), and saved as the user lets a split bar go
+  (`SplitterBar.OnDragEnded`), not at close. Upstream's `example*.cs` plugins aren't shipped: one
   `None Remove` block at the end of `MissionPlanner.csproj` undoes their copy items (left as upstream has them, for
   merges), and `Program.CleanupFiles` deletes an install's copies. The log keeps `%file:%line`; the per-launch Mono
   checks aren't logged.
@@ -294,7 +304,7 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   `MissionPlannerTests/Utilities/SeriesAnalysisTests.cs`. The value axis is held (`SeriesAnalysis.HoldRange`) rather
   than refitted every draw, and the statistics line is drawn double-buffered and only grows at a width, as both
   flickered at the 10 Hz redraw.
-- **Command Center.** `Controls/CommandCenter` (the Status tab's Command Center button, one window at a time) is a
+- **Command Center.** `Controls/CommandCenter` (the Command Center button in Live Data's tools, one window at a time) is a
   grid of `MAVLinkFieldGraph`s made removable and titled: each follows a MAVLink field as the inspector's does, or a
   Status value (`FollowStatus`: `Utilities/StatusValues` reads `CurrentState`'s number and yes/no properties 20 times
   a second). `Controls/CommandCenterPicker` lists both, the fields of the messages each system and component has sent

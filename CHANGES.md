@@ -105,7 +105,7 @@ GPU acceleration is enabled application-wide, with a registry-level Windows GPU-
 # Tab & Layout Restructuring
 
 ## New Themed Tab Strip
-Replaced the dated FlightData tab bar with a modern themed strip and refreshed icons. A tab's page fills the area under the strip, with only its own padding.
+Replaced the dated FlightData tab bar with a modern themed strip and refreshed icons, the same flat tabs as under the DATA map: the open tab filled and underlined in the accent, and the tabs that don't fit behind a » button that lists them. A tab's page fills the area under the strip, with only its own padding.
 
 ## New / Re-purposed Tabs
 - **Params tab** in FlightData and a Params panel co-located on the map
@@ -115,11 +115,12 @@ Replaced the dated FlightData tab bar with a modern themed strip and refreshed i
 - **Swarm tab** in FlightData for commands sent to several aircraft at once (see Multiple Aircraft)
 - **Logs tab** unifying former Dataflash and Telemetry tabs
 - Working **Status tab** in FlightData, before the Inspector tab
-- **Command Center** (the button beside the Status tab's search): a window that plots as much data as you add, Status values and MAVLink fields (**Add Data** searches both, Ctrl or Shift picks several), each in the Inspector's graph with its tools, its name and a **Remove** button. They are laid out in a grid with as many columns as keep each plot nearest 5:3 at the window's size, an even number of them split evenly so every row is full. The data shown, which plots show the derivative, and the window's size and place are remembered
+- **Command Center** (the button at the right of the Live Data tab's tools, under the DATA map): a window that plots as much data as you add, Status values and MAVLink fields (**Add Data** searches both, Ctrl or Shift picks several), each in the Inspector's graph with its tools, its name and a **Remove** button. They are laid out in a grid with as many columns as keep each plot nearest 5:3 at the window's size, an even number of them split evenly so every row is full. The data shown, which plots show the derivative, and the window's size and place are remembered
 - **Help tab** hidden by default; Gauges tab hidden by default
 
 ## Splits, Sizing & Defaults
 Split percentages on every divider in the main GUI persist across launches, with faster swap and resize behavior. New installs default to maximized window and ~50% HUD width. HUD vertically centers when swapped with the map.
+The dividers on the DATA screen and in the parameter list are slim themed bars with a grip, lighter under the mouse and in the accent color while dragged, and the panels resize live as one is dragged. The bar under the HUD stays put at 4:3 and 16:9, where the HUD's shape sets it, and moves in Freeform.
 
 ---
 
@@ -297,13 +298,15 @@ The WPOverlay2 rendering pipeline with its MissionStyleEditor, `MissionSegmentiz
 - Custom SITL locations; Woodley default
 - SITL's download shows its progress: the file coming and its size, files and megabytes done, the speed and the time left, with Cancel; files already up to date aren't fetched again, and copies on disk are used offline
 - Larger fonts on Sats/HDOP labels with new VDOP readout
-- On the DATA map, drawn as translucent pills and discs, and nothing else on it: the 3D map's settings gear in the top-left corner; beside it along the top, while there is a mission, its progress (its waypoints on a track filled as far as the vehicle has come); the zoom down the whole right edge (+ and − in its rounded ends, the level, and a slider between, where the mouse wheel zooms too); the wind compass at its bottom left (a disc with the speed and a marker on the rim where it blows to, turned with the map); and the scale bar in the bottom-left corner
-- The gear opens the **2D Map Settings**: the legend of the vehicle's lines (Current Heading, Direction to WP, Target Heading, Ground Track, Turn Radius) with a box to hide each; the vehicle's icon, its line length and tooltip, and how other vehicles are drawn; the map's rotation, distance to home, track length, map access and cache folder; the overlays (airports, no-fly zones, ADS-B, TFRs); Double-click Fly to Here, Click on a waypoint to go there, the wind compass and the mission progress; and Propagation, each part in its own box. Config > Planner opens it, and the 3D map's, with **2D Map Settings** and **3D Map Settings**
-- Smooth dragging on the DATA map, and an autopan that glides after the vehicle instead of jumping every few seconds
+- On the DATA map, drawn as translucent pills and discs, and nothing else on it: the 3D map's settings gear in the top-left corner with the **Follow** button under it; beside it along the top, while there is a mission, its progress (its waypoints on a track filled as far as the vehicle has come); the zoom down the whole right edge (+ and − in its rounded ends, the level, and a slider between, where the mouse wheel zooms too); the wind compass at its bottom left (a disc with the speed and a marker on the rim where it blows to, turned with the map); and the scale bar in the bottom-left corner
+- **Follow** is lit while the map follows the vehicle: dragging the map to look around stops it, and a click on it brings the map back to the vehicle
+- The gear opens the **2D Map Settings**: the legend of the vehicle's lines (Current Heading, Direction to WP, Target Heading, Ground Track, Turn Radius) with a box to hide each; the vehicle's icon, its line length and tooltip, and how other vehicles are drawn; the map's rotation, distance to home, track length, map access and cache folder; the overlays (airports, no-fly zones, ADS-B, TFRs); Double-click Fly to Here, Click on a waypoint to go there, the wind compass, the mission progress and the coordinates of the vehicle's position; and Propagation, each part in its own box. Config > Planner opens it, and the 3D map's, with **2D Map Settings** and **3D Map Settings**
+- Under the DATA map, the **Live Data**, **Params** and **3D Map** tabs open one of them in the pane between the tabs and the map, and a click on the open tab closes it. At their right is the vehicle's position and height above home, in GEO, UTM or MGRS, remembered: a click on it switches, and its right-click menu has **Copy Location** and **Copy All** (the whole line)
+- **Live Data** is the MAVLink Inspector's and the Command Center's graph, a line per value chosen (**Choose Values…** at the start of its tools, **Command Center** at their right end), each line's minimum, maximum and mean in the legend, with Smooth, Best fit, Derivative, Points and Save Data As CSV
+- Smooth dragging on the DATA map, and a follow that glides after the vehicle instead of jumping every few seconds
 - The DATA map draws the vehicle's mission as soon as it changes (read, written, or another vehicle chosen)
 - Animated zoom on the maps: the mouse wheel, zoom slider, zoom box and zoom buttons ease to the new level, about the centre of the view
 - With several vehicles connected, the ones not selected are drawn at half opacity without their lines; the 2D map's settings (Other Vehicles) can show them solid or hide them
-- Clean pixel-perfect bottom-bar layout
 - Auto-pan on parameter button swap
 
 ---
