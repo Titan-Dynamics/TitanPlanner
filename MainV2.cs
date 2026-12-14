@@ -1282,6 +1282,9 @@ namespace MissionPlanner
             displayicons = icons;
 
             MainMenu.BackColor = displayicons.bgcolor;
+            // the frame's rows over the bar in its new color (PaintCaptionSeam)
+            if (IsHandleCreated && !MONO)
+                RedrawWindow(Handle, IntPtr.Zero, IntPtr.Zero, RDW_FRAME | RDW_INVALIDATE);
 
             MainMenu.BackgroundImage = displayicons.bg;
 
@@ -5349,6 +5352,75 @@ namespace MissionPlanner
             }
 
             base.WndProc(ref m);
+
+            // the frame painted: its rows over the menu bar painted again in the bar's color
+            if (m.Msg == WM_NCPAINT || m.Msg == WM_NCACTIVATE)
+                PaintCaptionSeam();
+        }
+
+        private const int WM_NCPAINT = 0x0085;
+        private const int WM_NCACTIVATE = 0x0086;
+        private const uint RDW_INVALIDATE = 0x0001, RDW_FRAME = 0x0400;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct RECT
+        {
+            public int Left, Top, Right, Bottom;
+        }
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetWindowDC(IntPtr hwnd);
+
+        [DllImport("user32.dll")]
+        private static extern int ReleaseDC(IntPtr hwnd, IntPtr dc);
+
+        [DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr hwnd, out RECT rect);
+
+        [DllImport("user32.dll")]
+        private static extern bool RedrawWindow(IntPtr hwnd, IntPtr rect, IntPtr region, uint flags);
+
+        /// <summary>
+        /// Windows stretches the window of a program that isn't DPI aware (this one) at a display scaling over 100%, and
+        /// the stretch takes in the row of the window's own frame just above the client, which Windows draws lighter
+        /// under the dark caption: a light line showed between the title bar and the menu bar. The frame's rows over the
+        /// client are painted in the menu bar's color after Windows paints the frame, so that line is the bar's.
+        /// </summary>
+        private void PaintCaptionSeam()
+        {
+            if (MONO || !IsHandleCreated || WindowState == FormWindowState.Minimized)
+                return;
+
+            try
+            {
+                RECT window;
+                if (!GetWindowRect(Handle, out window))
+                    return;
+
+                var client = PointToScreen(Point.Empty);
+                int x = client.X - window.Left, y = client.Y - window.Top;
+                // no frame over the client (full screen)
+                if (y < 2)
+                    return;
+
+                var dc = GetWindowDC(Handle);
+                if (dc == IntPtr.Zero)
+                    return;
+                try
+                {
+                    using (var g = Graphics.FromHdc(dc))
+                    using (var bar = new SolidBrush(MainMenu.BackColor))
+                        g.FillRectangle(bar, x, y - 2, ClientSize.Width, 2);
+                }
+                finally
+                {
+                    ReleaseDC(Handle, dc);
+                }
+            }
+            catch (Exception ex)
+            {
+                log.Debug(ex);
+            }
         }
 
         const int DBT_DEVTYP_PORT = 0x00000003;
