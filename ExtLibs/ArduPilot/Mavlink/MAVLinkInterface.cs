@@ -6179,7 +6179,16 @@ Mission Planner waits for 2 valid heartbeat packets before connecting
             return new FileStream(await GetLog(MAV.sysid, MAV.compid, no), FileMode.Open, FileAccess.ReadWrite);
         }
 
-        public async Task<string> GetLog(uint sysid, byte compid, ushort no)
+        public Task<string> GetLog(uint sysid, byte compid, ushort no)
+        {
+            return GetLog(sysid, compid, no, CancellationToken.None);
+        }
+
+        /// <summary>
+        /// Downloads a log into a temporary file and returns its name. Canceling stops the vehicle sending it
+        /// (LOG_REQUEST_END), deletes what came and throws OperationCanceledException.
+        /// </summary>
+        public async Task<string> GetLog(uint sysid, byte compid, ushort no, CancellationToken cancel)
         {
             var filename = Path.GetTempFileName();
             using (FileStream ms = new FileStream(filename, FileMode.Create, FileAccess.ReadWrite))
@@ -6206,6 +6215,27 @@ Mission Planner waits for 2 valid heartbeat packets before connecting
                 };
                 OnPacketReceived += handler;
 
+                void StopIfCanceled()
+                {
+                    if (!cancel.IsCancellationRequested)
+                        return;
+
+                    generatePacket(MAVLINK_MSG_ID.LOG_REQUEST_END, new mavlink_log_request_end_t((byte) sysid, compid),
+                        sysid, compid);
+                    giveComport = false;
+                    OnPacketReceived -= handler;
+                    ms.Dispose();
+                    try
+                    {
+                        File.Delete(filename);
+                    }
+                    catch
+                    {
+                    }
+
+                    cancel.ThrowIfCancellationRequested();
+                }
+
                 _OnPacketReceived.GetInvocationList().ForEach(a => log.Info(a.GetMethodInfo().ToJSON()));
                 
 
@@ -6227,6 +6257,8 @@ Mission Planner waits for 2 valid heartbeat packets before connecting
 
                 while (true)
                 {
+                    StopIfCanceled();
+
                     if (!(start.AddMilliseconds(3000) > DateTime.Now))
                     {
                         if (retrys > 0)
@@ -6309,6 +6341,8 @@ Mission Planner waits for 2 valid heartbeat packets before connecting
 
                 while (true && ((BaseStream != null && BaseStream.IsOpen) || logreadmode))
                 {
+                    StopIfCanceled();
+
                     if (totallength == ms.Length && set.Count >= ((totallength) / 90 + 1))
                     {
                         giveComport = false;
