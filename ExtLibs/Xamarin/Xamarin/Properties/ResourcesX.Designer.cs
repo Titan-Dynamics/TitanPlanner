@@ -323,16 +323,6 @@ namespace MissionPlanner.Properties {
         /// <summary>
         ///   Looks up a localized resource of type System.Byte[].
         /// </summary>
-        internal static byte[] bgdark {
-            get {
-                object obj = ResourceManager.GetObject("bgdark", resourceCulture);
-                return ((byte[])(obj));
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized resource of type System.Byte[].
-        /// </summary>
         internal static byte[] black_small {
             get {
                 object obj = ResourceManager.GetObject("black_small", resourceCulture);

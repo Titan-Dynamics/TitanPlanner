@@ -92,7 +92,7 @@
             // 
             // ConnectionControl
             // 
-            this.BackgroundImage = global::MissionPlanner.Properties.Resources.bgdark;
+            this.BackColor = System.Drawing.Color.FromArgb(32, 32, 32);
             this.Controls.Add(this.cmb_sysid);
             this.Controls.Add(this.linkLabel1);
             this.Controls.Add(this.cmb_Connection);

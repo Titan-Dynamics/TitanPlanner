@@ -71,6 +71,9 @@ namespace MissionPlanner
             public abstract Image disconnect { get; }
             public abstract Image bg { get; }
             public abstract Image wizard { get; }
+
+            /// <summary>The menu bar's color, under <see cref="bg"/> where there is one.</summary>
+            public virtual Color bgcolor => SystemColors.MenuBar;
         }
 
 
@@ -193,9 +196,12 @@ namespace MissionPlanner
                     if (File.Exists($"{running_directory}light_icon_background.png"))
                         return Image.FromFile($"{running_directory}light_icon_background.png");
                     else
-                        return global::MissionPlanner.Properties.Resources.bgdark;
+                        // a plain color (bgcolor)
+                        return null;
                 }
             }
+
+            public override Color bgcolor => Color.FromArgb(32, 32, 32);
 
             public override Image wizard
             {
@@ -1275,9 +1281,13 @@ namespace MissionPlanner
 
             displayicons = icons;
 
-            MainMenu.BackColor = SystemColors.MenuBar;
+            MainMenu.BackColor = displayicons.bgcolor;
 
             MainMenu.BackgroundImage = displayicons.bg;
+
+            // the connection's box on the bar in the bar's color
+            if (_connectionControl != null)
+                _connectionControl.BackColor = displayicons.bgcolor;
 
             // Use new unified icons with theme recoloring
             MenuFlightData.Image = ThemeManager.RecolorMenuIcon(Properties.Resources.icon_fly);
@@ -3748,9 +3758,16 @@ namespace MissionPlanner
             OnNextIdle(() =>
             {
                 Reveal();
+                // the FLY screen's saved splits again if the window laid it out again before showing it
+                FlightData?.ReapplySplitsIfResized();
 
                 if (_loadPlugins)
-                    OnNextIdle(LoadPlugins);
+                    OnNextIdle(() =>
+                    {
+                        LoadPlugins();
+                        // and if a plugin's controls did
+                        FlightData?.ReapplySplitsIfResized();
+                    });
             });
         }
 
@@ -5070,29 +5087,25 @@ namespace MissionPlanner
 
         private void CMB_baudrate_TextChanged(object sender, EventArgs e)
         {
-            if (!int.TryParse(_connectionControl.CMB_baudrate.Text, out comPortBaud))
+            // Text with no rate in it (empty while the box is filled at startup, or switching port types) leaves the
+            // rate as it was, without a message; a rate typed with other characters is cut down to its digits.
+            var text = _connectionControl.CMB_baudrate.Text ?? "";
+            var digits = new string(text.Where(char.IsDigit).ToArray());
+            int baud;
+            if (digits.Length == 0 || !int.TryParse(digits, out baud) || baud <= 0)
+                return;
+
+            if (digits != text)
             {
-                CustomMessageBox.Show(Strings.InvalidBaudRate, Strings.ERROR);
+                // raises this again with the digits alone
+                _connectionControl.CMB_baudrate.Text = digits;
                 return;
             }
 
-            var sb = new StringBuilder();
-            int baud = 0;
-            for (int i = 0; i < _connectionControl.CMB_baudrate.Text.Length; i++)
-                if (char.IsDigit(_connectionControl.CMB_baudrate.Text[i]))
-                {
-                    sb.Append(_connectionControl.CMB_baudrate.Text[i]);
-                    baud = baud * 10 + _connectionControl.CMB_baudrate.Text[i] - '0';
-                }
-
-            if (_connectionControl.CMB_baudrate.Text != sb.ToString())
-            {
-                _connectionControl.CMB_baudrate.Text = sb.ToString();
-            }
-
+            comPortBaud = baud;
             try
             {
-                if (baud > 0 && comPort.BaseStream.BaudRate != baud)
+                if (comPort.BaseStream.BaudRate != baud)
                     comPort.BaseStream.BaudRate = baud;
             }
             catch (Exception)
@@ -5402,16 +5415,15 @@ namespace MissionPlanner
                 {
                     try
                     {
+                        // the bar's color shows through, or its picture where the icon set has one
                         item.BackColor = Color.Transparent;
-                        item.BackgroundImage = displayicons.bg; //.BackColor = Color.Black;
+                        item.BackgroundImage = displayicons.bg;
                     }
                     catch
                     {
                     }
                 }
             }
-            //MainMenu.BackColor = Color.Black;
-            //MainMenu.BackgroundImage = MissionPlanner.Properties.Resources.bgdark;
         }
 
         private void fullScreenToolStripMenuItem_Click(object sender, EventArgs e)
