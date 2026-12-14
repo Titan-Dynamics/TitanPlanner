@@ -284,7 +284,15 @@ namespace MissionPlanner
             Thread = Thread.CurrentThread;
 
             System.Windows.Forms.Application.EnableVisualStyles();
-            XmlConfigurator.Configure(LogManager.GetRepository(Assembly.GetCallingAssembly()));
+            // the netstandard build of log4net (used on .NET) does not read the app config file by itself.
+            // On Android Program.Main runs on a thread the Xamarin host starts, so there is no entry
+            // assembly; configure from the repository as before there
+            var entryAssembly = Assembly.GetEntryAssembly();
+            if (!string.IsNullOrEmpty(entryAssembly?.Location))
+                XmlConfigurator.Configure(LogManager.GetRepository(Assembly.GetCallingAssembly()),
+                    new FileInfo(entryAssembly.Location + ".config"));
+            else
+                XmlConfigurator.Configure(LogManager.GetRepository(Assembly.GetCallingAssembly()));
             DataFolderMigration.StartBackgroundCopy();
             if (Environment.OSVersion.Platform == PlatformID.Unix)
             {
@@ -315,7 +323,7 @@ namespace MissionPlanner
 #endif
 
             ServicePointManager.DefaultConnectionLimit = 10;
-            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | SecurityProtocolType.Tls11 | SecurityProtocolType.Tls | SecurityProtocolType.Ssl3;
+            ServicePointManager.SecurityProtocol = SecurityProtocolType.Tls12 | SecurityProtocolType.Tls11 | SecurityProtocolType.Tls;
 
             System.Windows.Forms.Application.ThreadException += Application_ThreadException;
 

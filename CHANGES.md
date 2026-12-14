@@ -359,10 +359,7 @@ Behaviour that differs from upstream because the fork fixed it:
 - Distance traveled is counted as the aircraft's OSD counts it: the ground speed over time while armed, every 100 ms, ignoring speeds under 0.18 m/s
 - The EKF status window keeps working on long sessions instead of failing with a GDI+ error ([#31](https://github.com/Titan-Dynamics/TitanPlanner/issues/31))
 - SSH (terminal, SCP/SFTP log download, Solo tools) uses SSH.NET 2026, with current key exchanges and ciphers and the `ScpClient` security fixes (upstream PR [#3729](https://github.com/ArduPilot/MissionPlanner/pull/3729))
-- The Actions tab's **Parachute_Release** releases the parachute; upstream's Do_Parachute sends it as Disable, which turns the parachute off until a reboot (upstream PR [#3854](https://github.com/ArduPilot/MissionPlanner/pull/3854))
 - On Plane, the guided target's altitude on the map follows a **Set Alt** from the Actions tab
-- The Actions tab's commands send the reserved param3 as 0 (Preflight_Calibration still sets it); upstream sends 1, which an autopilot strict about reserved params refuses and Loiter_Unlim reads as a 1 m radius (upstream PR [#3853](https://github.com/ArduPilot/MissionPlanner/pull/3853))
-- The initial parameters calculator's after-flight advice matches the vehicle: on Copter 4.7 `PSC_D_ACC_P` / `PSC_D_ACC_I` at 0.1 / 0.2 × `MOT_THST_HOVER` (upstream gives the older gains' values, ten times too high), and the `Q_` names on QuadPlanes (upstream PR [#3829](https://github.com/ArduPilot/MissionPlanner/pull/3829))
 - ADS-B from adsb.lol works (it requires a User-Agent) and stays within its rate limit
 - Elevation (SRTM) lookups are thread-safe and never block the UI behind a slow load
 - The Full Parameter List opens without crashing, and Flight Modes populates its `RCx_OPTION` lists on load
@@ -423,7 +420,7 @@ Settings, logs, map tiles, offline maps, elevation data and caches live in `Prog
 
 # Upstream Base
 
-The fork tracks `upstream/master` and currently includes upstream as of 2026-10-25. Where the two conflict, the fork keeps its own UI (HUD layout, Actions tab, Motor Setup, Battery Monitor, Radio Calibration, themed tabs) and takes upstream's fixes. Upstream capabilities in this build that users may notice:
+The fork tracks `upstream/master` and currently includes upstream as of 2026-12-12. Where the two conflict, the fork keeps its own UI (HUD layout, Actions tab, Motor Setup, Battery Monitor, Radio Calibration, themed tabs) and takes upstream's fixes. Upstream capabilities in this build that users may notice:
 
 - 32-bit MAVLink system IDs everywhere (GCS id, vehicle lists, map markers)
 - Plugins can add actions to the Actions tab dropdown and draw on the HUD (`OnCustomPaint`)
@@ -442,3 +439,11 @@ The fork tracks `upstream/master` and currently includes upstream as of 2026-10-
 - tlog playback selects the vehicle rather than the recording GCS; the PLAN home box shows altitude in display units
 - COM port lists survive misbehaving Bluetooth drivers; signed driver for Pixhawk 6C
 - SkiaSharp 3 on the desktop and faster drawing on Linux/Mono; Altitude Angel is removed
+- PLAN: a tick column and **Verify WP Height** to set the ticked waypoints' altitudes from the terrain, and a **Fence Circle Around Home** map menu item
+- Long status messages sent in chunks show as one message
+- MAVLink cameras: custom camera settings from the gimbal video window, and their photos marked on the map
+- EKF status and position accuracy from `ESTIMATOR_STATUS` (PX4)
+- CoT output keeps sending after its window closes and marks its tracks stale on exit
+- Battery capacity and calibration boxes take '.' or ',' as the decimal separator; Copter 4.7 tuning names and IMAX scaling
+- Signing keys survive network changes; OpenDroneID never sends the operator ID's private key; vehicle text can't add links to message boxes
+- Pinch to zoom the map on touch screens; GDAL 3.12, IronPython 3.4.2, and plugins compiled with Roslyn only

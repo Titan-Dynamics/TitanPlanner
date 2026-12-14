@@ -43,7 +43,6 @@ using Flurl.Util;
 using Org.BouncyCastle.Bcpg;
 using log4net.Repository.Hierarchy;
 using System.Numerics;
-using System.Runtime.Remoting.Metadata.W3cXsd2001;
 using static MAVLink;
 using DroneCAN;
 
@@ -2449,6 +2448,10 @@ namespace MissionPlanner
 
             log.Info("stop WarningEngine");
             Warnings.WarningEngine.Stop();
+
+            log.Info("stop CoT output");
+            // its last messages mark each track stale, so TAK greys them out now, not when they expire
+            CotSender.Current?.Stop();
 
             log.Info("stop GStreamer");
             GCSViews.FlightData.StopHudGStreamer();

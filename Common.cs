@@ -106,7 +106,7 @@ namespace MissionPlanner
             }
 
             if (MAV.aptype == MAVLink.MAV_TYPE.FIXED_WING ||
-                MAV.aptype >= MAVLink.MAV_TYPE.VTOL_DUOROTOR && MAV.aptype <= MAVLink.MAV_TYPE.VTOL_RESERVED5)
+                MAV.aptype >= MAVLink.MAV_TYPE.VTOL_TAILSITTER_DUOROTOR && MAV.aptype <= MAVLink.MAV_TYPE.VTOL_RESERVED5)
             {
                 return new GMapMarkerPlane(
                     (long)MAV.sysid - 1,
@@ -393,7 +393,7 @@ namespace MissionPlanner
                 {
                     AutoSize = true,
                     Margin = new Padding(0, 0, 0, rowspacing),
-                    Text = linktext,
+                    Text = CustomMessageBox.LinkDisplayText(link, linktext),
                 };
                 linklbl.LinkClicked += (sender, args) =>
                 {

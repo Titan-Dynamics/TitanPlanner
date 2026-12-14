@@ -34,8 +34,10 @@ namespace MissionPlanner.Utilities
 
         public static PointLatLngAlt CurrentPosition = PointLatLngAlt.Zero;
 
-        static bool run = false;
+        static CancellationTokenSource stopSource = new CancellationTokenSource();
         static Thread thisthread;
+
+        readonly CancellationToken stopToken;
 
         /// <summary>
         /// The server to connect to for ADS-B data. If this is set to a URL, the API will be used, otherwise if it's an IP or hostname, a direct connection will be attempted.
@@ -112,6 +114,10 @@ namespace MissionPlanner.Utilities
 
         public adsb()
         {
+            if (stopSource.IsCancellationRequested)
+                stopSource = new CancellationTokenSource();
+            stopToken = stopSource.Token;
+
             thisthread = new Thread(TryConnect);
 
             thisthread.Name = "ADSB reader thread";
@@ -151,25 +157,19 @@ namespace MissionPlanner.Utilities
         public static void Stop()
         {
             log.Info("adsb stop");
-            run = false;
+            stopSource.Cancel();
 
-            if (thisthread != null)
-            {
-                try { 
-                    thisthread.Abort();
-                    thisthread.Join();
-                    thisthread = null;
-                } catch { }
-            }
+            var thread = thisthread;
+            thisthread = null;
+            if (thread != null && !thread.Join(5000))
+                log.Warn("adsb thread did not stop within 5 s");
 
             log.Info("adsb stopped");
         }
 
         void TryConnect()
         {
-            run = true;
-
-            while (run)
+            while (!stopToken.IsCancellationRequested)
             {
                 try
                 {
@@ -177,6 +177,7 @@ namespace MissionPlanner.Utilities
                     if (!String.IsNullOrEmpty(server) && !server.StartsWith("http", StringComparison.InvariantCultureIgnoreCase))
                     {
                         using (TcpClient cl = new TcpClient())
+                        using (stopToken.Register(cl.Close))
                         {
                             cl.Connect(server, serverport);
 
@@ -186,7 +187,11 @@ namespace MissionPlanner.Utilities
                         }
                     }
                 }
-                catch (Exception ex) { log.Error(ex); }
+                catch (Exception ex)
+                {
+                    if (!stopToken.IsCancellationRequested)
+                        log.Error(ex);
+                }
 
                 // HTTP API
                 try
@@ -200,14 +205,14 @@ namespace MissionPlanner.Utilities
                         var delay = interval;
                         var userAgent = (Settings.Instance.UserAgent ?? "TitanPlanner") + " (contact: " + API_CONTACT + ")";
 
-                        while (true)
+                        while (!stopToken.IsCancellationRequested)
                         {
                             // Store start time
                             var timer = Stopwatch.StartNew();
 
                             string formattedUrl = string.Format(CultureInfo.InvariantCulture, url, server, CurrentPosition.Lat, CurrentPosition.Lng, httpRequestRadius);
                             var t = Download.GetAsyncWithStatus(formattedUrl, userAgent, API_REQUEST_TIMEOUT);
-                            t.Wait();
+                            t.Wait(stopToken);
 
                             // Check for long running requests
                             if (timer.ElapsedMilliseconds > 5000)
@@ -298,10 +303,13 @@ namespace MissionPlanner.Utilities
                             var elapsed = timer.ElapsedMilliseconds;
                             if (elapsed < delay)
                             {
-                                Thread.Sleep(delay - (int)elapsed);
+                                stopToken.WaitHandle.WaitOne(delay - (int)elapsed);
                             }
                         }
                     }
+                }
+                catch (OperationCanceledException)
+                {
                 }
                 catch (Exception e)
                 {
@@ -312,6 +320,7 @@ namespace MissionPlanner.Utilities
                 try
                 {
                     using (TcpClient cl = new TcpClient())
+                    using (stopToken.Register(cl.Close))
                     {
                         var result = cl.BeginConnect(System.Net.IPAddress.Loopback, 30003, null, null);
                         result.AsyncWaitHandle.WaitOne(CONNECT_TIMEOUT_MILLISECONDS);
@@ -332,6 +341,7 @@ namespace MissionPlanner.Utilities
                 try
                 {
                     using (TcpClient cl = new TcpClient())
+                    using (stopToken.Register(cl.Close))
                     {
                         var result = cl.BeginConnect(System.Net.IPAddress.Loopback, 30002, null, null);
                         result.AsyncWaitHandle.WaitOne(CONNECT_TIMEOUT_MILLISECONDS);
@@ -353,6 +363,7 @@ namespace MissionPlanner.Utilities
                 try
                 {
                     using (TcpClient cl = new TcpClient())
+                    using (stopToken.Register(cl.Close))
                     {
                         var result = cl.BeginConnect(System.Net.IPAddress.Loopback, 31004, null, null);
                         result.AsyncWaitHandle.WaitOne(CONNECT_TIMEOUT_MILLISECONDS);
@@ -373,6 +384,7 @@ namespace MissionPlanner.Utilities
                 try
                 {
                     using (TcpClient cl = new TcpClient())
+                    using (stopToken.Register(cl.Close))
                     {
                         var result = cl.BeginConnect(System.Net.IPAddress.Loopback, 31001, null, null);
                         result.AsyncWaitHandle.WaitOne(CONNECT_TIMEOUT_MILLISECONDS);
@@ -394,6 +406,7 @@ namespace MissionPlanner.Utilities
                 try
                 {
                     using (TcpClient cl = new TcpClient())
+                    using (stopToken.Register(cl.Close))
                     {
                         var result = cl.BeginConnect(System.Net.IPAddress.Loopback, 47806, null, null);
                         result.AsyncWaitHandle.WaitOne(CONNECT_TIMEOUT_MILLISECONDS);
@@ -413,7 +426,7 @@ namespace MissionPlanner.Utilities
 
                 // cleanup any sockets that might be outstanding.
                 GC.Collect();
-                System.Threading.Thread.Sleep(2500);
+                stopToken.WaitHandle.WaitOne(2500);
             }
 
             log.Info("adsb thread exit");
@@ -928,7 +941,7 @@ namespace MissionPlanner.Utilities
 
             //st.ReadTimeout = 5000;
 
-            while (run)
+            while (!stopToken.IsCancellationRequested)
             {
                 int by = st1.ReadByte();
                 if (by == -1)

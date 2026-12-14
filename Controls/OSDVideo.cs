@@ -142,15 +142,6 @@ namespace MissionPlanner.Controls
                 return;
             }
 
-            try
-            {
-                if (th != null)
-                    th.Abort();
-            }
-            catch
-            {
-            }
-
             th = new System.Threading.Thread(delegate () { StartCapture(); });
             th.Name = "Video Thread";
             th.Start();
@@ -181,6 +172,26 @@ namespace MissionPlanner.Controls
         }
 
         private void StartCapture()
+        {
+            try
+            {
+                BuildCaptureGraph();
+            }
+            catch (Exception ex)
+            {
+                // runs on its own thread, where an unhandled exception closes Mission Planner
+                Console.WriteLine(ex);
+                try
+                {
+                    BeginInvoke((Action)(() => CustomMessageBox.Show("Can not play the video file: " + ex.Message, Strings.ERROR)));
+                }
+                catch
+                {
+                }
+            }
+        }
+
+        private void BuildCaptureGraph()
         {
             int hr;
 
@@ -630,15 +641,7 @@ namespace MissionPlanner.Controls
             catch
             {
             }
-            try
-            {
-                frame = framecount;
-                if (th != null)
-                    th.Abort();
-            }
-            catch
-            {
-            }
+            frame = framecount;
 
             try
             {
@@ -822,8 +825,6 @@ namespace MissionPlanner.Controls
             try
             {
                 flightdata.Clear();
-
-                th.Abort();
             }
             catch
             {
@@ -841,8 +842,6 @@ namespace MissionPlanner.Controls
             {
                 System.Threading.Thread.Sleep(500);
                 newManager.Close();
-
-                th.Abort();
             }
             catch
             {

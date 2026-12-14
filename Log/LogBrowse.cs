@@ -1524,7 +1524,7 @@ main()
                 {
                     try
                     {
-                        double value = double.Parse(item.items[col],
+                        double value = double.Parse(item.GetItem(col),
                             System.Globalization.CultureInfo.InvariantCulture);
 
                         if (dataModifier.IsValid())
@@ -3819,7 +3819,7 @@ main()
             {
                 double value = double.Parse(msg["Value"], CultureInfo.InvariantCulture);
                 double tmp;
-                double? default_value = has_defaults && double.TryParse(msg["Default"], out tmp) ? (double?)tmp : null;
+                double? default_value = has_defaults && double.TryParse(msg["Default"], NumberStyles.Float | NumberStyles.AllowThousands, CultureInfo.InvariantCulture, out tmp) ? (double?)tmp : null;
                 MAVLink.MAVLinkParam sourceItem = new MAVLink.MAVLinkParam(msg["Name"], value, MAVLink.MAV_PARAM_TYPE.REAL32, default_value);
 
                 // Lookup the next item in the target list
