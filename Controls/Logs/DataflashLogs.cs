@@ -212,6 +212,13 @@ namespace MissionPlanner.Controls.Logs
                 return;
             }
 
+            // ArduPilot answers nothing about its logs while armed: asking would only wait out the retries
+            if (MainV2.comPort.MAV.cs.armed)
+            {
+                SetStatus("Disarm the vehicle to list its logs.", StatusTone.Warning);
+                return;
+            }
+
             _entries = new List<MAVLink.mavlink_log_entry_t>();
             _list.SetItems(null);
             UpdateTitle();
