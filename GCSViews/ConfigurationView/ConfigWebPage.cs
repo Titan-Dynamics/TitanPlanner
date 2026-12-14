@@ -1,4 +1,5 @@
 using MissionPlanner.Controls;
+using Microsoft.Web.WebView2.Core;
 using Microsoft.Web.WebView2.WinForms;
 using System;
 using System.Drawing;
@@ -23,6 +24,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         private bool introduced;
         private bool navigated;
         private bool loading;
+        private bool reloadPending;
 
         protected ConfigWebPage()
         {
@@ -73,6 +75,21 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         {
         }
 
+        /// <summary>Runs just before each load of <see cref="Url"/>, with the browser ready (e.g. to map a folder).</summary>
+        protected virtual void BeforeNavigate(CoreWebView2 core)
+        {
+        }
+
+        /// <summary>Loads <see cref="Url"/> again (it changed): now, or once a load in progress ends.</summary>
+        protected void Reload()
+        {
+            navigated = false;
+            if (loading)
+                reloadPending = true;
+            else
+                Activate();
+        }
+
         public async void Activate()
         {
             if (navigated || loading)
@@ -101,6 +118,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                     webView.CoreWebView2.NavigationCompleted += NavigationCompleted;
                 }
 
+                BeforeNavigate(webView.CoreWebView2);
                 webView.CoreWebView2.Navigate(Url);
                 navigated = true;
             }
@@ -111,6 +129,14 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             finally
             {
                 loading = false;
+            }
+
+            // Url changed while it loaded
+            if (reloadPending)
+            {
+                reloadPending = false;
+                navigated = false;
+                Activate();
             }
         }
 

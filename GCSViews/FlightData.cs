@@ -2308,10 +2308,17 @@ namespace MissionPlanner.GCSViews
             }
         }
 
-        // View Log: the UAV Log Viewer website in a window of its own
+        // View Log: pick a log, then the UAV Log Viewer website, in a window of its own, opens it
         private void BUT_logbrowse_Click(object sender, EventArgs e)
         {
-            LogViewerWindow.ShowWindow();
+            using (OpenFileDialog ofd = new OpenFileDialog())
+            {
+                ofd.Title = "View Log";
+                ofd.Filter = "Logs (*.bin, *.tlog)|*.bin;*.tlog|All files (*.*)|*.*";
+                ofd.InitialDirectory = tlogdir;
+                if (ofd.ShowDialog() == DialogResult.OK && ofd.FileName != "")
+                    LogViewerWindow.ShowLog(ofd.FileName);
+            }
         }
 
         // Review Log [Legacy]: the log browser View Log used to open
