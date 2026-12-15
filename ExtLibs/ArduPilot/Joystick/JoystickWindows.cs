@@ -203,7 +203,11 @@ namespace MissionPlanner.Joystick
 
         internal new static IList<DeviceInstance> getDevices()
         {
-            return new DirectInput().GetDevices(DeviceClass.GameControl, DeviceEnumerationFlags.AttachedOnly);
+            // listed every second while the joystick page is open: let each DirectInput go
+            using (var directInput = new DirectInput())
+            {
+                return directInput.GetDevices(DeviceClass.GameControl, DeviceEnumerationFlags.AttachedOnly);
+            }
         }
         internal static SharpDX.DirectInput.Joystick getJoyStickByNameInternal(string name)
         {
