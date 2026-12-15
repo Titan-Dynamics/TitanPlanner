@@ -22,7 +22,7 @@ namespace MissionPlanner.Controls
     /// </summary>
     public class LogViewerWindow : Form
     {
-        private const string ViewerUrl = "https://mohammadadib.github.io/UAVLogViewer/";
+        private const string ViewerUrl = "https://titan-dynamics.github.io/UAVLogViewer/";
 
         // a name no real site has (.example is reserved), for the folder of the log shown
         private const string LogsHost = "logs.titanplanner.example";
