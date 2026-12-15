@@ -141,7 +141,7 @@ namespace MissionPlanner.Controls
     }
 
     /// <summary>
-    /// A wired game controller drawn as line art in one color, as the toolbar's GPS icon is.
+    /// A wired game controller drawn filled in one color, as the toolbar's GPS icon is.
     /// </summary>
     public static class JoystickIcon
     {
@@ -176,63 +176,77 @@ namespace MissionPlanner.Controls
             }
         }
 
-        // the outline's width, and the cable's
+        // the outline's left half, in a controller 100 wide and 65.5 tall, from the middle of its top round to the
+        // middle of its bottom (the right half is its mirror): a gamepad's shoulders, its grips and the arch between them
+        private static readonly PointF[] LeftHalf =
+        {
+            new PointF(42, 5.8f), new PointF(34, 1.7f), new PointF(26, 0), new PointF(18, 1.4f), new PointF(11, 5.8f),
+            new PointF(5.6f, 13.1f), new PointF(2.8f, 22.9f), new PointF(0.9f, 32.8f), new PointF(0, 44),
+            new PointF(1.6f, 55.7f), new PointF(5, 62.2f), new PointF(11, 65.5f), new PointF(18, 64.1f),
+            new PointF(26, 58.8f), new PointF(32, 52.7f), new PointF(38, 47.4f), new PointF(44, 45.8f),
+        };
+
+        // the controller in the icon's 100 by 100 box: across it, at its bottom, under the cable
+        private const float Left = 2, Top = 35, Scale = 0.96f;
+
+        // the cable's width, and the plus's
         private const float Stroke = 6;
+
+        // the buttons, smaller than a gamepad's so that four stay apart at the toolbar's size
+        private const float ButtonSize = 7;
+
+        private static PointF At(float x, float y)
+        {
+            return new PointF(Left + x * Scale, Top + y * Scale);
+        }
 
         private static void Draw(Graphics g, Color color)
         {
+            var outline = new List<PointF> { At(50, 7.5f) };
+            foreach (var point in LeftHalf)
+                outline.Add(At(point.X, point.Y));
+            outline.Add(At(50, 45.8f));
+            for (var i = LeftHalf.Length - 1; i >= 0; i--)
+                outline.Add(At(100 - LeftHalf[i].X, LeftHalf[i].Y));
+
             using (var brush = new SolidBrush(color))
             using (var pen = new Pen(color, Stroke) { StartCap = LineCap.Round, EndCap = LineCap.Round })
             {
-                // the outline: the body filled, then its inside cleared, a stroke's width in
-                using (var body = Body(0))
+                // the body, filled, as the GPS's satellite is
+                using (var body = new GraphicsPath())
+                {
+                    body.AddClosedCurve(outline.ToArray(), 0.5f);
                     g.FillPath(brush, body);
+                }
 
-                var compositing = g.CompositingMode;
-                g.CompositingMode = CompositingMode.SourceCopy;
-                using (var clear = new SolidBrush(Color.Transparent))
-                using (var inside = Body(Stroke))
-                    g.FillPath(clear, inside);
-                g.CompositingMode = compositing;
-
-                // the cable out of the top, from a little strain relief
-                g.FillRectangle(brush, 44, 31, 12, 9);
+                // the cable, out of the middle of the top
+                var start = At(50, 12);
+                var end = new PointF(68, 5);
                 using (var cable = new GraphicsPath())
                 {
-                    cable.AddBezier(50, 33, 50, 18, 68, 22, 68, 8);
+                    cable.AddBezier(start, new PointF(start.X, 22), new PointF(end.X, 20), end);
                     g.DrawPath(pen, cable);
                 }
 
-                // the d-pad on the left
-                g.FillRectangle(brush, 16, 54.5f, 20, 6);
-                g.FillRectangle(brush, 23, 47.5f, 6, 20);
+                // the plus on the left and four buttons on the right, cut out of it
+                var compositing = g.CompositingMode;
+                g.CompositingMode = CompositingMode.SourceCopy;
+                using (var clear = new SolidBrush(Color.Transparent))
+                using (var clearPen = new Pen(Color.Transparent, Stroke * Scale)
+                           { StartCap = LineCap.Round, EndCap = LineCap.Round })
+                {
+                    // 23.5 across, round-ended
+                    var arm = (23.5f - Stroke) / 2;
+                    g.DrawLine(clearPen, At(25 - arm, 24.3f), At(25 + arm, 24.3f));
+                    g.DrawLine(clearPen, At(25, 24.3f - arm), At(25, 24.3f + arm));
 
-                // two buttons on the right
-                g.FillEllipse(brush, 64, 49, 11, 11);
-                g.FillEllipse(brush, 74, 58, 11, 11);
+                    var radius = ButtonSize * Scale / 2;
+                    foreach (var button in new[] { At(74, 15.5f), At(65.3f, 24.3f), At(82.7f, 24.3f), At(74, 33.1f) })
+                        g.FillEllipse(clear, button.X - radius, button.Y - radius, radius * 2, radius * 2);
+                }
+
+                g.CompositingMode = compositing;
             }
-        }
-
-        /// <summary>
-        /// The controller's shape, inset by the given amount: a rounded bar across, and a grip under each end.
-        /// </summary>
-        private static GraphicsPath Body(float inset)
-        {
-            var path = new GraphicsPath(FillMode.Winding);
-
-            // the bar across
-            var bar = RectangleF.FromLTRB(2 + inset, 37 + inset, 98 - inset, 77 - inset);
-            var radius = Math.Max(1, 20 - inset);
-            path.AddArc(bar.Left, bar.Top, radius * 2, radius * 2, 180, 90);
-            path.AddArc(bar.Right - radius * 2, bar.Top, radius * 2, radius * 2, 270, 90);
-            path.AddArc(bar.Right - radius * 2, bar.Bottom - radius * 2, radius * 2, radius * 2, 0, 90);
-            path.AddArc(bar.Left, bar.Bottom - radius * 2, radius * 2, radius * 2, 90, 90);
-            path.CloseFigure();
-
-            // the grips
-            path.AddEllipse(RectangleF.FromLTRB(2 + inset, 56 + inset, 42 - inset, 97 - inset));
-            path.AddEllipse(RectangleF.FromLTRB(58 + inset, 56 + inset, 98 - inset, 97 - inset));
-            return path;
         }
     }
 }
