@@ -4390,6 +4390,8 @@ namespace MissionPlanner
                     }
 
                     var joy = JoystickBase.Create(() => MainV2.comPort);
+                    // the type given, not the one last saved for
+                    joy.LoadConfig(JoystickBase.ConfigTypeFor(MainV2.comPort.MAV.cs.firmware), cmds["joy"]);
 
                     if (joy.start(cmds["joy"]))
                     {
@@ -4975,7 +4977,7 @@ namespace MissionPlanner
         [KeyboardShortcut(Keys.Control | Keys.J, "Open the joystick setup")]
         private void ShortcutJoystick()
         {
-            new JoystickSetup().ShowUserControl();
+            JoystickSetup.Open();
         }
 
         public void changelanguage(CultureInfo ci)

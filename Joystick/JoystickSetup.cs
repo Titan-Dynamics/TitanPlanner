@@ -39,6 +39,34 @@ namespace MissionPlanner.Joystick
         private static readonly FieldInfo[] OverrideFields = Enumerable.Range(1, 18)
             .Select(channel => typeof(CurrentState).GetField("rcoverridech" + channel)).ToArray();
 
+        // the window open, if any: there is only ever one, as each edits MainV2.joystick
+        private static Form openWindow;
+
+        /// <summary>
+        /// Opens the joystick window, or brings the one open to the front.
+        /// </summary>
+        public static void Open()
+        {
+            var open = openWindow;
+            if (open != null && !open.IsDisposed)
+            {
+                if (open.WindowState == FormWindowState.Minimized)
+                    open.WindowState = FormWindowState.Normal;
+                open.Activate();
+                open.BringToFront();
+                return;
+            }
+
+            var form = new JoystickSetup().ShowUserControl(false);
+            openWindow = form;
+            form.FormClosed += (s, e) =>
+            {
+                if (openWindow == form)
+                    openWindow = null;
+            };
+            form.Show();
+        }
+
         public JoystickSetup()
         {
             InitializeComponent();
@@ -186,8 +214,8 @@ namespace MissionPlanner.Joystick
             {
                 listing = false;
                 ResumeLayout();
-                CustomMessageBox.Show("Error geting joystick list: do you have the directx redist installed?");
-                this.Close();
+                CustomMessageBox.Show("Error getting joystick list: do you have the directx redist installed?");
+                BeginInvoke((Action)(() => FindForm()?.Close()));
                 return;
             }
 
@@ -199,16 +227,29 @@ namespace MissionPlanner.Joystick
                 CMB_joysticks.SelectedIndex = 0;
             listing = false;
 
-            try
+            // the enabled joystick's options, else the ones saved
+            if (MainV2.joystick != null && MainV2.joystick.enabled)
             {
-                if (Settings.Instance.ContainsKey("joy_elevons"))
-                    CHK_elevons.Checked = bool.Parse(Settings.Instance["joy_elevons"].ToString());
+                CHK_elevons.Checked = MainV2.joystick.elevons;
+                chk_manualcontrol.Checked = MainV2.joystick.manual_control;
             }
-            catch
+            else
             {
+                CHK_elevons.Checked = Settings.Instance.GetBoolean("joy_elevons", false);
+                chk_manualcontrol.Checked = Settings.Instance.GetBoolean("joy_manual_control", false);
             }
 
-            label14.Text += " " + MainV2.comPort.MAV.cs.firmware.ToString();
+            // which vehicle type's configuration to edit
+            vehicleBox = new ComboBox { DropDownStyle = ComboBoxStyle.DropDownList };
+            vehicleBox.SelectedIndexChanged += vehicleBox_SelectedIndexChanged;
+            vehicleTip = new ToolTip();
+            vehicleTip.SetToolTip(vehicleBox,
+                "The vehicle type whose configuration for this joystick is shown, used and saved: each joystick has one " +
+                "for each type.\nThe connected vehicle's type while one is connected, and kept while the joystick is " +
+                "enabled; with neither, choose any to edit it.\nA type marked (new) has none saved yet: it starts from " +
+                "the configuration shown, and Save keeps it as that type's.");
+            Controls.Add(vehicleBox);
+            lastVehicle = JoystickBase.VehicleConfigType(MainV2.comPort);
 
             // how often the joystick is read and sent, for every joystick, taking effect at once
             rateLabel = new Label { AutoSize = true, Text = "Send Rate (Hz)" };
@@ -252,9 +293,8 @@ namespace MissionPlanner.Joystick
             buttonsGroup.Controls.Add(buttonsInfo);
             buttonsGroup.Controls.AddRange(buttonsHeadings);
 
-            // the joystick and the configuration the page edits, then the rows that show them
+            // the joystick and the configuration the page edits, and the rows that show them
             OpenJoystick();
-            BuildChannelRows();
 
             Controls.AddRange(new Control[] { inputsGroup, channelsGroup, buttonsGroup });
 
@@ -268,9 +308,155 @@ namespace MissionPlanner.Joystick
                 BUT_enable.Text = "Disable";
 
             startup = false;
+            dirty = false;
             fineTimer = JoystickBase.FineTimer();
             timer1.Interval = RefreshInterval;
             timer1.Start();
+        }
+
+        // the vehicle type of the configuration the page edits, and its tip
+        private ComboBox vehicleBox;
+        private ToolTip vehicleTip;
+
+        // refilling the vehicle box, which moves its selection on the way
+        private bool choosingVehicle;
+
+        // the connected vehicle's configuration type when last looked (null with none), and a switch to it under way
+        private string lastVehicle;
+        private bool switching;
+
+        // the configuration has changes Save hasn't written
+        private bool dirty;
+
+        private class VehicleChoice
+        {
+            public string Type;
+            public string Text;
+            public override string ToString() => Text;
+        }
+
+        /// <summary>
+        /// The vehicle types in the box, (new) for those with no configuration saved for the joystick, the one the page
+        /// edits chosen; it can be changed while no vehicle is connected and the joystick isn't enabled.
+        /// </summary>
+        private void ShowVehicleBox()
+        {
+            var joy = MainV2.joystick;
+            var device = joy?.ConfigDevice ?? CMB_joysticks.Text;
+
+            choosingVehicle = true;
+            vehicleBox.BeginUpdate();
+            vehicleBox.Items.Clear();
+            foreach (var type in JoystickBase.ConfigTypes)
+            {
+                var saved = JoystickBase.ConfigSaved(type, device) || JoystickBase.ConfigSaved(type, "");
+                vehicleBox.Items.Add(new VehicleChoice
+                {
+                    Type = type,
+                    Text = JoystickBase.ConfigTypeName(type) + (saved ? "" : " (new)")
+                });
+            }
+
+            vehicleBox.SelectedIndex = Math.Max(0, Array.IndexOf(JoystickBase.ConfigTypes, joy?.ConfigType ?? ""));
+            vehicleBox.EndUpdate();
+            choosingVehicle = false;
+
+            vehicleBox.Enabled = joy != null && !joy.enabled && JoystickBase.VehicleConfigType(MainV2.comPort) == null;
+
+            // as wide as its longest choice
+            vehicleBox.Width = vehicleBox.Items.Cast<object>()
+                .Max(item => TextRenderer.MeasureText(item.ToString(), vehicleBox.Font).Width) + 28;
+        }
+
+        private void vehicleBox_SelectedIndexChanged(object sender, EventArgs e)
+        {
+            if (startup || choosingVehicle || !(vehicleBox.SelectedItem is VehicleChoice choice))
+                return;
+
+            var joy = MainV2.joystick;
+            if (joy == null || joy.enabled || choice.Type == joy.ConfigType)
+                return;
+
+            if (!ConfirmLeave(true))
+            {
+                // staying on the one shown
+                ShowVehicleBox();
+                return;
+            }
+
+            // a type with none saved starts from what is shown
+            SwitchConfig(choice.Type, true);
+        }
+
+        /// <summary>
+        /// With changes unsaved, asks whether to save them first; false if the user cancels (when they can).
+        /// </summary>
+        private bool ConfirmLeave(bool cancellable)
+        {
+            var joy = MainV2.joystick;
+            if (!dirty || joy == null)
+                return true;
+
+            var answer = (int)CustomMessageBox.Show(
+                "Save the changes to the " + JoystickBase.ConfigTypeName(joy.ConfigType) + " configuration for " +
+                (string.IsNullOrEmpty(joy.ConfigDevice) ? "this joystick" : joy.ConfigDevice) + "?",
+                "Joystick configuration",
+                cancellable ? MessageBoxButtons.YesNoCancel : MessageBoxButtons.YesNo);
+            if (answer == (int)DialogResult.Cancel)
+                return false;
+
+            if (answer == (int)DialogResult.Yes)
+                SaveConfig();
+            dirty = false;
+            return true;
+        }
+
+        /// <summary>
+        /// The page on another vehicle type's configuration for the joystick chosen.
+        /// </summary>
+        private void SwitchConfig(string type, bool keepIfUnsaved)
+        {
+            SuspendLayout();
+            CancelDetection();
+            MainV2.joystick.LoadConfig(type, MainV2.joystick.ConfigDevice, keepIfUnsaved);
+            dirty = false;
+            BuildChannelRows();
+            BuildButtonRows();
+            ThemeManager.ApplyThemeTo(channelsGroup);
+            ThemeManager.ApplyThemeTo(buttonsGroup);
+            ResumeLayout(true);
+            LayoutPage();
+        }
+
+        /// <summary>
+        /// As a vehicle connects, the page goes to its type's configuration (unless the joystick is enabled, when it
+        /// keeps the one it runs on); as it disconnects, the type can be chosen again.
+        /// </summary>
+        private void FollowVehicle()
+        {
+            var vehicle = JoystickBase.VehicleConfigType(MainV2.comPort);
+            if (vehicle == lastVehicle || switching)
+                return;
+
+            switching = true;
+            try
+            {
+                lastVehicle = vehicle;
+                var joy = MainV2.joystick;
+                if (vehicle != null && joy != null && !joy.enabled && joy.ConfigType != vehicle)
+                {
+                    ConfirmLeave(false);
+                    SwitchConfig(vehicle, false);
+                }
+                else
+                {
+                    ShowVehicleBox();
+                }
+            }
+            finally
+            {
+                switching = false;
+            }
         }
 
         // the page shows the joystick as often as it is sent
@@ -293,8 +479,10 @@ namespace MissionPlanner.Joystick
                 x = button.Right + 6;
             }
 
+            ShowVehicleBox();
             label14.AutoSize = true;
             label14.Location = new Point(x + 6, CenterTop(label14));
+            vehicleBox.Location = new Point(label14.Right + 4, CenterTop(vehicleBox));
 
             ArrangeInputs();
             foreach (var group in new[] { inputsGroup, channelsGroup, buttonsGroup })
@@ -312,7 +500,7 @@ namespace MissionPlanner.Joystick
                 (CHK_elevons, 12), (chk_manualcontrol, 12), (rateLabel, 4), (rateBox, 0)
             };
             var optionsWidth = options.Sum(option => option.Control.Width + option.Gap);
-            var right = Math.Max(buttonsGroup.Right, label14.Right + 24 + optionsWidth);
+            var right = Math.Max(buttonsGroup.Right, vehicleBox.Right + 24 + optionsWidth);
             var optionX = right - optionsWidth;
             foreach (var option in options)
             {
@@ -351,33 +539,47 @@ namespace MissionPlanner.Joystick
                 OpenConfigJoystick();
 
             BuildInputRows();
+            BuildChannelRows();
             BuildButtonRows();
         }
 
         /// <summary>
-        /// The configuration the page edits while the joystick isn't enabled: the vehicle's, from its files, on the
-        /// joystick chosen above.
+        /// The configuration the page edits while the joystick isn't enabled: the one for the joystick chosen above and
+        /// the connected vehicle's type (else the type chosen, at first the one saved last), loaded when the page opens
+        /// or another joystick is chosen and kept through Enable and Disable, so what the page shows is what is used and
+        /// saved.
         /// </summary>
         private void OpenConfigJoystick()
         {
-            try
+            var joy = MainV2.joystick;
+            var device = CMB_joysticks.Text;
+            if (joy == null)
             {
-                MainV2.joystick?.UnAcquireJoyStick();
+                joy = JoystickBase.Create(() => MainV2.comPort);
+                joy.LoadConfig(JoystickBase.DefaultConfigType(MainV2.comPort, device), device);
+                dirty = false;
+                MainV2.joystick = joy;
             }
-            catch
+            else
             {
-            }
+                try
+                {
+                    joy.UnAcquireJoyStick();
+                }
+                catch
+                {
+                }
 
-            var joy = JoystickBase.Create(() => MainV2.comPort);
-            for (int a = 1; a <= MaxChannels; a++)
-            {
-                var config = joy.getChannel(a);
-                joy.setChannel(a, config.axis, config.reverse, config.expo);
+                if (joy.ConfigDevice != device)
+                {
+                    joy.LoadConfig(JoystickBase.VehicleConfigType(MainV2.comPort) ?? joy.ConfigType, device);
+                    dirty = false;
+                }
             }
 
             joy.elevons = CHK_elevons.Checked;
             joy.manual_control = chk_manualcontrol.Checked;
-            joy.name = CMB_joysticks.Text;
+            joy.name = device;
             try
             {
                 joy.AcquireJoystick(joy.name);
@@ -386,8 +588,6 @@ namespace MissionPlanner.Joystick
             {
                 // not plugged in: it still holds the configuration
             }
-
-            MainV2.joystick = joy;
         }
 
         private void CloseReader()
@@ -502,6 +702,14 @@ namespace MissionPlanner.Joystick
         {
             channelsGroup.SuspendLayout();
 
+            foreach (var row in channelRows)
+            {
+                channelsGroup.Controls.Remove(row);
+                row.Dispose();
+            }
+
+            channelRows.Clear();
+
             var y = 20 + label8.PreferredHeight + 4;
             var axes = Enum.GetValues(typeof(joystickaxis));
             for (int a = 1; a <= MaxChannels; a++)
@@ -521,14 +729,23 @@ namespace MissionPlanner.Joystick
                 };
 
                 ax.Detect = () => DetectAxis(ax);
-                ax.Reverse = () => MainV2.joystick?.setReverse(ax.ChannelNo, ax.ReverseValue);
-                ax.SetAxis = () => MainV2.joystick?.setAxis(ax.ChannelNo,
-                    (joystickaxis)Enum.Parse(typeof(joystickaxis), ax.ChannelValue));
+                ax.Reverse = () =>
+                {
+                    MainV2.joystick?.setReverse(ax.ChannelNo, ax.ReverseValue);
+                    dirty = true;
+                };
+                ax.SetAxis = () =>
+                {
+                    MainV2.joystick?.setAxis(ax.ChannelNo,
+                        (joystickaxis)Enum.Parse(typeof(joystickaxis), ax.ChannelValue));
+                    dirty = true;
+                };
                 ax.Expo = () =>
                 {
                     if (int.TryParse(ax.ExpoValue, out int expoValue))
                     {
                         MainV2.joystick?.setExpo(ax.ChannelNo, expoValue);
+                        dirty = true;
                     }
                 };
 
@@ -622,7 +839,10 @@ namespace MissionPlanner.Joystick
             if (row.Number.SelectedItem == null)
                 row.Number.Text = "-1";
             row.Number.SelectedItemChanged += (s, e) =>
+            {
                 MainV2.joystick?.changeButton(index, int.Parse(row.Number.Text));
+                dirty = true;
+            };
 
             row.Detect = new MyButton
             {
@@ -803,6 +1023,7 @@ namespace MissionPlanner.Joystick
 
         private void timer1_Tick(object sender, EventArgs e)
         {
+            FollowVehicle();
             ReadJoystick();
             ShowChannels();
         }
@@ -902,34 +1123,24 @@ namespace MissionPlanner.Joystick
         {
             if (MainV2.joystick == null || MainV2.joystick.enabled == false)
             {
-                try
-                {
-                    if (MainV2.joystick != null)
-                        MainV2.joystick.UnAcquireJoyStick();
-                }
-                catch
-                {
-                }
-
-                // all config is loaded from the xmls
-                var joy = JoystickBase.Create(() => MainV2.comPort);
+                // the configuration the page shows, edits included, not the files again
+                if (MainV2.joystick == null)
+                    OpenConfigJoystick();
+                var joy = MainV2.joystick;
 
                 joy.elevons = CHK_elevons.Checked;
+                joy.manual_control = chk_manualcontrol.Checked;
 
                 //show error message if a joystick is not connected when Enable is clicked
                 if (!joy.start(CMB_joysticks.Text))
                 {
                     CustomMessageBox.Show("Please Connect a Joystick", "No Joystick");
-                    joy.Dispose();
                     // the page's own again, to edit
                     OpenConfigJoystick();
                     return;
                 }
 
                 Settings.Instance["joystick_name"] = CMB_joysticks.Text;
-
-                MainV2.joystick = joy;
-                MainV2.joystick.enabled = true;
 
                 BUT_enable.Text = "Disable";
             }
@@ -939,13 +1150,12 @@ namespace MissionPlanner.Joystick
 
                 MainV2.joystick.clearRCOverride();
 
-                MainV2.joystick = null;
-
+                // the page goes on editing the same configuration, on the joystick it has
                 BUT_enable.Text = "Enable";
-
-                // the page keeps a configuration to edit
-                OpenConfigJoystick();
             }
+
+            // the type can be chosen only while it isn't enabled
+            ShowVehicleBox();
         }
 
         private void BUT_save_Click(object sender, EventArgs e)
@@ -955,9 +1165,33 @@ namespace MissionPlanner.Joystick
                 CustomMessageBox.Show("Please select a joystick");
                 return;
             }
-            MainV2.joystick.saveconfig();
 
+            SaveConfig();
+            ShowVehicleBox();
+        }
+
+        /// <summary>
+        /// Writes the configuration to its vehicle type's files for its joystick, and the page's options.
+        /// </summary>
+        private void SaveConfig()
+        {
+            try
+            {
+                MainV2.joystick.saveconfig();
+            }
+            catch (Exception ex)
+            {
+                CustomMessageBox.Show("Couldn't save the joystick configuration: " + ex.Message, "Joystick configuration");
+                return;
+            }
+
+            dirty = false;
             Settings.Instance["joy_elevons"] = CHK_elevons.Checked.ToString();
+            Settings.Instance["joy_manual_control"] = chk_manualcontrol.Checked.ToString();
+
+            // the page opens on this joystick next time
+            if (!string.IsNullOrEmpty(MainV2.joystick.ConfigDevice))
+                Settings.Instance["joystick_name"] = MainV2.joystick.ConfigDevice;
         }
 
         private void CMB_joysticks_Click(object sender, EventArgs e)
@@ -997,9 +1231,14 @@ namespace MissionPlanner.Joystick
 
         private void JoystickChosen()
         {
+            var joy = MainV2.joystick;
+            if (joy != null && !joy.enabled && joy.ConfigDevice != CMB_joysticks.Text)
+                ConfirmLeave(false);
+
             SuspendLayout();
             OpenJoystick();
             ThemeManager.ApplyThemeTo(inputsGroup);
+            ThemeManager.ApplyThemeTo(channelsGroup);
             ThemeManager.ApplyThemeTo(buttonsGroup);
             ResumeLayout(true);
             LayoutPage();
@@ -1012,11 +1251,15 @@ namespace MissionPlanner.Joystick
             config.function =
                 (buttonfunction)Enum.Parse(typeof(buttonfunction), ((Control)sender).Text);
             MainV2.joystick.setButton(num, config);
+            dirty = true;
         }
 
         void but_settings_Click(object sender, EventArgs e)
         {
             var cmb = ((Control)sender).Tag as ChoiceBox;
+
+            // the dialogs change the button's settings
+            dirty = true;
 
             switch ((buttonfunction)Enum.Parse(typeof(buttonfunction), cmb.SelectedItem.ToString()))
             {
@@ -1062,12 +1305,16 @@ namespace MissionPlanner.Joystick
                 return;
             }
             MainV2.joystick.elevons = CHK_elevons.Checked;
+            if (!startup)
+                dirty = true;
         }
 
         private void chk_manualcontrol_CheckedChanged(object sender, EventArgs e)
         {
             if (MainV2.joystick != null)
                 MainV2.joystick.manual_control = chk_manualcontrol.Checked;
+            if (!startup)
+                dirty = true;
         }
 
         public void Deactivate()
@@ -1078,6 +1325,11 @@ namespace MissionPlanner.Joystick
         private void ClosePage()
         {
             timer1.Stop();
+
+            // closed with changes unsaved (asked once: it is closed twice)
+            if (!startup)
+                ConfirmLeave(false);
+
             fineTimer?.Dispose();
             fineTimer = null;
             detection = null;
@@ -1096,8 +1348,9 @@ namespace MissionPlanner.Joystick
             sfd.Filter = "Joystick config files (*.joycfg)|*.joycfg|All files (*.*)|*.*";
             if (sfd.ShowDialog() == DialogResult.OK)
             {
-                MainV2.joystick.saveconfig();
+                SaveConfig();
                 MainV2.joystick.ExportConfig(sfd.FileName);
+                ShowVehicleBox();
             }
         }
 
@@ -1109,14 +1362,19 @@ namespace MissionPlanner.Joystick
                 ofd.Filter = "Joystick config files (*.joycfg)|*.joycfg|All files (*.*)|*.*";
                 if (ofd.ShowDialog() == DialogResult.OK)
                 {
-                    MainV2.joystick.ImportConfig(ofd.FileName);
-                    MainV2.joystick.loadconfig();
-                    CustomMessageBox.Show("Please reopen joystick for changes to take effect");
-                    this.BeginInvoke((Action)delegate ()
+                    try
                     {
-                        this.Close();
-                        ((Form)this.Parent).Close();
-                    });
+                        MainV2.joystick.ImportConfig(ofd.FileName);
+                    }
+                    catch (Exception ex)
+                    {
+                        CustomMessageBox.Show("Couldn't import the joystick configuration: " + ex.Message,
+                            "Import Joystick Config");
+                        return;
+                    }
+
+                    // the imported configuration for the type shown
+                    SwitchConfig(MainV2.joystick.ConfigType, false);
                 }
             }
         }

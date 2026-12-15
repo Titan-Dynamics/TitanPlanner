@@ -75,25 +75,9 @@ namespace MissionPlanner.Joystick
             if (currentInterface() == null)
                 return;
 
-            if (Interface.MAV.cs.firmware == Firmwares.ArduPlane)
-            {
-                loadconfig("joystickbuttons" + Interface.MAV.cs.firmware + ".xml",
-                    "joystickaxis" + Interface.MAV.cs.firmware + ".xml");
-            }
-            else if (Interface.MAV.cs.firmware == Firmwares.ArduCopter2)
-            {
-                loadconfig("joystickbuttons" + Interface.MAV.cs.firmware + ".xml",
-                    "joystickaxis" + Interface.MAV.cs.firmware + ".xml");
-            }
-            else if (Interface.MAV.cs.firmware == Firmwares.ArduRover)
-            {
-                loadconfig("joystickbuttons" + Interface.MAV.cs.firmware + ".xml",
-                    "joystickaxis" + Interface.MAV.cs.firmware + ".xml");
-            }
-            else
-            {
-                loadconfig();
-            }
+            // the joystick last enabled, for the vehicle connected (else the configuration saved last)
+            var device = Settings.Instance["joystick_name"] ?? "";
+            LoadConfig(DefaultConfigType(Interface, device), device);
 
             _LostAction = new Action(delegate
             {
@@ -104,78 +88,281 @@ namespace MissionPlanner.Joystick
             });
         }
 
-        public void loadconfig(string joystickconfigbuttonin = "joystickbuttons.xml",
-            string joystickconfigaxisin = "joystickaxis.xml")
-        {
-            log.Info("Loading joystick config files " + joystickconfigbuttonin + " " + joystickconfigaxisin);
+        // A configuration belongs to a vehicle type and a joystick: "joystickaxis" + type + "-" + joystick + ".xml" and
+        // its "joystickbuttons" twin. Files without the joystick are from before, one per type, and are read for a
+        // joystick that has none of its own.
 
-            // save for later
-            if (File.Exists(joystickconfigaxisin))
+        /// <summary>
+        /// The vehicle types with a configuration of their own, and "" for every other.
+        /// </summary>
+        public static readonly string[] ConfigTypes =
+        {
+            Firmwares.ArduPlane.ToString(), Firmwares.ArduCopter2.ToString(), Firmwares.ArduRover.ToString(), ""
+        };
+
+        // the vehicle type last saved for, used while no vehicle is connected
+        private const string ConfigTypeSetting = "joystick_config_type";
+
+        /// <summary>
+        /// The vehicle type this configuration is for (one of ConfigTypes) and the joystick it is for: what it was
+        /// loaded as and what Save writes.
+        /// </summary>
+        public string ConfigType { get; private set; } = "";
+
+        public string ConfigDevice { get; private set; } = "";
+
+        /// <summary>
+        /// A vehicle type's name for people.
+        /// </summary>
+        public static string ConfigTypeName(string type)
+        {
+            if (type == Firmwares.ArduPlane.ToString())
+                return "Plane";
+            if (type == Firmwares.ArduCopter2.ToString())
+                return "Copter";
+            if (type == Firmwares.ArduRover.ToString())
+                return "Rover";
+            return "Other vehicles";
+        }
+
+        public static string ConfigTypeFor(Firmwares firmware)
+        {
+            var type = firmware.ToString();
+            return ConfigTypes.Contains(type) ? type : "";
+        }
+
+        /// <summary>
+        /// The connected vehicle's configuration type, or null with none connected (a vehicle's type reads Copter until
+        /// one is).
+        /// </summary>
+        public static string VehicleConfigType(MAVLinkInterface mav)
+        {
+            // and its heartbeat heard, which gives its type
+            if (mav?.BaseStream == null || !mav.BaseStream.IsOpen || mav.MAV.aptype == MAVLink.MAV_TYPE.GENERIC)
+                return null;
+            return ConfigTypeFor(mav.MAV.cs.firmware);
+        }
+
+        /// <summary>
+        /// The type to start with on a joystick: the connected vehicle's, else the type last saved for, else the type of
+        /// the joystick's configuration saved last.
+        /// </summary>
+        public static string DefaultConfigType(MAVLinkInterface mav, string device)
+        {
+            var type = VehicleConfigType(mav) ?? Settings.Instance[ConfigTypeSetting];
+            if (type != null && ConfigTypes.Contains(type))
+                return type;
+            return NewestSaved(device)?.Type ?? "";
+        }
+
+        /// <summary>
+        /// A joystick's name as it is put in a file name.
+        /// </summary>
+        public static string ConfigFileDevice(string device)
+        {
+            if (string.IsNullOrEmpty(device))
+                return "";
+            var invalid = Path.GetInvalidFileNameChars();
+            return new string(device.Trim().Select(c => invalid.Contains(c) ? '_' : c).ToArray());
+        }
+
+        /// <summary>
+        /// A configuration's file name, for a vehicle type and a joystick ("" for the files from before, one per type).
+        /// </summary>
+        public static string ConfigFileName(string kind, string type, string device)
+        {
+            var name = ConfigFileDevice(device);
+            return kind + type + (name == "" ? "" : "-" + name) + ".xml";
+        }
+
+        private static string ConfigFile(string kind, string type, string device)
+        {
+            return Path.Combine(Settings.GetUserDataDirectory(), ConfigFileName(kind, type, device));
+        }
+
+        /// <summary>
+        /// Whether a vehicle type has a configuration saved for this joystick.
+        /// </summary>
+        public static bool ConfigSaved(string type, string device)
+        {
+            return File.Exists(ConfigFile("joystickaxis", type, device)) ||
+                   File.Exists(ConfigFile("joystickbuttons", type, device));
+        }
+
+        /// <summary>
+        /// A configuration file's vehicle type and joystick, from its name (the joystick as ConfigFileDevice puts it);
+        /// null if it isn't one.
+        /// </summary>
+        public static (string Type, string Device)? ParseConfigFileName(string kind, string fileName)
+        {
+            if (!fileName.StartsWith(kind, StringComparison.OrdinalIgnoreCase) ||
+                !fileName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase))
+                return null;
+
+            var rest = fileName.Substring(kind.Length, fileName.Length - kind.Length - ".xml".Length);
+            var dash = rest.IndexOf('-');
+            var type = dash < 0 ? rest : rest.Substring(0, dash);
+            var device = dash < 0 ? "" : rest.Substring(dash + 1);
+            if (!ConfigTypes.Contains(type))
+                return null;
+            return (type, device);
+        }
+
+        /// <summary>
+        /// The configuration saved last that a joystick can start from: its own, or one from before (of any type).
+        /// </summary>
+        private static (string Type, string Device)? NewestSaved(string device)
+        {
+            try
             {
-                this.joystickconfigbutton = joystickconfigbuttonin;
-                this.joystickconfigaxis = joystickconfigaxisin;
+                var name = ConfigFileDevice(device);
+                return Directory.GetFiles(Settings.GetUserDataDirectory(), "joystickaxis*.xml")
+                    .Select(file => (File: file, Config: ParseConfigFileName("joystickaxis", Path.GetFileName(file))))
+                    .Where(found => found.Config != null && (found.Config.Value.Device == "" ||
+                                                             found.Config.Value.Device == name))
+                    .OrderByDescending(found => File.GetLastWriteTimeUtc(found.File))
+                    .Select(found => found.Config)
+                    .FirstOrDefault();
             }
-            else
+            catch (Exception ex)
             {
-                this.joystickconfigbutton = Settings.GetUserDataDirectory() + joystickconfigbuttonin;
-                this.joystickconfigaxis = Settings.GetUserDataDirectory() + joystickconfigaxisin;
+                log.Error(ex);
+                return null;
             }
-            
-            // load config
-            if (File.Exists(this.joystickconfigbutton) && File.Exists(this.joystickconfigaxis))
+        }
+
+        /// <summary>
+        /// Loads a vehicle type's configuration for a joystick, which Save then writes. With none saved for that pair it
+        /// reads the type's from before, else (keepIfUnsaved) keeps what it holds, so it can be saved as that type's, or
+        /// else starts from the joystick's configuration saved last.
+        /// </summary>
+        public void LoadConfig(string type, string device, bool keepIfUnsaved = false)
+        {
+            type = ConfigTypes.Contains(type) ? type : "";
+            device = device ?? "";
+
+            (string Type, string Device)? source = null;
+            if (ConfigSaved(type, device))
+                source = (type, device);
+            else if (ConfigSaved(type, ""))
+                source = (type, "");
+            else if (!keepIfUnsaved)
+                source = NewestSaved(device);
+
+            ConfigType = type;
+            ConfigDevice = device;
+            joystickconfigbutton = ConfigFile("joystickbuttons", type, device);
+            joystickconfigaxis = ConfigFile("joystickaxis", type, device);
+
+            if (source == null)
+            {
+                if (!keepIfUnsaved)
+                    ResetConfig();
+                log.Info("Joystick config for " + ConfigTypeName(type) + " on " + device + ": none saved");
+                return;
+            }
+
+            var buttons = ConfigFile("joystickbuttons", source.Value.Type, source.Value.Device);
+            var axes = ConfigFile("joystickaxis", source.Value.Type, source.Value.Device);
+            log.Info("Loading joystick config for " + ConfigTypeName(type) + " on " + device + " from " + buttons + " " +
+                     axes);
+
+            ResetConfig();
+
+            if (File.Exists(buttons))
             {
                 try
                 {
                     System.Xml.Serialization.XmlSerializer reader =
                         new System.Xml.Serialization.XmlSerializer(typeof (JoyButton[]), new Type[] {typeof (JoyButton)});
 
-                    using (StreamReader sr = new StreamReader(this.joystickconfigbutton))
+                    using (StreamReader sr = new StreamReader(buttons))
                     {
                         JoyButtons = (JoyButton[]) reader.Deserialize(sr);
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
+                    log.Error("Joystick button config unreadable: " + buttons, ex);
                 }
+            }
 
+            if (File.Exists(axes))
+            {
                 try
                 {
                     System.Xml.Serialization.XmlSerializer reader =
                         new System.Xml.Serialization.XmlSerializer(typeof (JoyChannel[]),
                             new Type[] {typeof (JoyChannel)});
 
-                    using (StreamReader sr = new StreamReader(this.joystickconfigaxis))
+                    using (StreamReader sr = new StreamReader(axes))
                     {
                         JoyChannels = (JoyChannel[]) reader.Deserialize(sr);
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
+                    log.Error("Joystick axis config unreadable: " + axes, ex);
                 }
             }
 
+            // as many as the page and the loop index, whatever the file held
+            if (JoyButtons == null || JoyButtons.Length < 128)
+            {
+                var have = JoyButtons?.Length ?? 0;
+                Array.Resize(ref JoyButtons, 128);
+                for (int a = have; a < JoyButtons.Length; a++)
+                    JoyButtons[a].buttonno = -1;
+            }
+
+            if (JoyChannels == null)
+                JoyChannels = new JoyChannel[20];
             Array.Resize(ref JoyChannels, 20);
+        }
+
+        // nothing assigned
+        private void ResetConfig()
+        {
+            JoyChannels = new JoyChannel[20];
+            JoyButtons = new JoyButton[128];
+            for (int a = 0; a < JoyButtons.Length; a++)
+                JoyButtons[a].buttonno = -1;
+        }
+
+        /// <summary>
+        /// Loads this configuration again from its files.
+        /// </summary>
+        public void loadconfig()
+        {
+            LoadConfig(ConfigType, ConfigDevice);
         }
 
         public void saveconfig()
         {
             log.Info("Saving joystick config files " + joystickconfigbutton + " " + joystickconfigaxis);
 
-            // save config
-            System.Xml.Serialization.XmlSerializer writer =
-                new System.Xml.Serialization.XmlSerializer(typeof (JoyButton[]), new Type[] {typeof (JoyButton)});
+            WriteConfig(joystickconfigbutton,
+                new System.Xml.Serialization.XmlSerializer(typeof (JoyButton[]), new Type[] {typeof (JoyButton)}),
+                JoyButtons);
+            WriteConfig(joystickconfigaxis,
+                new System.Xml.Serialization.XmlSerializer(typeof (JoyChannel[]), new Type[] {typeof (JoyChannel)}),
+                JoyChannels);
 
-            using (StreamWriter sw = new StreamWriter(joystickconfigbutton))
+            // opened with no vehicle connected, the page starts with this type
+            Settings.Instance[ConfigTypeSetting] = ConfigType;
+        }
+
+        // written beside the file first, so a write cut short leaves the saved configuration as it was
+        private static void WriteConfig(string file, System.Xml.Serialization.XmlSerializer writer, object config)
+        {
+            var temp = file + ".tmp";
+            using (StreamWriter sw = new StreamWriter(temp))
             {
-                writer.Serialize(sw, JoyButtons);
+                writer.Serialize(sw, config);
             }
 
-            writer = new System.Xml.Serialization.XmlSerializer(typeof (JoyChannel[]), new Type[] {typeof (JoyChannel)});
-
-            using (StreamWriter sw = new StreamWriter(joystickconfigaxis))
-            {
-                writer.Serialize(sw, JoyChannels);
-            }
+            File.Copy(temp, file, true);
+            File.Delete(temp);
         }
 
         protected JoyChannel[] JoyChannels = new JoyChannel[20]; // we are base 1
@@ -1060,8 +1247,22 @@ namespace MissionPlanner.Joystick
             return reading.WaitAsync(timeout);
         }
 
+        private Thread loopThread;
+
         public virtual bool start(string name)
         {
+            // started again after a stop: the last loop ends before another reads the joystick
+            var last = loopThread;
+            if (last != null && last.IsAlive && last != Thread.CurrentThread)
+            {
+                enabled = false;
+                last.Join(1000);
+            }
+
+            // the configuration for this joystick, if it holds another's
+            if (ConfigDevice != (name ?? ""))
+                LoadConfig(ConfigType, name);
+
             this.name = name;
 
             if (AcquireJoystick(name) == false)
@@ -1077,6 +1278,7 @@ namespace MissionPlanner.Joystick
                 Priority = System.Threading.ThreadPriority.AboveNormal,
                 IsBackground = true
             };
+            loopThread = t11;
             t11.Start();
 
             return true;
@@ -1473,6 +1675,28 @@ namespace MissionPlanner.Joystick
                     {
                         string outputPath = Path.Combine(userDataDir, entry.Name);
                         entry.ExtractToFile(outputPath, true);
+                    }
+                }
+
+                // An export from Mission Planner (or from before configurations were kept per joystick) has one per
+                // vehicle type. The joystick's own configuration would be read before it, so the import replaces that
+                // too, unless the archive has the joystick's own.
+                if (string.IsNullOrEmpty(ConfigDevice))
+                    return;
+
+                var names = new HashSet<string>(archive.Entries.Select(entry => entry.Name),
+                    StringComparer.OrdinalIgnoreCase);
+                foreach (var entry in archive.Entries)
+                {
+                    foreach (var kind in new[] { "joystickbuttons", "joystickaxis" })
+                    {
+                        var config = ParseConfigFileName(kind, entry.Name);
+                        if (config == null || config.Value.Device != "")
+                            continue;
+
+                        var own = ConfigFileName(kind, config.Value.Type, ConfigDevice);
+                        if (!names.Contains(own))
+                            entry.ExtractToFile(Path.Combine(userDataDir, own), true);
                     }
                 }
             }

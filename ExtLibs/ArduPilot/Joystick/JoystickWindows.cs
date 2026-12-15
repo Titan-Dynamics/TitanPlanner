@@ -95,6 +95,18 @@ namespace MissionPlanner.Joystick
 
         public override bool AcquireJoystick(string name)
         {
+            // acquired again (started after being opened to edit, or another joystick chosen): the last one let go
+            var previous = joystick;
+            joystick = null;
+            try
+            {
+                previous?.Unacquire();
+                previous?.Dispose();
+            }
+            catch
+            {
+            }
+
             joystick = getJoyStickByNameInternal(name);
 
             return Acquire();

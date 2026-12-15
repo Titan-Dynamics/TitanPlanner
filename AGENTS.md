@@ -256,6 +256,7 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   its page runs, as at the default 15.6 ms no wait is short enough for more than about 64 Hz. `Joystick/JoystickSetup`
   builds the whole page in Load (its timer only shows live values) and its rows choose with `ChoiceBox`, which makes a
   ComboBox only while open: a ComboBox per row (a native window holding every item) took seconds to create.
+  A configuration belongs to a vehicle type and a joystick (`JoystickBase.LoadConfig`, files `joystickaxis<type>-<joystick>.xml` and `joystickbuttons...`, `ConfigFileName`); upstream's one per type (`joystickaxisArduPlane.xml`, no joystick) is read for a joystick without its own and never written, so a Mission Planner data folder still works. A vehicle reads Copter until its heartbeat, so the type is the connected vehicle's (`VehicleConfigType`), else the one last saved for (`joystick_config_type`). `JoystickSetup.Open` keeps one window, and the page edits the same `MainV2.joystick` through Enable and Disable (`start` loads only for another joystick). The naming has tests in `MissionPlannerTests/ArduPilot/JoystickConfigFileTests.cs`.
 - **Multiple aircraft.** `Utilities/VehicleParamLoader` downloads the parameters of a link's other autopilots over
   MAVFTP after the connect, one at a time (`VehicleParamQueue`), never the selected one (the connect's or the switch's
   to load, so a cancel or Ctrl holds), off while `Suspend()` is held for commands and when the Planner setting
