@@ -2294,16 +2294,24 @@ namespace MissionPlanner.GCSViews
             }
         }
 
-        // View Log: pick a log, then the UAV Log Viewer website, in a window of its own, opens it
+        // the folder View Log last opened a log from, kept between runs
+        private const string ViewLogFolderSetting = "FlightData_ViewLogFolder";
+
+        // View Log: pick a log, then the UAV Log Viewer website, in a window of its own, opens it. The picker opens in the
+        // folder the last log came from (the log folder until there is one, or if that folder has gone)
         private void BUT_logbrowse_Click(object sender, EventArgs e)
         {
             using (OpenFileDialog ofd = new OpenFileDialog())
             {
                 ofd.Title = "View Log";
                 ofd.Filter = "Logs (*.bin, *.tlog)|*.bin;*.tlog|All files (*.*)|*.*";
-                ofd.InitialDirectory = tlogdir;
+                var last = Settings.Instance[ViewLogFolderSetting];
+                ofd.InitialDirectory = !string.IsNullOrEmpty(last) && Directory.Exists(last) ? last : tlogdir;
                 if (ofd.ShowDialog() == DialogResult.OK && ofd.FileName != "")
+                {
+                    Settings.Instance[ViewLogFolderSetting] = Path.GetDirectoryName(ofd.FileName);
                     LogViewerWindow.ShowLog(ofd.FileName);
+                }
             }
         }
 
