@@ -3,10 +3,8 @@ using MissionPlanner.Utilities;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
-using System.IO;
 using System.Linq;
 using System.Reflection;
-using System.Threading.Tasks;
 using System.Windows.Forms;
 
 
@@ -41,8 +39,9 @@ namespace MissionPlanner.Joystick
         private static readonly FieldInfo[] OverrideFields = Enumerable.Range(1, 18)
             .Select(channel => typeof(CurrentState).GetField("rcoverridech" + channel)).ToArray();
 
-        // the window open, if any: there is only ever one, as each edits MainV2.joystick
+        // the window open, if any, and its page: there is only ever one, as each edits MainV2.joystick
         private static Form openWindow;
+        private static JoystickSetup openPage;
 
         /// <summary>
         /// Opens the joystick window, or brings the one open to the front.
@@ -59,14 +58,92 @@ namespace MissionPlanner.Joystick
                 return;
             }
 
-            var form = new JoystickSetup().ShowUserControl(false);
+            var page = new JoystickSetup();
+            var form = page.ShowUserControl(false);
             openWindow = form;
+            openPage = page;
             form.FormClosed += (s, e) =>
             {
                 if (openWindow == form)
+                {
                     openWindow = null;
+                    openPage = null;
+                }
             };
             form.Show();
+        }
+
+        /// <summary>
+        /// Enables the joystick, or disables it if it is enabled, as the window's Enable button does (through the window
+        /// while it is open). Without the window: the joystick last used if it is plugged in, else the first, with its
+        /// configuration for the connected vehicle's type (else the one last saved) and the options saved.
+        /// </summary>
+        public static void ToggleEnabled()
+        {
+            var page = openPage;
+            if (page != null && !page.IsDisposed && !page.startup)
+            {
+                page.BUT_enable_Click(page, EventArgs.Empty);
+                return;
+            }
+
+            var joy = MainV2.joystick;
+            if (joy != null && joy.enabled)
+            {
+                joy.enabled = false;
+                joy.clearRCOverride();
+                try
+                {
+                    joy.UnAcquireJoyStick();
+                }
+                catch
+                {
+                }
+
+                MainV2.joystick = null;
+                return;
+            }
+
+            IList<string> devices;
+            try
+            {
+                devices = JoystickBase.getDevices();
+            }
+            catch
+            {
+                devices = new List<string>();
+            }
+
+            var saved = Settings.Instance["joystick_name"];
+            var device = !string.IsNullOrEmpty(saved) && devices.Contains(saved) ? saved : devices.FirstOrDefault();
+            if (device == null)
+            {
+                CustomMessageBox.Show("Please Connect a Joystick", "No Joystick");
+                return;
+            }
+
+            // one that stopped on its own (unplugged) keeps the configuration it ran on, for the same joystick and type
+            var type = JoystickBase.VehicleConfigType(MainV2.comPort);
+            if (joy == null)
+            {
+                joy = JoystickBase.Create(() => MainV2.comPort);
+                joy.elevons = Settings.Instance.GetBoolean("joy_elevons", false);
+                joy.manual_control = Settings.Instance.GetBoolean("joy_manual_control", false);
+                type = type ?? JoystickBase.DefaultConfigType(MainV2.comPort, device);
+            }
+
+            type = type ?? joy.ConfigType;
+            if (joy.ConfigDevice != device || joy.ConfigType != type)
+                joy.LoadConfig(type, device);
+
+            if (!joy.start(device))
+            {
+                CustomMessageBox.Show("Please Connect a Joystick", "No Joystick");
+                return;
+            }
+
+            Settings.Instance["joystick_name"] = device;
+            MainV2.joystick = joy;
         }
 
         public JoystickSetup()
@@ -106,20 +183,8 @@ namespace MissionPlanner.Joystick
         // refilling the joystick list, which moves its selection on the way
         private bool listing;
 
-        // The joysticks are listed when a device is plugged in or out (Windows' device notifications, through MainV2, or
-        // /dev/input changing on Linux): once the notifications settle, and again a little later, as DirectInput can list
-        // a joystick a moment after its device arrives. Each listing runs on another thread (DirectInput can take a while)
-        // and is handed to DevicesListed.
-        private const int ListSettleMs = 500;
-        private const int ListAgainMs = 2500;
-        private System.Windows.Forms.Timer listSettle;
-        private System.Windows.Forms.Timer listAgain;
-        private FileSystemWatcher inputWatch;
+        // the joysticks plugged in, as JoystickDevices lists them while the page is open
         private bool watching;
-
-        // a listing under way, and another asked for meanwhile
-        private bool listingDevices;
-        private bool listWanted;
 
         // what the last listing found
         private List<string> devicesListed = new List<string>();
@@ -1191,24 +1256,12 @@ namespace MissionPlanner.Joystick
         }
 
         /// <summary>
-        /// Lists the joysticks as devices are plugged in or out, until the page closes.
+        /// Follows the joysticks JoystickDevices lists as devices are plugged in or out, until the page closes.
         /// </summary>
         private void StartDeviceWatch()
         {
             watching = true;
 
-            listSettle = new System.Windows.Forms.Timer { Interval = ListSettleMs };
-            listSettle.Tick += (s, e) =>
-            {
-                listSettle.Stop();
-                ListDevices();
-            };
-            listAgain = new System.Windows.Forms.Timer { Interval = ListAgainMs };
-            listAgain.Tick += (s, e) =>
-            {
-                listAgain.Stop();
-                ListDevices();
-            };
             pendingRetry = new System.Windows.Forms.Timer { Interval = 500 };
             pendingRetry.Tick += (s, e) =>
             {
@@ -1216,136 +1269,32 @@ namespace MissionPlanner.Joystick
                 ShowPendingDevices();
             };
 
-            if (MainV2.instance != null)
-                MainV2.instance.DeviceChanged += MainV2_DeviceChanged;
-
-            // Linux has no device notifications: its joysticks come and go in /dev/input/by-id
-            if (JoystickBase.pid == PlatformID.Unix && Directory.Exists("/dev/input"))
-            {
-                try
-                {
-                    inputWatch = new FileSystemWatcher("/dev/input")
-                    {
-                        IncludeSubdirectories = true,
-                        NotifyFilter = NotifyFilters.FileName | NotifyFilters.DirectoryName
-                    };
-                    FileSystemEventHandler changed = (s, e) => DevicesMayHaveChangedFromAnyThread();
-                    inputWatch.Created += changed;
-                    inputWatch.Deleted += changed;
-                    inputWatch.Renamed += (s, e) => DevicesMayHaveChangedFromAnyThread();
-                    inputWatch.EnableRaisingEvents = true;
-                }
-                catch
-                {
-                    inputWatch?.Dispose();
-                    inputWatch = null;
-                }
-            }
+            JoystickDevices.Listed += JoystickDevices_Listed;
         }
 
         private void StopDeviceWatch()
         {
             watching = false;
+            JoystickDevices.Listed -= JoystickDevices_Listed;
 
-            if (MainV2.instance != null)
-                MainV2.instance.DeviceChanged -= MainV2_DeviceChanged;
-
-            inputWatch?.Dispose();
-            inputWatch = null;
-
-            foreach (var timer in new[] { listSettle, listAgain, pendingRetry })
-                timer?.Dispose();
-            listSettle = listAgain = pendingRetry = null;
+            pendingRetry?.Dispose();
+            pendingRetry = null;
             pendingDevices = null;
         }
 
-        private void MainV2_DeviceChanged(MainV2.WM_DEVICECHANGE_enum cause)
+        private void JoystickDevices_Listed(IList<string> devices)
         {
-            // arrival and removal come for USB devices (what MainV2 registers for), and the device tree changing for any
-            // device, Bluetooth controllers among them
-            if (cause == MainV2.WM_DEVICECHANGE_enum.DBT_DEVICEARRIVAL ||
-                cause == MainV2.WM_DEVICECHANGE_enum.DBT_DEVICEREMOVECOMPLETE ||
-                cause == MainV2.WM_DEVICECHANGE_enum.DBT_DEVNODES_CHANGED)
-                DevicesMayHaveChanged();
-        }
-
-        private void DevicesMayHaveChangedFromAnyThread()
-        {
-            try
-            {
-                if (IsHandleCreated && !IsDisposed)
-                    BeginInvoke((Action)DevicesMayHaveChanged);
-            }
-            catch (InvalidOperationException)
-            {
-                // closed meanwhile
-            }
+            if (watching)
+                DevicesListed(devices);
         }
 
         /// <summary>
-        /// A device was plugged in or out: the joysticks listed once the notifications settle, and again a little later.
+        /// A device may have come or gone without a notification: the joysticks listed again shortly.
         /// </summary>
         private void DevicesMayHaveChanged()
         {
-            if (!watching)
-                return;
-
-            listSettle.Stop();
-            listSettle.Start();
-            listAgain.Stop();
-            listAgain.Start();
-        }
-
-        /// <summary>
-        /// Lists the joysticks on another thread and hands them to DevicesListed; asked again while it runs, it lists
-        /// again after.
-        /// </summary>
-        private void ListDevices()
-        {
-            if (!watching)
-                return;
-
-            if (listingDevices)
-            {
-                listWanted = true;
-                return;
-            }
-
-            listingDevices = true;
-            Task.Run(() =>
-            {
-                IList<string> devices = null;
-                try
-                {
-                    devices = JoystickBase.getDevices();
-                }
-                catch
-                {
-                }
-
-                try
-                {
-                    BeginInvoke((Action)(() =>
-                    {
-                        listingDevices = false;
-                        if (!watching)
-                            return;
-
-                        if (devices != null)
-                            DevicesListed(devices);
-
-                        if (listWanted)
-                        {
-                            listWanted = false;
-                            ListDevices();
-                        }
-                    }));
-                }
-                catch (InvalidOperationException)
-                {
-                    // closed meanwhile
-                }
-            });
+            if (watching)
+                JoystickDevices.Changed();
         }
 
         private void ShowPendingDevices()
@@ -1523,7 +1472,7 @@ namespace MissionPlanner.Joystick
         {
             // looked for again, in case a device came without a notification
             reopenTries = MaxReopenTries;
-            ListDevices();
+            JoystickDevices.Refresh();
         }
 
         private void CMB_joysticks_SelectedIndexChanged(object sender, EventArgs e)

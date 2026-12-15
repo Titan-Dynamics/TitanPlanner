@@ -170,7 +170,7 @@ namespace MissionPlanner
             // toolStripVehicleState
             //
             this.toolStripVehicleState.BackColor = System.Drawing.Color.Transparent;
-            this.toolStripVehicleState.Margin = new System.Windows.Forms.Padding(8, 0, 0, 0);
+            this.toolStripVehicleState.Margin = new System.Windows.Forms.Padding(3, 0, 0, 0);
             this.toolStripVehicleState.Name = "toolStripVehicleState";
             this.toolStripVehicleState.Size = new System.Drawing.Size(200, 32);
             // 

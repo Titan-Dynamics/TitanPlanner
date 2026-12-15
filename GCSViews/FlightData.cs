@@ -1050,8 +1050,6 @@ namespace MissionPlanner.GCSViews
             // the imagery's attribution drawn by the overlay, clear of the position, not in blue under it by the map
             gMapControl1.ShowCopyright = false;
             gMapControl1.OverlayPanel = _mapOverlay;
-            // the joystick's Disable button, while a joystick drives the vehicle, under the settings and Follow buttons
-            but_disablejoystick.Location = new Point(8, 84);
             TRK_zoom.Visible = false;
             Zoomlevel.Visible = false;
             label1.Visible = false;
@@ -2148,18 +2146,6 @@ namespace MissionPlanner.GCSViews
             var form = new LogDownloadMavLink();
 
             form.Show();
-        }
-
-        private void but_disablejoystick_Click(object sender, EventArgs e)
-        {
-            if (MainV2.joystick != null && MainV2.joystick.enabled)
-            {
-                MainV2.joystick.enabled = false;
-
-                MainV2.joystick.clearRCOverride();
-
-                but_disablejoystick.Visible = false;
-            }
         }
 
         private void BUT_edit_selected_Click(object sender, EventArgs e)
@@ -5225,12 +5211,6 @@ namespace MissionPlanner.GCSViews
                          tracklast.AddSeconds(Settings.Instance.GetDouble("FD_MapUpdateDelay", 0.3)) < DateTime.Now) ||
                         tracklast.AddSeconds(2) < DateTime.Now)
                     {
-                        // show disable joystick button
-                        if (MainV2.joystick != null && MainV2.joystick.enabled)
-                        {
-                            this.BeginInvoke((MethodInvoker) delegate { but_disablejoystick.Visible = true; });
-                        }
-
                         if (MainV2.comPort.MAV.cs.Location != PointLatLngAlt.Zero)
                         {
                             adsb.CurrentPosition = MainV2.comPort.MAV.cs.Location;

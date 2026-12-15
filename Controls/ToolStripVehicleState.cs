@@ -24,7 +24,7 @@ namespace MissionPlanner.Controls
         private PictureBox _gpsIcon;
         private Label _gpsSatsLabel;
         private Label _gpsDopLabel;
-        private GpsStatusPopup _gpsPopup;
+        private ToolbarIconMenu _gpsMenu;
         private string _lastMode = "";
         private bool _lastArmedState = false;
         private bool _lastConnectionState = false;
@@ -131,6 +131,17 @@ namespace MissionPlanner.Controls
         }
 
         private void ParentMenuStrip_Resize(object sender, EventArgs e)
+        {
+            if (!this.Visible || _parentMenuStrip == null)
+                return;
+
+            AdjustWidthToAvailableSpace();
+        }
+
+        /// <summary>
+        /// Fits the controls in the bar's space again, as another item on it appears or goes.
+        /// </summary>
+        public void Refit()
         {
             if (!this.Visible || _parentMenuStrip == null)
                 return;
@@ -388,15 +399,8 @@ namespace MissionPlanner.Controls
             _gpsPanel.Controls.Add(_gpsSatsLabel);
             _gpsPanel.Controls.Add(_gpsDopLabel);
 
-            // Add click handlers for GPS popup
-            _gpsPanel.Click += GpsPanel_Click;
-            _gpsIcon.Click += GpsPanel_Click;
-            _gpsSatsLabel.Click += GpsPanel_Click;
-            _gpsDopLabel.Click += GpsPanel_Click;
-            _gpsPanel.Cursor = Cursors.Hand;
-            _gpsIcon.Cursor = Cursors.Hand;
-            _gpsSatsLabel.Cursor = Cursors.Hand;
-            _gpsDopLabel.Cursor = Cursors.Hand;
+            // the GPS's details in a menu under its icon, opened from its readings too, as the joystick's is
+            _gpsMenu = new ToolbarIconMenu(_gpsIcon, FillGpsMenu, _gpsPanel, _gpsSatsLabel, _gpsDopLabel);
 
             // Set initial GPS panel width
             _gpsPanel.Width = 120;
@@ -464,41 +468,50 @@ namespace MissionPlanner.Controls
             }
         }
 
-        private void GpsPanel_Click(object sender, EventArgs e)
+        /// <summary>
+        /// The GPS menu: each GPS's satellites and fix, the HDOP and VDOP, and the course, kept up to date while it is open.
+        /// </summary>
+        private void FillGpsMenu(ContextMenuStrip menu)
         {
-            // Close existing popup if open
-            if (_gpsPopup != null && !_gpsPopup.IsDisposed)
+            var gps1 = ToolbarIconMenu.Line("GPS1: --");
+            var gps2 = ToolbarIconMenu.Line("GPS2: --");
+            var hdop = ToolbarIconMenu.Line("HDOP: --");
+            var vdop = ToolbarIconMenu.Line("VDOP: --");
+            var course = ToolbarIconMenu.Line("Course: --");
+            menu.Items.AddRange(new ToolStripItem[] { gps1, gps2, hdop, vdop, course });
+
+            void ShowValues()
             {
-                _gpsPopup.Close();
-                _gpsPopup = null;
-                return;
+                var cs = MainV2.comPort?.MAV?.cs;
+                if (cs == null)
+                    return;
+
+                var lock2 = GetFixTypeString((int)cs.gpsstatus2);
+                gps1.Text = $"GPS1: {(int)cs.satcount} sats, {GetFixTypeString((int)cs.gpsstatus)}";
+                gps2.Text = $"GPS2: {(int)cs.satcount2} sats, {lock2}";
+                gps2.Available = cs.satcount2 > 0 || lock2 != "No GPS";
+                hdop.Text = $"HDOP: {cs.gpshdop:0.00}";
+                vdop.Text = $"VDOP: {cs.gpsvdop:0.00}";
+                course.Text = $"Course: {cs.groundcourse:0.0}°";
             }
 
-            // Get current GPS data
-            var cs = MainV2.comPort?.MAV?.cs;
-            if (cs == null)
-                return;
+            ShowValues();
 
-            _gpsPopup = new GpsStatusPopup();
-            _gpsPopup.UpdateValues(
-                (int)cs.satcount,
-                GetFixTypeString((int)cs.gpsstatus),
-                (int)cs.satcount2,
-                GetFixTypeString((int)cs.gpsstatus2),
-                cs.gpshdop,
-                cs.gpsvdop,
-                cs.groundcourse
-            );
-
-            _gpsPopup.FormClosed += (s, args) => {
-                _gpsPopup = null;
+            var update = new Timer { Interval = 200 };
+            update.Tick += (s, e) =>
+            {
+                try
+                {
+                    ShowValues();
+                }
+                catch
+                {
+                    // the vehicle changing under it
+                }
             };
-
-            // Position below the GPS panel
-            var screenPoint = _gpsPanel.PointToScreen(new Point(0, _gpsPanel.Height));
-            _gpsPopup.StartPosition = FormStartPosition.Manual;
-            _gpsPopup.Location = screenPoint;
-            _gpsPopup.Show(_gpsPanel.FindForm());
+            menu.Closed += (s, e) => update.Dispose();
+            menu.Disposed += (s, e) => update.Dispose();
+            update.Start();
         }
 
         private void UpdateArmButtonAppearance(bool isArmed)
@@ -1260,6 +1273,7 @@ namespace MissionPlanner.Controls
             {
                 _updateTimer?.Stop();
                 _updateTimer?.Dispose();
+                _gpsMenu?.Dispose();
 
                 // Unsubscribe from parent resize
                 if (_parentMenuStrip != null)
@@ -2011,200 +2025,6 @@ namespace MissionPlanner.Controls
             var textSize = TextRenderer.MeasureText(Text, Font);
             var textRect = new Rectangle(0, (Height - textSize.Height) / 2, Width, textSize.Height);
             TextRenderer.DrawText(e.Graphics, Text, Font, textRect, textColor, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
-        }
-    }
-
-    /// <summary>
-    /// Popup form displaying detailed GPS status information.
-    /// Updates values in real-time while the popup is open.
-    /// </summary>
-    internal class GpsStatusPopup : Form
-    {
-        private Label _gps1Label;
-        private Label _gps2Label;
-        private Label _hdopLabel;
-        private Label _vdopLabel;
-        private Label _courseLabel;
-        private Timer _updateTimer;
-
-        public GpsStatusPopup()
-        {
-            FormBorderStyle = FormBorderStyle.None;
-            ShowInTaskbar = false;
-            TopMost = true;
-            AutoSize = true;
-            AutoSizeMode = AutoSizeMode.GrowAndShrink;
-            Padding = new Padding(1); // Leave room for border
-
-            Color bgColor, textColor;
-            try
-            {
-                bgColor = ThemeManager.BGColor;
-                textColor = ThemeManager.TextColor;
-            }
-            catch
-            {
-                bgColor = Color.FromArgb(45, 45, 48);
-                textColor = Color.White;
-            }
-
-            BackColor = bgColor;
-
-            var mainPanel = new TableLayoutPanel
-            {
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                ColumnCount = 1,
-                RowCount = 5,
-                Margin = new Padding(0),
-                Padding = new Padding(12),
-                BackColor = bgColor,
-                Location = new Point(1, 1) // Offset for border
-            };
-
-            // GPS1
-            _gps1Label = new Label
-            {
-                Text = "GPS1: --",
-                Font = new Font("Segoe UI", 9F),
-                ForeColor = textColor,
-                AutoSize = true,
-                Margin = new Padding(0, 0, 0, 1)
-            };
-
-            // GPS2
-            _gps2Label = new Label
-            {
-                Text = "GPS2: --",
-                Font = new Font("Segoe UI", 9F),
-                ForeColor = textColor,
-                AutoSize = true,
-                Margin = new Padding(0, 1, 0, 1)
-            };
-
-            // HDOP
-            _hdopLabel = new Label
-            {
-                Text = "HDOP: --",
-                Font = new Font("Segoe UI", 9F),
-                ForeColor = textColor,
-                AutoSize = true,
-                Margin = new Padding(0, 1, 0, 1)
-            };
-
-            // VDOP
-            _vdopLabel = new Label
-            {
-                Text = "VDOP: --",
-                Font = new Font("Segoe UI", 9F),
-                ForeColor = textColor,
-                AutoSize = true,
-                Margin = new Padding(0, 1, 0, 1)
-            };
-
-            // Course
-            _courseLabel = new Label
-            {
-                Text = "Course: --",
-                Font = new Font("Segoe UI", 9F),
-                ForeColor = textColor,
-                AutoSize = true,
-                Margin = new Padding(0, 1, 0, 0)
-            };
-
-            mainPanel.Controls.Add(_gps1Label, 0, 0);
-            mainPanel.Controls.Add(_gps2Label, 0, 1);
-            mainPanel.Controls.Add(_hdopLabel, 0, 2);
-            mainPanel.Controls.Add(_vdopLabel, 0, 3);
-            mainPanel.Controls.Add(_courseLabel, 0, 4);
-
-            Controls.Add(mainPanel);
-
-            // Close when clicking outside or losing focus
-            Deactivate += (s, e) => Close();
-
-            // Start real-time update timer
-            _updateTimer = new Timer();
-            _updateTimer.Interval = 200;
-            _updateTimer.Tick += UpdateTimer_Tick;
-            _updateTimer.Start();
-        }
-
-        private void UpdateTimer_Tick(object sender, EventArgs e)
-        {
-            try
-            {
-                var cs = MainV2.comPort?.MAV?.cs;
-                if (cs != null)
-                {
-                    UpdateValues(
-                        (int)cs.satcount,
-                        GetFixTypeString((int)cs.gpsstatus),
-                        (int)cs.satcount2,
-                        GetFixTypeString((int)cs.gpsstatus2),
-                        cs.gpshdop,
-                        cs.gpsvdop,
-                        cs.groundcourse
-                    );
-                }
-            }
-            catch
-            {
-                // Ignore errors during update
-            }
-        }
-
-        private string GetFixTypeString(int fixType)
-        {
-            switch (fixType)
-            {
-                case 0: return "No GPS";
-                case 1: return "No Fix";
-                case 2: return "2D Fix";
-                case 3: return "3D Fix";
-                case 4: return "DGPS";
-                case 5: return "RTK Float";
-                case 6: return "RTK Fixed";
-                default: return fixType.ToString();
-            }
-        }
-
-        public void UpdateValues(int satCount, string gpsLock, int satCount2, string gpsLock2, float hdop, float vdop, float course)
-        {
-            _gps1Label.Text = $"GPS1: {satCount} sats, {gpsLock}";
-            _gps2Label.Text = $"GPS2: {satCount2} sats, {gpsLock2}";
-            _gps2Label.Visible = satCount2 > 0 || gpsLock2 != "No GPS";
-            _hdopLabel.Text = $"HDOP: {hdop:0.00}";
-            _vdopLabel.Text = $"VDOP: {vdop:0.00}";
-            _courseLabel.Text = $"Course: {course:0.0}°";
-        }
-
-        protected override void OnFormClosing(FormClosingEventArgs e)
-        {
-            _updateTimer?.Stop();
-            _updateTimer?.Dispose();
-            base.OnFormClosing(e);
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            base.OnPaint(e);
-
-            // Draw border
-            Color borderColor;
-            try
-            {
-                borderColor = ThemeManager.ButBG;
-            }
-            catch
-            {
-                borderColor = Color.FromArgb(0x94, 0xC1, 0x1F);
-            }
-
-            using (var pen = new Pen(borderColor, 1))
-            {
-                e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
-            }
         }
     }
 }

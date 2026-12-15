@@ -478,10 +478,36 @@ namespace MissionPlanner.Joystick
             }
         }
 
+        /// <summary>
+        /// A joystick was enabled (start) or disabled (clearRCOverride, which every stop goes through, a joystick lost
+        /// among them), on the thread that did it.
+        /// </summary>
+        public static event Action<JoystickBase> EnabledChanged;
+
+        private void OnEnabledChanged()
+        {
+            var handlers = EnabledChanged;
+            if (handlers == null)
+                return;
+
+            foreach (Action<JoystickBase> handler in handlers.GetInvocationList())
+            {
+                try
+                {
+                    handler(this);
+                }
+                catch (Exception ex)
+                {
+                    log.Error(ex);
+                }
+            }
+        }
+
         public void clearRCOverride()
         {
             // disable it, before continuing
             this.enabled = false;
+            OnEnabledChanged();
 
             MAVLink.mavlink_rc_channels_override_t rc = new MAVLink.mavlink_rc_channels_override_t();
 
@@ -1271,6 +1297,7 @@ namespace MissionPlanner.Joystick
             }
 
             enabled = true;
+            OnEnabledChanged();
 
             System.Threading.Thread t11 = new System.Threading.Thread(new System.Threading.ThreadStart(mainloop))
             {

@@ -811,6 +811,12 @@ namespace MissionPlanner
                 }
             };
 
+            // the joystick beside the GPS, shown while one is plugged in; the vehicle's controls fit in what it leaves
+            _joystickButton = new ToolStripJoystickButton();
+            MainMenu.Items.Insert(MainMenu.Items.IndexOf(toolStripVehicleState) + 1, _joystickButton);
+            _joystickButton.AvailableChanged += (joystickSender, joystickArgs) => toolStripVehicleState.Refit();
+            JoystickDevices.Start(this);
+
             _connectionControl.ShowLinkStats += (sender, e) => ShowConnectionStatsForm();
             srtm.datadirectory = $"{Settings.GetDataDirectory()}srtm";
 
@@ -1433,6 +1439,7 @@ namespace MissionPlanner
 
         // the read a device's notifications set off
         private System.Windows.Forms.Timer _serialportsSettle;
+        private ToolStripJoystickButton _joystickButton;
 
         /// <summary>The port list, read on this thread: at startup, before the window shows.</summary>
         private void PopulateSerialportList()
