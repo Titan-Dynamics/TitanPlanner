@@ -2688,6 +2688,10 @@ namespace MissionPlanner.GCSViews
 
         public void clearMissionToolStripMenuItem_Click(object sender, EventArgs e)
         {
+            // for Undo to bring them back
+            if (Commands.Rows.Count > 0)
+                updateUndoBuffer(true);
+
             quickadd = true;
 
             // mono fix
@@ -9129,6 +9133,18 @@ Column 1: Field type (RALLY is the only one at the moment -- may have RALLY_LAND
 
         private void BUT_clear_all_Click(object sender, EventArgs e)
         {
+            int count = Commands.Rows.Count;
+            if (count == 0)
+                return;
+
+            var type = cmb_missiontype.SelectedValue as MAVLink.MAV_MISSION_TYPE? ?? MAVLink.MAV_MISSION_TYPE.MISSION;
+            var what = type == MAVLink.MAV_MISSION_TYPE.FENCE ? "fence point"
+                : type == MAVLink.MAV_MISSION_TYPE.RALLY ? "rally point" : "waypoint";
+            var question = (count == 1 ? "Clear the " + what + "?" : "Clear all " + count + " " + what + "s?") +
+                           "\n\nWhat is on the vehicle stays until you write to it.";
+            if ((int) CustomMessageBox.Show(question, BUT_clear_all.Text, MessageBoxButtons.YesNo) != (int) DialogResult.Yes)
+                return;
+
             clearMissionToolStripMenuItem_Click(sender, e);
         }
 

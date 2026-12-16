@@ -291,7 +291,7 @@ The WPOverlay2 rendering pipeline with its MissionStyleEditor, `MissionSegmentiz
 - On the PLAN map an autoland sequence shows the obstacle height at the middle of its base leg and the altitudes at three evenly spaced points down its pre-approach; a pre-approach steeper than 6° turns those amber and a final approach steeper than 3° turns the landing box amber, and the panel warns about both
 - Convert to waypoints (Advanced mode) leaves an autoland sequence's rows as they are but as plain, individually editable waypoints; this PC remembers it, so it stays plain when the mission is loaded again
 - An autoland sequence is recognized again from its rows after loading a file, reading from the vehicle or undoing, so it stays editable; one edited by hand becomes plain waypoints
-- **Clear all** in PLAN tab; clear-path from FlightData
+- **Clear all** in PLAN tab, which asks first and can be undone; clear-path from FlightData
 - 2D ↔ 3D map waypoint sync
 - Improved mission table UI
 - "Load waypoints on connect" loads them without forcing a switch to the PLAN tab
