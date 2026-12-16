@@ -261,6 +261,10 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   stop. Check a change there against ArduPilot's source, not the MAVLink description. Lines that look alike share a pen
   (`PenFor`), so don't change a route's. `Utilities/MissionProgress` is the DATA map's progress along it. Tested in
   `MissionPlannerTests/Utilities/` (`MissionSegmentizerTests`, `WPOverlay2Tests`, `MissionProgressTests`).
+- **Mission estimate.** `ExtLibs/Utilities/Mission/MissionEstimate` is how far a mission is to fly over the ground and how
+  long it takes, pure and tested in `MissionPlannerTests/Utilities/MissionEstimateTests.cs`: it runs the items as ArduPilot
+  does (jumps repeated, RTL and `RTL_AUTOLAND`, speeds, waits) along `MissionSegmentizer`'s lines and round the loiters.
+  `Vehicle.Of` has the vehicle's speeds from its parameters, by their names before and after ArduPilot's change to meters.
 - **Fixed wing autoland.** `Utilities/AutolandPattern` is the pure logic (the eight rows from the inputs, recognizing
   them in a mission, handle drags), tested in `MissionPlannerTests/Utilities/AutolandPatternTests.cs`. The grid stays
   the mission: `GCSViews/FlightPlanner.Autoland.cs` writes the rows, finds the sequences again at the end of every
