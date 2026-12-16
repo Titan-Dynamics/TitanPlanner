@@ -1858,12 +1858,15 @@ namespace MissionPlanner.GCSViews
 
                     activeOverlay.ForceUpdate();
 
+                    // WPOverlay2 draws each segment as its own route (jump alternatives, bookmark pointers,
+                    // loiter arcs), so joining all route points would add legs between unrelated segments
+                    var missiondistance = useV2
+                        ? wpOverlay2.PathDistance
+                        : activeOverlay.Routes.SelectMany(a => a.Points)
+                            .Select(a => (PointLatLngAlt) a)
+                            .Aggregate(0.0, (d, p1, p2) => d + p1.GetDistance(p2));
                     lbl_distance.Text = rm.GetString("lbl_distance.Text") + ": " +
-                                        FormatDistance((
-                                            activeOverlay.Routes.SelectMany(a => a.Points)
-                                                .Select(a => (PointLatLngAlt) a)
-                                                .Aggregate(0.0, (d, p1, p2) => d + p1.GetDistance(p2))
-                                        ) / 1000.0, false);
+                                        FormatDistance(missiondistance / 1000.0, false);
 
                     setgradanddistandaz(activePointlist, home);
 
@@ -8480,7 +8483,8 @@ Column 1: Field type (RALLY is the only one at the moment -- may have RALLY_LAND
                             else if ((MAVLink.MAV_MISSION_TYPE) cmb_missiontype.SelectedValue ==
                                      MAVLink.MAV_MISSION_TYPE.MISSION)
                             {
-                                while (pnt2 > 1 && CommandUtils.IsBookmark(GetCommandList()[pnt2 - 2].id))
+                                var commandlist = GetCommandList();
+                                while (pnt2 > 1 && CommandUtils.IsBookmark(commandlist[pnt2 - 2].id))
                                 {
                                     pnt2 -= 1;
                                 }
