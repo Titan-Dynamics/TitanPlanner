@@ -1576,8 +1576,7 @@ namespace MissionPlanner.GCSViews
 
         public void updateDisplayView()
         {
-            rallyPointsToolStripMenuItem.Visible = MainV2.DisplayConfiguration.displayRallyPointsMenu;
-            geoFenceToolStripMenuItem.Visible = MainV2.DisplayConfiguration.displayGeoFenceMenu;
+            ShowOldFence();
             createSplineCircleToolStripMenuItem.Visible = MainV2.DisplayConfiguration.displaySplineCircleAutoWp;
             textToolStripMenuItem.Visible = MainV2.DisplayConfiguration.displayTextAutoWp;
             createCircleSurveyToolStripMenuItem.Visible = MainV2.DisplayConfiguration.displayCircleSurveyAutoWp;
@@ -2565,6 +2564,7 @@ namespace MissionPlanner.GCSViews
             foreach (var polygon in drawnpolygonsoverlay.Polygons.ToList())
                 RemovePolygon(polygon);
             geofenceoverlay.Polygons.Clear();
+            geofenceoverlay.Markers.Clear();
             geofencepolygon.Points.Clear();
         }
 
@@ -3097,19 +3097,7 @@ namespace MissionPlanner.GCSViews
                 deleteWPToolStripMenuItem.Enabled = true;
             }
 
-            if (MainV2.comPort != null && MainV2.comPort.MAV != null)
-            {
-                if ((MainV2.comPort.MAV.cs.capabilities & (int) MAVLink.MAV_PROTOCOL_CAPABILITY.MISSION_FENCE) > 0)
-                {
-                    geoFenceToolStripMenuItem.Visible = false;
-                    rallyPointsToolStripMenuItem.Visible = false;
-                }
-                else
-                {
-                    geoFenceToolStripMenuItem.Visible = true;
-                    rallyPointsToolStripMenuItem.Visible = true;
-                }
-            }
+            ShowOldFence();
 
             ArrangeInsertMenu();
 
@@ -3130,6 +3118,14 @@ namespace MissionPlanner.GCSViews
             foreach (ToolStripItem item in insertWpToolStripMenuItem.DropDownItems)
                 item.Visible = mission;
             fenceHomeCircleToolStripMenuItem.Visible = fence;
+            if (fenceReturnItem == null)
+            {
+                fenceReturnItem = new ToolStripMenuItem("", null, (s, e) => SetFenceReturn(MouseDownStart));
+                insertWpToolStripMenuItem.DropDownItems.Add(fenceReturnItem);
+            }
+
+            fenceReturnItem.Visible = fence;
+            fenceReturnItem.Text = FenceReturnRow() == null ? "Return Point Here" : "Move Return Point Here";
             setROIToolStripMenuItem.Visible = mission;
 
             var here = fence ? "Fence Circle" : "Rally Point";

@@ -357,7 +357,7 @@ namespace MissionPlanner.ArduPilot
                 {
                     pointlist.Add(new PointLatLngAlt(item.lat, item.lng, 0, (a + 1).ToString()));
                     addpolygonmarker((a + 1).ToString(), item.lng, item.lat,
-                        null, Color.Orange, 0, MAVLink.MAV_MISSION_TYPE.FENCE);
+                        null, Color.Orange, 0, MAVLink.MAV_MISSION_TYPE.FENCE, name: "Fence return point");
                 }
                 else if (command == (ushort)MAVLink.MAV_CMD.RALLY_POINT) // rally
                 {
@@ -403,7 +403,7 @@ namespace MissionPlanner.ArduPilot
         /// <param name="lat"></param>
         /// <param name="alt"></param>
         /// <param name="color"></param>
-        private void addpolygonmarker(string tag, double lng, double lat, double? alt, Color? color, double wpradius, MAVLink.MAV_MISSION_TYPE type = MAVLink.MAV_MISSION_TYPE.MISSION, Color? fillcolor = null)
+        private void addpolygonmarker(string tag, double lng, double lat, double? alt, Color? color, double wpradius, MAVLink.MAV_MISSION_TYPE type = MAVLink.MAV_MISSION_TYPE.MISSION, Color? fillcolor = null, string name = null)
         {
             try
             {
@@ -421,7 +421,12 @@ namespace MissionPlanner.ArduPilot
                 }
                 else if (type == MAVLink.MAV_MISSION_TYPE.FENCE)
                 {
-                    m = new GMarkerGoogle(point, GMarkerGoogleType.blue_dot);
+                    m = new GMarkerGoogle(point, name == null ? GMarkerGoogleType.blue_dot : GMarkerGoogleType.red);
+                    if (name != null)
+                    {
+                        m.ToolTipMode = MarkerTooltipMode.OnMouseOver;
+                        m.ToolTipText = name;
+                    }
                     m.Tag = tag;
                 }
                 else if (type == MAVLink.MAV_MISSION_TYPE.RALLY)

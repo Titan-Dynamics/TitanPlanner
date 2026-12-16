@@ -284,6 +284,10 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   (`MAV.wps`, `fencepoints`, `rallypoints`) is shown the first time, and where the plan wasn't changed here
   (`Utilities/PlanItems`, tested) and has been read again since. What needs one the table doesn't have asks
   `ChangedPlan` before the vehicle's copy.
+- **Old fence and rally menus.** The Geo-Fence and Rally Points menus, `geofenceoverlay` and `rallypointoverlay` are for
+  vehicles without `MISSION_FENCE` (before ArduPilot 4.0), which have these by a protocol of their own and can't write the
+  Fence and Rally tabs. `ShowOldFence` shows all four only while one is connected (`HasOldFence`). A fence for the rest is
+  rows of the table, its return point too (`SetFenceReturn`).
 - **PLAN undo.** A `PlanStep` has what a change changed as it was: the table's items, home, polygons. Every change to the
   table gets one, from `updateUndoBuffer` before it or from `NoteChange`, which each `writeKML` asks for and which compares
   the items with the last known ones once the change is done (typed cells, loads, plugins). Home's is `RememberHome`

@@ -571,6 +571,62 @@ namespace MissionPlanner.GCSViews
 
         #endregion
 
+        #region The return point, and the fence of older vehicles
+
+        private ToolStripMenuItem fenceReturnItem;
+
+        private DataGridViewRow FenceReturnRow()
+        {
+            return Commands.Rows.Cast<DataGridViewRow>().FirstOrDefault(a =>
+                a.Cells[Command.Index].Value?.ToString() == MAVLink.MAV_CMD.FENCE_RETURN_POINT.ToString());
+        }
+
+        /// <summary>
+        /// Puts the fence's return point there, where a plane that breaks the fence goes with FENCE_ACTION at Guided. A
+        /// vehicle takes one only, so where there is one it moves.
+        /// </summary>
+        private void SetFenceReturn(PointLatLng at)
+        {
+            updateUndoBuffer(true);
+            var row = FenceReturnRow();
+            if (row == null)
+            {
+                AddCommand(MAVLink.MAV_CMD.FENCE_RETURN_POINT, 0, 0, 0, 0, at.Lng, at.Lat, 0);
+                return;
+            }
+
+            selectedrow = row.Index;
+            setfromMap(at.Lat, at.Lng, 0);
+        }
+
+        /// <summary>
+        /// Whether the connected vehicle's fence and rally points aren't lists of items, as they are since ArduPilot 4.0 and
+        /// in the Fence and Rally tabs, but have the protocol of their own that the Geo-Fence and Rally Points menus use.
+        /// </summary>
+        private static bool HasOldFence
+        {
+            get
+            {
+                var vehicle = MainV2.comPort.MAV;
+                return VehicleConnected &&
+                       (vehicle.cs.capabilities & (uint) MAVLink.MAV_PROTOCOL_CAPABILITY.MISSION_FENCE) == 0 &&
+                       // it has had the time to say what it can do
+                       (vehicle.cs.capabilities != 0 || vehicle.param.Count > 0);
+            }
+        }
+
+        // the menus, and what they put on the map, which nothing else can change
+        private void ShowOldFence()
+        {
+            bool old = HasOldFence;
+            geoFenceToolStripMenuItem.Visible = old && MainV2.DisplayConfiguration.displayGeoFenceMenu;
+            rallyPointsToolStripMenuItem.Visible = old && MainV2.DisplayConfiguration.displayRallyPointsMenu;
+            geofenceoverlay.IsVisibile = old;
+            rallypointoverlay.IsVisibile = old;
+        }
+
+        #endregion
+
         #region Loading and saving
 
         public void ContextMenuStripPoly_Opening(object sender, CancelEventArgs e)

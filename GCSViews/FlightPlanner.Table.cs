@@ -127,7 +127,8 @@ namespace MissionPlanner.GCSViews
         private static bool VehicleConnected => MainV2.comPort.BaseStream != null && MainV2.comPort.BaseStream.IsOpen;
 
         // what the settings were last shown for: the vehicle, and which of its radii have come
-        private (MAVState Vehicle, bool Connected, Firmwares Firmware, Version Version, bool Radius, bool LoiterRadius) shownFor;
+        private (MAVState Vehicle, bool Connected, Firmwares Firmware, Version Version, bool Radius, bool LoiterRadius,
+            bool OldFence) shownFor;
 
         /// <summary>
         /// Has the settings follow the vehicle as one connects, says what it is and sends its parameters, or is gone, with
@@ -144,6 +145,7 @@ namespace MissionPlanner.GCSViews
             if (shownFor.Radius && (another || !was.Radius) || shownFor.LoiterRadius && (another || !was.LoiterRadius))
                 setWPParams();
             ShowSettings();
+            ShowOldFence();
             // a plane's loiters are circles
             writeKML();
         }
@@ -155,7 +157,7 @@ namespace MissionPlanner.GCSViews
             bool connected = VehicleConnected;
             bool Has(params string[] names) => connected && names.Any(a => vehicle.param.ContainsKey(a));
             shownFor = (vehicle, connected, vehicle.cs.firmware, vehicle.cs.version,
-                Has("WP_RADIUS", "WPNAV_RADIUS", "WP_RADIUS_M"), Has("LOITER_RADIUS", "WP_LOITER_RAD"));
+                Has("WP_RADIUS", "WPNAV_RADIUS", "WP_RADIUS_M"), Has("LOITER_RADIUS", "WP_LOITER_RAD"), HasOldFence);
         }
 
         private void InitPlanSplit()
