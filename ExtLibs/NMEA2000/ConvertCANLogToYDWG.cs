@@ -75,7 +75,7 @@ namespace NMEA2000
                     }
 
                     //       {4} {5} {6} {7}
-                    Console.WriteLine("{0} {1} {2} {3}", DateTime.Now.ToString("hh:mm:ss.fff"), "T", match.Groups[1].Value, (match.Groups[3].Value.HexStringToSpacedHex()), cf.Priority, cf.DataPage, cf.PDU, cf.SourceAddress);
+                    Console.WriteLine("{0} {1} {2} {3}", DateTime.Now.ToString("HH:mm:ss.fff"), "T", match.Groups[1].Value, (match.Groups[3].Value.HexStringToSpacedHex()), cf.Priority, cf.DataPage, cf.PDU, cf.SourceAddress);
                 }
             }
         }
