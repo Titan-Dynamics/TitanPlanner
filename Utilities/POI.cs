@@ -5,6 +5,7 @@ using MissionPlanner.Maps;
 using System;
 using System.Collections.Generic;
 using System.Collections.ObjectModel;
+using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Linq;
@@ -139,12 +140,41 @@ namespace MissionPlanner.Utilities
             return true;
         }
 
+        // the color last picked for one, which the next starts with
+        private const string SettingColor = "poi_color";
+
+        /// <summary>Its own color, or the theme's accent for one without.</summary>
+        private static Color ColorOf(PointLatLngAlt pnt)
+        {
+            return pnt.color.IsEmpty ? MapButton.Accent : pnt.color;
+        }
+
+        // empty for none
+        private static Color ReadColor(string text)
+        {
+            return text != null && text.Length == 7 && text[0] == '#' &&
+                   int.TryParse(text.Substring(1), NumberStyles.HexNumber, CultureInfo.InvariantCulture, out var rgb)
+                ? Color.FromArgb(255, Color.FromArgb(rgb))
+                : Color.Empty;
+        }
+
+        private static string WriteColor(Color color)
+        {
+            return $"#{color.R:X2}{color.G:X2}{color.B:X2}";
+        }
+
         public static void POIAdd(PointLatLngAlt Point, string tag)
+        {
+            POIAdd(Point, tag, Color.Empty);
+        }
+
+        private static void POIAdd(PointLatLngAlt Point, string tag, Color color)
         {
             // local copy
             PointLatLngAlt pnt = Point;
 
-            pnt.Tag = tag + "\n" + pnt.ToString();
+            pnt.color = color;
+            SetName(pnt, tag);
 
             POI.POIs.Add(pnt);
 
@@ -152,88 +182,175 @@ namespace MissionPlanner.Utilities
                 _POIModified(null, null);
         }
 
+        /// <summary>Asks for its name and color, and adds it there or where its position is changed to.</summary>
         public static void POIAdd(PointLatLngAlt Point)
         {
             if (Point == null)
                 return;
 
-            PointLatLngAlt pnt = Point;
+            var pnt = new PointLatLngAlt(Point.Lat, Point.Lng, Point.Alt) {color = ReadColor(Settings.Instance[SettingColor])};
+            using (var dialog = new PoiDialog("Insert POI", "", pnt.Lat, pnt.Lng, ColorOf(pnt)))
+            {
+                if (dialog.ShowDialog() != DialogResult.OK)
+                    return;
+                pnt.Lat = dialog.Lat;
+                pnt.Lng = dialog.Lng;
+                POIAdd(pnt, dialog.PoiName, Picked(dialog, pnt));
+            }
+        }
 
-            string output = "";
+        // one left in the accent stays in it, whatever the theme is later
+        private static Color Picked(PoiDialog dialog, PointLatLngAlt pnt)
+        {
+            if (dialog.PoiColor.ToArgb() == ColorOf(pnt).ToArgb())
+                return pnt.color;
+            Settings.Instance[SettingColor] = WriteColor(dialog.PoiColor);
+            return dialog.PoiColor;
+        }
 
-            if (DialogResult.OK != InputBox.Show("POI", "POI Name:", ref output))
-                return;
-
-            POIAdd(Point, output);
+        // a line of the file has it after the position, between tabs
+        private static void SetName(PointLatLngAlt pnt, string name)
+        {
+            name = string.Join(" ", (name ?? "").Split(new[] {'\t', '\r', '\n'}, StringSplitOptions.RemoveEmptyEntries)).Trim();
+            pnt.Tag = (name == "" ? "POI" : name) + "\n" + pnt.Lat.ToString("0.0000000") + "  " + pnt.Lng.ToString("0.0000000");
         }
 
         public static void POIDelete(GMapMarkerPOI Point)
         {
-            if (Point == null)
+            if (Point?.Point == null || !POIs.Remove(Point.Point))
                 return;
-
-            for (int a = 0; a < POI.POIs.Count; a++)
-            {
-                if (POI.POIs[a].Point() == Point.Position)
-                {
-                    POI.POIs.RemoveAt(a);
-                    if (_POIModified != null)
-                        _POIModified(null, null);
-                    return;
-                }
-            }
-        }
-
-        public static void POIEdit(GMapMarkerPOI Point)
-        {
-            if (Point == null)
-                return;
-
-            string output = "";
-
-            if (DialogResult.OK != InputBox.Show("POI", "POI Name:", ref output))
-                return;
-
-            for (int a = 0; a < POI.POIs.Count; a++)
-            {
-                if (POI.POIs[a].Point() == Point.Position)
-                {
-                    POI.POIs[a].Tag = output + "\n" + Point.Position.ToString();
-                    if (_POIModified != null)
-                        _POIModified(null, null);
-                    return;
-                }
-            }
-        }
-
-        public static void POIMove(GMapMarkerPOI Point)
-        {
-            for (int a = 0; a < POI.POIs.Count; a++)
-            {
-                if (POIs[a].Tag == Point.ToolTipText)
-                {
-                    POIs[a].Lat = Point.Position.Lat;
-                    POIs[a].Lng = Point.Position.Lng;
-                    POIs[a].Tag = POIs[a].Tag.Substring(0, POIs[a].Tag.IndexOf('\n')) + "\n" + Point.Position.ToString();
-                    break;
-                }
-            }
 
             if (_POIModified != null)
                 _POIModified(null, null);
         }
 
+        /// <summary>Asks for its name, position and color, as they are.</summary>
+        public static void POIEdit(GMapMarkerPOI Point)
+        {
+            var pnt = Point?.Point;
+            if (pnt == null || !POIs.Contains(pnt))
+                return;
+
+            using (var dialog = new PoiDialog("Edit POI", NameOf(pnt), pnt.Lat, pnt.Lng, ColorOf(pnt)))
+            {
+                if (dialog.ShowDialog() != DialogResult.OK)
+                    return;
+                pnt.color = Picked(dialog, pnt);
+                Change(pnt, dialog.PoiName, dialog.Lat, dialog.Lng);
+            }
+        }
+
+        /// <summary>It was dragged to where its marker is.</summary>
+        public static void POIMove(GMapMarkerPOI Point)
+        {
+            var pnt = Point?.Point;
+            if (pnt != null && POIs.Contains(pnt) && pnt.Point() != Point.Position)
+                Change(pnt, NameOf(pnt), Point.Position.Lat, Point.Position.Lng);
+        }
+
+        private static void Change(PointLatLngAlt pnt, string name, double lat, double lng)
+        {
+            pnt.Lat = lat;
+            pnt.Lng = lng;
+            SetName(pnt, name);
+
+            Changed();
+        }
+
+        // saved and drawn again, for what the list doesn't say by itself: one changed, or many read at once
+        private static void Changed()
+        {
+            POIs_CollectionChanged(null, null);
+            if (_POIModified != null)
+                _POIModified(null, null);
+        }
+
+        private const string FileFilter = "POI files (*.txt)|*.txt|All files (*.*)|*.*";
+
+        public static int Count => POIs.Count;
+
+        /// <summary>Asks for a file, and writes them all to it.</summary>
         public static void POISave()
         {
-            using (SaveFileDialog sfd = new SaveFileDialog())
+            using (var dialog = new SaveFileDialog {Title = "Export POIs", Filter = FileFilter, FileName = "POIs.txt"})
             {
-                sfd.Filter = "Poi File|*.txt";
+                if (dialog.ShowDialog() != DialogResult.OK)
+                    return;
 
-                if (sfd.ShowDialog() == DialogResult.OK)
+                try
                 {
-                    SaveFile(sfd.FileName);
+                    SaveFile(dialog.FileName);
+                    Tell(Number(POIs.Count) + " exported to " + Path.GetFileName(dialog.FileName));
+                }
+                catch (Exception ex)
+                {
+                    log.Error(ex);
+                    CustomMessageBox.Show("The POIs couldn't be exported: " + ex.Message, Strings.ERROR);
                 }
             }
+        }
+
+        /// <summary>Asks for files, and adds the ones in them that aren't here already.</summary>
+        public static void POILoad()
+        {
+            using (var dialog = new OpenFileDialog {Title = "Import POIs", Filter = FileFilter, Multiselect = true})
+            {
+                if (dialog.ShowDialog() == DialogResult.OK)
+                    Import(dialog.FileNames);
+            }
+        }
+
+        private static void Import(string[] fileNames)
+        {
+            int before = POIs.Count, held = 0;
+            bool failed = false;
+            try
+            {
+                foreach (var fileName in fileNames)
+                    held += LoadFile(fileName);
+            }
+            catch (Exception ex)
+            {
+                failed = true;
+                log.Error(ex);
+                CustomMessageBox.Show("The POIs couldn't be imported: " + ex.Message, Strings.ERROR);
+            }
+
+            int added = POIs.Count - before;
+            if (added > 0)
+                Changed();
+
+            if (added > 0 || held > 0)
+                Tell(Number(added) + " imported" + (held > 0 ? ", " + held + " already here" : ""));
+            else if (!failed)
+                Tell("No POIs found to import");
+        }
+
+        /// <summary>Deletes them all, once that is confirmed, as there is no way back.</summary>
+        public static void POIClear()
+        {
+            if (POIs.Count == 0 || CustomMessageBox.Show(
+                    (POIs.Count == 1 ? "Delete the POI?" : "Delete all " + POIs.Count + " POIs?") +
+                    " This can't be undone.\n\nExport them first to keep them.",
+                    "Clear All POIs", MessageBoxButtons.OKCancel) != (int) DialogResult.OK)
+                return;
+
+            POIs.Clear();
+            if (_POIModified != null)
+                _POIModified(null, null);
+        }
+
+        private static string Number(int count)
+        {
+            return count + (count == 1 ? " POI" : " POIs");
+        }
+
+        // a note that goes by itself
+        private static void Tell(string message)
+        {
+            var window = MainV2.instance;
+            if (window != null)
+                new ParamWriteToast(message, window).Show(window);
         }
 
         private static void SaveFile(string fileName)
@@ -243,27 +360,10 @@ namespace MissionPlanner.Utilities
                 foreach (var item in POI.POIs)
                 {
                     string line = CoordText(item.Lat) + "\t" + CoordText(item.Lng) + "\t" +
-                                  item.Tag.Substring(0, item.Tag.IndexOf('\n')) + "\r\n";
-                    byte[] buffer = ASCIIEncoding.ASCII.GetBytes(line);
+                                  item.Tag.Substring(0, item.Tag.IndexOf('\n')) +
+                                  (item.color.IsEmpty ? "" : "\t" + WriteColor(item.color)) + "\r\n";
+                    byte[] buffer = Encoding.UTF8.GetBytes(line);
                     file.Write(buffer, 0, buffer.Length);
-                }
-            }
-        }
-
-
-        public static void POILoad()
-        {
-            using (OpenFileDialog sfd = new OpenFileDialog())
-            {
-                sfd.Filter = "Poi File|*.txt";
-
-                if (sfd.ShowDialog() == DialogResult.OK)
-                {
-                    LoadFile(sfd.FileName);
-
-                    // redraw now
-                    if (_POIModified != null)
-                        _POIModified(null, null);
                 }
             }
         }
@@ -304,7 +404,7 @@ namespace MissionPlanner.Utilities
                                 continue;
                             }
 
-                            POIAdd(new PointLatLngAlt(lat, lng), items[2]);
+                            POIAdd(new PointLatLngAlt(lat, lng), items[2], ReadColor(items.Length > 3 ? items[3] : null));
                         }
                     }
                 }
@@ -348,6 +448,8 @@ namespace MissionPlanner.Utilities
             {
                 poioverlay.Markers.Add(new GMapMarkerPOI(pnt)
                 {
+                    Point = pnt,
+                    Color = ColorOf(pnt),
                     ToolTipMode = MarkerTooltipMode.OnMouseOver,
                     ToolTipText = pnt.Tag
                 });

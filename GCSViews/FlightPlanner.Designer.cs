@@ -164,9 +164,6 @@ namespace MissionPlanner.GCSViews
             this.loadKMLFileToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.loadSHPFileToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.pOIToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            this.poiaddToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            this.poideleteToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
-            this.poieditToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.trackerHomeToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.modifyAltToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.enterUTMCoordToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
@@ -719,9 +716,9 @@ namespace MissionPlanner.GCSViews
             this.contextMenuStrip1.Items.AddRange(new System.Windows.Forms.ToolStripItem[] {
             this.deleteWPToolStripMenuItem,
             this.insertWpToolStripMenuItem,
+            this.pOIToolStripMenuItem,
             this.setROIToolStripMenuItem,
             this.polygonToolStripMenuItem,
-            this.pOIToolStripMenuItem,
             this.toolStripSeparator1,
             this.geoFenceToolStripMenuItem,
             this.rallyPointsToolStripMenuItem,
@@ -770,6 +767,11 @@ namespace MissionPlanner.GCSViews
             this.currentPositionToolStripMenuItem.Name = "currentPositionToolStripMenuItem";
             resources.ApplyResources(this.currentPositionToolStripMenuItem, "currentPositionToolStripMenuItem");
             this.currentPositionToolStripMenuItem.Click += new System.EventHandler(this.currentPositionToolStripMenuItem_Click);
+            // 
+            // pOIToolStripMenuItem
+            // 
+            this.pOIToolStripMenuItem.Name = "pOIToolStripMenuItem";
+            resources.ApplyResources(this.pOIToolStripMenuItem, "pOIToolStripMenuItem");
             // 
             // insertSplineWPToolStripMenuItem
             // 
@@ -1106,33 +1108,6 @@ namespace MissionPlanner.GCSViews
             this.loadSHPFileToolStripMenuItem.Name = "loadSHPFileToolStripMenuItem";
             resources.ApplyResources(this.loadSHPFileToolStripMenuItem, "loadSHPFileToolStripMenuItem");
             this.loadSHPFileToolStripMenuItem.Click += new System.EventHandler(this.loadSHPFileToolStripMenuItem_Click);
-            // 
-            // pOIToolStripMenuItem
-            // 
-            this.pOIToolStripMenuItem.DropDownItems.AddRange(new System.Windows.Forms.ToolStripItem[] {
-            this.poiaddToolStripMenuItem,
-            this.poideleteToolStripMenuItem,
-            this.poieditToolStripMenuItem});
-            this.pOIToolStripMenuItem.Name = "pOIToolStripMenuItem";
-            resources.ApplyResources(this.pOIToolStripMenuItem, "pOIToolStripMenuItem");
-            // 
-            // poiaddToolStripMenuItem
-            // 
-            this.poiaddToolStripMenuItem.Name = "poiaddToolStripMenuItem";
-            resources.ApplyResources(this.poiaddToolStripMenuItem, "poiaddToolStripMenuItem");
-            this.poiaddToolStripMenuItem.Click += new System.EventHandler(this.poiaddToolStripMenuItem_Click);
-            // 
-            // poideleteToolStripMenuItem
-            // 
-            this.poideleteToolStripMenuItem.Name = "poideleteToolStripMenuItem";
-            resources.ApplyResources(this.poideleteToolStripMenuItem, "poideleteToolStripMenuItem");
-            this.poideleteToolStripMenuItem.Click += new System.EventHandler(this.poideleteToolStripMenuItem_Click);
-            // 
-            // poieditToolStripMenuItem
-            // 
-            this.poieditToolStripMenuItem.Name = "poieditToolStripMenuItem";
-            resources.ApplyResources(this.poieditToolStripMenuItem, "poieditToolStripMenuItem");
-            this.poieditToolStripMenuItem.Click += new System.EventHandler(this.poieditToolStripMenuItem_Click);
             // 
             // trackerHomeToolStripMenuItem
             // 
@@ -1616,9 +1591,6 @@ namespace MissionPlanner.GCSViews
         public Label label17;
         public TextBox TXT_altwarn;
         public ToolStripMenuItem pOIToolStripMenuItem;
-        public ToolStripMenuItem poiaddToolStripMenuItem;
-        public ToolStripMenuItem poideleteToolStripMenuItem;
-        public ToolStripMenuItem poieditToolStripMenuItem;
         public ToolStripMenuItem enterUTMCoordToolStripMenuItem;
         public ToolStripMenuItem loadSHPFileToolStripMenuItem;
         public Coords coords1;

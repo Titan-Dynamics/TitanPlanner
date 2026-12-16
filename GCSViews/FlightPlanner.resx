@@ -1976,7 +1976,7 @@
     <value>167, 24</value>
   </data>
   <data name="deleteWPToolStripMenuItem.Text" xml:space="preserve">
-    <value>Delete WP</value>
+    <value>Delete</value>
   </data>
   <data name="insertWaypointToolStripMenuItem.Size" type="System.Drawing.Size, System.Drawing">
     <value>215, 26</value>
@@ -1989,6 +1989,12 @@
   </data>
   <data name="currentPositionToolStripMenuItem.Text" xml:space="preserve">
     <value>Waypoint at Vehicle</value>
+  </data>
+  <data name="pOIToolStripMenuItem.Size" type="System.Drawing.Size, System.Drawing">
+    <value>167, 24</value>
+  </data>
+  <data name="pOIToolStripMenuItem.Text" xml:space="preserve">
+    <value>POI</value>
   </data>
   <data name="insertWpToolStripMenuItem.Size" type="System.Drawing.Size, System.Drawing">
     <value>167, 24</value>
@@ -2299,30 +2305,6 @@
   <data name="loadSHPFileToolStripMenuItem.Text" xml:space="preserve">
     <value>Load SHP File</value>
   </data>
-  <data name="poiaddToolStripMenuItem.Size" type="System.Drawing.Size, System.Drawing">
-    <value>136, 26</value>
-  </data>
-  <data name="poiaddToolStripMenuItem.Text" xml:space="preserve">
-    <value>Add</value>
-  </data>
-  <data name="poideleteToolStripMenuItem.Size" type="System.Drawing.Size, System.Drawing">
-    <value>136, 26</value>
-  </data>
-  <data name="poideleteToolStripMenuItem.Text" xml:space="preserve">
-    <value>Delete</value>
-  </data>
-  <data name="poieditToolStripMenuItem.Size" type="System.Drawing.Size, System.Drawing">
-    <value>136, 26</value>
-  </data>
-  <data name="poieditToolStripMenuItem.Text" xml:space="preserve">
-    <value>Edit</value>
-  </data>
-  <data name="pOIToolStripMenuItem.Size" type="System.Drawing.Size, System.Drawing">
-    <value>167, 24</value>
-  </data>
-  <data name="pOIToolStripMenuItem.Text" xml:space="preserve">
-    <value>POI</value>
-  </data>
   <data name="trackerHomeToolStripMenuItem.Size" type="System.Drawing.Size, System.Drawing">
     <value>167, 24</value>
   </data>
@@ -2582,6 +2564,12 @@
     <value>currentPositionToolStripMenuItem</value>
   </data>
   <data name="&gt;&gt;currentPositionToolStripMenuItem.Type" xml:space="preserve">
+    <value>System.Windows.Forms.ToolStripMenuItem, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
+  </data>
+  <data name="&gt;&gt;pOIToolStripMenuItem.Name" xml:space="preserve">
+    <value>pOIToolStripMenuItem</value>
+  </data>
+  <data name="&gt;&gt;pOIToolStripMenuItem.Type" xml:space="preserve">
     <value>System.Windows.Forms.ToolStripMenuItem, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </data>
   <data name="&gt;&gt;insertSplineWPToolStripMenuItem.Name" xml:space="preserve">
@@ -2876,30 +2864,6 @@
     <value>loadSHPFileToolStripMenuItem</value>
   </data>
   <data name="&gt;&gt;loadSHPFileToolStripMenuItem.Type" xml:space="preserve">
-    <value>System.Windows.Forms.ToolStripMenuItem, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
-  </data>
-  <data name="&gt;&gt;pOIToolStripMenuItem.Name" xml:space="preserve">
-    <value>pOIToolStripMenuItem</value>
-  </data>
-  <data name="&gt;&gt;pOIToolStripMenuItem.Type" xml:space="preserve">
-    <value>System.Windows.Forms.ToolStripMenuItem, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
-  </data>
-  <data name="&gt;&gt;poiaddToolStripMenuItem.Name" xml:space="preserve">
-    <value>poiaddToolStripMenuItem</value>
-  </data>
-  <data name="&gt;&gt;poiaddToolStripMenuItem.Type" xml:space="preserve">
-    <value>System.Windows.Forms.ToolStripMenuItem, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
-  </data>
-  <data name="&gt;&gt;poideleteToolStripMenuItem.Name" xml:space="preserve">
-    <value>poideleteToolStripMenuItem</value>
-  </data>
-  <data name="&gt;&gt;poideleteToolStripMenuItem.Type" xml:space="preserve">
-    <value>System.Windows.Forms.ToolStripMenuItem, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
-  </data>
-  <data name="&gt;&gt;poieditToolStripMenuItem.Name" xml:space="preserve">
-    <value>poieditToolStripMenuItem</value>
-  </data>
-  <data name="&gt;&gt;poieditToolStripMenuItem.Type" xml:space="preserve">
     <value>System.Windows.Forms.ToolStripMenuItem, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </data>
   <data name="&gt;&gt;trackerHomeToolStripMenuItem.Name" xml:space="preserve">

@@ -1577,10 +1577,10 @@ namespace MissionPlanner.GCSViews
         public void updateDisplayView()
         {
             ShowOldFence();
+            pOIToolStripMenuItem.Visible = MainV2.DisplayConfiguration.displayPoiMenu;
             createSplineCircleToolStripMenuItem.Visible = MainV2.DisplayConfiguration.displaySplineCircleAutoWp;
             textToolStripMenuItem.Visible = MainV2.DisplayConfiguration.displayTextAutoWp;
             createCircleSurveyToolStripMenuItem.Visible = MainV2.DisplayConfiguration.displayCircleSurveyAutoWp;
-            pOIToolStripMenuItem.Visible = MainV2.DisplayConfiguration.displayPoiMenu;
             trackerHomeToolStripMenuItem.Visible = MainV2.DisplayConfiguration.displayTrackerHomeMenu;
             ShowSettings();
 
@@ -3088,6 +3088,9 @@ namespace MissionPlanner.GCSViews
 
         public void contextMenuStrip1_Opening(object sender, CancelEventArgs e)
         {
+            if (!polygongridmode && PoiMenu.ShowInstead(contextMenuStrip1, MainMap, poioverlay, e))
+                return;
+
             if (CurentRectMarker == null && CurrentRallyPt == null && groupmarkers.Count == 0)
             {
                 deleteWPToolStripMenuItem.Enabled = false;
@@ -5217,27 +5220,8 @@ namespace MissionPlanner.GCSViews
         private void POI_POIModified(object sender, EventArgs e)
         {
             POI.UpdateOverlay(poioverlay);
-        }
-
-        public void poiaddToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            POI.POIAdd(MouseDownStart);
-        }
-
-        public void poideleteToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            if (CurrentPOIMarker == null)
-                return;
-
-            POI.POIDelete(CurrentPOIMarker);
-        }
-
-        public void poieditToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            if (CurrentGMapMarker == null || !(CurrentGMapMarker is GMapMarkerPOI))
-                return;
-
-            POI.POIEdit(CurrentPOIMarker);
+            // one that was under the pointer is another now, or gone
+            CurrentPOIMarker = null;
         }
 
         public void prefetchToolStripMenuItem_Click(object sender, EventArgs e)

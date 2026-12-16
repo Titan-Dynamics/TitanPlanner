@@ -278,6 +278,11 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
 - **PLAN right-click menu.** Auto WP is in the menu itself in the designer, where plugins look for it to add theirs to it
   (`Host.FPMenuMap.Items`), and is moved under Insert as the menu first opens (`ArrangeInsertMenu`), which also has Insert
   for the plan being edited.
+- **POIs.** `Utilities/POI` has them, in `poi.txt` (position, name and, where one was picked, color; the rest are in the
+  theme's accent), and tells both 2D maps when they change; each makes its markers again
+  (`UpdateOverlay`), so a `GMapMarkerPOI` is found by the POI it stands for (`Point`). `Controls/PoiMenu`
+  fills both maps' POI menu, and has the one a POI has in place of the map's when right-clicked, shown from that menu's
+  Opening; `Controls/PoiDialog` places and edits them.
 - **PLAN mission, fence and rally.** The table has one of the three at a time (`cmb_missiontype`).
   `GCSViews/FlightPlanner.Plans.cs` keeps the rows of the others as they were left, each with its undo `history` and
   what was `undone`, and puts them back; the vehicle's copy

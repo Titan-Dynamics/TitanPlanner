@@ -860,6 +860,8 @@ namespace MissionPlanner.GCSViews
             // Replace TabControl with ThemedTabStrip
             ReplaceTabControlWithThemedTabStrip();
             AddStackedOrbitMenuItem();
+            PoiMenu.Fill(addPoiToolStripMenuItem, () => MouseDownStart);
+            contextMenuStripMap.Opening += contextMenuStripMap_Opening;
 
             instance = this;
 
@@ -1929,11 +1931,6 @@ namespace MissionPlanner.GCSViews
                     return a.GetType().Name.CompareTo(b.GetType().Name);
                 }));
             });
-        }
-
-        private void addPoiToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            POI.POIAdd(MouseDownStart);
         }
 
         private void BUT_abort_script_Click(object sender, EventArgs e)
@@ -3825,14 +3822,6 @@ namespace MissionPlanner.GCSViews
             }));
         }
 
-        private void deleteToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            if (CurrentGMapMarker == null || !(CurrentGMapMarker is GMapMarkerPOI))
-                return;
-
-            POI.POIDelete((GMapMarkerPOI) CurrentGMapMarker);
-        }
-
         /// <summary>
         /// The HUD's own window (double-click the HUD): any size and shape, the HUD centered in it at its aspect ratio
         /// with black bars around it, whatever the theme.
@@ -4820,11 +4809,6 @@ namespace MissionPlanner.GCSViews
             // if controls have content, but panel is hidden -> show
             if (!controlsEmpty && !panelVisible)
                 MainH.Panel1Collapsed = false;
-        }
-
-        private void loadFileToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            POI.POILoad();
         }
 
         private void mainloop()
@@ -6170,6 +6154,22 @@ namespace MissionPlanner.GCSViews
         void POI_POIModified(object sender, EventArgs e)
         {
             POI.UpdateOverlay(poioverlay);
+            // one that was under the pointer is another now, or gone
+            if (CurrentGMapMarker is GMapMarkerPOI)
+                CurrentGMapMarker = null;
+        }
+
+        // one on the 2D map has a menu of its own; the 3D map opens this one too
+        private void contextMenuStripMap_Opening(object sender, CancelEventArgs e)
+        {
+            if (contextMenuStripMap.SourceControl != gMapControl1)
+                return;
+
+            PoiMenu.ShowInstead(contextMenuStripMap, gMapControl1, poioverlay, e, goHereToolStripMenuItem.Text, point =>
+            {
+                MouseDownStart = point.Position;
+                goHereToolStripMenuItem_Click(this, EventArgs.Empty);
+            });
         }
 
         // "Stacked Orbit Here" on the map menu, after the fly-to items: the point clicked becomes the centre the
@@ -6178,7 +6178,7 @@ namespace MissionPlanner.GCSViews
         {
             var item = new ToolStripMenuItem("Stacked Orbit Here") {Name = "stackedOrbitHereToolStripMenuItem"};
             item.Click += stackedOrbitHereToolStripMenuItem_Click;
-            contextMenuStripMap.Items.Insert(contextMenuStripMap.Items.IndexOf(flyToCoordsToolStripMenuItem) + 1, item);
+            contextMenuStripMap.Items.Insert(contextMenuStripMap.Items.IndexOf(addPoiToolStripMenuItem) + 1, item);
         }
 
         private void stackedOrbitHereToolStripMenuItem_Click(object sender, EventArgs e)
@@ -6414,11 +6414,6 @@ namespace MissionPlanner.GCSViews
             scriptstarted.Release();
             script.runScript(selectedscript);
             scriptrunning = false;
-        }
-
-        private void saveFileToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            POI.POISave();
         }
 
         /// <summary>The tabs on each side kept in their order, and those removed, as they are now.</summary>
@@ -8143,35 +8138,6 @@ namespace MissionPlanner.GCSViews
                 {
                     CustomMessageBox.Show(Strings.CommandFailed + ex.Message, Strings.ERROR);
                 }
-            }
-            else
-            {
-                CustomMessageBox.Show(Strings.InvalidField, Strings.ERROR);
-            }
-        }
-
-        private void poiatcoordsToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            var location = "";
-            InputBox.Show("Enter POI Coords", "Please enter the coords 'lat;long;alt' or 'lat;long'", ref location);
-
-            var split = location.Split(';');
-
-            if (split.Length == 3)
-            {
-                var lat = float.Parse(split[0], CultureInfo.InvariantCulture);
-                var lng = float.Parse(split[1], CultureInfo.InvariantCulture);
-                var alt = float.Parse(split[2], CultureInfo.InvariantCulture);
-
-                POI.POIAdd(new PointLatLngAlt(lat, lng, alt));
-            }
-            else if (split.Length == 2)
-            {
-                var lat = float.Parse(split[0], CultureInfo.InvariantCulture);
-                var lng = float.Parse(split[1], CultureInfo.InvariantCulture);
-                var alt = srtm.getAltitude(MouseDownStart.Lat, MouseDownStart.Lng).alt / CurrentState.multiplieralt;
-
-                POI.POIAdd(new PointLatLngAlt(lat, lng, alt));
             }
             else
             {

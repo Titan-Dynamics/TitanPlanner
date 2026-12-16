@@ -65,6 +65,7 @@ namespace MissionPlanner.GCSViews
                 coords1.System = systems[(Array.IndexOf(systems, coords1.System) + 1) % systems.Length];
             };
 
+            PoiMenu.Fill(pOIToolStripMenuItem, () => MouseDownStart);
             // dark, as what they open from
             foreach (var menu in new[] {contextMenuStrip1, contextMenuStripPoly, contextMenuStripZoom, contextMenuStripLoad})
                 ThemedMenuRenderer.Apply(menu);
