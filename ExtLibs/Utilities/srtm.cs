@@ -880,6 +880,9 @@ namespace MissionPlanner.Utilities
                     lock(extract)
                         fzip.ExtractZip(datadirectory + Path.DirectorySeparatorChar + filename + ".zip", datadirectory, "");
 
+                    // as large again as the tile, and not read again
+                    File.Delete(datadirectory + Path.DirectorySeparatorChar + filename + ".zip");
+
                     fzip = null;
                 }
             }

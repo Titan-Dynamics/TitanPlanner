@@ -1547,6 +1547,7 @@ namespace MissionPlanner.Utilities
 
                         status?.Invoke(50, "Extracting..");
                         ZipFile.ExtractToDirectory(output, Settings.GetDataDirectory());
+                        File.Delete(output);
                         status?.Invoke(100, "Done.");
 
                         break;

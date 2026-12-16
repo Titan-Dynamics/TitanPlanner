@@ -379,6 +379,7 @@ namespace MissionPlanner
             }
 
             log.Info("******************* Logging Configured *******************");
+            DataCleanup.Start();
 
 #if !LIB
             if (Directory.Exists(Application.StartupPath + Path.DirectorySeparatorChar + "gdal"))

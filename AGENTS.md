@@ -380,6 +380,11 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   share. `Loading` is one window for work without its own: `ShowLoading` or `ShowProgress` (a count, and a `cancel`
   for its X) from any thread, then `Close`. Closed by the user it stays away until that `Close`, so always end the
   work with one; canceled work is known by its `cancel`, so pass the same one each time.
+- **Storage.** `ExtLibs/Utilities/DataCleanup`, run by `Program.Main` before the network is first used, keeps each kind of
+  the app's own logs in the data folder within 100 MB (`network.log`, which app.config has .NET write every web request
+  to; `MissionPlanner.log`, of which log4net keeps 30 for every day; `trace.log`) and deletes zips that have been
+  unpacked. A new log or download the app leaves there belongs in it. Flight logs, map tiles and elevation data are the
+  user's and aren't touched. Tested in `MissionPlannerTests/Utilities/DataCleanupTests.cs`.
 - **Usage statistics.** `ExtLibs/Utilities/Tracking.cs`, with upstream's public API, sends the anonymous statistics to
   PostHog in batches from the thread pool: `$screen`, `firmware_upload`, `timing` and `$exception` (each distinct one
   once a run, its message without paths, IPs or the user name), person-less under the `guid` setting's id, dropped on

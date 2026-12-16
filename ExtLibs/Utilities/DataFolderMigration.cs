@@ -147,8 +147,9 @@ namespace MissionPlanner.Utilities
                     {
                         foreach (var src in Directory.EnumerateFiles(from, "*", SearchOption.AllDirectories))
                         {
+                            // the other app's own logs are no use to this one
                             if (src.EndsWith(TempSuffix, StringComparison.OrdinalIgnoreCase) ||
-                                Path.GetFileName(src) == MarkerName)
+                                Path.GetFileName(src) == MarkerName || !pair.IsUserFolder && DataCleanup.IsLog(src))
                                 continue;
                             var dst = Path.Combine(pair.To, src.Substring(from.Length).TrimStart('\\', '/'));
                             // an earlier source already provides this file
