@@ -1,11 +1,13 @@
 using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
+using System.Threading;
 using System.Windows.Forms;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MissionPlanner.Controls.Tests
 {
-    /// <summary>The panels drawn on the 2D maps: which of them gets the mouse, and the zoom.</summary>
+    /// <summary>The panels drawn on the 2D maps: which of them gets the mouse, the zoom, and a home typed in.</summary>
     [TestClass]
     public class MapPanelsTests
     {
@@ -91,6 +93,27 @@ namespace MissionPlanner.Controls.Tests
                 zoom.OnMouseMove(At(-300, 900));
                 Assert.AreEqual(4, level, 0.001);
                 zoom.OnMouseUp(At(-300, 900));
+            }
+        }
+
+        [TestMethod]
+        public void AHomeIsReadInEitherCulture()
+        {
+            var before = Thread.CurrentThread.CurrentCulture;
+            try
+            {
+                Thread.CurrentThread.CurrentCulture = CultureInfo.GetCultureInfo("de-DE");
+                double value;
+                Assert.IsTrue(HomeEditor.TryParse("-117,5", 180, out value));
+                Assert.AreEqual(-117.5, value);
+                Assert.IsTrue(HomeEditor.TryParse("34.5", 90, out value));
+                Assert.AreEqual(34.5, value);
+                Assert.IsFalse(HomeEditor.TryParse("90.1", 90, out value));
+                Assert.IsFalse(HomeEditor.TryParse("", 90, out value));
+            }
+            finally
+            {
+                Thread.CurrentThread.CurrentCulture = before;
             }
         }
     }

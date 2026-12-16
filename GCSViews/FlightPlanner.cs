@@ -135,9 +135,6 @@ namespace MissionPlanner.GCSViews
         private PointLatLngAlt mouseposdisplay = new PointLatLngAlt(0, 0);
         private WPOverlay wpOverlay;
         private WPOverlay2 wpOverlay2;
-        private bool polygongridmode;
-        private MissionPlanner.Controls.Icon.Polygon polyicon = new MissionPlanner.Controls.Icon.Polygon();
-        private MissionPlanner.Controls.Icon.Zoom zoomicon = new MissionPlanner.Controls.Icon.Zoom();
         private ComponentResourceManager rm = new ComponentResourceManager(typeof(FlightPlanner));
         private int selectedrow;
         private bool sethome;
@@ -171,10 +168,12 @@ namespace MissionPlanner.GCSViews
             MainMap.OnMarkerEnter += MainMap_OnMarkerEnter;
             MainMap.OnMarkerLeave += MainMap_OnMarkerLeave;
 
+            // the polygon being drawn, under what is drawn on the map after it
+            InitPolygonDrawing();
+
 #if !LIB
             // the terrain profile along the foot of the map, drawn over it after the map's own painting
             terrainProfile = new TerrainProfilePanel(MainMap);
-            MainMap.OverlayPanel = terrainProfile;
             MainMap.Paint += (s, e) => terrainProfile.Paint(e.Graphics);
 
             // the connected vehicle's fence circle, drawn by timer1 while the vehicle will hold to it
@@ -184,6 +183,9 @@ namespace MissionPlanner.GCSViews
             // the fixed wing autoland sequences' landing boxes, handles and panel
             InitAutoland();
 #endif
+
+            // the distances, the zoom and the tools, drawn on the map over all of these
+            InitMapOverlay();
 
             MainMap.MapScaleInfoEnabled = false;
             MainMap.ScalePen = new Pen(Color.Red);
@@ -651,7 +653,7 @@ namespace MissionPlanner.GCSViews
 
             if (sethome)
             {
-                sethome = false;
+                PickHome(false);
                 callMeDrag("H", lat, lng, alt);
                 return;
             }
@@ -1080,7 +1082,7 @@ namespace MissionPlanner.GCSViews
 
                 writeKML();
 
-                MainMap.ZoomAndCenterMarkers("WPOverlay");
+                ZoomToOverlay("WPOverlay");
         }
             catch (Exception ex)
             {
@@ -1107,10 +1109,15 @@ namespace MissionPlanner.GCSViews
             {
                 foreach (var pointLatLngAlt in drawnpolygon.Points.CloseLoop().PrevNowNext())
                 {
+                    // its sides can be split once it is drawn
+                    if (polygongridmode)
+                        break;
+
                     var now = pointLatLngAlt.Item2;
                     var next = pointLatLngAlt.Item3;
 
-                    if (now == null || next == null)
+                    // after the last side, which has nothing next
+                    if (now.IsEmpty || next.IsEmpty)
                         continue;
 
                     var p1 = MainMap.FromLatLngToLocal(now);
@@ -1417,8 +1424,9 @@ namespace MissionPlanner.GCSViews
             Commands.EndEdit();
             writeKML();
 
-            // the status line says what the click did, whether or not the box below shows
+            // said beside the button for a moment, whether or not the box below shows
             lbl_status.Text = string.Format(Strings.VerifyHeightUpdated, changed);
+            toolTip1.Show(lbl_status.Text, BUT_verifyheight, 0, BUT_verifyheight.Height + 2, 3000);
 
             if (noTerrain > 0 || noPosition > 0)
             {
@@ -1650,38 +1658,14 @@ namespace MissionPlanner.GCSViews
                     coords1.Alt = altdata.alt * CurrentState.multiplieralt;
                     coords1.AltSource = altdata.altsource;
                     coords1.AltUnit = CurrentState.AltUnit;
+                    mapOverlay.Repaint();
                 });
             });
 
             try
             {
-                PointLatLng last;
-
-                if (pointlist.Count == 0 || pointlist[pointlist.Count - 1] == null)
-                    return;
-
-                last = pointlist[pointlist.Count - 1];
-
-                double lastdist = MainMap.MapProvider.Projection.GetDistance(last, currentMarker.Position);
-
-                double lastbearing = 0;
-
-                if (pointlist.Count > 0)
-                {
-                    lastbearing = MainMap.MapProvider.Projection.GetBearing(last, currentMarker.Position);
-                }
-
-                lbl_prevdist.Text = rm.GetString("lbl_prevdist.Text") + ": " + FormatDistance(lastdist, true) +
-                                    " AZ: " +
-                                    lastbearing.ToString("0");
-
-                // 0 is home
-                if (pointlist[0] != null)
-                {
-                    double homedist = MainMap.MapProvider.Projection.GetDistance(currentMarker.Position, pointlist[0]);
-
-                    lbl_homedist.Text = rm.GetString("lbl_homedist.Text") + ": " + FormatDistance(homedist, true);
-                }
+                MeasureToPointer();
+                mapOverlay.Repaint();
             }
             catch (Exception ex)
             {
@@ -1855,16 +1839,6 @@ namespace MissionPlanner.GCSViews
 
                     activeOverlay.ForceUpdate();
 
-                    // WPOverlay2 draws each segment as its own route (jump alternatives, bookmark pointers,
-                    // loiter arcs), so joining all route points would add legs between unrelated segments
-                    var missiondistance = useV2
-                        ? wpOverlay2.PathDistance
-                        : activeOverlay.Routes.SelectMany(a => a.Points)
-                            .Select(a => (PointLatLngAlt) a)
-                            .Aggregate(0.0, (d, p1, p2) => d + p1.GetDistance(p2));
-                    lbl_distance.Text = rm.GetString("lbl_distance.Text") + ": " +
-                                        FormatDistance(missiondistance / 1000.0, false);
-
                     setgradanddistandaz(activePointlist, home);
 
                     if (activePointlist.Count <= 1)
@@ -1879,6 +1853,7 @@ namespace MissionPlanner.GCSViews
                     }
 
                     pointlist = activePointlist;
+                    MeasureMission(home, commandlist, loiterrad);
 
                     if (!useV2)
                     {
@@ -2537,7 +2512,7 @@ namespace MissionPlanner.GCSViews
 
                             writeKML();
 
-                            MainMap.ZoomAndCenterMarkers("WPOverlay");
+                            ZoomToOverlay("WPOverlay");
                         }
                         else
                         {
@@ -3341,14 +3316,6 @@ namespace MissionPlanner.GCSViews
 
         public void contextMenuStrip1_Opening(object sender, CancelEventArgs e)
         {
-#if !LIB
-            // a right click on the autoland button opens its own menu
-            if (autolandIcon.Rectangle.Contains(MainMap.PointToClient(Control.MousePosition)))
-            {
-                e.Cancel = true;
-                return;
-            }
-#endif
             if (CurentRectMarker == null && CurrentRallyPt == null && groupmarkers.Count == 0)
             {
                 deleteWPToolStripMenuItem.Enabled = false;
@@ -4289,7 +4256,7 @@ namespace MissionPlanner.GCSViews
                             drawnpolygonsoverlay.Polygons.Add(drawnpolygon);
                             MainMap.UpdatePolygonLocalPosition(drawnpolygon);
                             MainMap.Invalidate();
-                            MainMap.ZoomAndCenterMarkers(drawnpolygonsoverlay.Id);
+                            ZoomToOverlay(drawnpolygonsoverlay.Id);
                         }
                     }
                     catch (Exception ex)
@@ -5274,7 +5241,7 @@ namespace MissionPlanner.GCSViews
 
                     MainMap.Invalidate();
 
-                    MainMap.ZoomAndCenterMarkers(drawnpolygonsoverlay.Id);
+                    ZoomToOverlay(drawnpolygonsoverlay.Id);
                 }
             }
         }
@@ -5407,7 +5374,7 @@ namespace MissionPlanner.GCSViews
 
                 writeKML();
 
-                MainMap.ZoomAndCenterMarkers("WPOverlay");
+                ZoomToOverlay("WPOverlay");
             }
         }
 
@@ -5543,74 +5510,65 @@ namespace MissionPlanner.GCSViews
                 // y
                 utm2[1] = utm2[1] - (utm2[1] % gridsize);
 
-                // x's
-                for (double x = utm1[0]; x < utm2[0]; x += gridsize)
+                // in the gray behind the waypoints
+                using (var line = new Pen(ThemeManager.BGColor, 1))
+                using (var edge = new Pen(ThemeManager.BGColor, 2))
                 {
-                    var p1 = MainMap.FromLatLngToLocal(PointLatLngAlt.FromUTM(zone, x, utm1[1]));
-                    var p2 = MainMap.FromLatLngToLocal(PointLatLngAlt.FromUTM(zone, x, utm2[1]));
+                    // x's
+                    for (double x = utm1[0]; x < utm2[0]; x += gridsize)
+                    {
+                        var p1 = MainMap.FromLatLngToLocal(PointLatLngAlt.FromUTM(zone, x, utm1[1]));
+                        var p2 = MainMap.FromLatLngToLocal(PointLatLngAlt.FromUTM(zone, x, utm2[1]));
 
-                    int x1 = (int) p1.X;
-                    int y1 = (int) p1.Y;
-                    int x2 = (int) p2.X;
-                    int y2 = (int) p2.Y;
+                        int x1 = (int) p1.X;
+                        int y1 = (int) p1.Y;
+                        int x2 = (int) p2.X;
+                        int y2 = (int) p2.Y;
 
-                    e.Graphics.DrawLine(new Pen(MainMap.SelectionPen.Color, 1), x1, y1, x2, y2);
-                }
+                        e.Graphics.DrawLine(line, x1, y1, x2, y2);
+                    }
 
-                // y's
-                for (double y = utm2[1]; y < utm1[1]; y += gridsize)
-                {
-                    var p1 = MainMap.FromLatLngToLocal(PointLatLngAlt.FromUTM(zone, utm1[0], y));
-                    var p2 = MainMap.FromLatLngToLocal(PointLatLngAlt.FromUTM(zone, utm2[0], y));
+                    // y's
+                    for (double y = utm2[1]; y < utm1[1]; y += gridsize)
+                    {
+                        var p1 = MainMap.FromLatLngToLocal(PointLatLngAlt.FromUTM(zone, utm1[0], y));
+                        var p2 = MainMap.FromLatLngToLocal(PointLatLngAlt.FromUTM(zone, utm2[0], y));
 
-                    int x1 = (int) p1.X;
-                    int y1 = (int) p1.Y;
-                    int x2 = (int) p2.X;
-                    int y2 = (int) p2.Y;
+                        int x1 = (int) p1.X;
+                        int y1 = (int) p1.Y;
+                        int x2 = (int) p2.X;
+                        int y2 = (int) p2.Y;
 
-                    e.Graphics.DrawLine(new Pen(MainMap.SelectionPen.Color, 1), x1, y1, x2, y2);
-                }
+                        e.Graphics.DrawLine(line, x1, y1, x2, y2);
+                    }
 
-                //zone boundary
-                {
-                    var p1 = MainMap.FromLatLngToLocal(new PointLatLng(plla1.Lat, lngstart));
-                    var p2 = MainMap.FromLatLngToLocal(new PointLatLng(plla2.Lat, lngstart));
+                    //zone boundary
+                    {
+                        var p1 = MainMap.FromLatLngToLocal(new PointLatLng(plla1.Lat, lngstart));
+                        var p2 = MainMap.FromLatLngToLocal(new PointLatLng(plla2.Lat, lngstart));
 
-                    int x1 = (int) p1.X;
-                    int y1 = (int) p1.Y;
-                    int x2 = (int) p2.X;
-                    int y2 = (int) p2.Y;
+                        int x1 = (int) p1.X;
+                        int y1 = (int) p1.Y;
+                        int x2 = (int) p2.X;
+                        int y2 = (int) p2.Y;
 
-                    e.Graphics.DrawLine(new Pen(MainMap.SelectionPen.Color, 2), x1, y1, x2, y2);
-                }
-                {
-                    var p1 = MainMap.FromLatLngToLocal(new PointLatLng(plla1.Lat, lngend));
-                    var p2 = MainMap.FromLatLngToLocal(new PointLatLng(plla2.Lat, lngend));
+                        e.Graphics.DrawLine(edge, x1, y1, x2, y2);
+                    }
+                    {
+                        var p1 = MainMap.FromLatLngToLocal(new PointLatLng(plla1.Lat, lngend));
+                        var p2 = MainMap.FromLatLngToLocal(new PointLatLng(plla2.Lat, lngend));
 
-                    int x1 = (int) p1.X;
-                    int y1 = (int) p1.Y;
-                    int x2 = (int) p2.X;
-                    int y2 = (int) p2.Y;
+                        int x1 = (int) p1.X;
+                        int y1 = (int) p1.Y;
+                        int x2 = (int) p2.X;
+                        int y2 = (int) p2.Y;
 
-                    e.Graphics.DrawLine(new Pen(MainMap.SelectionPen.Color, 2), x1, y1, x2, y2);
+                        e.Graphics.DrawLine(edge, x1, y1, x2, y2);
+                    }
                 }
             }
 
             e.Graphics.ResetTransform();
-
-            polyicon.Location = new Point(10, 100);
-            polyicon.Paint(e.Graphics);
-
-            e.Graphics.ResetTransform();
-
-            zoomicon.Location = new Point(10, polyicon.Location.Y + polyicon.Height + 5);
-            zoomicon.Paint(e.Graphics);
-
-            e.Graphics.ResetTransform();
-
-#if !LIB
-            PaintAutolandIcon(e.Graphics, zoomicon);
-#endif
         }
 
         private void MainMap_Resize(object sender, EventArgs e)
@@ -5663,12 +5621,8 @@ namespace MissionPlanner.GCSViews
 
         public void panelMap_Resize(object sender, EventArgs e)
         {
-            // this is a mono fix for the zoom bar
-            //Console.WriteLine("panelmap "+panelMap.Size.ToString());
-            MainMap.Size = new Size(panelMap.Size.Width - 50, panelMap.Size.Height);
-            TRK_zoom.Location = new Point(panelMap.Size.Width - 50, TRK_zoom.Location.Y);
-            TRK_zoom.Size = new Size(TRK_zoom.Size.Width, panelMap.Size.Height - TRK_zoom.Location.Y);
-            label11.Location = new Point(panelMap.Size.Width - 50, label11.Location.Y);
+            // all of it: the zoom and the tools are drawn on the map
+            MainMap.Size = panelMap.Size;
         }
 
         private void SetMapZoomLevel(double zoom)
@@ -5683,8 +5637,8 @@ namespace MissionPlanner.GCSViews
 
         public void Planner_Resize(object sender, EventArgs e)
         {
-            MainMap.Zoom = TRK_zoom.Value;
-            SetMapZoomLevel(MainMap.Zoom);
+            // the hidden slider and box after the map, not the map after them: it only says so of whole levels
+            MainMap_OnMapZoomChanged();
         }
 
         /// <summary>
@@ -7653,6 +7607,7 @@ Column 1: Field type (RALLY is the only one at the moment -- may have RALLY_LAND
                 if (isMouseDown || CurentRectMarker != null)
                     return;
 
+                MeasureMission();
 #if !LIB
                 // what the grid doesn't see: the fence parameters and state, and downloads into the vehicle's copy
                 UpdateTerrainProfile();
@@ -8198,6 +8153,8 @@ Column 1: Field type (RALLY is the only one at the moment -- may have RALLY_LAND
 
         private void MainMap_MouseMove(object sender, MouseEventArgs e)
         {
+            PolygonMouseMove(e);
+
             PointLatLng point = MainMap.FromLocalToLatLng(e.X, e.Y);
 
             if (MouseDownStart == point)
@@ -8389,33 +8346,8 @@ Column 1: Field type (RALLY is the only one at the moment -- may have RALLY_LAND
                 return;
             }
 
-            // check if the mouse up happend over our button
-            if (polyicon.Rectangle.Contains(e.Location))
-            {
-                if (e.Button == MouseButtons.Right)
-                {
-                    polyicon.IsSelected = false;
-                    clearPolygonToolStripMenuItem_Click(this, null);
-
-                    contextMenuStrip1.Visible = false;
-
-                    return;
-                }
-
-                contextMenuStripPoly.Show(MainMap, e.Location);
+            if (PolygonMouseUp(e))
                 return;
-            }
-
-            if (zoomicon.Rectangle.Contains(e.Location))
-            {
-                contextMenuStripZoom.Show(MainMap, e.Location);
-                return;
-            }
-
-#if !LIB
-            if (AutolandIconClick(e.Location))
-                return;
-#endif
 
             MouseDownEnd = MainMap.FromLocalToLatLng(e.X, e.Y);
 
@@ -8446,7 +8378,8 @@ Column 1: Field type (RALLY is the only one at the moment -- may have RALLY_LAND
                     var midline = CurrentMidLine.Tag as midline?;
                     // var pnt1 = int.Parse(midline.now.Tag);
 
-                    if (polygongridmode && midline?.now != null)
+                    // on a side of the polygon, or else on a leg of the mission
+                    if (CurrentMidLine.Overlay == drawnpolygonsoverlay && midline?.now != null)
                     {
                         var idx = drawnpolygon.Points.IndexOf(midline?.now);
                         drawnpolygon.Points.Insert(idx + 1,
@@ -8913,7 +8846,8 @@ Column 1: Field type (RALLY is the only one at the moment -- may have RALLY_LAND
                     return;
                 }
 
-                if (item is GMapMarkerPlus && ((GMapMarkerPlus) item).Tag is midline)
+                // a click while a polygon is drawn is its next corner, wherever it is
+                if (item is GMapMarkerPlus && ((GMapMarkerPlus) item).Tag is midline && !polygongridmode)
                 {
                     CurrentMidLine = item;
                     return;
@@ -8981,6 +8915,8 @@ Column 1: Field type (RALLY is the only one at the moment -- may have RALLY_LAND
             MethodInvoker m = delegate
             {
                 lbl_status.Text = "Status: loaded tiles";
+                loadingTiles = false;
+                mapOverlay.Repaint();
 
                 //panelMenu.Text = "Menu, last load in " + MainMap.ElapsedMilliseconds + "ms";
 
@@ -8998,7 +8934,12 @@ Column 1: Field type (RALLY is the only one at the moment -- may have RALLY_LAND
 
         private void MainMap_OnTileLoadStart()
         {
-            MethodInvoker m = delegate { lbl_status.Text = "Status: loading tiles..."; };
+            MethodInvoker m = delegate
+            {
+                lbl_status.Text = "Status: loading tiles...";
+                loadingTiles = true;
+                mapOverlay.Repaint();
+            };
             try
             {
                 if (IsHandleCreated) BeginInvoke(m);
@@ -9193,29 +9134,24 @@ Column 1: Field type (RALLY is the only one at the moment -- may have RALLY_LAND
                 return;
             }
 
-            MainMap.Position = MainV2.comPort.MAV.cs.Location;
-            if (MainMap.Zoom < 17)
-                MainMap.Zoom = 17;
+            ZoomToPoint(MainV2.comPort.MAV.cs.Location);
         }
 
         private void zoomToMissionToolStripMenuItem_Click(object sender, EventArgs e)
         {
-            MainMap.ZoomAndCenterMarkers("WPOverlay");
+            ZoomToOverlay("WPOverlay");
         }
 
         private void zoomToHomeToolStripMenuItem_Click(object sender, EventArgs e)
         {
             if (MainV2.comPort.MAV.cs.HomeLocation.Lat != 0 && MainV2.comPort.MAV.cs.HomeLocation.Lng != 0)
             {
-                MainMap.Position = MainV2.comPort.MAV.cs.HomeLocation;
+                ZoomToPoint(MainV2.comPort.MAV.cs.HomeLocation);
             }
-            else if (MainV2.comPort.MAV.cs.PlannedHomeLocation.Lat != 0 && MainV2.comPort.MAV.cs.PlannedHomeLocation.Lat != 0)
+            else if (MainV2.comPort.MAV.cs.PlannedHomeLocation.Lat != 0 && MainV2.comPort.MAV.cs.PlannedHomeLocation.Lng != 0)
             {
-                MainMap.Position = MainV2.comPort.MAV.cs.PlannedHomeLocation;
+                ZoomToPoint(MainV2.comPort.MAV.cs.PlannedHomeLocation);
             }
-
-            if (MainMap.Zoom < 17)
-                MainMap.Zoom = 17;
         }
 
         private void chk_usemavftp_CheckedChanged(object sender, EventArgs e)
@@ -9321,6 +9257,7 @@ Column 1: Field type (RALLY is the only one at the moment -- may have RALLY_LAND
                         Application.DoEvents();
                         if (progressBarInjectCustomMap.Value < progressBarInjectCustomMap.Maximum)
                             progressBarInjectCustomMap.Value++;
+                        mapOverlay.Repaint();
                         if (tilesCount.ContainsKey(zoom))
                             tilesCount[zoom]++;
                         else

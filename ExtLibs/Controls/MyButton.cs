@@ -105,9 +105,37 @@ namespace MissionPlanner.Controls
 
                 gr.Clear(this.BackColor);
 
+                PaintButton(gr, this.Width, this.Height, _mouseover, _mousedown);
+            }
+            catch { }
+
+            inOnPaint = false;
+        }
+
+        /// <summary>
+        /// Draws the button somewhere else, as it would look there: for what draws its own buttons (the PLAN map's) to have
+        /// them as the rest of the app's, with this one hidden to hold the text, colors and whether it is enabled.
+        /// </summary>
+        public void DrawAt(Graphics g, Rectangle bounds, bool hover, bool pressed)
+        {
+            var state = g.Save();
+            try
+            {
+                g.TranslateTransform(bounds.X, bounds.Y);
+                g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.SystemDefault;
+                PaintButton(g, bounds.Width, bounds.Height, hover, pressed);
+            }
+            finally
+            {
+                g.Restore(state);
+            }
+        }
+
+        private void PaintButton(Graphics gr, int buttonWidth, int buttonHeight, bool mouseover, bool mousedown)
+        {
                 gr.SmoothingMode = SmoothingMode.AntiAlias;
 
-                Rectangle outside = new Rectangle(0, 0, this.Width, this.Height);
+                Rectangle outside = new Rectangle(0, 0, buttonWidth, buttonHeight);
 
                 LinearGradientBrush linear = new LinearGradientBrush(outside, BGGradTop, BGGradBot, LinearGradientMode.Vertical);
 
@@ -115,12 +143,10 @@ namespace MissionPlanner.Controls
 
                 GraphicsPath outline = new GraphicsPath();
 
-                float wid = this.Height / 3f;
+                float wid = 1;
 
-                wid = 1;
-
-                int width = this.Width - 1;
-                int height = this.Height - 1;
+                int width = buttonWidth - 1;
+                int height = buttonHeight - 1;
 
                 // tl
                 outline.AddArc(0, 0, wid, wid, 180, 90);
@@ -144,13 +170,13 @@ namespace MissionPlanner.Controls
 
                 SolidBrush mybrush = this.Enabled ? new SolidBrush(TextColor) : new SolidBrush(TextColorNotEnabled);
 
-                if (_mouseover)
+                if (mouseover)
                 {
                     SolidBrush brush = new SolidBrush(ColorMouseOver);
 
                     gr.FillPath(brush, outline);
                 }
-                if (_mousedown)
+                if (mousedown)
                 {
                     SolidBrush brush = new SolidBrush(ColorMouseDown);
 
@@ -167,7 +193,7 @@ namespace MissionPlanner.Controls
 
                 if (_arrow != ButtonArrow.None)
                 {
-                    DrawArrow(gr, mybrush);
+                    DrawArrow(gr, mybrush, buttonWidth, buttonHeight);
                 }
                 else
                 {
@@ -182,17 +208,13 @@ namespace MissionPlanner.Controls
 
                     gr.DrawString(display, this.Font, mybrush, outside, stringFormat);
                 }
-            }
-            catch { }
-
-            inOnPaint = false;
         }
 
         /// <summary>A triangle in the middle of the button, two fifths of its smaller side long.</summary>
-        private void DrawArrow(Graphics gr, Brush brush)
+        private void DrawArrow(Graphics gr, Brush brush, int width, int height)
         {
-            float cx = this.Width / 2f, cy = this.Height / 2f;
-            float half = Math.Min(this.Width, this.Height) / 5f;
+            float cx = width / 2f, cy = height / 2f;
+            float half = Math.Min(width, height) / 5f;
             // the point sits a third of the way past the centre, so the triangle's area is centred
             float tip = half * 4 / 3f, back = half * 2 / 3f;
 

@@ -32,8 +32,8 @@ namespace MissionPlanner.GCSViews
         private GMapOverlay autolandOverlay;
         private AutolandPanel autolandPanel;
 
-        // the button under the polygon and zoom buttons, and the menu it opens
-        private readonly AutolandIcon autolandIcon = new AutolandIcon();
+        // the round button under the polygon and zoom ones, and the menu it opens
+        private MissionPlanner.Controls.PlanMapOverlay.Tool autolandButton;
         private ContextMenuStrip autolandMenu;
 
         // the sequences in the grid, by the index of their DO_LAND_START row
@@ -75,7 +75,7 @@ namespace MissionPlanner.GCSViews
             autolandOverlay = new GMapOverlay("autoland");
             MainMap.Overlays.Add(autolandOverlay);
 
-            autolandPanel = new AutolandPanel {Visible = false, Anchor = AnchorStyles.Top | AnchorStyles.Right};
+            autolandPanel = new AutolandPanel {Visible = false};
             autolandPanel.ParamsChanged += p =>
             {
                 if (autolandSelected >= 0)
@@ -93,44 +93,22 @@ namespace MissionPlanner.GCSViews
             autolandPanel.SizeChanged += (s, e) => PlaceAutolandPanel();
         }
 
-        /// <summary>Paints the autoland button under <paramref name="above"/> (the zoom button).</summary>
-        private void PaintAutolandIcon(Graphics g, MissionPlanner.Controls.Icon.Icon above)
-        {
-            autolandIcon.Location = new Point(above.Location.X, above.Location.Y + above.Height + 5);
-            autolandIcon.IsSelected = autolandSelected >= 0;
-            autolandIcon.Paint(g);
-            g.ResetTransform();
-        }
-
         /// <summary>
-        /// A click on the autoland button: a menu to edit each sequence in the mission, or add one at the map's center.
-        /// True when the click was on the button.
+        /// The autoland button's menu, beside it: add one at the map's center. One in the mission is edited by a click on one
+        /// of its waypoints.
         /// </summary>
-        private bool AutolandIconClick(Point at)
+        private void ShowAutolandMenu(Rectangle at)
         {
-            if (!autolandIcon.Rectangle.Contains(at))
-                return false;
-
             isMouseDown = false;
             isMouseDraging = false;
 
             if (autolandMenu == null)
-                autolandMenu = new ContextMenuStrip();
-            autolandMenu.Items.Clear();
-
-            foreach (var a in autolands)
             {
-                int start = a.Key;
-                var text = string.Format(CultureInfo.CurrentCulture,
-                    "Edit autoland: rows {0} to {1}, landing heading {2:000}", start + 1,
-                    start + AutolandPattern.RowCount, Math.Round(a.Value.Params.HeadingDeg) % 360);
-                var item = new ToolStripMenuItem(text) {Checked = start == autolandSelected};
-                item.Click += (s, e) => EditAutoland(start);
-                autolandMenu.Items.Add(item);
+                autolandMenu = new ContextMenuStrip();
+                MissionPlanner.Controls.ThemedMenuRenderer.Apply(autolandMenu);
             }
 
-            if (autolands.Count > 0)
-                autolandMenu.Items.Add(new ToolStripSeparator());
+            autolandMenu.Items.Clear();
 
             var add = new ToolStripMenuItem(autolands.Count > 0
                 ? "Add another autoland at the map center"
@@ -138,28 +116,22 @@ namespace MissionPlanner.GCSViews
             add.Click += (s, e) => InsertAutoland(new PointLatLngAlt(MainMap.Position.Lat, MainMap.Position.Lng, 0));
             autolandMenu.Items.Add(add);
 
-            autolandMenu.Show(MainMap, new Point(autolandIcon.Rectangle.Right + 4, autolandIcon.Rectangle.Top));
-            return true;
-        }
-
-        /// <summary>Selects a sequence for editing, bringing its landing into view if it is off the map.</summary>
-        private void EditAutoland(int start)
-        {
-            var layout = AutolandAt(start);
-            if (layout == null)
-                return;
-
-            if (!MainMap.ViewArea.Contains(layout.Land.Lat, layout.Land.Lng))
-                MainMap.Position = layout.Land;
-
-            SelectAutoland(start);
+            autolandMenu.Show(MainMap, new Point(at.Right + 4, at.Top));
         }
 
         private void PlaceAutolandPanel()
         {
             if (autolandPanel == null)
                 return;
-            autolandPanel.Location = new Point(Math.Max(0, MainMap.Width - autolandPanel.Width - 8), 34);
+            // under its button; on a map not tall enough for that, beside it, or else beside the bar over it
+            var bar = mapOverlay?.PlanBounds ?? Rectangle.Empty;
+            var button = autolandButton?.Bounds ?? Rectangle.Empty;
+            if (button.IsEmpty)
+                button = bar;
+            int lowest = MainMap.Height - autolandPanel.Height - 8;
+            autolandPanel.Location = button.Bottom + 8 <= lowest ? new Point(8, button.Bottom + 8)
+                : bar.Bottom + 8 <= lowest ? new Point(button.Right + 8, lowest)
+                : new Point(bar.Right + 8, 8);
         }
 
         private static string AutolandKey(PointLatLngAlt land)

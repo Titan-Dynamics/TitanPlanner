@@ -1386,6 +1386,7 @@ namespace MissionPlanner.GCSViews
             this.zoomToMissionToolStripMenuItem,
             this.zoomToHomeToolStripMenuItem});
             this.contextMenuStripZoom.Name = "contextMenuStripZoom";
+            this.contextMenuStripZoom.ShowImageMargin = false;
             resources.ApplyResources(this.contextMenuStripZoom, "contextMenuStripZoom");
             // 
             // zoomToVehicleToolStripMenuItem

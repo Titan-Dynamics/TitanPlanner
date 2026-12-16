@@ -205,7 +205,16 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   is raised over it) are drawn on it by `Controls/DataMapOverlay`, its
   `myGMAP.OverlayPanel` (which takes the mouse over them, with `Controls/HoverTip` tooltips); the designer's `windDir1`,
   `TRK_zoom`, `Zoomlevel` and `distanceBar1` are hidden and only hold values (the progress is
-  `DistanceBar.GetProgress`). Follow (`FlightData.SetFollow`, saved under the old Auto Pan key `CHK_autopan`) runs
+  `DistanceBar.GetProgress`). The PLAN map's is `Controls/PlanMapOverlay` (cards of tools, round buttons, the
+  mission's estimate and the pointer's readings), set up by `GCSViews/FlightPlanner.MapOverlay.cs`: the designer's
+  labels, mission type box and right-hand `panelAction` are hidden there too, hold the values and lend the tools their texts and handlers,
+  so add a tool to a card with `AddRow`, not a control on that panel. Its orange buttons are that panel's `MyButton`s
+  painting themselves on the map (`MyButton.DrawAt`). Both overlays have the zoom as a `MapZoom` and their look from
+  `MapButton`, and the PLAN map's menus and lists are drawn by `ThemedMenuRenderer` and `DropList`. A map takes one
+  `OverlayPanel`, so each gives it a `MapPanels` with all of its panels, topmost first (on
+  PLAN the zoom, the cards and the terrain profile), which sends the mouse to the one under it. What zooms the PLAN map
+  to something goes through `ZoomToOverlay` or `ZoomToPoint`, which have it in the part that is clear of them
+  (`Utilities/MapFit`, tested). Follow (`FlightData.SetFollow`, saved under the old Auto Pan key `CHK_autopan`) runs
   `AutoPanTick`; a drag on the map turns it off without saving. The legend of the vehicle's lines is in its settings,
   which are `Controls/Map2DSettingsDialog` (the gear, or Config, Planner's 2D Map Settings; it took over Config,
   Planner's Map & Display group and keeps its setting keys, whose designer controls are left unshown) and
@@ -242,13 +251,16 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   moves the pivot back to the centre first. A rotated map turns its tiles about that point but its overlays
   about the view centre, so there `Pan` moves `Position` itself (re-centring and re-projecting each step). The DATA update loop changes overlays on its own thread and GMap's
   collections don't lock, so UI-thread code that walks overlays has to survive a collection changing under it.
+- **PLAN polygon.** While one is drawn (`polygongridmode`, in `GCSViews/FlightPlanner.PolygonDrawing.cs`) `drawnpolygon` is
+  hidden and `PaintPolygonDrawing` draws it, its last side following the mouse; set the property, never the field, so it
+  shows again. `FinishPolygon` ends it and keeps the corners.
 - **PLAN terrain profile.** `Controls/TerrainProfile/` (excluded from the LIB build): `MissionProfile` is the pure
   route logic (mission order from home, altitudes AMSL by each item's frame, terrain-frame legs following the
   ground, takeoff/landing/RTL, rally points, spline and arc legs from `MissionSegmentizer` as WPOverlay2 draws them) and
   `MissionFence` the fence rules ported from upstream PR #3813 (limits, circle, polygon areas, `FENCE_ACTION` /
   `FENCE_AUTOENABLE` / SYS_STATUS state), with tests in `MissionPlannerTests/Controls/TerrainProfileTests.cs`;
   `TerrainProfilePanel` draws it over `MainMap` from its Paint event and takes the mouse and wheel through
-  `myGMAP.OverlayPanel`. `FlightPlanner.UpdateTerrainProfile` hands it a `ProfileInput` after each edit and on
+  the map's `MapPanels`. `FlightPlanner.UpdateTerrainProfile` hands it a `ProfileInput` after each edit and on
   `timer1` (the grid for the type being edited, the vehicle's copies for the rest while connected, the fence
   parameters); an unchanged signature rebuilds nothing. It rebuilds on a worker thread, taking the ground from a
   loaded GeoTIFF elevation model first (as `srtm.getAltitude` does), else `srtm.GetCell`, and retries while tiles
@@ -265,6 +277,8 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   long it takes, pure and tested in `MissionPlannerTests/Utilities/MissionEstimateTests.cs`: it runs the items as ArduPilot
   does (jumps repeated, RTL and `RTL_AUTOLAND`, speeds, waits) along `MissionSegmentizer`'s lines and round the loiters.
   `Vehicle.Of` has the vehicle's speeds from its parameters, by their names before and after ArduPilot's change to meters.
+  The PLAN map's Mission card shows it (`FlightPlanner.MeasureMission`, after each edit and as those parameters change), not
+  `WPOverlay2.PathDistance`, upstream's, which counts each drawn line once.
 - **Fixed wing autoland.** `Utilities/AutolandPattern` is the pure logic (the eight rows from the inputs, recognizing
   them in a mission, handle drags), tested in `MissionPlannerTests/Utilities/AutolandPatternTests.cs`. The grid stays
   the mission: `GCSViews/FlightPlanner.Autoland.cs` writes the rows, finds the sequences again at the end of every
