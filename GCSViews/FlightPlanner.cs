@@ -3017,9 +3017,6 @@ namespace MissionPlanner.GCSViews
             try
             {
                 selectedrow = e.RowIndex;
-#if !LIB
-                AutolandRowEntered(e.RowIndex);
-#endif
                 string option = Commands[Command.Index, selectedrow].EditedFormattedValue.ToString();
                 string cmd;
                 try
@@ -8794,7 +8791,7 @@ Column 1: Field type (RALLY is the only one at the moment -- may have RALLY_LAND
 
                 if (int.TryParse(item.Tag.ToString(), out answer))
                 {
-                    Commands.CurrentCell = Commands[0, answer - 1];
+                    ShowRowOf(answer);
                 }
             }
             catch (Exception ex)
@@ -8822,7 +8819,7 @@ Column 1: Field type (RALLY is the only one at the moment -- may have RALLY_LAND
                     {
                         try
                         {
-                            Commands.CurrentCell = Commands[0, answer - 1];
+                            ShowRowOf(answer);
                             //item.ToolTipText = "Alt: " + Commands[Alt.Index, answer - 1].Value;
                             //item.ToolTipMode = MarkerTooltipMode.OnMouseOver;
                         }

@@ -283,6 +283,9 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   them in a mission, handle drags), tested in `MissionPlannerTests/Utilities/AutolandPatternTests.cs`. The grid stays
   the mission: `GCSViews/FlightPlanner.Autoland.cs` writes the rows, finds the sequences again at the end of every
   `writeKML`, and draws the box and handles (`Controls/Autoland/`, excluded from the LIB build) with the editing panel.
+  The panel opens only for a click on one of the sequence's waypoints (`AutolandMouseDown`) or a row of it picked in the
+  grid (`PickAutolandRow`), and any other closes it. The pointer over a waypoint on the map goes to its row too
+  (`ShowRowOf`), which isn't picking it.
 - **Fixed-wing Motor Setup.** A plane without Q_ENABLE gets `ConfigFixedWingMotorTest` (same menu name as `ConfigMotorTest`):
   its motors are the outputs set to Throttle, Throttle Left or Throttle Right (`Utilities/FixedWingMotors`, tested in
   `MissionPlannerTests/Utilities/FixedWingMotorsTests.cs`). ArduPlane's MAV_CMD_DO_MOTOR_TEST is the quadplane's only, so a

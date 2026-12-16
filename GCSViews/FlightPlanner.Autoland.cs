@@ -52,6 +52,10 @@ namespace MissionPlanner.GCSViews
         private const int AutolandConvertedKept = 200;
         private List<string> autolandConverted;
 
+        // the grid's row last entered, and whether a row picked there is still to be looked at
+        private int autolandRow = -1;
+        private bool autolandPicked;
+
         // the handle under the mouse, and the one being dragged
         private GMapMarkerAutolandHandle autolandHover;
         private AutolandDrag autolandDrag;
@@ -88,6 +92,23 @@ namespace MissionPlanner.GCSViews
                 .Split(new[] {';'}, StringSplitOptions.RemoveEmptyEntries).ToList();
             autolandPanel.CloseClicked += () => SelectAutoland(-1);
             MainMap.Controls.Add(autolandPanel);
+
+            // a row picked in the grid: clicked, the one it is on already too, or gone to with the keys
+            Commands.CellMouseDown += (s, e) =>
+            {
+                if (e.Button == MouseButtons.Left && e.RowIndex >= 0 && e.ColumnIndex != Up.Index && e.ColumnIndex != Down.Index &&
+                    e.ColumnIndex != Delete.Index && e.ColumnIndex != Check.Index)
+                    PickAutolandRow();
+            };
+            Commands.RowEnter += (s, e) =>
+            {
+                // not the same row again, as the grid getting the keyboard has it, nor one the code or the pointer over
+                // the map went to
+                bool moved = e.RowIndex != autolandRow;
+                autolandRow = e.RowIndex;
+                if (moved && !quickadd && !hoveringWaypoint && Commands.ContainsFocus)
+                    PickAutolandRow();
+            };
             MainMap.Resize += (s, e) => PlaceAutolandPanel();
             // Advanced mode changes the panel's size: keep it in the corner
             autolandPanel.SizeChanged += (s, e) => PlaceAutolandPanel();
@@ -604,8 +625,9 @@ namespace MissionPlanner.GCSViews
         }
 
         /// <summary>
-        /// A press on a sequence's handle, or on a waypoint of a sequence (which drags as its handle, or not at all):
-        /// starts dragging it. True when the press is the sequence's.
+        /// A press on the handle of the sequence being edited, or on a waypoint of a sequence: starts dragging it, where it
+        /// is being edited and the waypoint is one that moves it; a click on it opens it for editing. True when the press is
+        /// the sequence's. On any other waypoint it is done with the one being edited, as by its Done.
         /// </summary>
         private bool AutolandMouseDown(MouseEventArgs e)
         {
@@ -614,6 +636,7 @@ namespace MissionPlanner.GCSViews
 
             int start = -1;
             var handle = AutolandHandle.None;
+            var waypoint = IsUnderPointer(CurentRectMarker, e.Location) ? CurentRectMarker.InnerMarker?.Tag?.ToString() : null;
 
             // the hover fields can outlive their markers (a redraw replaces them under the pointer), so only a marker
             // still on the map and under the press counts
@@ -622,17 +645,21 @@ namespace MissionPlanner.GCSViews
                 start = autolandHover.SequenceStart;
                 handle = autolandHover.Handle;
             }
-            else if (IsUnderPointer(CurentRectMarker, e.Location) && CurentRectMarker.InnerMarker?.Tag != null &&
-                     int.TryParse(CurentRectMarker.InnerMarker.Tag.ToString(), out var number))
+            else if (int.TryParse(waypoint, out var number))
             {
                 start = AutolandHoldingRow(number - 1);
-                if (start >= 0)
+                if (start >= 0 && start == autolandSelected)
                     handle = AutolandLayout.HandleForRow(number - 1 - start);
             }
 
             var layout = start >= 0 ? AutolandAt(start) : null;
             if (layout == null)
+            {
+                // a polygon's corners aren't the mission's
+                if (waypoint != null && !waypoint.StartsWith("grid") && autolandSelected >= 0)
+                    SelectAutoland(-1);
                 return false;
+            }
 
             autolandDrag = new AutolandDrag {Start = start, Handle = handle, From = layout, Preview = layout};
             CurentRectMarker = null;
@@ -694,24 +721,17 @@ namespace MissionPlanner.GCSViews
         }
 
         /// <summary>
-        /// A click on the map off any marker: selects the sequence whose box it is in, or closes the selected one's
-        /// panel. True when it did either, so the click adds no waypoint.
+        /// A click on the map off any marker while a sequence is being edited: done with it, unless it is in its box. True
+        /// then, so the click adds no waypoint.
         /// </summary>
         private bool AutolandClick(PointLatLng point)
         {
-            var at = new PointLatLngAlt(point.Lat, point.Lng, 0);
-            foreach (var a in autolands)
-            {
-                if (a.Value.BoxContains(at))
-                {
-                    SelectAutoland(a.Key);
-                    return true;
-                }
-            }
-
-            if (autolandSelected < 0)
+            var layout = autolandSelected >= 0 ? AutolandAt(autolandSelected) : null;
+            if (layout == null)
                 return false;
-            SelectAutoland(-1);
+
+            if (!layout.BoxContains(new PointLatLngAlt(point.Lat, point.Lng, 0)))
+                SelectAutoland(-1);
             return true;
         }
 
@@ -727,14 +747,25 @@ namespace MissionPlanner.GCSViews
             return true;
         }
 
-        /// <summary>A row picked in the grid selects its sequence.</summary>
-        private void AutolandRowEntered(int row)
+        /// <summary>
+        /// A row was picked in the grid: one of a sequence's opens it for editing, and any other is done with the one being
+        /// edited. Once the grid has gone to it, as what was typed in the panel may be written to the rows then.
+        /// </summary>
+        private void PickAutolandRow()
         {
-            if (!Commands.ContainsFocus)
+            if (autolandPicked || !IsHandleCreated)
                 return;
-            int start = AutolandHoldingRow(row);
-            if (start >= 0 && start != autolandSelected)
-                SelectAutoland(start);
+
+            autolandPicked = true;
+            BeginInvoke((Action) (() =>
+            {
+                autolandPicked = false;
+                if (IsDisposed || Commands.CurrentCell == null)
+                    return;
+                int start = AutolandHoldingRow(Commands.CurrentCell.RowIndex);
+                if (start != autolandSelected)
+                    SelectAutoland(start);
+            }));
         }
 #endif
     }

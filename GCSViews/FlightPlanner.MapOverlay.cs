@@ -305,6 +305,24 @@ namespace MissionPlanner.GCSViews
             return sethome || polygongridmode ? Cursors.Cross : Cursors.Default;
         }
 
+        private bool hoveringWaypoint;
+
+        /// <summary>
+        /// Goes to the row of a waypoint the pointer is over on the map, which isn't the user picking it there.
+        /// </summary>
+        private void ShowRowOf(int waypoint)
+        {
+            hoveringWaypoint = true;
+            try
+            {
+                Commands.CurrentCell = Commands[0, waypoint - 1];
+            }
+            finally
+            {
+                hoveringWaypoint = false;
+            }
+        }
+
         [KeyboardShortcut(Keys.Escape, "Finish the polygon being drawn, or cancel placing home")]
         private bool ShortcutStopPlacing()
         {
