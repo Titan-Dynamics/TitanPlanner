@@ -42,6 +42,7 @@ namespace MissionPlanner.Controls
             : base()
         {
             this.Text = "Map";
+            _dismissal = new MenuDismissal(this);
             IgnoreMarkerOnMouseWheel = true;
             GestureHappened += MyGMAP_GestureHappened;
             _zoomTimer.Tick += ZoomTick;
@@ -347,6 +348,9 @@ namespace MissionPlanner.Controls
             _zoomSet = Zoom;
         }
 
+        // a click that closes a menu isn't one on the map
+        private readonly MenuDismissal _dismissal;
+
         protected override void Dispose(bool disposing)
         {
             if (disposing)
@@ -554,6 +558,10 @@ namespace MissionPlanner.Controls
         [PermissionSet(SecurityAction.Demand, Name = "FullTrust")]
         protected override void WndProc(ref Message m)
         {
+            // none yet while the base's constructor runs
+            if (_dismissal?.Takes(ref m) == true)
+                return;
+
             if (_gestureConfigSize == 0)
                 SetupStructSizes();
 

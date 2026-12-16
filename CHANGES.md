@@ -276,6 +276,7 @@ The WPOverlay2 rendering pipeline with its MissionStyleEditor, `MissionSegmentiz
 - Over it, while the pointer is on the map, a **Cursor** card: how far and which way the pointer is from the last waypoint and from home, its position and the ground altitude there; a click on the position switches between GEO, UTM and MGRS
 - Zooming to the mission, the vehicle or home on the PLAN map, and to a mission or polygon as it loads, uses the part of the map that is clear of the terrain profile and the controls
 - The PLAN map's menus, the right-click one included, are in the theme's colors
+- A click on a 2D map that closes an open menu only does that: it adds no waypoint, and commands no go-to on the DATA map
 - The home location on the PLAN map opens to type it in, take the vehicle's position or pick it on the map
 - The waypoint table has the Log Index's look and fills the width of the screen, with zeros faded, the current row in the accent and each row's up, down and delete at its end; the bar over it has each setting in a field of its own and wraps on a narrow screen; the bar between it and the map moves live, down to a tenth of the screen either way, and the size it is left at is remembered, under the map or at its right (**Switch Docking**)
 - Drawing a polygon on the PLAN map follows the mouse: the side being drawn with its length, the one that would close it and the area between them; a right click, a double click, Escape or a click on the first corner finishes it, and clicks on the map add waypoints again

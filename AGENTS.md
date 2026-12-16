@@ -262,6 +262,9 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
 - **PLAN polygon.** While one is drawn (`polygongridmode`, in `GCSViews/FlightPlanner.PolygonDrawing.cs`) `drawnpolygon` is
   hidden and `PaintPolygonDrawing` draws it, its last side following the mouse; set the property, never the field, so it
   shows again. `FinishPolygon` ends it and keeps the corners.
+- **Clicks that close a menu.** Windows Forms passes the press that closes a menu on to what is under it. `myGMAP` drops it
+  (`ExtLibs/Controls/MenuDismissal`), for any ToolStripDropDown open, before the screen's mouse handlers or the
+  `OverlayPanel` hear of it.
 - **PLAN terrain profile.** `Controls/TerrainProfile/` (excluded from the LIB build): `MissionProfile` is the pure
   route logic (mission order from home, altitudes AMSL by each item's frame, terrain-frame legs following the
   ground, takeoff/landing/RTL, rally points, spline and arc legs from `MissionSegmentizer` as WPOverlay2 draws them) and
