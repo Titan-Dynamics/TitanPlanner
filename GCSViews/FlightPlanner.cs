@@ -4314,39 +4314,50 @@ namespace MissionPlanner.GCSViews
             WPtoScreen(cmds);
         }
 
+        /// <summary>
+        /// Inserts a row for a waypoint and selects it, asking after which one where there are any. False where that was
+        /// canceled, or isn't one.
+        /// </summary>
+        private bool InsertRow()
+        {
+            int row = 0;
+            if (Commands.Rows.Count > 0)
+            {
+                string wpno = Math.Min(selectedrow + 1, Commands.Rows.Count).ToString("0");
+                if (InputBox.Show("Insert WP", "Insert WP after wp#", ref wpno) != DialogResult.OK)
+                    return false;
+                if (!int.TryParse(wpno, out row) || row < 0 || row > Commands.Rows.Count)
+                {
+                    CustomMessageBox.Show("Invalid insert position", Strings.ERROR);
+                    return false;
+                }
+            }
+
+            Commands.Rows.Insert(row, 1);
+            selectedrow = row;
+            return true;
+        }
+
         public void insertSplineWPToolStripMenuItem_Click(object sender, EventArgs e)
         {
-            string wpno = (selectedrow + 1).ToString("0");
-            if (InputBox.Show("Insert WP", "Insert WP after wp#", ref wpno) == DialogResult.OK)
+            if (!InsertRow())
+                return;
+
+            try
             {
-                try
-                {
-                    Commands.Rows.Insert(int.Parse(wpno), 1);
-                }
-                catch
-                {
-                    CustomMessageBox.Show(Strings.InvalidNumberEntered, Strings.ERROR);
-                    return;
-                }
-
-                selectedrow = int.Parse(wpno);
-
-                try
-                {
-                    Commands.Rows[selectedrow].Cells[Command.Index].Value = MAVLink.MAV_CMD.SPLINE_WAYPOINT.ToString();
-                }
-                catch
-                {
-                    CustomMessageBox.Show("SPLINE_WAYPOINT command not supported.");
-                    Commands.Rows.RemoveAt(selectedrow);
-                    return;
-                }
-
-                ChangeColumnHeader(MAVLink.MAV_CMD.SPLINE_WAYPOINT.ToString());
-
-                updateUndoBuffer(false);
-                setfromMap(MouseDownStart.Lat, MouseDownStart.Lng, (int) float.Parse(TXT_DefaultAlt.Text));
+                Commands.Rows[selectedrow].Cells[Command.Index].Value = MAVLink.MAV_CMD.SPLINE_WAYPOINT.ToString();
             }
+            catch
+            {
+                CustomMessageBox.Show("SPLINE_WAYPOINT command not supported.");
+                Commands.Rows.RemoveAt(selectedrow);
+                return;
+            }
+
+            ChangeColumnHeader(MAVLink.MAV_CMD.SPLINE_WAYPOINT.ToString());
+
+            updateUndoBuffer(false);
+            setfromMap(MouseDownStart.Lat, MouseDownStart.Lng, (int) float.Parse(TXT_DefaultAlt.Text));
         }
 
         public void insertWpToolStripMenuItem_Click(object sender, EventArgs e)
@@ -4358,26 +4369,13 @@ namespace MissionPlanner.GCSViews
                 return;
             }
 
-            string wpno = (selectedrow + 1).ToString("0");
-            if (InputBox.Show("Insert WP", "Insert WP after wp#", ref wpno) == DialogResult.OK)
-            {
-                try
-                {
-                    Commands.Rows.Insert(int.Parse(wpno), 1);
-                }
-                catch
-                {
-                    CustomMessageBox.Show("Invalid insert position", Strings.ERROR);
-                    return;
-                }
+            if (!InsertRow())
+                return;
 
-                selectedrow = int.Parse(wpno);
+            ChangeColumnHeader(MAVLink.MAV_CMD.WAYPOINT.ToString());
 
-                ChangeColumnHeader(MAVLink.MAV_CMD.WAYPOINT.ToString());
-
-                updateUndoBuffer(false);
-                setfromMap(MouseDownStart.Lat, MouseDownStart.Lng, (int) float.Parse(TXT_DefaultAlt.Text));
-            }
+            updateUndoBuffer(false);
+            setfromMap(MouseDownStart.Lat, MouseDownStart.Lng, (int) float.Parse(TXT_DefaultAlt.Text));
         }
 
         public void jumpstartToolStripMenuItem_Click(object sender, EventArgs e)
