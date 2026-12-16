@@ -2127,63 +2127,8 @@ namespace MissionPlanner
                         }
                     }
 
-                    // get any rallypoints
-                    // The vehicle picks both the value and the reported type of any parameter,
-                    // so this string can be "3.5", "NaN" or "1E+30". int.Parse() throws on those,
-                    // and this runs in the if condition, before the try below and before showui.
-                    if (MainV2.comPort.MAV.param.ContainsKey("RALLY_TOTAL") &&
-                        int.TryParse(MainV2.comPort.MAV.param["RALLY_TOTAL"].ToString(), out var rallyTotal) &&
-                        rallyTotal > 0 && showui)
-                    {
-                        try
-                        {
-                            FlightPlanner.getRallyPointsToolStripMenuItem_Click(null, null);
-
-                            double maxdist = 0;
-
-                            foreach (var rally in comPort.MAV.rallypoints)
-                            {
-                                foreach (var rally1 in comPort.MAV.rallypoints)
-                                {
-                                    var pnt1 = new PointLatLngAlt(rally.Value.y / 10000000.0f, rally.Value.x / 10000000.0f);
-                                    var pnt2 = new PointLatLngAlt(rally1.Value.y / 10000000.0f,
-                                        rally1.Value.x / 10000000.0f);
-
-                                    var dist = pnt1.GetDistance(pnt2);
-
-                                    maxdist = Math.Max(maxdist, dist);
-                                }
-                            }
-
-                            if (comPort.MAV.param.ContainsKey("RALLY_LIMIT_KM") &&
-                                (maxdist / 1000.0) > (float)comPort.MAV.param["RALLY_LIMIT_KM"])
-                            {
-                                CustomMessageBox.Show(Strings.Warningrallypointdistance + " " +
-                                                      (maxdist / 1000.0).ToString("0.00") + " > " +
-                                                      (float)comPort.MAV.param["RALLY_LIMIT_KM"]);
-                            }
-                        }
-                        catch (Exception ex)
-                        {
-                            log.Warn(ex);
-                        }
-                    }
-
-                    // get any fences
-                    if (MainV2.comPort.MAV.param.ContainsKey("FENCE_TOTAL") &&
-                        int.TryParse(MainV2.comPort.MAV.param["FENCE_TOTAL"].ToString(), out var fenceTotal) &&
-                        fenceTotal > 1 &&
-                        MainV2.comPort.MAV.param.ContainsKey("FENCE_ACTION") && showui)
-                    {
-                        try
-                        {
-                            FlightPlanner.GeoFencedownloadToolStripMenuItem_Click(null, null);
-                        }
-                        catch (Exception ex)
-                        {
-                            log.Warn(ex);
-                        }
-                    }
+                    if (showui)
+                        ReadRallyAndFence(comPort);
 
                     //Add HUD custom items source
                     HUD.Custom.src = MainV2.comPort.MAV.cs;
@@ -2211,6 +2156,73 @@ namespace MissionPlanner
             }
         }
 
+
+        /// <summary>
+        /// Reads the vehicle's rally points and fence, where it has any, for the maps. Off the window's thread, which a vehicle
+        /// slow to answer would otherwise hold up.
+        /// </summary>
+        private void ReadRallyAndFence(MAVLinkInterface port)
+        {
+            var mav = port.MAV;
+
+            // The vehicle picks both the value and the reported type of any parameter,
+            // so this string can be "3.5", "NaN" or "1E+30". int.Parse() throws on those.
+            int Total(string name) =>
+                mav.param.ContainsKey(name) && int.TryParse(mav.param[name].ToString(), out var total) ? total : 0;
+
+            bool rally = Total("RALLY_TOTAL") > 0;
+            bool fence = Total("FENCE_TOTAL") > 1 && mav.param.ContainsKey("FENCE_ACTION");
+            bool fenceItems = (mav.cs.capabilities & (uint) MAVLink.MAV_PROTOCOL_CAPABILITY.MISSION_FENCE) > 0;
+
+            Task.Run(async () =>
+            {
+                if (rally)
+                {
+                    try
+                    {
+                        await mav_mission.download(port, mav.sysid, mav.compid, MAVLink.MAV_MISSION_TYPE.RALLY)
+                            .ConfigureAwait(false);
+                        this.BeginInvokeIfRequired(() => WarnOfDistantRallyPoints(mav));
+                    }
+                    catch (Exception ex)
+                    {
+                        log.Warn(ex);
+                    }
+                }
+
+                if (!fence)
+                    return;
+
+                try
+                {
+                    if (fenceItems)
+                        await mav_mission.download(port, mav.sysid, mav.compid, MAVLink.MAV_MISSION_TYPE.FENCE)
+                            .ConfigureAwait(false);
+                    else // the old protocol's, which draws it as it reads
+                        this.BeginInvokeIfRequired(() => FlightPlanner.GeoFencedownloadToolStripMenuItem_Click(null, null));
+                }
+                catch (Exception ex)
+                {
+                    log.Warn(ex);
+                    if (port.BaseStream != null && port.BaseStream.IsOpen)
+                        this.BeginInvokeIfRequired(() => CustomMessageBox.Show("Failed to get fence point", Strings.ERROR));
+                }
+            });
+        }
+
+        private static void WarnOfDistantRallyPoints(MAVState mav)
+        {
+            // 0 is no limit
+            if (!mav.param.ContainsKey("RALLY_LIMIT_KM") || (double) mav.param["RALLY_LIMIT_KM"] <= 0)
+                return;
+
+            var points = mav.rallypoints.Values.Select(a => new PointLatLngAlt(a.x / 1.0e7, a.y / 1.0e7)).ToList();
+            double furthest = points.SelectMany(a => points, (a, b) => a.GetDistance(b)).DefaultIfEmpty(0).Max() / 1000.0;
+            var limit = (double) mav.param["RALLY_LIMIT_KM"];
+
+            if (furthest > limit)
+                CustomMessageBox.Show(Strings.Warningrallypointdistance + " " + furthest.ToString("0.00") + " > " + limit);
+        }
 
         private void MenuConnect_Click(object sender, EventArgs e)
         {

@@ -371,6 +371,8 @@ Behaviour that differs from upstream because the fork fixed it:
 - Battery monitor calibration handles DroneCAN and other digital monitors: voltage Calc explains they are calibrated on the device, and current Calc scales `BATTx_CURR_MULT` ([#27](https://github.com/Titan-Dynamics/TitanPlanner/issues/27))
 - Telemetry shows the latest reading: battery 1 and 2 voltages (as batteries 3 to 9), vertical speed, the HUD's target altitude and airspeed, and the SiK radio SNR, on the Dashboard, the HUD, the gauges and the Battery Monitor page; upstream blends each reading with the ones before
 - The app's own logs are kept to 100 MB of each kind, where they grew without end, and the zips of downloaded elevation data and GStreamer go once they are unpacked
+- Connecting reads the rally points and the fence in the background, so a slow link doesn't freeze the window
+- Home, the mission, the fence and the rally points can be read at the same time without one taking another's answer: connecting to an armed vehicle doesn't put home at its first rally point
 - Mission transfers with ArduPilot always use the `_INT` messages (`MISSION_REQUEST_INT`, `MISSION_ITEM_INT`), so connecting to an armed vehicle doesn't draw its "got MISSION_REQUEST; use MISSION_REQUEST_INT!" warning
 - Distance traveled is counted as the aircraft's OSD counts it: the ground speed over time while armed, every 100 ms, ignoring speeds under 0.18 m/s
 - The EKF status window keeps working on long sessions instead of failing with a GDI+ error ([#31](https://github.com/Titan-Dynamics/TitanPlanner/issues/31))

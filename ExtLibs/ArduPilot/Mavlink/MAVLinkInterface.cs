@@ -3385,6 +3385,44 @@ Mission Planner waits for 2 valid heartbeat packets before connecting
         public async Task<ushort> getWPCountAsync(uint sysid, byte compid,
             MAVLink.MAV_MISSION_TYPE type = MAV_MISSION_TYPE.MISSION)
         {
+            var answers = new ConcurrentQueue<MAVLinkMessage>();
+            var sub = SubscribeToPacketType(MAVLINK_MSG_ID.MISSION_COUNT, AnswersInto(answers), sysid, compid);
+            try
+            {
+                return await getWPCountAsync(sysid, compid, type, answers).ConfigureAwait(false);
+            }
+            finally
+            {
+                UnSubscribeToPacketType(sub);
+            }
+        }
+
+        private static Func<MAVLinkMessage, bool> AnswersInto(ConcurrentQueue<MAVLinkMessage> answers)
+        {
+            return message =>
+            {
+                answers.Enqueue(message);
+                return true;
+            };
+        }
+
+        /// <summary>
+        /// Reads the link until there is an answer, or returns Invalid after a packet without one. The answers come from a
+        /// subscription, as another request or the telemetry reading the link at the same time may be who reads them.
+        /// </summary>
+        private async Task<MAVLinkMessage> readAnswerAsync(ConcurrentQueue<MAVLinkMessage> answers)
+        {
+            if (answers.TryDequeue(out var answer))
+                return answer;
+
+            await readPacketAsync().ConfigureAwait(false);
+
+            return answers.TryDequeue(out answer) ? answer : MAVLinkMessage.Invalid;
+        }
+
+        private async Task<ushort> getWPCountAsync(uint sysid, byte compid, MAVLink.MAV_MISSION_TYPE type,
+            ConcurrentQueue<MAVLinkMessage> answers)
+        {
             giveComport = true;
             MAVLinkMessage buffer;
             mavlink_mission_request_list_t req = new mavlink_mission_request_list_t
@@ -3418,7 +3456,7 @@ Mission Planner waits for 2 valid heartbeat packets before connecting
                     throw new TimeoutException("Timeout on read - getWPCount");
                 }
 
-                buffer = await readPacketAsync().ConfigureAwait(false);
+                buffer = await readAnswerAsync(answers).ConfigureAwait(false);
                 if (buffer.Length > 5)
                 {
                     if (buffer.msgid == (byte) MAVLINK_MSG_ID.MISSION_COUNT && buffer.sysid == sysid &&
@@ -3427,6 +3465,10 @@ Mission Planner waits for 2 valid heartbeat packets before connecting
                         var count = buffer.ToStructure<mavlink_mission_count_t>();
                         // check this gcs sent it
                         if (!buffer.IsTargetedTo(gcssysid, (byte)MAV_COMPONENT.MAV_COMP_ID_MISSIONPLANNER))
+                            continue;
+
+                        // the answer to a request for another of the mission, fence and rally points
+                        if (count.mission_type != (byte) type)
                             continue;
 
                         log.Info("wpcount: " + count.count);
@@ -3517,6 +3559,23 @@ Mission Planner waits for 2 valid heartbeat packets before connecting
         public async Task<Locationwp> getWPAsync(uint sysid, byte compid, ushort index,
             MAVLink.MAV_MISSION_TYPE type = MAV_MISSION_TYPE.MISSION)
         {
+            var answers = new ConcurrentQueue<MAVLinkMessage>();
+            var sub1 = SubscribeToPacketType(MAVLINK_MSG_ID.MISSION_ITEM, AnswersInto(answers), sysid, compid);
+            var sub2 = SubscribeToPacketType(MAVLINK_MSG_ID.MISSION_ITEM_INT, AnswersInto(answers), sysid, compid);
+            try
+            {
+                return await getWPAsync(sysid, compid, index, type, answers).ConfigureAwait(false);
+            }
+            finally
+            {
+                UnSubscribeToPacketType(sub1);
+                UnSubscribeToPacketType(sub2);
+            }
+        }
+
+        private async Task<Locationwp> getWPAsync(uint sysid, byte compid, ushort index, MAVLink.MAV_MISSION_TYPE type,
+            ConcurrentQueue<MAVLinkMessage> answers)
+        {
             while (giveComport == true)
                 Thread.Sleep(10);
 
@@ -3582,7 +3641,7 @@ Mission Planner waits for 2 valid heartbeat packets before connecting
                 }
 
                 //Console.WriteLine("getwp read " + DateTime.Now.Millisecond);
-                MAVLinkMessage buffer = await readPacketAsync().ConfigureAwait(false);
+                MAVLinkMessage buffer = await readAnswerAsync(answers).ConfigureAwait(false);
                 //Console.WriteLine("getwp readend " + DateTime.Now.Millisecond);
                 if (buffer.Length > 5)
                 {
@@ -3593,6 +3652,10 @@ Mission Planner waits for 2 valid heartbeat packets before connecting
 
                         var wp = buffer.ToStructure<mavlink_mission_item_t>();
                         if (!buffer.IsTargetedTo(gcssysid, (byte)MAV_COMPONENT.MAV_COMP_ID_MISSIONPLANNER))
+                            continue;
+
+                        // the answer to another request: a rally point isn't the mission's item of that number
+                        if (wp.mission_type != (byte) type)
                             continue;
 
                         // received a packet, but not what we requested
@@ -3626,6 +3689,9 @@ Mission Planner waits for 2 valid heartbeat packets before connecting
                         var wp = buffer.ToStructure<mavlink_mission_item_int_t>();
                         // check this gcs sent it
                         if (!buffer.IsTargetedTo(gcssysid, (byte)MAV_COMPONENT.MAV_COMP_ID_MISSIONPLANNER))
+                            continue;
+
+                        if (wp.mission_type != (byte) type)
                             continue;
 
                         // received a packet, but not what we requested
@@ -5691,7 +5757,7 @@ Mission Planner waits for 2 valid heartbeat packets before connecting
         private void PacketReceived(MAVLinkMessage buffer)
         {
             MAVLINK_MSG_ID type = (MAVLINK_MSG_ID) buffer.msgid;
-            (MAVLINK_MSG_ID msgId, Func<MAVLinkMessage, bool> function, bool exclusive, uint sysid, byte compid)[] list;
+            (int id, MAVLINK_MSG_ID msgId, Func<MAVLinkMessage, bool> function, bool exclusive, uint sysid, byte compid)[] list;
 
             // work from a copy, a handler may subscribe or unsubscribe. The copy is reused until the
             // list next changes
@@ -5723,13 +5789,15 @@ Mission Planner waits for 2 valid heartbeat packets before connecting
             }
         }
 
-        readonly private List<(MAVLINK_MSG_ID msgId, Func<MAVLinkMessage, bool> function, bool exclusive, uint sysid, byte compid)> Subscriptions =
-            new List<(MAVLINK_MSG_ID, Func<MAVLinkMessage, bool>, bool, uint, byte)>();
+        readonly private List<(int id, MAVLINK_MSG_ID msgId, Func<MAVLinkMessage, bool> function, bool exclusive, uint sysid, byte compid)> Subscriptions =
+            new List<(int, MAVLINK_MSG_ID, Func<MAVLinkMessage, bool>, bool, uint, byte)>();
+
+        private int lastSubscription;
 
         /// <summary>
         /// copy of Subscriptions for PacketReceived, null when Subscriptions has changed since it was taken
         /// </summary>
-        private volatile (MAVLINK_MSG_ID msgId, Func<MAVLinkMessage, bool> function, bool exclusive, uint sysid, byte compid)[] SubscriptionsSnapshot;
+        private volatile (int id, MAVLINK_MSG_ID msgId, Func<MAVLinkMessage, bool> function, bool exclusive, uint sysid, byte compid)[] SubscriptionsSnapshot;
 
         /// <summary>
         /// Subscribe to a packet on the current target MAV. use OnPacketReceived to get all MAVs
@@ -5743,7 +5811,8 @@ Mission Planner waits for 2 valid heartbeat packets before connecting
         {
             log.Info($"SubscribeToPacketType {msgid} {function} {exclusive} {sysid} {compid}");
 
-            var item = (msgid, function, exclusive, sysid, compid);
+            // counted: a hash is the same for two handlers of one message, and ending one would end the other
+            var item = (id: Interlocked.Increment(ref lastSubscription), msgid, function, exclusive, sysid, compid);
 
             lock (Subscriptions)
             {
@@ -5765,7 +5834,7 @@ Mission Planner waits for 2 valid heartbeat packets before connecting
                 SubscriptionsSnapshot = null;
             }
 
-            return item.GetHashCode();
+            return item.id;
         }
 
         public void UnSubscribeToPacketType(int id)
@@ -5777,7 +5846,7 @@ Mission Planner waits for 2 valid heartbeat packets before connecting
 
                 foreach (var valueTuple in sub)
                 {
-                    if (id == valueTuple.GetHashCode())
+                    if (id == valueTuple.id)
                     {
                         Subscriptions.Remove(valueTuple);
                         break;

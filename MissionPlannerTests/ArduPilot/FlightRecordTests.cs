@@ -710,7 +710,7 @@ namespace MissionPlanner.ArduPilot.Tests
         }
 
         /// <summary>A link that reads what it is fed.</summary>
-        sealed class FeedSerial : ICommsSerial
+        internal sealed class FeedSerial : ICommsSerial
         {
             readonly Queue<byte> incoming = new Queue<byte>();
             readonly MemoryStream written = new MemoryStream();
