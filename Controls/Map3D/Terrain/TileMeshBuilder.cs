@@ -54,7 +54,13 @@ namespace MissionPlanner.Controls.Scene3D
 
         public static int IndexCount(int gridN)
         {
-            return gridN * gridN * 6 + 4 * gridN * 6;
+            return SurfaceIndexCount(gridN) + 4 * gridN * 6;
+        }
+
+        /// <summary>The indices of the ground itself, which come first; the skirts' are the rest.</summary>
+        public static int SurfaceIndexCount(int gridN)
+        {
+            return gridN * gridN * 6;
         }
 
         /// <summary>Latitudes of the grid rows (north to south) and longitudes of the columns (west to east).</summary>

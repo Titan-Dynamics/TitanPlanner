@@ -53,6 +53,12 @@ namespace MissionPlanner.Controls.Scene3D
         public int MeshZoneVersion;
         public double OriginEasting, OriginNorthing;
 
+        /// <summary>
+        /// Drawn in place of finer tiles that are still loading, and so coarse near the camera that it is only a smear
+        /// there, which fades out.
+        /// </summary>
+        public bool FadesOut;
+
         public int LastVisitedFrame;
         public int FailCount;
         public long RetryAtTicks;

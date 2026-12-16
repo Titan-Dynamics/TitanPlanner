@@ -12,7 +12,11 @@ precision highp float;
 #endif
 ";
 
-        /// <summary>Textured terrain with distance fog that fades into the sky's horizon colour.</summary>
+        /// <summary>
+        /// Textured terrain with distance fog that fades into the sky's horizon colour. A tile standing in for finer ones
+        /// fades out where its texels are many pixels wide, to the grid under it: TexelAngle is their size over a pixel's
+        /// angle, so the pixels one covers times the distance, or 0 for a tile that is as fine as it gets.
+        /// </summary>
         public const string TerrainVertex = @"
 attribute vec3 Position;
 attribute vec2 TexCoord;
@@ -33,12 +37,63 @@ uniform sampler2D Texture;
 uniform float FogStart;
 uniform float FogEnd;
 uniform vec4 FogColor;
+uniform float TexelAngle;
+uniform float FadeFrom;
 varying vec2 vTexCoord;
 varying float vDistance;
 void main(void) {
+    float solid = 1.0 - smoothstep(FadeFrom, FadeFrom * 2.5, TexelAngle / max(vDistance, 0.01));
+    if (solid < 0.01)
+        discard;
     vec3 color = texture2D(Texture, vTexCoord).rgb;
     float fog = smoothstep(FogStart, FogEnd, vDistance);
-    gl_FragColor = vec4(mix(color, FogColor.rgb, fog), 1.0);
+    gl_FragColor = vec4(mix(color, FogColor.rgb, fog), solid);
+}
+";
+
+        /// <summary>The floor under terrain that is still loading: a horizontal quad in scene metres around the camera.</summary>
+        public const string GroundGridVertex = @"
+attribute vec3 Position;
+uniform mat4 ModelView;
+uniform mat4 Projection;
+uniform vec2 Origin;
+uniform vec2 Camera;
+varying vec2 vGround;
+varying vec2 vAcross;
+void main(void) {
+    vGround = Position.xy + Origin;
+    vAcross = Position.xy - Camera;
+    gl_Position = Projection * ModelView * vec4(Position, 1.0);
+}
+";
+
+        /// <summary>
+        /// Lines every 10, 100 and 1000 m, a pixel or so wide at any distance and gone once they would run together,
+        /// over a floor darker than the horizon it fades into.
+        /// </summary>
+        public const string GroundGridFragment = @"
+#ifdef GL_ES
+#extension GL_OES_standard_derivatives : enable
+#endif
+" + FloatPrecision + @"
+uniform float FadeStart;
+uniform float FadeEnd;
+uniform vec4 HorizonColor;
+varying vec2 vGround;
+varying vec2 vAcross;
+float lines(float apart, float width) {
+    vec2 at = vGround / apart;
+    vec2 pixel = max(fwidth(at), vec2(0.000001));
+    vec2 away = abs(fract(at - 0.5) - 0.5) / pixel;
+    vec2 line = clamp(width - away, 0.0, 1.0) * (1.0 - smoothstep(0.1, 0.4, pixel));
+    return max(line.x, line.y);
+}
+void main(void) {
+    float line = max(0.25 * lines(10.0, 1.0), max(0.5 * lines(100.0, 1.2), 0.85 * lines(1000.0, 1.6)));
+    vec3 floorColor = mix(HorizonColor.rgb, vec3(0.16, 0.19, 0.22), 0.82);
+    vec3 lineColor = mix(HorizonColor.rgb, vec3(1.0), 0.35);
+    float alpha = 1.0 - smoothstep(FadeStart, FadeEnd, length(vAcross));
+    gl_FragColor = vec4(mix(floorColor, lineColor, line), alpha);
 }
 ";
 

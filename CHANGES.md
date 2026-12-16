@@ -60,13 +60,14 @@ A tailsitter (`Q_TAILSIT_ENABLE` set) is drawn the way it really sits: nose up w
 ## Terrain Streaming Engine
 Terrain streams Google Earth style:
 - **Screen-space level of detail.** A tile quadtree is refined until each imagery texel is about a pixel on screen, up to zoom 24 within 100 m of the ground, 22 up to 500 m and 20 above, so detail follows what the camera actually sees; there is no zoom setting to manage.
-- **Coarse first, centre outwards.** Load requests are ranked by distance relative to tile size and by angle from the view centre, re-ranked every frame, and dropped when no longer wanted. Tiles out of view are prefetched coarser so turning never shows holes.
+- **Near first, center outwards.** Load requests are ranked by distance relative to tile size and by angle from the view center, re-ranked every frame, and dropped when no longer wanted. The finer levels are asked for together, so the ground under the camera doesn't wait for the horizon. Tiles out of view are prefetched coarser so turning never shows holes.
 - **No holes or overlaps.** A tile is replaced by its children only once all of them are loaded; skirts hide cracks between levels.
-- **Off the UI thread.** Eight workers fetch imagery, sample elevation once per tile and build meshes; the render thread only uploads finished tiles within a per-frame time budget, with BGRA uploads, mipmaps and anisotropic filtering. A bounded GPU cache keeps recently seen terrain.
+- **A grid until the ground is there.** A floor of 10, 100 and 1000 m lines just under the ground shows where the terrain is still loading or only a smear, and goes as the real ground takes its place.
+- **Off the UI thread.** Fourteen workers fetch imagery, sample elevation once per tile and build meshes; the render thread only uploads finished tiles within a per-frame time budget, with BGRA uploads, mipmaps and anisotropic filtering. A bounded GPU cache keeps recently seen terrain.
 - **Shared imagery cache.** Imagery goes through the 2D map's tile cache, so tiles seen on the 2D map and imported `.mappack` files load instantly and offline mode works.
 - **Elevation that always arrives.** Missing SRTM cells are downloaded instead of leaving gaps; tiles start from their parent's heights and are re-meshed when the data lands.
 - **No reloads while flying.** Tiles keep their own UTM origins, so moving the scene origin never discards loaded terrain.
-- **Light when hidden, quick to show.** Hiding the 3D map frees its terrain and elevation data so RAM drops back, while the view itself stays ready, so showing it again is near-instant. Elevation lookups never block the UI, and the vehicle model loads in the background.
+- **Light when hidden, quick to show.** A hidden 3D map stops drawing and loading at once. Within a minute it comes back as it was, the ground there at once; after that its terrain and elevation data are freed so RAM drops back, while the view itself stays ready. Elevation lookups never block the UI, and the vehicle model loads in the background.
 - **Idle rendering.** Full frame rate only while something changes (connected vehicle, terrain streaming, markers, ADS-B, input, the 2D map moving, or the stats panel open); otherwise one frame a second.
 - **Stats For Nerds** (3D map Settings, off by default): a colour-coded panel with FPS and a frame-time graph, terrain streaming internals (tiles, per-zoom histogram, GPU memory, queue, load rate, failures, elevation status), the camera view and GPU info.
 

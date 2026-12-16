@@ -59,6 +59,12 @@ namespace MissionPlanner.Controls.Scene3D
             get { return Stats.Queued + Stats.InFlight > 0 || _loader.HasResults; }
         }
 
+        /// <summary>Some of the ground in view isn't there yet or is faded out: what is under it shows.</summary>
+        public bool HasGaps
+        {
+            get { return _quadtree.HasGaps; }
+        }
+
         /// <summary>
         /// Uploads finished tiles, then chooses what to draw and what to load next for this view.
         /// </summary>
@@ -343,7 +349,8 @@ namespace MissionPlanner.Controls.Scene3D
         /// Draws the selected tiles. Fog reaches the horizon colour just inside the view radius, so the edge
         /// of the loaded terrain is never visible.
         /// </summary>
-        public void Draw(ref Matrix4 projection, ref Matrix4 view, double viewRadius, float[] fogColor)
+        /// <param name="pixelAngle">The angle one pixel covers, in radians.</param>
+        public void Draw(ref Matrix4 projection, ref Matrix4 view, double viewRadius, double pixelAngle, float[] fogColor)
         {
             var tiles = _quadtree.DrawList;
             if (tiles.Count == 0)
@@ -361,14 +368,19 @@ namespace MissionPlanner.Controls.Scene3D
             _program.SetFloat("FogEnd", fogEnd);
             _program.SetColor("FogColor", fogColor[0], fogColor[1], fogColor[2], 1);
             _program.SetInt("Texture", 0);
+            _program.SetFloat("FadeFrom", (float)TerrainQuadtree.FadeFromPixels);
             GL.ActiveTexture(TextureUnit.Texture0);
 
             int position = _program.Attrib("Position");
             int texCoord = _program.Attrib("TexCoord");
             int modelView = _program.Uniform("ModelView");
+            int texelAngle = _program.Uniform("TexelAngle");
             int stride = TileMeshBuilder.FloatsPerVertex * sizeof(float);
             GL.EnableVertexAttribArray(position);
             GL.EnableVertexAttribArray(texCoord);
+
+            GL.Enable(EnableCap.Blend);
+            GL.BlendFunc(BlendingFactorSrc.SrcAlpha, BlendingFactorDest.OneMinusSrcAlpha);
 
             int boundIndices = -1;
             foreach (var tile in tiles)
@@ -388,14 +400,22 @@ namespace MissionPlanner.Controls.Scene3D
                 var mv = Matrix4.Mult(model, view);
                 GL.UniformMatrix4(modelView, 1, false, ref mv.Row0.X);
 
+                GL.Uniform1(texelAngle, tile.FadesOut
+                    ? (float)((tile.MaxEasting - tile.MinEasting) / TileMath.TileSize / pixelAngle)
+                    : 0f);
+
                 GL.BindTexture(TextureTarget.Texture2D, tile.TextureId);
                 GL.BindBuffer(BufferTarget.ArrayBuffer, tile.VertexBufferId);
                 GL.VertexAttribPointer(position, 3, VertexAttribPointerType.Float, false, stride, IntPtr.Zero);
                 GL.VertexAttribPointer(texCoord, 2, VertexAttribPointerType.Float, false, stride, (IntPtr)(3 * sizeof(float)));
-                GL.DrawElements(PrimitiveType.Triangles, TileMeshBuilder.IndexCount(tile.GridN),
+
+                // without the skirts, which close the cracks between levels, while there are fades to see them through
+                GL.DrawElements(PrimitiveType.Triangles,
+                    _quadtree.HasFades ? TileMeshBuilder.SurfaceIndexCount(tile.GridN) : TileMeshBuilder.IndexCount(tile.GridN),
                     DrawElementsType.UnsignedShort, IntPtr.Zero);
             }
 
+            GL.Disable(EnableCap.Blend);
             GL.DisableVertexAttribArray(position);
             GL.DisableVertexAttribArray(texCoord);
             GL.BindBuffer(BufferTarget.ArrayBuffer, 0);

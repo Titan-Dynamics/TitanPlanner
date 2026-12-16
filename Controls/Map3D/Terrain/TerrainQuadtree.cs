@@ -59,7 +59,11 @@ namespace MissionPlanner.Controls.Scene3D
     /// <item>A tile is only replaced by its children once all four are loaded, so there are never holes or
     /// overlapping levels; the parent stands in while they load.</item>
     /// <item>Load requests are ranked by distance relative to tile size and by angle from the view centre,
-    /// which loads coarse coverage first and then refines from the middle of the screen outwards.</item>
+    /// which loads coarse coverage first and then refines from the middle of the screen outwards. The four that
+    /// replace a tile in view rank as in view, those behind the camera too: the ground under it is the last to have
+    /// its detail (it needs the most levels), and would otherwise wait for everything out to the horizon.</item>
+    /// <item>The finer tiles the view will need are asked for along with the ones above them, rather than a level at a
+    /// time as each is drawn, which took a round trip to the imagery server for every level.</item>
     /// </list>
     /// Pure logic with no GL calls; owned by the render thread.
     /// </summary>
@@ -78,6 +82,20 @@ namespace MissionPlanner.Controls.Scene3D
 
         public const int MaxRequests = 256;
 
+        /// <summary>
+        /// The finest level asked for ahead of the ones above it. There is imagery this fine nearly everywhere; past it
+        /// the levels are tried one at a time, as asking for several that aren't there only holds up the rest.
+        /// </summary>
+        public const int AheadZoom = 18;
+
+        /// <summary>
+        /// A tile standing in for finer ones fades out where its texels cover more than this many pixels. Not past
+        /// <see cref="FadeZoom"/>: those look like the ground, if blurred, and stand in all the time on a low, fast flight.
+        /// </summary>
+        public const double FadeFromPixels = 6;
+
+        public const int FadeZoom = 16;
+
         readonly WorldFrame _frame;
         readonly Dictionary<TileId, TerrainTile> _tiles = new Dictionary<TileId, TerrainTile>();
         readonly HashSet<TileId> _requested = new HashSet<TileId>();
@@ -89,6 +107,12 @@ namespace MissionPlanner.Controls.Scene3D
         public readonly List<TileRequest> Requests = new List<TileRequest>();
 
         public int Frame { get; private set; }
+
+        /// <summary>Some of the ground in view isn't there, or is faded out (<see cref="TerrainTile.FadesOut"/>).</summary>
+        public bool HasGaps { get; private set; }
+
+        /// <summary>Some of the ground in view is faded out, until what is loading takes its place.</summary>
+        public bool HasFades { get; private set; }
 
         public TerrainQuadtree(WorldFrame frame)
         {
@@ -140,6 +164,7 @@ namespace MissionPlanner.Controls.Scene3D
             DrawList.Clear();
             Requests.Clear();
             _requested.Clear();
+            HasGaps = HasFades = false;
 
             if (!_frame.IsValid)
                 return;
@@ -177,10 +202,9 @@ namespace MissionPlanner.Controls.Scene3D
             if (!Measure(tile, p, out dist, out inView, out tileMeters))
                 return;
 
-            double texelPixels = tileMeters / TileMath.TileSize * p.ViewportHeight /
-                                 (2 * Math.Max(1.0, dist) * Math.Tan(p.FovY / 2));
+            tile.FadesOut = false;
             double threshold = inView ? p.MaxTexelPixels : p.MaxTexelPixels * PrefetchFactor;
-            bool refine = id.Z < p.MaxZoom && texelPixels > threshold && !ChildrenUnavailable(id, now);
+            bool refine = id.Z < p.MaxZoom && TexelPixels(p, dist, tileMeters) > threshold && !ChildrenUnavailable(id, now);
 
             if (refine)
             {
@@ -215,23 +239,63 @@ namespace MissionPlanner.Controls.Scene3D
                 // This tile stands in for its children while they load.
                 Use(tile, p, inView, dist, tileMeters, now);
 
+                bool loading = false;
                 for (int c = 0; c < 4; c++)
                 {
                     TerrainTile child;
                     _tiles.TryGetValue(id.Child(c), out child);
-                    if (child.State == TileState.Ready)
-                        continue;
-
                     double childDist, childMeters;
                     bool childInView;
-                    if (Measure(child, p, out childDist, out childInView, out childMeters))
-                        Request(child, p, childInView, childDist, childMeters, now);
+                    if (child.State != TileState.Ready && Measure(child, p, out childDist, out childInView, out childMeters))
+                    {
+                        Request(child, p, childInView, childDist, childMeters, now, inView);
+                        // one that failed or isn't there leaves this tile the best there is for now
+                        loading |= !IsBackingOff(child);
+                    }
+
+                    if (inView)
+                        AskAhead(child, p, now);
                 }
 
+                tile.FadesOut = inView && loading && id.Z <= FadeZoom && TexelPixels(p, dist, tileMeters) > FadeFromPixels;
+                HasFades |= tile.FadesOut;
+                HasGaps |= tile.FadesOut;
                 return;
             }
 
             Use(tile, p, inView, dist, tileMeters, now);
+        }
+
+        /// <summary>How many screen pixels one of the tile's texels covers, at its nearest.</summary>
+        static double TexelPixels(SelectionParams p, double dist, double tileMeters)
+        {
+            return tileMeters / TileMath.TileSize * p.ViewportHeight / (2 * Math.Max(1.0, dist) * Math.Tan(p.FovY / 2));
+        }
+
+        /// <summary>Asks for the finer tiles that will take this one's place in the view, all the way down.</summary>
+        void AskAhead(TerrainTile tile, SelectionParams p, long now)
+        {
+            double dist, tileMeters;
+            bool inView;
+            if (tile.Id.Z >= Math.Min(p.MaxZoom, AheadZoom) || tile.State == TileState.NoData ||
+                !Measure(tile, p, out dist, out inView, out tileMeters) || !inView ||
+                TexelPixels(p, dist, tileMeters) <= p.MaxTexelPixels || ChildrenUnavailable(tile.Id, now))
+                return;
+
+            for (int c = 0; c < 4; c++)
+            {
+                var child = GetOrCreate(tile.Id.Child(c));
+                child.LastVisitedFrame = Frame;
+                RefreshState(child, now);
+                double childDist, childMeters;
+                bool childInView;
+                if (!Measure(child, p, out childDist, out childInView, out childMeters))
+                    continue;
+
+                if (child.State != TileState.Ready)
+                    Request(child, p, childInView, childDist, childMeters, now, true);
+                AskAhead(child, p, now);
+            }
         }
 
         /// <summary>Draw the tile if loaded (and visible), otherwise ask for it.</summary>
@@ -247,6 +311,7 @@ namespace MissionPlanner.Controls.Scene3D
             }
             else
             {
+                HasGaps |= inView;
                 Request(tile, p, inView, dist, tileMeters, now);
             }
         }
@@ -340,7 +405,9 @@ namespace MissionPlanner.Controls.Scene3D
             }
         }
 
-        void Request(TerrainTile tile, SelectionParams p, bool inView, double dist, double tileMeters, long now)
+        /// <param name="needed">It is to replace a tile in view, with the other three, so it ranks as in view.</param>
+        void Request(TerrainTile tile, SelectionParams p, bool inView, double dist, double tileMeters, long now,
+            bool needed = false)
         {
             if (IsBackingOff(tile))
                 return;
@@ -363,7 +430,7 @@ namespace MissionPlanner.Controls.Scene3D
                     priority *= 1 + 0.75 * Math.Min(2, offAxis);
                 }
             }
-            else
+            else if (!needed)
             {
                 priority += OutOfViewPenalty;
             }

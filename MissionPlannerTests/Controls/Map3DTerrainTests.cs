@@ -305,7 +305,12 @@ namespace MissionPlanner.Controls.Scene3D.Tests
 
             Assert.AreEqual(0, tree.DrawList.Count);
             Assert.IsTrue(tree.Requests.Count > 0);
-            Assert.IsTrue(tree.Requests.All(r => r.Id.Z <= TerrainQuadtree.RootZoom + 1));
+            Assert.IsTrue(tree.HasGaps);
+
+            // Nothing comes before the coarser tile it lies in.
+            var order = tree.Requests.Select((r, i) => new { r.Id, i }).ToDictionary(a => a.Id, a => a.i);
+            foreach (var id in order.Keys.Where(t => t.Z > TerrainQuadtree.RootZoom))
+                Assert.IsTrue(order[id.Parent] < order[id], id + " before " + id.Parent);
 
             // The root under the camera comes first.
             var first = tree.Requests[0].Id;
@@ -403,7 +408,7 @@ namespace MissionPlanner.Controls.Scene3D.Tests
             for (int round = 0; round < 6; round++)
             {
                 tree.Select(view, 0);
-                LoadAll(tree, tree.Requests.Take(tree.Requests.Count / 2 + 1));
+                LoadAll(tree, tree.Requests.Take(10));
             }
 
             tree.Select(view, 0);
@@ -428,17 +433,91 @@ namespace MissionPlanner.Controls.Scene3D.Tests
                 return dx > 0 && Math.Abs(dy) < dx;
             };
 
+            int compared = 0;
             foreach (var zoomGroup in requests.Where(r => r.Kind == TileJobKind.Full && inFront(r.Id)).GroupBy(r => r.Id.Z))
             {
                 var ordered = zoomGroup.ToList();
                 if (ordered.Count < 4)
                     continue;
+                compared++;
                 // Within a level, the first quarter is on average nearer than the last quarter.
                 int quarter = ordered.Count / 4;
                 double nearAverage = ordered.Take(quarter).Average(r => distance(r.Id));
                 double farAverage = ordered.Skip(ordered.Count - quarter).Average(r => distance(r.Id));
                 Assert.IsTrue(nearAverage <= farAverage, "zoom " + zoomGroup.Key);
             }
+
+            Assert.IsTrue(compared > 2, "only " + compared + " levels to compare");
+        }
+
+        [TestMethod]
+        public void TheGroundUnderTheCameraDoesNotWaitForTheHorizon()
+        {
+            // Four at a time, as loaders would take them: the levels under the camera need all four children each, those
+            // behind it too.
+            var frame = new WorldFrame();
+            frame.Update(Lat, Lng);
+            var tree = new TerrainQuadtree(frame);
+            var view = View(frame, 100, 0, -20);
+            double x, y;
+            frame.ToLocal(Lat, Lng, out x, out y);
+            var ahead = frame.ToLatLng(x, y + 250, 0);
+
+            int loaded = 0, near = -1;
+            for (int round = 0; round < 500; round++)
+            {
+                tree.Select(view, 0);
+                if (near < 0 && tree.DrawList.Any(t => t.Id.Z >= 16 && Contains(t.Id, ahead.Lat, ahead.Lng)))
+                    near = loaded;
+                if (tree.Requests.Count == 0)
+                    break;
+                loaded += Math.Min(4, tree.Requests.Count);
+                LoadAll(tree, tree.Requests.Take(4));
+            }
+
+            Assert.IsTrue(near > 0, "never loaded");
+            Assert.IsTrue(near < loaded * 0.5, near + " tiles loaded before the ground ahead, of " + loaded);
+        }
+
+        [TestMethod]
+        public void FinerTilesAreAskedForAheadButNotPastWhereImageryIsSure()
+        {
+            var frame = new WorldFrame();
+            frame.Update(Lat, Lng);
+            var tree = new TerrainQuadtree(frame);
+            var view = View(frame, 60, 0, -20);
+            view.MaxZoom = 22;
+            tree.Select(view, 0);
+
+            Assert.AreEqual(TerrainQuadtree.AheadZoom, tree.Requests.Max(r => r.Id.Z));
+            // and along the way down under the camera, the coarser ones first
+            var down = tree.Requests.Where(r => Contains(r.Id, Lat, Lng)).Select(r => r.Id.Z).ToList();
+            Assert.IsTrue(down.Count > 3);
+            CollectionAssert.AreEqual(down.OrderBy(z => z).ToList(), down);
+        }
+
+        [TestMethod]
+        public void CoarseGroundFadesOutUntilWhatItStandsInForHasLoaded()
+        {
+            var frame = new WorldFrame();
+            frame.Update(Lat, Lng);
+            var tree = new TerrainQuadtree(frame);
+            var view = View(frame, 100, 0, -20);
+
+            tree.Select(view, 0);
+            LoadAll(tree, tree.Requests.Where(r => r.Id.Z == TerrainQuadtree.RootZoom));
+            tree.Select(view, 0);
+            Assert.IsTrue(tree.HasFades && tree.HasGaps);
+            Assert.IsTrue(tree.DrawList.Single(t => Contains(t.Id, Lat, Lng)).FadesOut);
+
+            for (int round = 0; round < 60 && tree.Requests.Count > 0; round++)
+            {
+                LoadAll(tree, tree.Requests);
+                tree.Select(view, 0);
+            }
+
+            Assert.IsFalse(tree.HasFades || tree.HasGaps);
+            Assert.IsFalse(tree.DrawList.Any(t => t.FadesOut));
         }
 
         [TestMethod]
@@ -538,6 +617,8 @@ namespace MissionPlanner.Controls.Scene3D.Tests
             Assert.IsTrue(tree.DrawList.Count > 0);
             Assert.IsTrue(tree.DrawList.All(t => t.Id.Z == TerrainQuadtree.RootZoom));
             Assert.IsTrue(tree.DrawList.Any(t => Contains(t.Id, Lat, Lng)));
+            // nothing better is coming, so it isn't faded out
+            Assert.IsFalse(tree.HasFades);
         }
 
         [TestMethod]

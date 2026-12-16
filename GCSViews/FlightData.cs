@@ -2963,8 +2963,8 @@ namespace MissionPlanner.GCSViews
         }
 
         /// <summary>
-        /// Hides the 3D map without disposing it: it stops drawing and frees its terrain, but keeps its GL context,
-        /// which took the driver about 1.5 s on the UI thread to create every time the map was shown.
+        /// Hides the 3D map without disposing it: it stops drawing and loading, and frees its terrain after a minute, but
+        /// keeps its GL context, which took the driver about 1.5 s on the UI thread to create every time the map was shown.
         /// </summary>
         public void Hide3DMap()
         {

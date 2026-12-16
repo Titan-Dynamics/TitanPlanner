@@ -32,7 +32,8 @@ namespace MissionPlanner.Controls.Scene3D
     /// </summary>
     public sealed class TileLoader : IDisposable
     {
-        public const int DefaultWorkerCount = 8;
+        /// <summary>They mostly wait for the imagery servers, so more than there are processors is no load.</summary>
+        public const int DefaultWorkerCount = 14;
 
         readonly object _lock = new object();
         readonly Dictionary<TileId, TileRequest> _pending = new Dictionary<TileId, TileRequest>();
