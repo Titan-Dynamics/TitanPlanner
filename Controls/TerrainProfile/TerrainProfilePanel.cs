@@ -14,7 +14,7 @@ namespace MissionPlanner.Controls.TerrainProfile
 {
     /// <summary>
     /// The terrain profile along the foot of the PLAN map: the mission's altitude in the theme's accent over the ground
-    /// under its route, filled grey, with the route's length, peak and least clearance, terrain conflicts in red, the
+    /// under its route, filled grey, with the route's peak and least clearance, terrain conflicts in red, the
     /// rally points in purple, the vehicle's fence ceiling, floor and circle, the points outside the fence ringed in
     /// red, and a readout (and a marker on the map) for the point under the pointer. Drag a box to zoom, Ctrl+drag
     /// to pan, use the wheel to zoom about the pointer, and drag the top edge to resize it. The profile is built on a
@@ -94,7 +94,6 @@ namespace MissionPlanner.Controls.TerrainProfile
 
         bool _open;
         int _height;
-        bool _tall;
         Rectangle _bounds, _plot, _toggle, _showAll;
         bool _toggleHover, _showAllHover;
         Point? _hover;
@@ -102,7 +101,7 @@ namespace MissionPlanner.Controls.TerrainProfile
 
         View _view = WholeRoute;
         readonly Stack<View> _zoomHistory = new Stack<View>();
-        DateTime _lastWheel, _foldedAt;
+        DateTime _lastWheel;
 
         DragMode _drag;
         Point _dragStart, _dragNow;
@@ -113,7 +112,7 @@ namespace MissionPlanner.Controls.TerrainProfile
         Cursor _mapCursor;
 
         ContextMenuStrip _menu;
-        ToolStripMenuItem _undoZoom, _wholeRoute, _tallItem;
+        ToolStripMenuItem _undoZoom, _wholeRoute;
 
         public TerrainProfilePanel(myGMAP map)
         {
@@ -122,6 +121,15 @@ namespace MissionPlanner.Controls.TerrainProfile
             _height = Settings.Instance.GetInt32(SettingHeight, 0);
             _rebuild.Tick += (s, e) => Rebuild();
         }
+
+        /// <summary>Where it starts on the map, which is clear above it; the map's foot while there is nothing to show.</summary>
+        public int Top => Layout() ? _bounds.Top : _map.Height;
+
+        /// <summary>Where it starts with a route to show: it comes up a moment after one is planned.</summary>
+        public int TopWithRoute => HasRoom ? BoundsNow().Top : _map.Height;
+
+        /// <summary>How much of the map's right is left for what is drawn there.</summary>
+        public int RightSpace { get; set; }
 
         /// <summary>
         /// Shows the profile of the plan (null hides it). Rebuilt shortly after a change, so a run of edits builds it
@@ -284,22 +292,29 @@ namespace MissionPlanner.Controls.TerrainProfile
         // lays the panel out on the map; false when there's nothing to show or no room for it
         bool Layout()
         {
-            if (_profile == null || _map.Width < 320 || _map.Height < 240)
+            if (_profile == null || !HasRoom)
                 return false;
 
-            int height = _open ? OpenHeight() : HeaderHeight;
-            _bounds = new Rectangle(Margin, _map.Height - Margin - height, _map.Width - 2 * Margin, height);
+            _bounds = BoundsNow();
             _toggle = new Rectangle(_bounds.Right - 30, _bounds.Top + (HeaderHeight - 22) / 2, 24, 22);
             _plot = Rectangle.FromLTRB(_bounds.Left + PlotLeft, _bounds.Top + PlotTop, _bounds.Right - PlotRight,
                 _bounds.Bottom - PlotBottom);
             return true;
         }
 
-        // the height dragged to, two thirds of the map when tall, else a share of the map; never so tall the map goes
+        bool HasRoom => _map.Width >= 320 && _map.Height >= 240;
+
+        Rectangle BoundsNow()
+        {
+            int height = _open ? OpenHeight() : HeaderHeight;
+            return new Rectangle(Margin, _map.Height - Margin - height, _map.Width - 2 * Margin - RightSpace, height);
+        }
+
+        // the height dragged to, else a share of the map; never so tall the map goes
         int OpenHeight()
         {
-            int height = _tall ? _map.Height * 2 / 3
-                : _height > 0 ? _height
+            int height = _height > 0
+                ? _height
                 : Math.Max(150, Math.Min(225, (int)(_map.Height * 0.27)));
             return Math.Max(MinHeight, Math.Min(MaxHeight, height));
         }
@@ -364,7 +379,6 @@ namespace MissionPlanner.Controls.TerrainProfile
             if (_toggle.Contains(e.Location) || !_open)
             {
                 _open = !_open;
-                _foldedAt = DateTime.Now;
                 _hover = null;
                 Settings.Instance[SettingOpen] = _open.ToString();
                 Invalidate();
@@ -380,15 +394,6 @@ namespace MissionPlanner.Controls.TerrainProfile
             if (InResizeGrip(e.Location))
             {
                 StartDrag(DragMode.Resize, e.Location);
-                return;
-            }
-
-            if (e.Y < _bounds.Top + HeaderHeight)
-            {
-                // a double click on the header makes the profile tall, or its own height again; not the one whose
-                // first click opened the panel
-                if (e.Clicks == 2 && (DateTime.Now - _foldedAt).TotalMilliseconds > SystemInformation.DoubleClickTime)
-                    SetTall(!_tall);
                 return;
             }
 
@@ -501,7 +506,6 @@ namespace MissionPlanner.Controls.TerrainProfile
             switch (_drag)
             {
                 case DragMode.Resize:
-                    _tall = false;
                     _height = Math.Max(MinHeight, Math.Min(MaxHeight, _dragHeight + _dragStart.Y - location.Y));
                     break;
 
@@ -604,12 +608,6 @@ namespace MissionPlanner.Controls.TerrainProfile
             Invalidate();
         }
 
-        void SetTall(bool tall)
-        {
-            _tall = tall;
-            Invalidate();
-        }
-
         // the map's own cursor comes back when the panel is done with it
         void SetCursor(Cursor cursor)
         {
@@ -628,25 +626,22 @@ namespace MissionPlanner.Controls.TerrainProfile
             }
         }
 
+        // for a zoomed profile: there is nothing on it for the whole route
         void ShowMenu(Point location)
         {
+            if (!IsZoomed)
+                return;
+
             if (_menu == null)
             {
                 _menu = new ContextMenuStrip();
                 _undoZoom = new ToolStripMenuItem("Undo Zoom", null, (s, e) => UndoZoom());
                 _wholeRoute = new ToolStripMenuItem("Show the Whole Route", null, (s, e) => ShowWholeRoute());
-                _tallItem = new ToolStripMenuItem("Tall Profile", null, (s, e) => SetTall(!_tall));
                 _menu.Items.Add(_undoZoom);
                 _menu.Items.Add(_wholeRoute);
-                _menu.Items.Add(new ToolStripSeparator());
-                _menu.Items.Add(_tallItem);
-                ThemeManager.ApplyThemeTo(_menu);
+                ThemedMenuRenderer.Apply(_menu);
             }
 
-            _undoZoom.Enabled = IsZoomed;
-            _wholeRoute.Enabled = IsZoomed;
-            _tallItem.Checked = _tall;
-            _tallItem.Enabled = _open;
             _menu.Show((Control)_map, location);
         }
 
@@ -763,8 +758,6 @@ namespace MissionPlanner.Controls.TerrainProfile
             }
             else
             {
-                x = DrawChip(g, "Length", FormatDistance(profile.Length), Text, ChipFill, x, middle, right);
-
                 // the deepest the route goes into the ground, else how close the legs in the air come to it
                 if (profile.HasConflict)
                 {
