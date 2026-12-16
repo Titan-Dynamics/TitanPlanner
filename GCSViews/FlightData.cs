@@ -168,6 +168,7 @@ namespace MissionPlanner.GCSViews
         internal static GMapOverlay cameraBounds;
         internal static GMapOverlay rallypointoverlay;
         internal static GMapOverlay tfrpolygons;
+        private readonly NoFly.TfrLayer _tfrLayer;
         internal GMapMarker CurrentGMapMarker;
 
         internal PointLatLng MouseDownStart;
@@ -972,6 +973,7 @@ namespace MissionPlanner.GCSViews
 
             tfrpolygons = new GMapOverlay("tfrpolygons");
             gMapControl1.Overlays.Add(tfrpolygons);
+            _tfrLayer = new NoFly.TfrLayer(gMapControl1, tfrpolygons);
 
             kmlpolygons = new GMapOverlay("kmlpolygons");
             gMapControl1.Overlays.Add(kmlpolygons);
@@ -6146,6 +6148,12 @@ namespace MissionPlanner.GCSViews
             {
                 CustomMessageBox.Show(Strings.CommandFailed, Strings.ERROR);
             }
+        }
+
+        /// <summary>The map's TFRs shown or hidden as their setting (<see cref="MainV2.ShowTFR"/>) changes.</summary>
+        internal void UpdateTfrs()
+        {
+            _tfrLayer.Update();
         }
 
         void NoFly_NoFlyEvent(object sender, NoFly.NoFly.NoFlyEventArgs e)

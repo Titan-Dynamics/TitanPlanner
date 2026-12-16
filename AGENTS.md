@@ -223,6 +223,14 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   Live Data is a `MAVLinkFieldGraph` following several Status values (`FollowStatus(names, labels)`), kept under the
   old tuning graph's `Tuning_Graph_Selected`; the designer's `zg1` and its `list1`..`list20` code, and its graph and
   parameters split (`splitContainer2`), are left hidden.
+- **TFRs.** `ExtLibs/Utilities/nfz/ustfr.cs` (`USTFR`) asks the FAA for the US TFRs: the map server behind
+  tfr.faa.gov's own map for every notice's outlines in one request, then each notice's `detail_*.xml` for its areas
+  and times (UTC, whatever time zone it names; `isTimeSeparate` is hours of each day), once for each
+  `LAST_MODIFICATION_DATETIME`. Neither is documented. What isn't known counts as in effect. It is kept in
+  `ustfr.json`, and `NoFly/TfrLayer` refreshes it every 15 minutes while the DATA map is over the US (`Covers`) and
+  draws it on `FlightData.tfrpolygons`, apart from the no-fly zones. The parsing and times have tests in
+  `MissionPlannerTests/Utilities/USTFRTests.cs`. It began as upstream PR #3957, whose `ustfr.cs` read its author's
+  copy of the data and whose part of `NoFly.cs` isn't here: keep the fork's when upstream merges it.
 - **GMap fractional zoom.** A fractional zoom is drawn scaled (and rotated) about `Core.renderOffset`, which
   is the view centre only after a whole-level zoom or a `Position` set; a `Core.DragOffset` pan moves it, and
   `Core.FromLocalToLatLng` / `FromLatLngToLocal` leave the scale out. Pan with `myGMAP.Pan` (keeps

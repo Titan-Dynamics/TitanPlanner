@@ -365,6 +365,7 @@ Behaviour that differs from upstream because the fork fixed it:
 - Distance traveled is counted as the aircraft's OSD counts it: the ground speed over time while armed, every 100 ms, ignoring speeds under 0.18 m/s
 - The EKF status window keeps working on long sessions instead of failing with a GDI+ error ([#31](https://github.com/Titan-Dynamics/TitanPlanner/issues/31))
 - SSH (terminal, SCP/SFTP log download, Solo tools) uses SSH.NET 2026, with current key exchanges and ciphers and the `ScpClient` security fixes (upstream PR [#3729](https://github.com/ArduPilot/MissionPlanner/pull/3729))
+- **TFRs** in the 2D Map Settings shows the US temporary flight restrictions on the DATA map, from the FAA: red while in effect (daily hours too), orange while scheduled. They refresh every 15 minutes, stay for a day without internet, and the settings say how old they are (upstream PR [#3957](https://github.com/ArduPilot/MissionPlanner/pull/3957), with the FAA in place of its feed)
 - On Plane, the guided target's altitude on the map follows a **Set Alt** from the Actions tab
 - ADS-B from adsb.lol works (it requires a User-Agent) and stays within its rate limit
 - Elevation (SRTM) lookups are thread-safe and never block the UI behind a slow load
@@ -428,7 +429,7 @@ Settings, logs, map tiles, offline maps, elevation data and caches live in `Prog
 
 # Upstream Base
 
-The fork tracks `upstream/master` and currently includes upstream as of 2026-12-12. Where the two conflict, the fork keeps its own UI (HUD layout, Actions tab, Motor Setup, Battery Monitor, Radio Calibration, themed tabs) and takes upstream's fixes. Upstream capabilities in this build that users may notice:
+The fork tracks `upstream/master` and currently includes upstream as of 2026-12-14. Where the two conflict, the fork keeps its own UI (HUD layout, Actions tab, Motor Setup, Battery Monitor, Radio Calibration, themed tabs) and takes upstream's fixes. Upstream capabilities in this build that users may notice:
 
 - 32-bit MAVLink system IDs everywhere (GCS id, vehicle lists, map markers)
 - Plugins can add actions to the Actions tab dropdown and draw on the HUD (`OnCustomPaint`)

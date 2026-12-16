@@ -593,7 +593,9 @@ namespace MissionPlanner.Controls
             {
                 Settings.Instance["showtfr"] = on.ToString();
                 MainV2.ShowTFR = on;
+                GCSViews.FlightData.instance?.UpdateTfrs();
             });
+            AddSpanning(column, Note(Utilities.nfz.USTFR.Status(DateTime.UtcNow)));
 
             // the map can't be rotated with the no-fly zones shown: each box unticks the other as it's ticked
             rotate.CheckedChanged += (s, e) =>
