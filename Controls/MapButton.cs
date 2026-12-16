@@ -18,7 +18,69 @@ namespace MissionPlanner.Controls
         public static readonly Color Glass = Color.FromArgb(175, 18, 20, 24);
         public static readonly Color GlassHover = Color.FromArgb(225, 18, 20, 24);
 
-        /// <summary>The theme's button colour, as used by the Settings dialog's buttons.</summary>
+        /// <summary>The glass of what there is more to read on (the PLAN map's cards), as dense as the terrain profile's.</summary>
+        public static readonly Color GlassCard = Color.FromArgb(205, 17, 19, 23);
+
+        /// <summary>What is drawn on the glass: its edge, text, and what is behind a level or fades into it.</summary>
+        public static readonly Color Ring = Color.FromArgb(55, 255, 255, 255);
+        public static readonly Color Text = Color.FromArgb(235, 236, 240, 245);
+        public static readonly Color Faint = Color.FromArgb(70, 255, 255, 255);
+
+        public static readonly Font TextFont = new Font("Segoe UI", 9f);
+        public static readonly Font BoldFont = new Font("Segoe UI", 8.25f, FontStyle.Bold);
+        private static readonly Font AttributionFont = new Font("Segoe UI", 7f);
+
+        /// <summary>A panel of the glass with round corners; darker with an accent ring under the pointer.</summary>
+        public static void DrawPanel(Graphics g, Rectangle r, float radius, bool hover)
+        {
+            DrawPanel(g, r, radius, hover ? GlassHover : Glass, hover ? Color.FromArgb(210, Accent) : Ring);
+        }
+
+        public static void DrawPanel(Graphics g, Rectangle r, float radius, Color glass, Color edge)
+        {
+            using (var path = RoundedRect(new RectangleF(r.X + 0.5f, r.Y + 0.5f, r.Width - 1, r.Height - 1), radius))
+            using (var fill = new SolidBrush(glass))
+            using (var ring = new Pen(edge, 1f))
+            {
+                g.FillPath(fill, path);
+                g.DrawPath(ring, path);
+            }
+        }
+
+        /// <summary>Text in the middle of a rectangle (or at its left), cut short with an ellipsis where it doesn't fit.</summary>
+        public static void DrawText(Graphics g, string text, Font font, Color color, RectangleF r, bool left = false)
+        {
+            using (var brush = new SolidBrush(color))
+            using (var format = new StringFormat
+                   {
+                       Alignment = left ? StringAlignment.Near : StringAlignment.Center,
+                       LineAlignment = StringAlignment.Center,
+                       FormatFlags = StringFormatFlags.NoWrap, Trimming = StringTrimming.EllipsisCharacter
+                   })
+                g.DrawString(text, font, brush, r, format);
+        }
+
+        /// <summary>
+        /// The imagery's attribution (its provider's copyright), which the map has to show: small and light in the
+        /// bottom-right corner of an area clear of the rest, wrapping onto more lines where it doesn't fit on one. The map
+        /// doesn't draw its own then (GMapControl.ShowCopyright), which goes in blue under whatever is drawn there.
+        /// </summary>
+        public static void DrawAttribution(Graphics g, string text, RectangleF area)
+        {
+            if (string.IsNullOrEmpty(text) || area.Width < 60 || area.Height < 8)
+                return;
+
+            using (var format = new StringFormat {Alignment = StringAlignment.Far, LineAlignment = StringAlignment.Far})
+            using (var shadow = new SolidBrush(Color.FromArgb(150, 0, 0, 0)))
+            using (var brush = new SolidBrush(Color.FromArgb(200, Text)))
+            {
+                g.DrawString(text, AttributionFont, shadow, new RectangleF(area.X + 1, area.Y + 1, area.Width, area.Height),
+                    format);
+                g.DrawString(text, AttributionFont, brush, area, format);
+            }
+        }
+
+        /// <summary>The theme's button color, as used by the Settings dialog's buttons.</summary>
         public static Color Accent
         {
             get
@@ -37,6 +99,23 @@ namespace MissionPlanner.Controls
                 g.DrawEllipse(ring, disc);
 
             return hover ? accent : Color.FromArgb(225, 236, 240, 245);
+        }
+
+        /// <summary>
+        /// Draws a round button's disc, filled in the accent while what it does is on (the DATA map's Follow); returns the
+        /// color to draw its icon in.
+        /// </summary>
+        public static Color DrawDisc(Graphics g, Rectangle r, bool hover, bool on)
+        {
+            var disc = new RectangleF(r.X + 0.5f, r.Y + 0.5f, r.Width - 1, r.Height - 1);
+            if (!on)
+                return DrawDisc(g, disc, hover, Accent, 1f);
+
+            using (var fill = new SolidBrush(Color.FromArgb(hover ? 255 : 225, Accent)))
+                g.FillEllipse(fill, disc);
+            using (var ring = new Pen(Color.FromArgb(hover ? 220 : 110, 255, 255, 255), 1f))
+                g.DrawEllipse(ring, disc);
+            return Color.White;
         }
 
         /// <summary>

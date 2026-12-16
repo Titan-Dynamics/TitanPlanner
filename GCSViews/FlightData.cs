@@ -1034,7 +1034,6 @@ namespace MissionPlanner.GCSViews
                 Wind = () => (MainV2.comPort.MAV.cs.wind_dir, MainV2.comPort.MAV.cs.wind_vel),
                 ShowWind = () => Map2DSettings.ShowWind,
                 ShowProgress = () => Map2DSettings.ShowMissionProgress,
-                ZoomTo = ZoomMapTo,
                 Following = () => _follow,
                 // the position in the bottom-left corner: a click changes its coordinates, a right-click copies it
                 Readout = () => Map2DSettings.ShowPosition ? PositionReadout() : default((string, string, string)),
@@ -1051,7 +1050,8 @@ namespace MissionPlanner.GCSViews
             _mapOverlay.ReadoutRightClicked += (s, e) => ShowPositionMenu();
             // the imagery's attribution drawn by the overlay, clear of the position, not in blue under it by the map
             gMapControl1.ShowCopyright = false;
-            gMapControl1.OverlayPanel = _mapOverlay;
+            _mapOverlay.Zoom.ZoomTo = ZoomMapTo;
+            gMapControl1.OverlayPanel = new Controls.MapPanels(gMapControl1, _mapOverlay.Zoom, _mapOverlay);
             TRK_zoom.Visible = false;
             Zoomlevel.Visible = false;
             label1.Visible = false;
