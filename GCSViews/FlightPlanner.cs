@@ -369,23 +369,6 @@ namespace MissionPlanner.GCSViews
                 }
             }
 
-            // hide altmode if old copter version
-            if (MainV2.comPort.BaseStream != null && MainV2.comPort.BaseStream.IsOpen && MainV2.comPort.MAV.cs.firmware == Firmwares.ArduCopter2 &&
-                MainV2.comPort.MAV.cs.version < new Version(3, 3))
-            {
-                altModeField.Visible = false;
-            }
-            else
-            {
-                altModeField.Visible = true;
-            }
-
-            // hide spline wp options if not arducopter
-            if (MainV2.comPort.MAV.cs.firmware == Firmwares.ArduCopter2)
-                CHK_splinedefault.Visible = true;
-            else
-                CHK_splinedefault.Visible = false;
-
             chk_usemavftp.Checked = Settings.Instance.GetBoolean("UseMissionMAVFTP", false);
 
             updateHome();
@@ -395,6 +378,7 @@ namespace MissionPlanner.GCSViews
             updateCMDParams();
 
             updateDisplayView();
+            RememberVehicle();
 
             try
             {
@@ -712,7 +696,8 @@ namespace MissionPlanner.GCSViews
         /// <param name="e"></param>
         public void BUT_write_Click(object sender, EventArgs e)
         {
-            if ((altmode) CMB_altmode.SelectedValue == altmode.Absolute)
+            // a fence has no altitudes
+            if ((altmode) CMB_altmode.SelectedValue == altmode.Absolute && shownPlan != MAVLink.MAV_MISSION_TYPE.FENCE)
             {
                 if ((int) DialogResult.No ==
                     CustomMessageBox.Show("Absolute Alt is selected are you sure?", "Alt Mode",
@@ -1598,8 +1583,7 @@ namespace MissionPlanner.GCSViews
             createCircleSurveyToolStripMenuItem.Visible = MainV2.DisplayConfiguration.displayCircleSurveyAutoWp;
             pOIToolStripMenuItem.Visible = MainV2.DisplayConfiguration.displayPoiMenu;
             trackerHomeToolStripMenuItem.Visible = MainV2.DisplayConfiguration.displayTrackerHomeMenu;
-            CHK_verifyheight.Visible = MainV2.DisplayConfiguration.displayCheckHeightBox;
-            UpdateVerifyHeightButton();
+            ShowSettings();
 
             //hide dynamically generated toolstrip items in the auto WP dropdown (these do not have name objects populated)
             foreach (ToolStripItem item in autoWPToolStripMenuItem.DropDownItems)
@@ -2604,9 +2588,6 @@ namespace MissionPlanner.GCSViews
 
             // switch the mavcmd list and init
             Activate(false);
-
-            // fence items have no altitude to verify
-            UpdateVerifyHeightButton();
 
             var wp = MainMap.Overlays.Where(a => a.Id == "WPOverlay");
             var fence = MainMap.Overlays.Where(a => a.Id == "fence");
@@ -6542,26 +6523,30 @@ Column 1: Field type (RALLY is the only one at the moment -- may have RALLY_LAND
                     }
                 }).GetAwaiter().GetResult();
 
-                sender.UpdateProgressAndStatus(95, "Setting the WP and loiter radius");
-
-                // use brute force, for all three possible params
-
-                // m
-                port.setParam("WP_RADIUS", float.Parse(TXT_WPRad.Text) / CurrentState.multiplierdist);
-
-                // m
-                port.setParam("WP_RADIUS_M", float.Parse(TXT_WPRad.Text) / CurrentState.multiplierdist);
-
-                // cm's
-                port.setParam("WPNAV_RADIUS", float.Parse(TXT_WPRad.Text) / CurrentState.multiplierdist * 100.0);
-
-                try
+                // a mission's: the boxes are not for rally points, and for a fence only size its circles
+                if (type == MAVLink.MAV_MISSION_TYPE.MISSION)
                 {
-                    port.setParam(new[] {"LOITER_RAD", "WP_LOITER_RAD"},
-                        float.Parse(TXT_loiterrad.Text) / CurrentState.multiplierdist);
-                }
-                catch
-                {
+                    sender.UpdateProgressAndStatus(95, "Setting the WP and loiter radius");
+
+                    // use brute force, for all three possible params
+
+                    // m
+                    port.setParam("WP_RADIUS", float.Parse(TXT_WPRad.Text) / CurrentState.multiplierdist);
+
+                    // m
+                    port.setParam("WP_RADIUS_M", float.Parse(TXT_WPRad.Text) / CurrentState.multiplierdist);
+
+                    // cm's
+                    port.setParam("WPNAV_RADIUS", float.Parse(TXT_WPRad.Text) / CurrentState.multiplierdist * 100.0);
+
+                    try
+                    {
+                        port.setParam(new[] {"LOITER_RAD", "WP_LOITER_RAD"},
+                            float.Parse(TXT_loiterrad.Text) / CurrentState.multiplierdist);
+                    }
+                    catch
+                    {
+                    }
                 }
 
                 commandlist?.ForEach(pnt =>
@@ -6953,6 +6938,10 @@ Column 1: Field type (RALLY is the only one at the moment -- may have RALLY_LAND
         {
             try
             {
+                // what was typed stays while there is none to have them from
+                if (!VehicleConnected)
+                    return;
+
                 log.Info("Loading wp params");
 
                 Dictionary<string, double> param =
@@ -6982,18 +6971,15 @@ Column 1: Field type (RALLY is the only one at the moment -- may have RALLY_LAND
 
                 try
                 {
-                    TXT_loiterrad.Enabled = false;
                     if (param.ContainsKey("LOITER_RADIUS"))
                     {
                         TXT_loiterrad.Text =
                             (((double) param["LOITER_RADIUS"] * CurrentState.multiplierdist)).ToString();
-                        TXT_loiterrad.Enabled = true;
                     }
                     else if (param.ContainsKey("WP_LOITER_RAD"))
                     {
                         TXT_loiterrad.Text =
                             (((double) param["WP_LOITER_RAD"] * CurrentState.multiplierdist)).ToString();
-                        TXT_loiterrad.Enabled = true;
                     }
 
                     log.Info("param LOITER_RADIUS " + TXT_loiterrad.Text);
@@ -7143,6 +7129,7 @@ Column 1: Field type (RALLY is the only one at the moment -- may have RALLY_LAND
                 if (isMouseDown || CurentRectMarker != null)
                     return;
 
+                FollowVehicle();
                 MeasureMission();
 #if !LIB
                 // what the grid doesn't see: the fence parameters and state, and downloads into the vehicle's copy
@@ -7324,6 +7311,9 @@ Column 1: Field type (RALLY is the only one at the moment -- may have RALLY_LAND
             {
                 TXT_loiterrad.Text = "45";
             }
+
+            // the loiters on the map, and how long they take
+            writeKML();
         }
 
         public void TXT_WPRad_KeyPress(object sender, KeyPressEventArgs e)

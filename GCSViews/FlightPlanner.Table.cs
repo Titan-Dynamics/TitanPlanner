@@ -2,6 +2,7 @@ using System;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
+using MissionPlanner.ArduPilot;
 using MissionPlanner.Controls;
 using MissionPlanner.Utilities;
 
@@ -25,8 +26,8 @@ namespace MissionPlanner.GCSViews
         private SplitContainer planSplit;
         private WaypointTable waypointTable;
         private ToolBarRow tableBar;
-        // CMB_altmode's, which stays hidden
-        private FieldBox altModeField;
+        // the bar's settings, shown by ShowSettings; CMB_altmode stays hidden
+        private FieldBox radiusField, loiterField, altField, altModeField, altWarnField;
 
         private void InitTable()
         {
@@ -77,14 +78,16 @@ namespace MissionPlanner.GCSViews
                      })
                 control.Visible = false;
 
+            radiusField = FieldBox.Of(LBL_WPRad.Text, TXT_WPRad);
+            loiterField = FieldBox.Of(label5.Text, TXT_loiterrad);
+            altField = FieldBox.Of(LBL_defalutalt.Text, TXT_DefaultAlt);
             altModeField = FieldBox.Of(Frame.HeaderText, CMB_altmode);
+            altWarnField = FieldBox.Of(label17.Text, TXT_altwarn);
             tableBar.AddSettings(
                 // what the table has, by the box's names for them, which are in the types' order
                 new SegmentBox(cmb_missiontype, new[] {"cmb_missiontype.Items", "cmb_missiontype.Items1", "cmb_missiontype.Items2"}
                     .Select(a => rm.GetString(a)).ToArray()),
-                FieldBox.Of(LBL_WPRad.Text, TXT_WPRad), FieldBox.Of(label5.Text, TXT_loiterrad),
-                FieldBox.Of(LBL_defalutalt.Text, TXT_DefaultAlt), altModeField,
-                FieldBox.Of(label17.Text, TXT_altwarn),
+                radiusField, loiterField, altField, altModeField, altWarnField,
                 ToolBarRow.Tick(CHK_verifyheight), ToolBarRow.Tick(CHK_splinedefault));
 
             // the one used most in the accent, the rest of less weight, and the one that empties the plan in red
@@ -96,6 +99,63 @@ namespace MissionPlanner.GCSViews
             Commands.Dock = DockStyle.Fill;
             Commands.BringToFront();
             panelWaypoints.ResumeLayout();
+        }
+
+        /// <summary>
+        /// Shows the settings that do something for the plan in the table: all of them for a mission, for a fence only the
+        /// radius its circles start with, as its items have no altitude, and for rally points what their altitude is from.
+        /// </summary>
+        private void ShowSettings()
+        {
+            var type = cmb_missiontype.SelectedValue as MAVLink.MAV_MISSION_TYPE? ?? MAVLink.MAV_MISSION_TYPE.MISSION;
+            bool mission = type == MAVLink.MAV_MISSION_TYPE.MISSION, fence = type == MAVLink.MAV_MISSION_TYPE.FENCE;
+            var vehicle = MainV2.comPort.MAV.cs;
+            bool copter = vehicle.firmware == Firmwares.ArduCopter2;
+
+            radiusField.Visible = mission || fence;
+            // planes have one; which vehicle it is for isn't known before one connects, only what the last one was
+            loiterField.Visible = mission && (!VehicleConnected || vehicle.vehicleClass == VehicleClass.Plane);
+            altWarnField.Visible = mission;
+            altField.Visible = !fence;
+            // a copter older than 3.3 has only the one
+            altModeField.Visible = !fence && !(copter && VehicleConnected && vehicle.version < new Version(3, 3));
+            CHK_verifyheight.Visible = !fence && MainV2.DisplayConfiguration.displayCheckHeightBox;
+            CHK_splinedefault.Visible = mission && copter;
+            UpdateVerifyHeightButton();
+        }
+
+        private static bool VehicleConnected => MainV2.comPort.BaseStream != null && MainV2.comPort.BaseStream.IsOpen;
+
+        // what the settings were last shown for: the vehicle, and which of its radii have come
+        private (MAVState Vehicle, bool Connected, Firmwares Firmware, Version Version, bool Radius, bool LoiterRadius) shownFor;
+
+        /// <summary>
+        /// Has the settings follow the vehicle as one connects, says what it is and sends its parameters, or is gone, with
+        /// this screen open all the while. On the screen's timer.
+        /// </summary>
+        private void FollowVehicle()
+        {
+            var was = shownFor;
+            RememberVehicle();
+            if (shownFor.Equals(was))
+                return;
+
+            bool another = shownFor.Vehicle != was.Vehicle || shownFor.Connected != was.Connected;
+            if (shownFor.Radius && (another || !was.Radius) || shownFor.LoiterRadius && (another || !was.LoiterRadius))
+                setWPParams();
+            ShowSettings();
+            // a plane's loiters are circles
+            writeKML();
+        }
+
+        // the settings are as they should be for the vehicle there is
+        private void RememberVehicle()
+        {
+            var vehicle = MainV2.comPort.MAV;
+            bool connected = VehicleConnected;
+            bool Has(params string[] names) => connected && names.Any(a => vehicle.param.ContainsKey(a));
+            shownFor = (vehicle, connected, vehicle.cs.firmware, vehicle.cs.version,
+                Has("WP_RADIUS", "WPNAV_RADIUS", "WP_RADIUS_M"), Has("LOITER_RADIUS", "WP_LOITER_RAD"));
         }
 
         private void InitPlanSplit()

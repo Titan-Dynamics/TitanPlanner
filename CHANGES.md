@@ -286,6 +286,7 @@ The WPOverlay2 rendering pipeline with its MissionStyleEditor, `MissionSegmentiz
 - The PLAN map has any number of polygons, in the theme's accent. A click on one's outline, or on a fence's row, selects it: its corners can be dragged, and its box has its area and perimeter, **Offset** (larger or smaller by a distance), **Delete**, **Survey (Grid)** on the Mission tab, and on the Fence tab **Fence Inclusion** and **Fence Exclusion**, which a fence goes between and back to a plain polygon with. `Ctrl+Z` undoes all of it
 - The polygon menu draws one, loads them from a file, a shape file (each of its shapes) or the current waypoints, and saves them all in one `.poly` file
 - Going between the Mission, Fence and Rally tabs leaves the map where it is
+- The bar over the waypoint table has only the settings for what is being planned and flown: all of them for a mission, though the loiter radius only for a plane or before a vehicle connects, the **WP Radius** new circles have for a fence, and the default altitude, frame and Verify Height for rally points
 - Drawing a polygon on the PLAN map follows the mouse: the side being drawn with its length, the one that would close it and the area between them; a right click, a double click, Escape or a click on the first corner finishes it, and clicks on the map add waypoints again
 - **Terrain profile** along the foot of the PLAN map: the mission's altitude in the theme's accent over the ground under its route, with its peak and least clearance, places it goes below the terrain in red, and a readout and, along a mission, map marker for the point under the pointer; it folds to a slim bar, and takes the place of upstream's Map Tool → Elevation Graph dialog
 - The terrain profile shows the rally points in purple, at the route's nearest point or, without a mission, along a line through them, and follows spline and arc legs along the map's curve
@@ -470,6 +471,7 @@ The fork tracks `upstream/master` and currently includes upstream as of 2026-12-
 - Link quality counts reordered MAVLink packets (UDP over LTE, Starlink, VPNs) as received, so the HUD shows the real loss
 - The RF Map outline (Ctrl+W) shows the real line-of-sight range at the aircraft's current height
 - Mission, fence and rally uploads don't send the vehicle an extra MISSION_ACK
+- Writing a fence or rally points leaves the vehicle's waypoint and loiter radius alone; only writing a mission sets them
 - A WinForms firmware picker with filters for platform, vehicle type, release and version
 - MAVLink mirrors (MAVLink Output) can be added and stopped safely while connected, and a TCP listener accepts a new client without crashing
 - Saved POIs load once, without duplicates, and are never overwritten by a failed read
