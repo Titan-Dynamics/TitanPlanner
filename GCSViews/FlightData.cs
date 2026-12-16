@@ -5308,8 +5308,11 @@ namespace MissionPlanner.GCSViews
                                         MainV2.comPort.MAV.cs.PlannedHomeLocation.Alt / CurrentState.multiplieralt, "H");
                                 }
 
+                                // in order, which the dictionary doesn't keep; the first is home
+                                var mission_items = MainV2.comPort.MAV.wps.OrderBy(a => a.Key).Skip(1)
+                                    .Select(a => (Locationwp) a.Value).ToList();
+
                                 GMapOverlay activeOverlay;
-                                List<PointLatLngAlt> activePointlist;
 
                                 if (Settings.Instance.GetBoolean("UseWPOverlay2", true))
                                 {
@@ -5321,31 +5324,17 @@ namespace MissionPlanner.GCSViews
                                     // same id as the legacy overlay, so toggling "Use Legacy Overlay" replaces it
                                     wpOverlay2.overlay.Id = "WPOverlay";
                                     activeOverlay = wpOverlay2.overlay;
-                                    activePointlist = wpOverlay2.pointlist;
 
-                                    List<Locationwp> mission_items;
-                                    mission_items = MainV2.comPort.MAV.wps.Values.Select(a => (Locationwp) a).ToList();
-                                    mission_items.RemoveAt(0);
-
-                                    // loiters with p3 == 0 fly at WP_LOITER_RAD; without it they draw as zero-radius arcs
-                                    double loiterrad = 0;
-                                    if (MainV2.comPort.MAV.param.ContainsKey("WP_LOITER_RAD"))
-                                        loiterrad = (double) MainV2.comPort.MAV.param["WP_LOITER_RAD"];
-
+                                    // the radius of the loiters that don't have their own
                                     wpOverlay2.CreateOverlay(homeplla,
                                         mission_items,
-                                        0, loiterrad,
+                                        0, MainV2.comPort.MAV.param["WP_LOITER_RAD"]?.Value ?? 0,
                                         CurrentState.multiplieralt);
                                 }
                                 else
                                 {
                                     var wpOverlay = new WPOverlay();
                                     activeOverlay = wpOverlay.overlay;
-                                    activePointlist = wpOverlay.pointlist;
-
-                                    List<Locationwp> mission_items;
-                                    mission_items = MainV2.comPort.MAV.wps.Values.Select(a => (Locationwp) a).ToList();
-                                    mission_items.RemoveAt(0);
 
                                     wpOverlay.CreateOverlay(homeplla,
                                         mission_items,
@@ -5367,29 +5356,15 @@ namespace MissionPlanner.GCSViews
                                 {
                                     distanceBar1.ClearWPDist();
 
-                                    var i = -1;
-                                    var travdist = 0.0;
-                                    if (activePointlist.Count > 0)
+                                    var legs = MissionProgress.Legs(homeplla, mission_items,
+                                        (int) MainV2.comPort.MAV.cs.wpno, out var travdist);
+                                    foreach (var leg in legs)
                                     {
-                                        var lastplla = activePointlist.Where(a => a != null).FirstOrDefault();
-                                        foreach (var plla in activePointlist)
-                                        {
-                                            i++;
-                                            if (plla == null)
-                                                continue;
-
-                                            var dist = lastplla.GetDistance(plla);
-
-                                            distanceBar1.AddWPDist((float) dist);
-
-                                            if (i <= MainV2.comPort.MAV.cs.wpno)
-                                            {
-                                                travdist += dist;
-                                            }
-                                        }
+                                        distanceBar1.AddWPDist((float) leg);
                                     }
 
-                                    travdist -= MainV2.comPort.MAV.cs.wp_dist;
+                                    // which is in the planner's distance unit
+                                    travdist -= MainV2.comPort.MAV.cs.wp_dist / CurrentState.multiplierdist;
 
                                     if (MainV2.comPort.MAV.cs.mode.ToUpper() == "AUTO")
                                         distanceBar1.traveleddist = (float) travdist;

@@ -95,7 +95,7 @@ namespace MissionPlanner.Utilities
                 {
                     CollectReachableEdges(
                         bookmark.Target,
-                        stopAtNode: node => IsLand(node.Command.id),
+                        stopAtNode: node => EndsOnGround(node.Command.id),
                         edges: outputEdges
                     );
                 }
@@ -124,155 +124,159 @@ namespace MissionPlanner.Utilities
                 segments.Add(segment);
             }
 
-            var loiterInfoDict = new Dictionary<int, LoiterInfo>();
+            var loiters = new Dictionary<MissionNode, LoiterInfo>();
+            LoiterInfo LoiterAt(MissionNode node)
+            {
+                if (!loiters.TryGetValue(node, out var info) &&
+                    TryGetOrbit(node.Command, vehicleClass, loiterRadius, out double radius))
+                {
+                    loiters[node] = info = new LoiterInfo
+                    {
+                        Node = node,
+                        Center = new PointLatLngAlt(node.Command),
+                        Radius = Math.Abs(radius),
+                        IsClockwise = radius >= 0,
+                    };
+                }
+                return info;
+            }
+
             foreach (var edge in graph.Edges)
             {
-                var a = edge.FromNode;
-                var b = edge.ToNode;
-
-                if (a == null || b == null)
+                // a takeoff, or a landing without a position, is where the vehicle already is
+                if (!HasLocation(edge.ToNode.Command) &&
+                    (IsTakeoff(edge.ToNode.Command.id) || IsLand(edge.ToNode.Command.id)))
                 {
                     continue;
                 }
 
-                PointLatLngAlt overrideSrcPos = null;
-                PointLatLngAlt overrideDestPos = null;
-                LoiterInfo loiterInfo = null;
-                if (NeedsLoiterExit(a, vehicleClass))
+                if (IsTakeoff(edge.FromNode.Command.id))
                 {
-                    loiterInfo = EnsureLoiterInfo(ref loiterInfoDict, a, loiterRadius);
-                    if (AreColocatedLoiters(a, b, loiterRadius))
+                    bool again = false;
+                    foreach (var start in GetTakeoffLocations(edge.FromNode, graph.Home))
                     {
-                        // Co-located loiters, share the same loiter info
-                        loiterInfoDict[b.MissionIndex] = loiterInfo;
-                        continue;
-                    }
-                    var exitBearing = GetLoiterExitBearing(a, b, loiterInfo);
-                    if (!edge.IsJump)
-                    {
-                        loiterInfo.ExitBearing = exitBearing;
-                    }
-                    if (exitBearing.HasValue)
-                    {
-                        overrideSrcPos = loiterInfo.Center.newpos(exitBearing.Value, loiterInfo.Radius);
+                        AddEdge(edge, start, again);
+                        again = true;
                     }
                 }
-                if (NeedsLoiterCapture(b, vehicleClass))
+                else if (HasLocation(edge.FromNode.Command))
                 {
-                    loiterInfo = EnsureLoiterInfo(ref loiterInfoDict, b, loiterRadius);
-                    var entryBearing = GetLoiterEntryBearing(a, loiterInfo, overrideSrcPos);
-                    if (!edge.IsJump)
+                    AddEdge(edge, null, false);
+                }
+            }
+
+            // The line or curve along an edge, from the edge's source or where it takes off from.
+            // `again` is one of the other places a takeoff is jumped back to from.
+            void AddEdge(MissionEdge edge, PointLatLngAlt takeoffPos, bool again)
+            {
+                var a = edge.FromNode;
+                var b = edge.ToNode;
+                var destPos = GetNodeLocation(b, graph.Home);
+                if (destPos == null)
+                {
+                    return;
+                }
+
+                var srcPos = takeoffPos ?? new PointLatLngAlt(a.Command);
+                // only the mission's own order says how a loiter is entered and left, unless jumps are all there is
+                bool primary = !edge.IsJump && !again;
+
+                var from = LoiterAt(a);
+                var to = LoiterAt(b);
+                if (from != null)
+                {
+                    if (to != null && AreColocated(from, to))
                     {
-                        loiterInfo.EntryBearing = entryBearing;
+                        // The same circle: on round it, and entered and left by the ways into and out of both
+                        if (primary)
+                        {
+                            loiters[b] = from;
+                        }
+                        return;
                     }
-                    if (entryBearing.HasValue)
+                    var exitBearing = GetLoiterExitBearing(a, destPos, from, vehicleClass);
+                    if (primary || !from.ExitBearing.HasValue)
                     {
-                        overrideDestPos = loiterInfo.Center.newpos(entryBearing.Value, loiterInfo.Radius);
+                        from.ExitBearing = exitBearing;
                     }
+                    srcPos = from.Center.newpos(exitBearing, from.Radius);
+                }
+                if (to != null)
+                {
+                    var entryBearing = GetLoiterEntryBearing(srcPos, to);
+                    if (primary || !to.EntryBearing.HasValue)
+                    {
+                        to.EntryBearing = entryBearing;
+                    }
+                    destPos = to.Center.newpos(entryBearing, to.Radius);
                 }
 
                 SegmentFlags flags = SegmentFlags.None;
-                if(!TryGetSegmentKind(b, out SegmentKind kind))
+                if (!TryGetSegmentKind(b, out SegmentKind kind))
                 {
                     flags |= SegmentFlags.UnknownCommand;
                 }
-                if (edge.IsJump)
+                if (!primary)
                 {
                     flags |= SegmentFlags.Alternate;
                 }
                 if (IsTakeoff(a.Command.id))
                 {
-                    overrideSrcPos = GetTakeoffLocation(a, graph.Home);
                     flags |= SegmentFlags.FromTakeoff;
-                }
-                if (IsTakeoff(b.Command.id) && overrideDestPos == null)
-                {
-                    // e.g. a DO_JUMP back to the takeoff: draw the line to where the takeoff is placed
-                    overrideDestPos = GetTakeoffLocation(b, graph.Home);
-                }
-                if (b.Command.id == (ushort)MAVLink.MAV_CMD.RETURN_TO_LAUNCH && overrideDestPos == null &&
-                    !HasLocation(b.Command))
-                {
-                    // RTL ignores its lat/lon and flies back to home (a rally point may be used instead,
-                    // which the overlay cannot know); without this the return leg is not drawn at all
-                    overrideDestPos = KnownHome(graph.Home);
                 }
 
                 // Mark one (only one) of the landing/return/go-around flags
-                if (landingEdges.Contains(edge))
-                {
-                    flags |= SegmentFlags.LandSequence;
-                }
-                else if (returnPathEdges.Contains(edge))
-                {
-                    flags |= SegmentFlags.ReturnPath;
-                }
+                var sequence = landingEdges.Contains(edge) ? SegmentFlags.LandSequence
+                    : returnPathEdges.Contains(edge) ? SegmentFlags.ReturnPath
+                    : SegmentFlags.None;
+                flags |= sequence;
 
-                if ((!HasLocation(a.Command) && overrideSrcPos == null) ||
-                    (!HasLocation(b.Command) && overrideDestPos == null))
+                // a loiter is part of the same sequence, but not of a takeoff or an unknown command next to it
+                if (from != null)
                 {
-                    continue;
+                    from.Flags |= sequence;
                 }
-
-                if (loiterInfo != null)
+                if (to != null)
                 {
-                    loiterInfo.Flags |= (flags & ~SegmentFlags.Alternate);
+                    to.Flags |= sequence;
                 }
 
                 switch (kind)
                 {
                     case SegmentKind.Straight:
                     default:
-                        segments.Add(GenerateStraightSegment(graph, edge, flags, overrideSrcPos, overrideDestPos));
+                        // nothing to draw where it doesn't go anywhere
+                        if (srcPos.GetDistance2(destPos) > 0.01)
+                        {
+                            segments.Add(GenerateStraightSegment(edge, flags, srcPos, destPos));
+                        }
                         break;
                     case SegmentKind.Spline:
-                        segments.AddRange(GenerateSplineSegments(graph, edge, flags, overrideSrcPos));
+                        segments.AddRange(GenerateSplineSegments(graph, edge, flags, srcPos));
                         break;
                     case SegmentKind.ArcTurn:
-                        segments.Add(GenerateArcSegment(graph, edge, flags, overrideSrcPos, overrideDestPos));
+                        segments.Add(GenerateArcSegment(edge, flags, srcPos, destPos));
                         break;
                 }
             }
 
-            var uniqueInfos = new HashSet<LoiterInfo>();
-            foreach (var loiterInfo in loiterInfoDict.Values)
+            // the ones nothing leads to or from too
+            foreach (var node in graph.Nodes)
             {
-                uniqueInfos.Add(loiterInfo);
+                LoiterAt(node);
             }
-            foreach (var loiterInfo in uniqueInfos)
+            foreach (var loiterInfo in new HashSet<LoiterInfo>(loiters.Values))
             {
-                segments.Add(GenerateLoiterArcSegment(loiterInfo));
-                segments.Add(GenerateLoiterArcSegment(loiterInfo, isAlt: true));
+                segments.AddRange(GenerateLoiterArcSegments(loiterInfo));
             }
 
             return segments;
         }
 
-        static PointLatLngAlt KnownHome(PointLatLngAlt home)
+        private static bool AreColocated(LoiterInfo a, LoiterInfo b)
         {
-            if (home == null || (home.Lat == 0 && home.Lng == 0))
-            {
-                return null;
-            }
-            return home;
-        }
-
-        private static bool AreColocatedLoiters(MissionNode a, MissionNode b, double defaultRadius)
-        {
-            if (!IsLoiter(a.Command.id) || !IsLoiter(b.Command.id))
-            {
-                return false;
-            }
-            // loiters with p3 == 0 use the vehicle's default radius (WP_LOITER_RAD)
-            var radius = LoiterRadius(a.Command, defaultRadius);
-            if (radius != LoiterRadius(b.Command, defaultRadius))
-            {
-                return false;
-            }
-            var posA = new PointLatLngAlt(a.Command);
-            var posB = new PointLatLngAlt(b.Command);
-            var distance = posA.GetDistance2(posB);
-            return distance < 0.01 * Math.Abs(radius);
+            return a == b || (a.Radius == b.Radius && a.IsClockwise == b.IsClockwise &&
+                              a.Center.GetDistance2(b.Center) < 0.01 * a.Radius);
         }
 
         static double GetAngleDiff(double entryBearing, double exitBearing, bool isClockwise)
@@ -314,34 +318,36 @@ namespace MissionPlanner.Utilities
             }
         }
 
-        static Segment GenerateArcSegment(MissionGraph graph, MissionEdge edge, SegmentFlags flags, PointLatLngAlt overrideSrcPos, PointLatLngAlt overrideDestPos, int samplesPerFullTurn = 40)
+        static Segment GenerateArcSegment(MissionEdge edge, SegmentFlags flags, PointLatLngAlt srcPos, PointLatLngAlt destPos, int samplesPerFullTurn = 40)
         {
-            var src = edge.FromNode;
-            var dest = edge.ToNode;
-            var srcPos = overrideSrcPos ?? new PointLatLngAlt(src.Command);
-            var destPos = overrideDestPos ?? new PointLatLngAlt(dest.Command);
-            var chordDist = srcPos.GetDistance2(destPos);
-            var arcAngleDeg = (double)dest.Command.p1;
+            // kept in whole degrees
+            var arcAngleDeg = Math.Truncate((double)edge.ToNode.Command.p1);
             var halfAngleRad = arcAngleDeg * Math.PI / 360.0;
             var sinHalf = Math.Sin(halfAngleRad);
 
+            // On flat ground around the source, east and north in meters, so that it ends on the destination
+            // however wide the circle. (Half the chord each way from its middle.)
+            const double metersPerDegree = 6371000.0 * Math.PI / 180.0;
+            var metersPerLng = metersPerDegree * Math.Max(1e-6, Math.Cos(srcPos.Lat * Math.PI / 180.0));
+            var halfEast = (destPos.Lng - srcPos.Lng) * metersPerLng / 2.0;
+            var halfNorth = (destPos.Lat - srcPos.Lat) * metersPerDegree / 2.0;
+
             // Fall back to straight when sin(angle/2) is near zero (radius blows up). The threshold
-            // is 1 degree from multiples of 360: inferred from the 359 in the MAVLink spec.
+            // is 1 degree from multiples of 360, as in ArduPilot's SCurve, which also flies an arc
+            // between two waypoints at the same place as nothing. An angle that isn't a number fails
+            // the comparison too.
             const double halfTolerance = 0.5 * Math.PI / 180.0;
-            if (Math.Abs(sinHalf) < Math.Sin(halfTolerance))
+            if (!(Math.Abs(sinHalf) >= Math.Sin(halfTolerance) - 1e-12) || halfEast * halfEast + halfNorth * halfNorth < 1e-4)
             {
-                return GenerateStraightSegment(graph, edge, flags, overrideSrcPos, overrideDestPos);
+                return GenerateStraightSegment(edge, flags, srcPos, destPos);
             }
 
-            // Signed perpendicular offset from chord midpoint to arc center. Positive means center
-            // is to the right of the chord (looking from src to dest) and negative means left.
-            // tan(half) naturally handles all four cases: CW/CCW and <180/>180.
-            var centerOffset = chordDist / (2.0 * Math.Tan(halfAngleRad));
-
-            var chordBearing = srcPos.GetBearing(destPos);
-            var midpoint = srcPos.newpos(chordBearing, chordDist / 2.0);
-            var center = midpoint.newpos(chordBearing + 90.0, centerOffset);
-            var startBearing = center.GetBearing(srcPos);
+            // Signed perpendicular offset from chord midpoint to arc center, as a share of half the chord.
+            // Positive means center is to the right of the chord (looking from src to dest) and negative
+            // means left. tan(half) naturally handles all four cases: CW/CCW and <180/>180.
+            var offset = 1.0 / Math.Tan(halfAngleRad);
+            var centerEast = halfEast + halfNorth * offset;
+            var centerNorth = halfNorth - halfEast * offset;
 
             // AP supports angles beyond 360 (e.g. 540 = full circle then semicircle). We strip off
             // full turns beyond two turns to bound the vertex counts; two turns (not one) so the
@@ -350,34 +356,38 @@ namespace MissionPlanner.Utilities
             if (absAngle > 720.0)
                 absAngle -= Math.Ceiling((absAngle - 720.0) / 360.0) * 360.0;
             int samples = Math.Max(2, (int)(samplesPerFullTurn * absAngle / 360.0) + 2);
-            var drawSweep = Math.Sign(arcAngleDeg) * absAngle;
+            var drawSweep = Math.Sign(arcAngleDeg) * absAngle * Math.PI / 180.0;
 
-            var radius = chordDist / (2.0 * Math.Abs(sinHalf));
+            // the source, turned clockwise about the center
+            PointLatLngAlt PointAt(double t)
+            {
+                double cos = Math.Cos(drawSweep * t), sin = Math.Sin(drawSweep * t);
+                double east = centerEast - centerEast * cos - centerNorth * sin;
+                double north = centerNorth + centerEast * sin - centerNorth * cos;
+                return new PointLatLngAlt(srcPos.Lat + north / metersPerDegree, srcPos.Lng + east / metersPerLng, srcPos.Alt);
+            }
+
             var path = new List<PointLatLngAlt>(samples + 1);
             for (int i = 0; i <= samples; i++)
             {
-                double bearing = startBearing + drawSweep * (i / (double)samples);
-                path.Add(center.newpos(bearing, radius));
+                path.Add(PointAt(i / (double)samples));
             }
 
-            var midBearing = startBearing + drawSweep * 0.5;
             return new Segment
             {
                 Kind = SegmentKind.ArcTurn,
                 Flags = flags,
-                StartNode = src,
-                EndNode = dest,
+                StartNode = edge.FromNode,
+                EndNode = edge.ToNode,
                 Path = path,
-                Midpoint = center.newpos(midBearing, radius),
+                Midpoint = PointAt(0.5),
             };
         }
 
-        static Segment GenerateStraightSegment(MissionGraph graph, MissionEdge edge, SegmentFlags flags, PointLatLngAlt overrideSrcPos, PointLatLngAlt overrideDestPos)
+        static Segment GenerateStraightSegment(MissionEdge edge, SegmentFlags flags, PointLatLngAlt srcPos, PointLatLngAlt destPos)
         {
             var src = edge.FromNode;
             var dest = edge.ToNode;
-            var srcPos = overrideSrcPos ?? new PointLatLngAlt(src.Command);
-            var destPos = overrideDestPos ?? new PointLatLngAlt(dest.Command);
             var distance = srcPos.GetDistance2(destPos);
             var midpoint = srcPos;
             if (distance > 1e-6)
@@ -400,79 +410,40 @@ namespace MissionPlanner.Utilities
             };
         }
 
-        static List<Segment> GenerateSplineSegments(MissionGraph graph, MissionEdge edge, SegmentFlags flags, PointLatLngAlt overrideSrcPos)
+        static List<Segment> GenerateSplineSegments(MissionGraph graph, MissionEdge edge, SegmentFlags flags, PointLatLngAlt srcPos)
         {
             var src = edge.FromNode;
             var dest = edge.ToNode;
-            var srcPos = overrideSrcPos ?? new PointLatLngAlt(src.Command);
             var segments = new List<Segment>();
 
-            var IncomingEdges = src.IncomingEdges;
-            if (IncomingEdges.Count == 0)
+            // Each way into the source and on from the destination bends the curve its own way. They are all the same
+            // where the vehicle stops.
+            var starts = new List<KeyValuePair<SplineEndpointType, PointLatLngAlt>>();
+            foreach (var inEdge in src.IncomingEdges)
             {
-                IncomingEdges = new List<MissionEdge> { null };
+                var prevPos = GetNodeLocation(inEdge.FromNode, graph.Home);
+                if (prevPos != null)
+                {
+                    // home's height is above the sea, and the takeoff's the one it climbed to
+                    prevPos.Alt = inEdge.FromNode.Command.alt;
+                }
+                starts.Add(Endpoint(src, src, prevPos));
             }
-            var OutgoingEdges = dest.OutgoingEdges;
-            if (OutgoingEdges.Count == 0)
-            {
-                OutgoingEdges = new List<MissionEdge> { null };
-            }
+            var ends = dest.OutgoingEdges.Select(outEdge => Endpoint(dest, outEdge.ToNode,
+                HasLocation(outEdge.ToNode.Command) ? new PointLatLngAlt(outEdge.ToNode.Command) : null)).ToList();
 
-
-            foreach (var inEdge in IncomingEdges)
+            foreach (var start in Distinct(starts))
             {
-                var prev = inEdge?.FromNode;
-                PointLatLngAlt prevPos = null;
-                if (prev != null && HasLocation(prev.Command))
+                foreach (var end in Distinct(ends))
                 {
-                    prevPos = new PointLatLngAlt(prev.Command);
-                }
-                if (prev != null && IsTakeoff(prev.Command.id))
-                {
-                    prevPos = GetTakeoffLocation(prev, graph.Home);
-                }
-                if (prevPos?.Lat == 0 && prevPos?.Lng == 0)
-                {
-                    prevPos = null;
-                }
-                var startType = SplineEndpointType.Stop;
-                if (!IsSplineStoppedCopter(src.Command) && prevPos != null)
-                {
-                    if (src.Command.id == (ushort)MAVLink.MAV_CMD.SPLINE_WAYPOINT)
-                    {
-                        startType = SplineEndpointType.Spline;
-                    }
-                    else
-                    {
-                        startType = SplineEndpointType.Straight;
-                    }
-                }
-                foreach (var outEdge in OutgoingEdges)
-                {
-                    var next = outEdge?.ToNode;
-                    var endType = SplineEndpointType.Stop;
-                    if (!IsSplineStoppedCopter(dest.Command) && next != null && HasLocation(next.Command))
-                    {
-                        if (next.Command.id == (ushort)MAVLink.MAV_CMD.SPLINE_WAYPOINT)
-                        {
-                            endType = SplineEndpointType.Spline;
-                        }
-                        else
-                        {
-                            endType = SplineEndpointType.Straight;
-                        }
-                    }
-                    var nextPos = next != null ? new PointLatLngAlt(next.Command) : null;
                     var splineGenerator = new Spline3(
-                        prevPos,
+                        start.Value,
                         srcPos,
                         new PointLatLngAlt(dest.Command),
-                        nextPos,
-                        startType,
-                        endType
+                        end.Value,
+                        start.Key,
+                        end.Key
                     );
-                    var path = splineGenerator.BuildPath();
-                    var midpoint = splineGenerator.GetPointAt(0.5);
                     segments.Add(
                         new Segment
                         {
@@ -480,54 +451,80 @@ namespace MissionPlanner.Utilities
                             Flags = flags,
                             StartNode = src,
                             EndNode = dest,
-                            Path = path,
-                            Midpoint = midpoint,
+                            Path = splineGenerator.BuildPath(),
+                            Midpoint = splineGenerator.GetPointAt(0.5),
                         }
                     );
 
                     // Every segment generated after this will be non-primary
                     flags |= SegmentFlags.Alternate;
-
-                    if (endType == SplineEndpointType.Stop)
-                    {
-                        // Changine the next waypoint won't change the shape
-                        break;
-                    }
-                }
-                if (startType == SplineEndpointType.Stop)
-                {
-                    // Changing the previous waypoint won't change the shape
-                    break;
                 }
             }
             return segments;
         }
 
-        static Segment GenerateLoiterArcSegment(LoiterInfo loiterInfo, bool isAlt = false, int samplesPerTurn = 40)
+        // How a spline starts or ends at a node: with a stop, in line with a straight leg to the neighbor, or on a curve
+        // through both, as `by` (the command of the leg on that side) is a spline.
+        static KeyValuePair<SplineEndpointType, PointLatLngAlt> Endpoint(MissionNode at, MissionNode by, PointLatLngAlt neighbor)
         {
-            var bearing1 = loiterInfo.EntryBearing ?? loiterInfo.ExitBearing - 180 ?? 0;
-            var bearing2 = loiterInfo.ExitBearing ?? loiterInfo.EntryBearing + 180 ?? 0;
+            var type = neighbor == null || at.StopsHere || IsSplineStoppedCopter(at.Command) ? SplineEndpointType.Stop
+                : by.Command.id == (ushort)MAVLink.MAV_CMD.SPLINE_WAYPOINT ? SplineEndpointType.Spline
+                : SplineEndpointType.Straight;
+            return new KeyValuePair<SplineEndpointType, PointLatLngAlt>(type, type == SplineEndpointType.Stop ? null : neighbor);
+        }
 
-            if (isAlt)
+        // one stop however many ways there are to it, and a stop where there is none
+        static IEnumerable<KeyValuePair<SplineEndpointType, PointLatLngAlt>> Distinct(
+            List<KeyValuePair<SplineEndpointType, PointLatLngAlt>> endpoints)
+        {
+            bool stopped = endpoints.Count == 0;
+            if (stopped)
             {
-                (bearing1, bearing2) = (bearing2, bearing1);
+                yield return new KeyValuePair<SplineEndpointType, PointLatLngAlt>(SplineEndpointType.Stop, null);
             }
-            
-            var angle_diff = GetAngleDiff(bearing1, bearing2, loiterInfo.IsClockwise);
-            int samples = (int)(samplesPerTurn * angle_diff / 360.0) + 2;
-            if (!loiterInfo.IsClockwise) angle_diff *= -1;
+            foreach (var endpoint in endpoints)
+            {
+                if (endpoint.Key != SplineEndpointType.Stop)
+                {
+                    yield return endpoint;
+                }
+                else if (!stopped)
+                {
+                    stopped = true;
+                    yield return endpoint;
+                }
+            }
+        }
+
+        /// <summary>
+        /// The circle, as the way round it from the entry to the exit and the rest of it. All of it is the way where
+        /// they are at the same place, or where one of them isn't known: a loiter goes all the way round at least once.
+        /// </summary>
+        static List<Segment> GenerateLoiterArcSegments(LoiterInfo loiterInfo)
+        {
+            const double same = 1; // degrees
+            var entry = loiterInfo.EntryBearing ?? loiterInfo.ExitBearing ?? 0;
+            var exit = loiterInfo.ExitBearing ?? entry;
+            var sweep = GetAngleDiff(entry, exit, loiterInfo.IsClockwise);
+            if (sweep < same || sweep > 360 - same)
+            {
+                return new List<Segment> { GenerateLoiterArcSegment(loiterInfo, entry, 360, loiterInfo.Flags) };
+            }
+            return new List<Segment>
+            {
+                GenerateLoiterArcSegment(loiterInfo, entry, sweep, loiterInfo.Flags),
+                GenerateLoiterArcSegment(loiterInfo, exit, 360 - sweep, loiterInfo.Flags | SegmentFlags.Alternate),
+            };
+        }
+
+        static Segment GenerateLoiterArcSegment(LoiterInfo loiterInfo, double bearing, double sweep, SegmentFlags flags, int samplesPerTurn = 40)
+        {
+            int samples = (int)(samplesPerTurn * sweep / 360.0) + 2;
+            var direction = loiterInfo.IsClockwise ? 1.0 : -1.0;
             var path = new List<PointLatLngAlt>();
             for (int i = 0; i <= samples; i++)
             {
-                double bearing = bearing1 + angle_diff * (i / (double)samples);
-                var point = loiterInfo.Center.newpos(bearing, loiterInfo.Radius);
-                path.Add(point);
-            }
-
-            var flags = loiterInfo.Flags;
-            if (isAlt || !loiterInfo.EntryBearing.HasValue || !loiterInfo.ExitBearing.HasValue)
-            {
-                flags |= SegmentFlags.Alternate;
+                path.Add(loiterInfo.Center.newpos(bearing + direction * sweep * i / samples, loiterInfo.Radius));
             }
 
             return new Segment()
@@ -537,60 +534,30 @@ namespace MissionPlanner.Utilities
                 StartNode = loiterInfo.Node,
                 EndNode = null,
                 Path = path,
-                Midpoint = loiterInfo.Center.newpos((bearing1 + bearing2) / 2.0, loiterInfo.Radius),
+                Midpoint = loiterInfo.Center.newpos(bearing + direction * sweep / 2.0, loiterInfo.Radius),
             };
         }
 
-        static LoiterInfo EnsureLoiterInfo(ref Dictionary<int, LoiterInfo> loiterInfoDict, MissionNode node, double defaultLoiterRadius)
+        static double GetLoiterExitBearing(MissionNode srcNode, PointLatLngAlt destPoint, LoiterInfo loiterInfo, VehicleClass vehicleClass)
         {
-            if (!loiterInfoDict.ContainsKey(node.MissionIndex))
+            // Copters and rovers go round a number of times from where they came to the circle, and leave from there
+            if (vehicleClass != VehicleClass.Plane && loiterInfo.EntryBearing.HasValue)
             {
-                var radius = LoiterRadius(node.Command, defaultLoiterRadius);
-                bool isClockwise = radius >= 0;
-                radius = Math.Abs(radius);
-                loiterInfoDict.Add(
-                    node.MissionIndex,
-                    new LoiterInfo()
-                    {
-                        Node = node,
-                        Center = new PointLatLngAlt(node.Command),
-                        Radius = radius,
-                        IsClockwise = isClockwise,
-                    }
-                );
+                var turned = Math.Max(0, srcNode.Command.p1) % 1.0 * 360.0;
+                return loiterInfo.EntryBearing.Value + (loiterInfo.IsClockwise ? turned : -turned);
             }
-            return loiterInfoDict[node.MissionIndex];
-        }
 
-        static bool NeedsLoiterCapture(MissionNode dest, VehicleClass vehicleClass)
-        {
-            if (vehicleClass != VehicleClass.Plane)
-            {
-                return false;
-            }
-            return IsLoiter(dest.Command.id);
-        }
+            bool crosstrackTangent = vehicleClass == VehicleClass.Plane && IsLoiterXTrackTangent(srcNode.Command);
 
-        static bool NeedsLoiterExit(MissionNode src, VehicleClass vehicleClass)
-        {
-            if (vehicleClass != VehicleClass.Plane)
-            {
-                return false;
-            }
-            return IsLoiter(src.Command.id) && !IsTerminal(src.Command.id);
-        }
-
-        static double? GetLoiterExitBearing(MissionNode srcNode, MissionNode destNode, LoiterInfo loiterInfo)
-        {
-            bool crosstrackTangent = IsLoiterXTrackTangent(srcNode.Command);
-
-            var destPoint = new PointLatLngAlt(destNode.Command);
-           
             var distance = loiterInfo.Center.GetDistance2(destPoint);
 
             // If the next point is exactly at the loiter center, just assume it's North
             // (we have to pick somewhere on the circle to exit)
             var bearing = (distance > 1e-6) ? loiterInfo.Center.GetBearing(destPoint) : 0.0;
+            if (vehicleClass != VehicleClass.Plane)
+            {
+                return bearing;
+            }
 
             double bearingChange = 0;
             if (distance < loiterInfo.Radius)
@@ -616,16 +583,10 @@ namespace MissionPlanner.Utilities
             return bearing;
         }
 
-        static double? GetLoiterEntryBearing(MissionNode srcNode, LoiterInfo loiterInfo, PointLatLngAlt overrideSrcPos)
+        static double GetLoiterEntryBearing(PointLatLngAlt srcPos, LoiterInfo loiterInfo)
         {
-            var srcPos = new PointLatLngAlt(srcNode.Command);
-            if (overrideSrcPos != null)
-            {
-                srcPos = overrideSrcPos;
-            }
             var distance = loiterInfo.Center.GetDistance2(srcPos);
-            var bearing = (distance > 1e-6) ? loiterInfo.Center.GetBearing(srcPos) : 0.0;
-            return bearing;
+            return (distance > 1e-6) ? loiterInfo.Center.GetBearing(srcPos) : 0.0;
         }
 
         /// <summary>

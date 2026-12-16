@@ -511,5 +511,37 @@ namespace MissionPlanner.Controls.TerrainProfile.Tests
             Assert.IsTrue(profile.Samples.Any(s => s.Distance > 0 && s.Distance < profile.Waypoints[2].Distance &&
                                                    Math.Abs(s.Lat - (Origin + 0.005 * (s.Lng - Origin) / Leg)) > 1e-5));
         }
+
+        [TestMethod]
+        public void ArcLegsFollowTheMapsCurveAndTheirAngle()
+        {
+            Func<float, List<Locationwp>> mission = angle =>
+            {
+                var arc = At(MAVLink.MAV_CMD.ARC_WAYPOINT, Origin, Origin + 2 * Leg, 30);
+                arc.p1 = angle;
+                return new List<Locationwp>
+                    {Takeoff(30), At(MAVLink.MAV_CMD.WAYPOINT, Origin, Origin + Leg, 30), arc};
+            };
+
+            var straight = Build(mission(0));
+            var half = Build(mission(180));
+            Assert.AreEqual(straight.Waypoints.Count, half.Waypoints.Count);
+            double chord = straight.Length / 2;
+            Assert.AreEqual(chord * (1 + Math.PI / 2), half.Length, chord * 0.02);
+
+            // a new angle is a new profile
+            Assert.AreNotEqual(new ProfileInput {Home = Home, Mission = mission(90)}.Signature(),
+                new ProfileInput {Home = Home, Mission = mission(180)}.Signature());
+        }
+
+        [TestMethod]
+        public void APayloadDropIsOnTheRoute()
+        {
+            var profile = Build(new List<Locationwp>
+            {
+                Takeoff(30), At(MAVLink.MAV_CMD.PAYLOAD_PLACE, Origin + 0.01, Origin, 30), At(MAVLink.MAV_CMD.WAYPOINT, Origin, Origin, 30)
+            });
+            Assert.IsTrue(profile.Waypoints.Any(a => a.Label == "2"));
+        }
     }
 }

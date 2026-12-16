@@ -244,7 +244,7 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   collections don't lock, so UI-thread code that walks overlays has to survive a collection changing under it.
 - **PLAN terrain profile.** `Controls/TerrainProfile/` (excluded from the LIB build): `MissionProfile` is the pure
   route logic (mission order from home, altitudes AMSL by each item's frame, terrain-frame legs following the
-  ground, takeoff/landing/RTL, rally points, spline legs from `MissionSegmentizer` as WPOverlay2 draws them) and
+  ground, takeoff/landing/RTL, rally points, spline and arc legs from `MissionSegmentizer` as WPOverlay2 draws them) and
   `MissionFence` the fence rules ported from upstream PR #3813 (limits, circle, polygon areas, `FENCE_ACTION` /
   `FENCE_AUTOENABLE` / SYS_STATUS state), with tests in `MissionPlannerTests/Controls/TerrainProfileTests.cs`;
   `TerrainProfilePanel` draws it over `MainMap` from its Paint event and takes the mouse and wheel through
@@ -253,6 +253,14 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   parameters); an unchanged signature rebuilds nothing. It rebuilds on a worker thread, taking the ground from a
   loaded GeoTIFF elevation model first (as `srtm.getAltitude` does), else `srtm.GetCell`, and retries while tiles
   download. It replaces upstream's `ElevationProfile` dialog.
+- **Mission overlay.** `WPOverlay2` (upstream PR #3668, with fixes of the fork's: keep them when upstream merges it)
+  draws what `ExtLibs/Utilities/Mission/` works out, all of it pure: `MissionGraph` the ways from item to item (jumps
+  followed through jumps, nothing after a landing or RTL but a takeoff), `MissionSegmentizer` their lines, splines, arcs
+  and loiter circles, and `CommandUtils` what each command does, as ArduPilot's own code has it for the vehicle's class:
+  which loiters are circles and how wide (`TryGetOrbit`), where a takeoff starts (`GetTakeoffLocations`), where splines
+  stop. Check a change there against ArduPilot's source, not the MAVLink description. Lines that look alike share a pen
+  (`PenFor`), so don't change a route's. `Utilities/MissionProgress` is the DATA map's progress along it. Tested in
+  `MissionPlannerTests/Utilities/` (`MissionSegmentizerTests`, `WPOverlay2Tests`, `MissionProgressTests`).
 - **Fixed wing autoland.** `Utilities/AutolandPattern` is the pure logic (the eight rows from the inputs, recognizing
   them in a mission, handle drags), tested in `MissionPlannerTests/Utilities/AutolandPatternTests.cs`. The grid stays
   the mission: `GCSViews/FlightPlanner.Autoland.cs` writes the rows, finds the sequences again at the end of every

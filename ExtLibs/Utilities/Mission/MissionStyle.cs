@@ -84,7 +84,8 @@ namespace MissionPlanner.Utilities.Mission
         public void Apply(SegmentStyle style)
         {
             if (_config.StrokeColor.HasValue) style.StrokeColor = _config.StrokeColor.Value;
-            if (_config.StrokeWidth.HasValue) style.StrokeWidth = _config.StrokeWidth.Value;
+            // a pen can't have a width below 0, nor one that isn't a number
+            if (_config.StrokeWidth >= 0) style.StrokeWidth = Math.Min(100, _config.StrokeWidth.Value);
             if (_config.DashStyle.HasValue) style.DashStyle = _config.DashStyle.Value;
             if (_config.ShowArrow.HasValue) style.ShowArrow = _config.ShowArrow.Value;
         }
@@ -217,8 +218,14 @@ namespace MissionPlanner.Utilities.Mission
             if (reader.TokenType == JsonToken.Null) return null;
             var s = (string)reader.Value;
             if (s.StartsWith("#"))
-                return Color.FromArgb(Convert.ToInt32(s.Substring(1), 16));
-            return Color.FromName(s);
+            {
+                int argb = Convert.ToInt32(s.Substring(1), 16);
+                // #RRGGBB, as written by hand, is opaque
+                return Color.FromArgb(s.Length <= 7 ? argb | unchecked((int)0xFF000000) : argb);
+            }
+            var color = Color.FromName(s);
+            // an unknown name would be drawn in nothing: the rules before this one have the color instead
+            return color.ToArgb() != 0 || s == "0" ? color : (object)null;
         }
 
         public override void WriteJson(JsonWriter writer, object value, JsonSerializer serializer)
@@ -407,7 +414,13 @@ namespace MissionPlanner.Utilities.Mission
             try
             {
                 var json = File.ReadAllText(path);
-                return JsonConvert.DeserializeObject<MissionStyleConfig>(json, JsonSettings);
+                var config = JsonConvert.DeserializeObject<MissionStyleConfig>(json, JsonSettings);
+                if (config == null)
+                    return null;
+                // lists left out or with holes in them, in a file edited by hand
+                config.SegmentRules = (config.SegmentRules ?? new List<SegmentStyleRuleConfig>()).Where(r => r != null).ToList();
+                config.MarkerRules = (config.MarkerRules ?? new List<MarkerStyleRuleConfig>()).Where(r => r != null).ToList();
+                return config;
             }
             catch
             {

@@ -14,6 +14,10 @@ namespace MissionPlanner.Utilities.Mission
         public Locationwp Command { get; }
         public List<MissionEdge> IncomingEdges { get; } = new List<MissionEdge>();
         public List<MissionEdge> OutgoingEdges { get; } = new List<MissionEdge>();
+        /// <summary>
+        /// Whether the vehicle stops here for what comes before the next node, such as a delay.
+        /// </summary>
+        public bool StopsHere { get; internal set; }
 
         public MissionNode(int missionIndex, Locationwp command)
         {
@@ -59,7 +63,7 @@ namespace MissionPlanner.Utilities.Mission
         /// <summary>0-based index into the original mission item list.</summary>
         public int MissionIndex { get; }
         public Locationwp Command { get; }
-        /// <summary>The first graph node at or after this bookmark's mission index.</summary>
+        /// <summary>The first graph node the mission comes to from this bookmark.</summary>
         public MissionNode Target { get; }
 
         public MissionBookmark(int missionIndex, Locationwp command, MissionNode target)
@@ -99,6 +103,56 @@ namespace MissionPlanner.Utilities.Mission
             this.lastAtOrBefore = lastAtOrBefore;
         }
 
+        // a node the mission goes on to, and whether by a jump
+        private sealed class Way
+        {
+            public MissionNode Node;
+            public bool IsJump;
+            public int? JumpRepeat;
+        }
+
+        /// <summary>
+        /// The nodes the mission goes on to from an item, as AP_Mission::get_next_cmd finds them: on to the next node,
+        /// following each jump on the way, through further ones it leads to, and past it unless it repeats forever. A
+        /// jump to nowhere (a target that isn't there, such as one just added in the planner) is passed over.
+        /// </summary>
+        private static List<Way> WaysFrom(int start, List<Locationwp> missionitems,
+            Dictionary<int, MissionNode> missionToNode, Dictionary<int, int> jumpTags)
+        {
+            var found = new List<Way>();
+            var followed = new HashSet<int>();
+
+            void Follow(int index, bool isJump, int? repeat)
+            {
+                for (int i = index; i < missionitems.Count; i++)
+                {
+                    if (missionToNode.TryGetValue(i, out var node))
+                    {
+                        found.Add(new Way { Node = node, IsJump = isJump, JumpRepeat = repeat });
+                        return;
+                    }
+
+                    var item = missionitems[i];
+                    if (!IsJumpCommand(item.id) || GetJumpCount(item) == 0)
+                    {
+                        continue;
+                    }
+                    if (TryGetJumpTarget(item, jumpTags, out int target) && target >= 0 && target < missionitems.Count &&
+                        followed.Add(i))
+                    {
+                        Follow(target, true, repeat ?? GetJumpCount(item));
+                    }
+                    if (GetJumpCount(item) < 0)
+                    {
+                        return;
+                    }
+                }
+            }
+
+            Follow(start, false, null);
+            return found;
+        }
+
         /// <summary>
         /// Builds the graph. Mission items are 0-indexed (home is not in the list).
         /// </summary>
@@ -111,8 +165,6 @@ namespace MissionPlanner.Utilities.Mission
             // Map from mission index (0-based) to node indices
             var missionToNode = new Dictionary<int, MissionNode>();
             var jumpTags = new Dictionary<int, int>(); // key=tag, value=mission index
-            // Track nodes that cannot sequentially move to the next node (terminal nodes, or nodes preceding infinite jumps)
-            var nodesWithoutSequentialFallthrough = new HashSet<MissionNode>();
             for (int i = 0; i < missionitems.Count; i++)
             {
                 var cmd = missionitems[i];
@@ -120,40 +172,53 @@ namespace MissionPlanner.Utilities.Mission
                 {
                     var node = new MissionNode(i, cmd);
                     nodes.Add(node);
-                    if (IsTerminal(cmd.id))
-                    {
-                        nodesWithoutSequentialFallthrough.Add(node);
-                    }
                     missionToNode[i] = node;
                 }
-                // AP_Mission::get_index_of_jump_tag returns the first match, so the first duplicate tag wins
+                // duplicate tags: the first one wins, as in AP_Mission::get_index_of_jump_tag
                 if (cmd.id == (ushort)MAVLink.MAV_CMD.JUMP_TAG && !jumpTags.ContainsKey((int)cmd.p1))
                 {
                     jumpTags[(int)cmd.p1] = i;
                 }
-                if (IsJumpCommand(cmd.id) && GetJumpCount(cmd) < 0 && nodes.Count > 0)
-                {
-                    nodesWithoutSequentialFallthrough.Add(nodes[nodes.Count - 1]);
-                }
             }
 
-            // Sequential edges over nodes
-            for (int i = 0; i < nodes.Count - 1; i++)
+            // where the mission goes on to from each node, the ways in its own order before the jumps
+            var ways = new Dictionary<MissionNode, List<Way>>();
+            foreach (var node in nodes)
             {
-                var node1 = nodes[i];
-                var node2 = nodes[i + 1];
-                if (nodesWithoutSequentialFallthrough.Contains(node1))
+                // one that never ends has nothing after it, but the vehicle can take off again from a return to launch
+                var after = IsTerminal(node.Command.id) && !EndsOnGround(node.Command.id)
+                    ? new List<Way>()
+                    : WaysFrom(node.MissionIndex + 1, missionitems, missionToNode, jumpTags);
+                if (EndsOnGround(node.Command.id))
                 {
-                    continue;
+                    after.RemoveAll(way => !IsTakeoff(way.Node.Command.id));
                 }
-                if (IsLand(node1.Command.id) && !IsTakeoff(node2.Command.id))
+                ways[node] = after;
+                for (int i = node.MissionIndex + 1; i < missionitems.Count && !missionToNode.ContainsKey(i); i++)
                 {
-                    continue;
+                    if (IsJumpCommand(missionitems[i].id))
+                    {
+                        break;
+                    }
+                    node.StopsHere |= IsStopInPlace(missionitems[i]);
                 }
-                var edge = new MissionEdge(node1, nodes[i + 1], false);
-                edges.Add(edge);
-                node1.OutgoingEdges.Add(edge);
-                node2.IncomingEdges.Add(edge);
+            }
+            foreach (var isJump in new[] { false, true })
+            {
+                foreach (var node in nodes)
+                {
+                    foreach (var way in ways[node])
+                    {
+                        if (way.IsJump != isJump || node.OutgoingEdges.Exists(e => e.ToNode == way.Node))
+                        {
+                            continue;
+                        }
+                        var edge = new MissionEdge(node, way.Node, isJump, way.JumpRepeat);
+                        edges.Add(edge);
+                        node.OutgoingEdges.Add(edge);
+                        way.Node.IncomingEdges.Add(edge);
+                    }
+                }
             }
 
             // Build the firstAtOrAfter and lastAtOrBefore lists, and bookmarks
@@ -168,7 +233,9 @@ namespace MissionPlanner.Utilities.Mission
                 firstAtOrAfter[i] = next;
                 if (IsBookmark(missionitems[i].id))
                 {
-                    bookmarks.Add(new MissionBookmark(i, missionitems[i], next));
+                    var target = WaysFrom(i, missionitems, missionToNode, jumpTags);
+                    bookmarks.Add(new MissionBookmark(i, missionitems[i],
+                        (target.Find(way => !way.IsJump) ?? target.Find(way => true))?.Node));
                 }
             }
 
@@ -181,46 +248,6 @@ namespace MissionPlanner.Utilities.Mission
                     last = node;
                 }
                 lastAtOrBefore[i] = last;
-            }
-
-            // Jump edges
-            for (int i = 0; i < missionitems.Count; i++)
-            {
-                var item = missionitems[i];
-                if (!IsJumpCommand(item.id) || GetJumpCount(item) == 0 || !TryGetJumpTarget(item, jumpTags, out int jumpTargetMissionIndex))
-                {
-                    continue; // not a jump
-                }
-
-                if (jumpTargetMissionIndex < 0 || jumpTargetMissionIndex >= missionitems.Count)
-                {
-                    continue; // invalid target
-                }
-
-                var srcNode = lastAtOrBefore[i];
-                if (srcNode == null)
-                {
-                    continue; // source is not a node
-                }
-
-                var destNode = firstAtOrAfter[jumpTargetMissionIndex];
-                if (destNode == null)
-                {
-                    continue; // target is not a node
-                }
-
-                if (IsLand(srcNode.Command.id) && !IsTakeoff(destNode.Command.id))
-                {
-                    continue; // Landing without a subsequent takeoff, is considered terminal; do not count this as a valid edge.
-                }
-
-                // GetJumpCount(item) != 0 was checked at the top of the loop
-                int jumpRepeat = GetJumpCount(item);
-
-                var edge = new MissionEdge(srcNode, destNode, true, jumpRepeat);
-                edges.Add(edge);
-                srcNode.OutgoingEdges.Add(edge);
-                destNode.IncomingEdges.Add(edge);
             }
 
             return new MissionGraph(nodes, edges, bookmarks, home, firstAtOrAfter, lastAtOrBefore);

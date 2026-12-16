@@ -21,7 +21,7 @@ namespace MissionPlanner.Controls.TerrainProfile
         /// <summary>null when there is no fence to check against.</summary>
         public MissionFence Fence;
 
-        /// <summary>Multirotors (and an unknown vehicle) land straight down, planes glide in; splines follow the map.</summary>
+        /// <summary>Multirotors (and an unknown vehicle) land straight down, planes glide in; splines and arcs follow the map.</summary>
         public VehicleClass VehicleClass;
 
         /// <summary>Metres; the map's spline curves out of a plane's loiter start on it.</summary>
@@ -48,6 +48,11 @@ namespace MissionPlanner.Controls.TerrainProfile
                     add(item.lat);
                     add(item.lng);
                     add(item.alt);
+                    // an arc's angle, a spline's stop, a loiter's radius and a jump's target shape the map's curves
+                    add(item.p1);
+                    add(item.p2);
+                    add(item.p3);
+                    add(item.p4);
                     sb.Append(';');
                 }
             }
@@ -186,7 +191,7 @@ namespace MissionPlanner.Controls.TerrainProfile
             // home, or where a landing touches down
             public bool OnGround;
 
-            // a spline waypoint: the map's curve into it, neither end included; null for a straight leg
+            // a spline or arc waypoint: the map's curve into it, neither end included; null for a straight leg
             public List<PointLatLngAlt> Curve;
 
             // a rally point the line through them passes
@@ -223,7 +228,7 @@ namespace MissionPlanner.Controls.TerrainProfile
             double? reference;
             var route = BuildRoute(home, input.Mission ?? new List<Locationwp>(),
                 input.VehicleClass != VehicleClass.Plane, terrain, out reference);
-            FollowSplines(route, input);
+            FollowCurves(route, input);
 
             var profile = new MissionProfile { Fence = input.Fence };
             var rally = RallyPointsOf(input.Rally, reference, terrain);
@@ -352,6 +357,8 @@ namespace MissionPlanner.Controls.TerrainProfile
             {
                 case MAVLink.MAV_CMD.WAYPOINT:
                 case MAVLink.MAV_CMD.SPLINE_WAYPOINT:
+                case MAVLink.MAV_CMD.ARC_WAYPOINT:
+                case MAVLink.MAV_CMD.PAYLOAD_PLACE:
                 case MAVLink.MAV_CMD.LOITER_UNLIM:
                 case MAVLink.MAV_CMD.LOITER_TURNS:
                 case MAVLink.MAV_CMD.LOITER_TIME:
@@ -407,13 +414,17 @@ namespace MissionPlanner.Controls.TerrainProfile
             return points;
         }
 
-        // Gives each spline waypoint's leg the curve the map draws into it (MissionSegmentizer, as WPOverlay2 draws
-        // the mission), so the ground is sampled under where the vehicle flies. A leg the map has no curve for stays
-        // straight.
-        static void FollowSplines(List<RoutePoint> route, ProfileInput input)
+        static bool IsCurved(ushort command)
         {
-            if (!route.Exists(a => a.Label != null && a.Item >= 0 &&
-                                   input.Mission[a.Item].id == (ushort)MAVLink.MAV_CMD.SPLINE_WAYPOINT))
+            return command == (ushort)MAVLink.MAV_CMD.SPLINE_WAYPOINT || command == (ushort)MAVLink.MAV_CMD.ARC_WAYPOINT;
+        }
+
+        // Gives each spline or arc waypoint's leg the curve the map draws into it (MissionSegmentizer, as WPOverlay2
+        // draws the mission), so the ground is sampled under where the vehicle flies. A leg the map has no curve for
+        // stays straight.
+        static void FollowCurves(List<RoutePoint> route, ProfileInput input)
+        {
+            if (!route.Exists(a => a.Label != null && a.Item >= 0 && IsCurved(input.Mission[a.Item].id)))
                 return;
 
             var curves = new Dictionary<int, List<PointLatLngAlt>>();
@@ -422,7 +433,8 @@ namespace MissionPlanner.Controls.TerrainProfile
                 var graph = MissionGraph.Create(input.Home ?? new PointLatLngAlt(), input.Mission);
                 foreach (var segment in MissionSegmentizer.BuildSegments(graph, input.VehicleClass, input.LoiterRadius))
                 {
-                    if (segment.Kind == SegmentKind.Spline && (segment.Flags & SegmentFlags.Alternate) == 0 &&
+                    if ((segment.Kind == SegmentKind.Spline || segment.Kind == SegmentKind.ArcTurn) &&
+                        (segment.Flags & SegmentFlags.Alternate) == 0 &&
                         segment.EndNode != null && segment.Path != null && !curves.ContainsKey(segment.EndNode.MissionIndex))
                         curves[segment.EndNode.MissionIndex] = segment.Path;
                 }

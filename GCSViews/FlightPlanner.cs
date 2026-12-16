@@ -7339,11 +7339,12 @@ Column 1: Field type (RALLY is the only one at the moment -- may have RALLY_LAND
             PointLatLngAlt last = HomeLocation;
             foreach (var lla in pointlist)
             {
-                if (lla == null)
+                // an ROI is looked at, not flown to: the next leg is from the waypoint before it
+                if (lla == null || (lla.Tag != null && lla.Tag.Contains("ROI")))
                     continue;
                 try
                 {
-                    if (lla.Tag != null && lla.Tag != "H" && !lla.Tag.Contains("ROI"))
+                    if (lla.Tag != null && lla.Tag != "H")
                     {
                         double height = lla.Alt - last.Alt;
                         double distance = lla.GetDistance(last);

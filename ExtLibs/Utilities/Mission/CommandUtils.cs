@@ -31,36 +31,78 @@ namespace MissionPlanner.Utilities.Mission
                    cmd == (ushort)MAVLink.MAV_CMD.LAND_LOCAL;
         }
 
+        /// <summary>Plane's radius where WP_LOITER_RAD is a meter or less (its LOITER_RADIUS_DEFAULT).</summary>
+        public const double PlaneLoiterRadius = 60;
+
         /// <summary>
-        /// Returns the loiter radius for a loiter command.
+        /// The radius a plane flies a loiter command at, as Plane's update_loiter has it.
         /// Sign indicates direction: positive = clockwise, negative = counter-clockwise.
-        /// Uses param3 for most loiters, param2 for LOITER_TO_ALT.
-        /// Falls back to <paramref name="defaultRadius"/> when the parameter is zero.
+        /// Uses param3 for most loiters, param2 for LOITER_TO_ALT. One of a meter or less is
+        /// <paramref name="defaultRadius"/>, its direction too unless the command's is counter-clockwise. A timed
+        /// loiter has no radius of its own: the vehicle keeps its direction, and gives back 1 or -1.
         /// </summary>
         /// <exception cref="ArgumentException">Command is not a loiter.</exception>
         public static double LoiterRadius(Locationwp cmd, double defaultRadius)
         {
+            double radius;
             switch (cmd.id)
             {
             case (ushort)MAVLink.MAV_CMD.LOITER_TURNS:
-            case (ushort)MAVLink.MAV_CMD.LOITER_TIME:
             case (ushort)MAVLink.MAV_CMD.LOITER_UNLIM:
-                return cmd.p3 != 0 ? cmd.p3 : defaultRadius;
+                radius = cmd.p3;
+                break;
+            case (ushort)MAVLink.MAV_CMD.LOITER_TIME:
+                radius = cmd.p3 < 0 ? -1 : 0;
+                break;
             case (ushort)MAVLink.MAV_CMD.LOITER_TO_ALT:
-                return cmd.p2 != 0 ? cmd.p2 : defaultRadius;
+                radius = cmd.p2;
+                break;
             default:
                 throw new ArgumentException("Command is not a loiter command");
             }
+
+            // kept in whole meters, so anything under 2 is 1 at the most
+            if (Math.Abs(radius) >= 2)
+            {
+                return radius;
+            }
+            return radius < 0 ? -Math.Abs(defaultRadius) : defaultRadius;
+        }
+
+        /// <summary>
+        /// Whether the vehicle flies round this command on a circle, and the circle's radius (positive = clockwise,
+        /// negative = counter-clockwise). Planes circle every loiter. Copters and rovers circle LOITER_TURNS, where it
+        /// has a radius, and stay at the others.
+        /// </summary>
+        public static bool TryGetOrbit(Locationwp cmd, VehicleClass vehicleClass, double defaultRadius, out double radius)
+        {
+            radius = 0;
+            if (!IsLoiter(cmd.id) || !HasLocation(cmd))
+            {
+                return false;
+            }
+            if (vehicleClass == VehicleClass.Plane)
+            {
+                radius = LoiterRadius(cmd, Math.Abs(defaultRadius) >= 2 ? defaultRadius
+                    : defaultRadius < 0 ? -PlaneLoiterRadius : PlaneLoiterRadius);
+                return true;
+            }
+            if (cmd.id == (ushort)MAVLink.MAV_CMD.LOITER_TURNS && Math.Abs(cmd.p3) >= 1)
+            {
+                radius = cmd.p3;
+                return true;
+            }
+            return false;
         }
 
         /// <summary>
         /// Whether the loiter's cross-track line to the next waypoint is
-        /// tangent to the loiter circle (param4 = 1) rather than passing
+        /// tangent to the loiter circle (param4 over 0) rather than passing
         /// through the center. Only meaningful for non-terminal loiters.
         /// </summary>
         public static bool IsLoiterXTrackTangent(Locationwp cmd)
         {
-            return IsLoiter(cmd.id) && !IsTerminal(cmd.id) && cmd.p4 == 1;
+            return IsLoiter(cmd.id) && !IsTerminal(cmd.id) && cmd.p4 > 0;
         }
 
         /// <summary>
@@ -141,11 +183,27 @@ namespace MissionPlanner.Utilities.Mission
                    cmd == (ushort)MAVLink.MAV_CMD.LOITER_UNLIM;
         }
 
+        /// <summary>Whether the vehicle is on the ground after this command, which only a takeoff can follow.</summary>
+        public static bool EndsOnGround(ushort cmd)
+        {
+            return IsLand(cmd) || cmd == (ushort)MAVLink.MAV_CMD.RETURN_TO_LAUNCH;
+        }
+
+        /// <summary>
+        /// Whether a nav command isn't a node, such as a delay, or a waypoint or loiter at 0, 0, which is here: the
+        /// vehicle stops for it at the node before.
+        /// </summary>
+        public static bool IsStopInPlace(Locationwp cmd)
+        {
+            return cmd.id > 0 && cmd.id < (ushort)MAVLink.MAV_CMD.LAST && cmd.id != (ushort)MAVLink.MAV_CMD.ROI &&
+                   !IsNode(cmd);
+        }
+
         /// <summary>
         /// Whether a command is a connected point in a route (like nav commands
-        /// in missions, or polygon fence points). Terminal commands and
-        /// takeoffs are nodes even though they may lack a lat/lon; their
-        /// position is resolved elsewhere.
+        /// in missions, or polygon fence points). Terminal commands,
+        /// takeoffs and landings are nodes even though they may lack a
+        /// lat/lon; <see cref="GetNodeLocation"/> has their position.
         /// </summary>
         public static bool IsNode(Locationwp cmd)
         {
@@ -168,9 +226,9 @@ namespace MissionPlanner.Utilities.Mission
                 return true;
             }
 
-            // Takeoffs don't have a lat/lon set, but they are still nodes
-            // (their location will be home or the immediately preceding land)
-            if (IsTakeoff(cmd.id))
+            // Takeoffs don't have a lat/lon, and a landing without one is where
+            // the vehicle is, but both are still nodes: the flight starts or ends there
+            if (IsTakeoff(cmd.id) || IsLand(cmd.id))
             {
                 return true;
             }
@@ -281,62 +339,66 @@ namespace MissionPlanner.Utilities.Mission
         }
 
         /// <summary>
-        /// Resolves the physical location of a takeoff node.
-        /// If preceded by a land, uses the land's position (or backtracks to find one).
-        /// If preceded by a non-land or nothing, returns home.
-        /// Returns null if a takeoff follows a non-land node (undefined behavior).
+        /// Home, or null until it is known (a home at 0, 0 is one that isn't).
+        /// </summary>
+        public static PointLatLngAlt KnownHome(PointLatLngAlt home)
+        {
+            return home == null || (home.Lat == 0 && home.Lng == 0) ? null : home;
+        }
+
+        /// <summary>
+        /// Where the vehicle is at a node: its own position; home for a return to launch, which ignores any it has (a
+        /// rally point may be used instead, which the mission doesn't tell); and for a takeoff, or a landing without a
+        /// position, where it comes to it from, as both happen where the vehicle is. A takeoff nothing leads to is at
+        /// home. Null where that isn't known.
+        /// </summary>
+        public static PointLatLngAlt GetNodeLocation(MissionNode node, PointLatLngAlt home)
+        {
+            var visited = new HashSet<MissionNode>();
+            while (node != null && visited.Add(node))
+            {
+                if (HasLocation(node.Command))
+                {
+                    return new PointLatLngAlt(node.Command);
+                }
+                if (node.Command.id == (ushort)MAVLink.MAV_CMD.RETURN_TO_LAUNCH)
+                {
+                    break;
+                }
+                if (!IsTakeoff(node.Command.id) && !IsLand(node.Command.id))
+                {
+                    return null;
+                }
+                var sequential = node.IncomingEdges.FirstOrDefault(e => !e.IsJump);
+                // a takeoff that is only jumped to is also where the mission starts
+                node = (sequential ?? (IsLand(node.Command.id) ? node.IncomingEdges.FirstOrDefault() : null))?.FromNode;
+            }
+            home = KnownHome(home);
+            return home == null ? null : new PointLatLngAlt(home);
+        }
+
+        /// <summary>
+        /// Where a takeoff node takes off from: first where the mission does in its order (home for the first), then
+        /// where each jump back to it comes from, landed or in the air, where it only climbs. At the height it climbs to.
         /// </summary>
         /// <exception cref="ArgumentException">Node is not a takeoff.</exception>
-        public static PointLatLngAlt GetTakeoffLocation(MissionNode node, PointLatLngAlt home)
+        public static List<PointLatLngAlt> GetTakeoffLocations(MissionNode node, PointLatLngAlt home)
         {
             if (!IsTakeoff(node.Command.id))
             {
                 throw new ArgumentException("Command is not a takeoff");
             }
-            var prev_node = TakeoffPredecessor(node);
-            if (prev_node == null)
-            {
-                // Nothing leads to here (or only jumps from the air), so just use home
-                return home;
-            }
-            if (!IsLand(prev_node.Command.id))
-            {
-                // Placing a takeoff right after a non-land command is undefined behavior (usually skipped).
-                // Null is better than home in this case.
-                return null;
-            }
-            // Last node was a land. Takeoff from there
-            if (HasLocation(prev_node.Command))
-            {
-                return new PointLatLngAlt(prev_node.Command);
-            }
-            // If the land has no location, backtrack until we find one
-            var visited = new HashSet<int>();
-            while (prev_node != null && !visited.Contains(prev_node.MissionIndex) && !HasLocation(prev_node.Command))
-            {
-                visited.Add(prev_node.MissionIndex);
-                prev_node = prev_node.IncomingEdges?.FirstOrDefault(e => !e.IsJump)?.FromNode
-                            ?? prev_node.IncomingEdges?.FirstOrDefault()?.FromNode;
-            }
-            if (prev_node == null || !HasLocation(prev_node.Command))
-            {
-                return home;
-            }
-            return new PointLatLngAlt(prev_node.Command);
-        }
 
-        /// <summary>
-        /// The node a takeoff follows: the sequential predecessor if there is one, otherwise a land that
-        /// jumps to it. A jump from an airborne item (e.g. a DO_JUMP looping the mission back to the
-        /// takeoff) does not say where the takeoff happens, so it is ignored and the caller uses home.
-        /// </summary>
-        static MissionNode TakeoffPredecessor(MissionNode node)
-        {
-            var edges = node.IncomingEdges;
-            if (edges == null)
-                return null;
-            return edges.FirstOrDefault(e => !e.IsJump)?.FromNode
-                   ?? edges.FirstOrDefault(e => e.IsJump && e.FromNode != null && IsLand(e.FromNode.Command.id))?.FromNode;
+            var locations = new List<PointLatLngAlt>();
+            foreach (var location in new[] { GetNodeLocation(node, home) }.Concat(
+                         node.IncomingEdges.Where(e => e.IsJump).Select(e => GetNodeLocation(e.FromNode, home))))
+            {
+                if (location != null && !locations.Any(a => a.GetDistance2(location) < 0.1))
+                {
+                    locations.Add(new PointLatLngAlt(location.Lat, location.Lng, node.Command.alt));
+                }
+            }
+            return locations;
         }
     }
 }

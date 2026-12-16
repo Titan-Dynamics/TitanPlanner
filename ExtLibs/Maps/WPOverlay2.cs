@@ -28,9 +28,11 @@ namespace MissionPlanner.Maps
         public List<PointLatLngAlt> pointlist = new List<PointLatLngAlt>();
 
         /// <summary>
-        /// Length in metres of the path the mission flies through once: every segment except jump
+        /// Length in meters of everything the mission can fly, once: every segment except jump
         /// alternatives and bookmark pointers, each measured on its own so that separate segments are
-        /// never joined by a leg that is not flown. DO_JUMP repeats are not multiplied out.
+        /// never joined by a leg that is not flown. A loiter counts as once round, or the part of it
+        /// between where it is entered and left. DO_JUMP repeats are not multiplied out, and a landing
+        /// sequence after a return to launch counts too.
         /// </summary>
         public double PathDistance { get; private set; }
 
@@ -40,8 +42,21 @@ namespace MissionPlanner.Maps
         /// <summary>
         /// Active style, loaded from settings at startup. Updated by the style editor.
         /// </summary>
-        public static MissionStyle missionStyle = MissionStyle.LoadFromConfig(
-            Path.Combine(Settings.GetUserDataDirectory(), Settings.Instance["missionstyle", ""]));
+        public static MissionStyle missionStyle = LoadStyle();
+
+        static MissionStyle LoadStyle()
+        {
+            try
+            {
+                return MissionStyle.LoadFromConfig(
+                    Path.Combine(Settings.GetUserDataDirectory(), Settings.Instance["missionstyle", ""]));
+            }
+            catch (ArgumentException)
+            {
+                // not a file name; left to throw here, no mission could be drawn until a restart
+                return new MissionStyle();
+            }
+        }
 
         /// <summary>
         /// Clears and rebuilds the overlay from the given mission items.
@@ -223,6 +238,29 @@ namespace MissionPlanner.Maps
             }
         }
 
+        // One pen for each look, kept: a long mission has hundreds of segments, redrawn every few seconds on the DATA map.
+        // The routes draw with copies of them.
+        static readonly Dictionary<Tuple<int, float, DashStyle>, Pen> pens = new Dictionary<Tuple<int, float, DashStyle>, Pen>();
+
+        static Pen PenFor(SegmentStyle style)
+        {
+            // the style's own DashStyle is another library's type of the same name on the desktop
+            var dash = (DashStyle)style.DashStyle;
+            // a custom one has no pattern here, and a route takes it to mean an arrow on every line
+            if (dash == DashStyle.Custom)
+                dash = DashStyle.Solid;
+            var look = Tuple.Create(style.StrokeColor.ToArgb(), style.StrokeWidth, dash);
+            // the DATA map's is drawn on its update thread
+            lock (pens)
+            {
+                if (!pens.TryGetValue(look, out var pen))
+                {
+                    pens[look] = pen = new Pen(style.StrokeColor, style.StrokeWidth) { DashStyle = dash };
+                }
+                return pen;
+            }
+        }
+
         private GMapRoute AddRoute(GMapOverlay overlay, MissionSegmentizer.Segment segment, string name)
         {
             var points = new List<PointLatLng>();
@@ -233,10 +271,7 @@ namespace MissionPlanner.Maps
             var segmentStyle = missionStyle.GetSegmentStyle(segment);
             var route = new GMapRoute(points, name)
             {
-                Stroke = new Pen(segmentStyle.StrokeColor, segmentStyle.StrokeWidth)
-                {
-                    DashStyle = (DashStyle)segmentStyle.DashStyle,
-                },
+                Stroke = PenFor(segmentStyle),
                 ArrowMode = segmentStyle.ShowArrow ? GMapRoute.ArrowDrawMode.SinglePerRoute : GMapRoute.ArrowDrawMode.None,
             };
             overlay.Routes.Add(route);
@@ -383,8 +418,10 @@ namespace MissionPlanner.Maps
                         continue;
                     }
 
-                    if (command == (ushort)MAVLink.MAV_CMD.DO_LAND_START &&
-                        item.lat != 0 && item.lng != 0)
+                    // one of them alone is 0 on the equator and at Greenwich
+                    bool located = item.lat != 0 || item.lng != 0;
+
+                    if (command == (ushort)MAVLink.MAV_CMD.DO_LAND_START && located)
                     {
                         pointlist.Add(new PointLatLngAlt(
                             item.lat, item.lng,
@@ -392,15 +429,14 @@ namespace MissionPlanner.Maps
                             (a + 1).ToString()));
                     }
                     else if ((command == (ushort)MAVLink.MAV_CMD.LAND ||
-                              command == (ushort)MAVLink.MAV_CMD.VTOL_LAND) &&
-                             item.lat != 0 && item.lng != 0)
+                              command == (ushort)MAVLink.MAV_CMD.VTOL_LAND) && located)
                     {
                         pointlist.Add(new PointLatLngAlt(
                             item.lat, item.lng,
                             item.alt + gethomealt((MAVLink.MAV_FRAME)item.frame, item.lat, item.lng),
                             (a + 1).ToString()));
                     }
-                    else if (command == (ushort)MAVLink.MAV_CMD.DO_SET_ROI)
+                    else if (command == (ushort)MAVLink.MAV_CMD.DO_SET_ROI && located)
                     {
                         pointlist.Add(new PointLatLngAlt(
                             item.lat, item.lng,
@@ -442,7 +478,7 @@ namespace MissionPlanner.Maps
                     }
                     else
                     {
-                        if (item.lat != 0 && item.lng != 0)
+                        if (located)
                         {
                             pointlist.Add(new PointLatLngAlt(
                                 item.lat, item.lng,

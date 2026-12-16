@@ -109,8 +109,9 @@ namespace MissionPlanner.Utilities
                     break;
             }
 
-            // Clamp excessive tangents similar to Spline2
-            double tangentMagnitude = (startTangent + endTangent).length();
+            // Clamp excessive tangents, as ArduPilot's SplineCurve does: by their lengths together, as
+            // those of a hairpin nearly cancel as vectors
+            double tangentMagnitude = startTangent.length() + endTangent.length();
             double spanMagnitude = (endLocal - startLocal).length();
             if (tangentMagnitude > 1e-6)
             {

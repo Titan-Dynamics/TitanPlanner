@@ -268,12 +268,12 @@ A window (`Ctrl+L`, or LRH Dashboard in the Tools window) with the LRH logo in w
 # Mission Planning
 
 ## Upstream Mission Features Included
-The WPOverlay2 rendering pipeline with its MissionStyleEditor, `MissionSegmentizer` arcs, `GMapRoute` arrow modes, `GMapMarkerWP` marker types with centred text, the plane return-path command, and correct `DO_LAND_START` Z units.
+The WPOverlay2 rendering pipeline with its MissionStyleEditor, `MissionSegmentizer` arcs, `GMapRoute` arrow modes, `GMapMarkerWP` marker types with centered text, the plane return-path command, and correct `DO_LAND_START` Z units.
 
 ## Fork Additions
 - **Insert Wp → Dynamic placement** on the PLAN map's right-click menu: a line follows the mouse from the last waypoint (or home) with its heading and distance, and a left click places a regular waypoint there; right click or Escape cancels
 - **Terrain profile** along the foot of the PLAN map: the mission's altitude in the theme's accent over the ground under its route, with its length, peak and least clearance, places it goes below the terrain in red, and a readout and map marker for the point under the pointer; it folds to a slim bar, and takes the place of upstream's Map Tool → Elevation Graph dialog
-- The terrain profile shows the rally points in purple, at the route's nearest point or, without a mission, along a line through them, and follows spline legs along the map's curve
+- The terrain profile shows the rally points in purple, at the route's nearest point or, without a mission, along a line through them, and follows spline and arc legs along the map's curve
 - While connected, the terrain profile shows the vehicle's fence: the ceiling and floor (red when it will hold to them, grey when off or not in `FENCE_TYPE`) and where the route crosses the fence circle, which the PLAN map draws too; points outside the fence are ringed in red and named in its header (after upstream PR [#3813](https://github.com/ArduPilot/MissionPlanner/pull/3813))
 - The terrain profile zooms with a dragged box or the mouse wheel and pans with Ctrl+drag, keeping the zoom while the plan is edited; it resizes from its top edge, and a double-click on its header makes it tall
 - **Fixed wing autoland sequence** (right-click → Auto WP → Fixed Wing Autoland): drops a whole landing circuit with LAND at the click, lined up with the takeoff: `DO_LAND_START`, a loiter to the hold altitude and a timed loiter past the far end of a green 25 m × 175 m landing box, a right-hand downwind leg starting where the loiter touches it, a flat base leg, and a final approach that crosses the box's near end and lands in its middle
@@ -369,6 +369,10 @@ Behaviour that differs from upstream because the fork fixed it:
 - SSH (terminal, SCP/SFTP log download, Solo tools) uses SSH.NET 2026, with current key exchanges and ciphers and the `ScpClient` security fixes (upstream PR [#3729](https://github.com/ArduPilot/MissionPlanner/pull/3729))
 - **TFRs** in the 2D Map Settings shows the US temporary flight restrictions on the DATA map, from the FAA: red while in effect (daily hours too), orange while scheduled. They refresh every 15 minutes, stay for a day without internet, and the settings say how old they are (upstream PR [#3957](https://github.com/ArduPilot/MissionPlanner/pull/3957), with the FAA in place of its feed)
 - The Log Index lists each log once however often its folder is scanned, a damaged log as one that can't be read, and distances in meters whatever the planner's unit (upstream PR [#3945](https://github.com/ArduPilot/MissionPlanner/pull/3945), with fixes)
+- The mission on the maps is drawn as ArduPilot flies it: every plane loiter's circle (at `WP_LOITER_RAD` where it has no radius of its own), a copter's circles, the return home, takeoffs from where the vehicle last landed, jumps that lead to other jumps, and tight splines and arcs on their real curve; the PLAN tab's distance counts those curves (upstream PR [#3668](https://github.com/ArduPilot/MissionPlanner/pull/3668), with fixes)
+- The DATA map's mission progress counts each leg from the waypoint before it, in the mission's order
+- The PLAN tab's distances and gradients, and the 3D map's mission line, leave out ROIs, which aren't flown to
+- The mission style editor asks before dropping unsaved changes and keeps a style saved in any folder
 - The map pictures beside logs are square around the flight, with the track where it was flown, and leave out the positions from before the GPS fix, which stretched some across an ocean (those are made again)
 - On Plane, the guided target's altitude on the map follows a **Set Alt** from the Actions tab
 - ADS-B from adsb.lol works (it requires a User-Agent) and stays within its rate limit

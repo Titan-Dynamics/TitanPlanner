@@ -1407,13 +1407,30 @@ mc:Ignorable=""d""
                     pg.ViewForeColor = TextColor;
                     pg.HelpBackColor = BGColor;
                     pg.HelpForeColor = TextColor;
-                    pg.CategorySplitterColor = BGColor;
-                    pg.CategoryForeColor = TextColor;
+                    try
+                    {
+                        ThemeCategories(pg);
+                    }
+                    catch (MissingMethodException)
+                    {
+                        // Mono's has no such colors
+                    }
                 }
 
                 if (ctl.Controls.Count > 0)
                     ApplyCustomTheme(ctl, 1);
             }
+        }
+
+        // On its own: where one of these isn't there (Mono, as on Linux and macOS), the method that has it can't run at
+        // all, which would leave every control without its theme.
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoInlining)]
+        private static void ThemeCategories(PropertyGrid grid)
+        {
+#if !LIB
+            grid.CategorySplitterColor = BGColor;
+            grid.CategoryForeColor = TextColor;
+#endif
         }
 
         private static void ApplyTheme(Control temp, int level)

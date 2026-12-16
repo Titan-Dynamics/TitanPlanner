@@ -131,8 +131,13 @@
         }
 
         GraphicsPath graphicsPath;
+
+        // zoomed in far enough for points this far off, dashes all the way to them are too many to draw
+        bool tooLongForDashes;
+
         public void UpdateGraphicsPath()
         {
+            tooLongForDashes = false;
             if (graphicsPath == null)
             {
                 graphicsPath = new GraphicsPath();
@@ -149,8 +154,8 @@
 
                     if (Math.Abs(p2.X) > 99000 || Math.Abs(p2.Y) > 99000)
                     {
-                        if (Stroke.DashStyle != DashStyle.Solid)
-                            Stroke.DashStyle = DashStyle.Solid;
+                        // for as long as it is, and without changing the pen, which can be other routes' too
+                        tooLongForDashes = true;
                     }
 
                     if (i == 0)
@@ -177,6 +182,10 @@
                 if (Stroke.DashStyle == DashStyle.Custom)
                 {
                     ArrowMode = ArrowDrawMode.PerSegment;
+                    Stroke.DashStyle = DashStyle.Solid;
+                }
+                else if (tooLongForDashes)
+                {
                     Stroke.DashStyle = DashStyle.Solid;
                 }
 
@@ -291,6 +300,8 @@
                         }
                     }
                 }
+
+                Stroke.Dispose();
             }
 #else
             if (IsVisible)

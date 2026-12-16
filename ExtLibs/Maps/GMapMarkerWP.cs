@@ -24,8 +24,12 @@ namespace MissionPlanner.Maps
             if (font == null)
                 font = SystemFonts.DefaultFont;
 
-            if (!fontBitmaps.ContainsKey(wpno))
+            // the PLAN map makes these on the window's thread and the DATA map on its update thread
+            lock (fontBitmaps)
             {
+                if (fontBitmaps.ContainsKey(wpno))
+                    return;
+
                 Bitmap temp = new Bitmap(100,40, PixelFormat.Format32bppArgb);
                 using (Graphics g = Graphics.FromImage(temp))
                 {
@@ -52,14 +56,22 @@ namespace MissionPlanner.Maps
             var midw = LocalPosition.X + 15;
             var midh = LocalPosition.Y + 3;
 
-            var offset = (int)(fontSizes[wpno].Width / 2);
+            SizeF textSize;
+            Bitmap textBitmap;
+            lock (fontBitmaps)
+            {
+                textSize = fontSizes[wpno];
+                textBitmap = fontBitmaps[wpno];
+            }
+
+            var offset = (int)(textSize.Width / 2);
             // For really long WP numbers, better to at least have the left 2.5
             // digits on the marker rather than having both sides hang off.
             offset = Math.Min(offset, 10);
             midw -= offset;
 
             if (Overlay.Control.Zoom> 16 || IsMouseOver)
-                g.DrawImageUnscaled(fontBitmaps[wpno], midw,midh);
+                g.DrawImageUnscaled(textBitmap, midw,midh);
         }
     }
 }

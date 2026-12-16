@@ -39,6 +39,8 @@ namespace MissionPlanner.Controls
         Action<MissionStyle> applyStyle;
         bool isLoading = true;
         bool isDirty;
+        // the one whose rules are shown, to go back to
+        object shownPreset;
         bool confirmed;
 
         /// <summary>
@@ -54,6 +56,9 @@ namespace MissionPlanner.Controls
             {
                 isDirty = true;
                 rulePropertyEditor.Refresh();
+                // its description is its name in the list
+                RefreshRule(segmentRules, rulePropertyEditor.SelectedObject as SegmentStyleRuleConfig);
+                RefreshRule(markerRules, rulePropertyEditor.SelectedObject as MarkerStyleRuleConfig);
             };
 
             scanForPresets();
@@ -62,8 +67,16 @@ namespace MissionPlanner.Controls
             {
                 styleBox.Items.Add(preset.Key);
             }
-            var presetFilename = Path.GetFileNameWithoutExtension(Settings.Instance["missionstyle", DefaultPresetName]);
-            if (styleBox.Items.Contains(presetFilename))
+            string presetFilename = null;
+            try
+            {
+                presetFilename = Path.GetFileNameWithoutExtension(Settings.Instance["missionstyle", DefaultPresetName]);
+            }
+            catch (ArgumentException)
+            {
+                // not a file name
+            }
+            if (presetFilename != null && styleBox.Items.Contains(presetFilename))
             {
                 styleBox.SelectedItem = presetFilename;
             }
@@ -78,12 +91,20 @@ namespace MissionPlanner.Controls
             UpdateRulesLists();
 
             isLoading = false;
+            shownPreset = styleBox.SelectedItem;
 
             var selectedPreset = styleBox.SelectedItem?.ToString();
             if (selectedPreset != null && presetStyles.TryGetValue(selectedPreset, out var uri))
                 saveButton.Enabled = (uri != null);
             else
                 saveButton.Enabled = false;
+        }
+
+        private static void RefreshRule<T>(BindingList<T> rules, T rule) where T : class
+        {
+            int index = rule == null ? -1 : rules.IndexOf(rule);
+            if (index >= 0)
+                rules.ResetItem(index);
         }
 
         private void UpdateRulesLists()
@@ -117,6 +138,44 @@ namespace MissionPlanner.Controls
                     presetStyles[Path.GetFileNameWithoutExtension(file)] = new Uri(file);
                 }
             }
+
+            // the one in use, where it was saved somewhere else
+            var current = Settings.Instance["missionstyle", ""];
+            try
+            {
+                if (Path.IsPathRooted(current) && File.Exists(current))
+                {
+                    presetStyles[Path.GetFileNameWithoutExtension(current)] = new Uri(current);
+                }
+            }
+            catch (ArgumentException)
+            {
+                // not a file name
+            }
+        }
+
+        // what the missionstyle setting has for a preset: its file's name, or where it is if it isn't with the others
+        private static string SettingFor(string path)
+        {
+            var folder = Path.GetFullPath(Settings.GetUserDataDirectory()).TrimEnd(Path.DirectorySeparatorChar);
+            return string.Equals(Path.GetDirectoryName(Path.GetFullPath(path)), folder, StringComparison.OrdinalIgnoreCase)
+                ? Path.GetFileName(path)
+                : path;
+        }
+
+        private bool TrySaveConfig(string path)
+        {
+            try
+            {
+                MissionStyle.SaveConfig(path, editingConfig);
+                return true;
+            }
+            catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+            {
+                log.Error(ex);
+                CustomMessageBox.Show("The style couldn't be saved.\n" + ex.Message, Strings.ERROR);
+                return false;
+            }
         }
 
         private void ruleListBox_SelectedIndexChanged(object sender, EventArgs e)
@@ -130,7 +189,14 @@ namespace MissionPlanner.Controls
             if (isLoading) return;
 
             var selectedPreset = styleBox.SelectedItem?.ToString();
-            if (selectedPreset == null) return;
+            if (selectedPreset == null || Equals(styleBox.SelectedItem, shownPreset)) return;
+            if (isDirty && (int)CustomMessageBox.Show("Discard the changes to this style?", "Mission Style",
+                    MessageBoxButtons.YesNo) != (int)DialogResult.Yes)
+            {
+                styleBox.SelectedItem = shownPreset;
+                return;
+            }
+            shownPreset = styleBox.SelectedItem;
             if (presetStyles.ContainsKey(selectedPreset))
             {
                 var presetUri = presetStyles[selectedPreset];
@@ -159,8 +225,8 @@ namespace MissionPlanner.Controls
                     log.Error("Cannot save over the default preset.");
                     return;
                 }
-                MissionStyle.SaveConfig(presetUri.LocalPath, editingConfig);
-                isDirty = false;
+                if (TrySaveConfig(presetUri.LocalPath))
+                    isDirty = false;
             }
             else
             {
@@ -192,7 +258,8 @@ namespace MissionPlanner.Controls
                     continue;
                 }
 
-                MissionStyle.SaveConfig(saveFileDialog.FileName, editingConfig);
+                if (!TrySaveConfig(saveFileDialog.FileName))
+                    continue;
 
                 // Refresh the presets list (suppress SelectedIndexChanged during rebuild)
                 isLoading = true;
@@ -200,11 +267,14 @@ namespace MissionPlanner.Controls
                 presetStyles.Clear();
                 presetStyles[DefaultPresetName] = null;
                 scanForPresets();
+                // also where it was saved somewhere else
+                presetStyles[presetFilename] = new Uri(saveFileDialog.FileName);
                 foreach (var preset in presetStyles)
                 {
                     styleBox.Items.Add(preset.Key);
                 }
                 styleBox.SelectedItem = presetFilename;
+                shownPreset = styleBox.SelectedItem;
                 isLoading = false;
                 saveButton.Enabled = true;
                 isDirty = false;
@@ -330,7 +400,8 @@ namespace MissionPlanner.Controls
             {
                 if (presetUri != null)
                 {
-                    MissionStyle.SaveConfig(presetUri.LocalPath, editingConfig);
+                    if (!TrySaveConfig(presetUri.LocalPath))
+                        return;
                 }
                 else if (isDirty)
                 {
@@ -345,7 +416,7 @@ namespace MissionPlanner.Controls
             }
             var finalName = styleBox.SelectedItem?.ToString();
             if (finalName != null && presetStyles.TryGetValue(finalName, out var finalUri) && finalUri != null)
-                Settings.Instance["missionstyle"] = Path.GetFileName(finalUri.LocalPath);
+                Settings.Instance["missionstyle"] = SettingFor(finalUri.LocalPath);
             else
                 Settings.Instance["missionstyle"] = "";
             applyStyle(new MissionStyle(editingConfig));
