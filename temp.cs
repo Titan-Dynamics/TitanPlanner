@@ -686,7 +686,7 @@ namespace MissionPlanner
             {
                 for (int a = 0; a < options.softwares.Count; a++)
                 {
-                    Loading.ShowLoading(((a - 1) / (float)list.Count) * 100.0 + "% " + options.softwares[a].name, this);
+                    Loading.ShowProgress("Downloading firmware", options.softwares[a].name, a, options.softwares.Count, owner: this);
 
                     List<Task<bool>> tasklist = new List<Task<bool>>();
 
@@ -1270,7 +1270,7 @@ namespace MissionPlanner
 
         private void GDAL_OnProgress(double percent, string message)
         {
-            Loading.ShowLoading((percent).ToString("0.0%") + " " + message, this);
+            Loading.ShowProgress("Scanning images", message, (int)(percent * 1000), 1000, owner: this);
         }
 
         private void but_sortlogs_Click(object sender, EventArgs e)

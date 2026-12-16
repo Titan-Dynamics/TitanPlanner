@@ -350,6 +350,10 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   lists are a `LogGrid`, a `DataGridView` that paints itself, as the theme pass styles only the plain type and the main
   window themes a form again as it activates. The index and the download's status line (`Utilities/LogDownloadText`)
   have tests in `MissionPlannerTests/Utilities/`.
+- **Progress windows.** `Controls/ProgressWindow` is the look `ParamLoadDialogue`, `DownloadDialog` and `Loading`
+  share. `Loading` is one window for work without its own: `ShowLoading` or `ShowProgress` (a count, and a `cancel`
+  for its X) from any thread, then `Close`. Closed by the user it stays away until that `Close`, so always end the
+  work with one; canceled work is known by its `cancel`, so pass the same one each time.
 - **Usage statistics.** `ExtLibs/Utilities/Tracking.cs`, with upstream's public API, sends the anonymous statistics to
   PostHog in batches from the thread pool: `$screen`, `firmware_upload`, `timing` and `$exception` (each distinct one
   once a run, its message without paths, IPs or the user name), person-less under the `guid` setting's id, dropped on

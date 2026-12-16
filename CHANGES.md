@@ -417,6 +417,7 @@ Settings, logs, map tiles, offline maps, elevation data and caches live in `Prog
 - Actions tab laid out as a flow layout with the payload controls alongside, an **Aux Functions** box (four rows that each run a chosen aux function Low / Mid / High) and **Servos** and **Relays** boxes side by side below them, in place of upstream's Aux Function and Servo/Relay tabs
 - Revamped Telemetry Log tab
 - Logs tab combining Dataflash + Telemetry views
+- The loading window (scanning and opening logs, graphing) looks like the parameter and update downloads', with how far it has got and the time left where that is known. Its X or Escape closes it for good, and stops a Log Index scan with the logs read so far listed
 - **Copy** button on the error dialog: puts the error and the build version on the clipboard for pasting into a report
 - Custom upgrade-path logic so existing original Mission Planner users transition cleanly to the Titan Dynamics edition (theme, default tab visibility, settings migration)
 - No console window behind the main exe

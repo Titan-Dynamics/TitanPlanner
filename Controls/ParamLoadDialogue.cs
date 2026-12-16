@@ -19,23 +19,13 @@ namespace MissionPlanner.Controls
     /// The work runs as it does under ProgressReporterDialogue: on a pool thread, cancelled through doWorkArgs, the
     /// window closing itself when it is done.
     /// </summary>
-    public class ParamLoadDialogue : Form, IProgressReporterDialogue, IParamLoadReporter
+    public class ParamLoadDialogue : ProgressWindow, IProgressReporterDialogue, IParamLoadReporter
     {
-        private const int Pad = 18;
-        private const int Wide = 470;
-        private const int ShortHeight = 108;
-        private const int TallHeight = 140;
-
         private static readonly ILog log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);
-        private static readonly Color Bad = Color.FromArgb(0xF0, 0x34, 0x4E);
 
         private readonly object locker = new object();
         private readonly System.Windows.Forms.Timer timer;
         private readonly LinkLabel details;
-        private readonly Font titleFont = new Font("Segoe UI", 12F, FontStyle.Bold);
-        private readonly Font bodyFont = new Font("Segoe UI", 9F);
-        private readonly Font smallFont = new Font("Segoe UI", 8.25F);
-        private readonly Font valueFont = new Font("Segoe UI Semibold", 10F);
 
         private int progress = -1;
         private string status = "";
@@ -61,19 +51,9 @@ namespace MissionPlanner.Controls
             doWorkArgs = new ProgressWorkerEventArgs();
             tall = parameters;
 
-            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
-                     ControlStyles.UserPaint, true);
-            AutoScaleMode = AutoScaleMode.None;
-            Font = bodyFont;
-            FormBorderStyle = FormBorderStyle.FixedDialog;
             // the X cancels while the work runs, and closes once it has stopped
-            ControlBox = true;
-            MaximizeBox = false;
-            MinimizeBox = false;
-            ShowIcon = false;
             StartPosition = FormStartPosition.CenterScreen;
             ClientSize = new Size(Wide, tall ? TallHeight : ShortHeight);
-            KeyPreview = true;
 
             details = new LinkLabel {Text = "Details...", AutoSize = true, Visible = false};
             details.LinkClicked += (s, e) => ShowDetails();
@@ -82,20 +62,6 @@ namespace MissionPlanner.Controls
             // the bar's sweep and the counts; drawing this window is cheap
             timer = new System.Windows.Forms.Timer {Interval = 50};
             timer.Tick += (s, e) => Tick();
-        }
-
-        private static Color Accent => ThemeManager.ButBG.A == 0 ? Color.FromArgb(0xFF, 0x91, 0x1B) : ThemeManager.ButBG;
-
-        private Color Dim => Blend(BackColor, ForeColor, 0.62);
-
-        private Color Faint => Blend(BackColor, ForeColor, 0.14);
-
-        private static Color Blend(Color from, Color to, double amount)
-        {
-            return Color.FromArgb(
-                (int) (from.R + (to.R - from.R) * amount),
-                (int) (from.G + (to.G - from.G) * amount),
-                (int) (from.B + (to.B - from.B) * amount));
         }
 
         /// <summary>Called at setup: runs the work on a pool thread and shows this window until it is done.</summary>
@@ -397,13 +363,13 @@ namespace MissionPlanner.Controls
             if (error != null)
             {
                 FailedMark(g, Pad, 14 + 13);
-                Draw(g, error, titleFont, ForeColor, new Rectangle(Pad + 24, 14, width - 24, 72),
+                Draw(g, error, TitleFont, ForeColor, new Rectangle(Pad + 24, 14, width - 24, 72),
                     TextFormatFlags.WordBreak);
                 return;
             }
 
-            Draw(g, Text, titleFont, ForeColor, new Rectangle(Pad, 14, width, 26));
-            Draw(g, doWorkArgs.CancelRequested ? "Canceling..." : text, bodyFont, Dim,
+            Draw(g, Text, TitleFont, ForeColor, new Rectangle(Pad, 14, width, 26));
+            Draw(g, doWorkArgs.CancelRequested ? "Canceling..." : text, BodyFont, Dim,
                 new Rectangle(Pad, 44, width, 36), TextFormatFlags.WordBreak);
             Bar(g, new Rectangle(Pad, 88, width, 6), finished ? 100 : percent, Accent);
         }
@@ -417,17 +383,17 @@ namespace MissionPlanner.Controls
 
             // what this is, and how far it has got
             string title = failed ? "Parameter download failed" : done ? "Parameters loaded" : "Loading parameters";
-            Draw(g, title, titleFont, ForeColor, new Rectangle(Pad, 14, width - 70, 26));
+            Draw(g, title, TitleFont, ForeColor, new Rectangle(Pad, 14, width - 70, 26));
             if (percent >= 0)
-                Draw(g, percent + "%", titleFont, failed ? Bad : Accent, new Rectangle(Pad + width - 70, 14, 70, 26),
+                Draw(g, percent + "%", TitleFont, failed ? Bad : Accent, new Rectangle(Pad + width - 70, 14, 70, 26),
                     TextFormatFlags.Right);
 
             // which vehicle, or what went wrong
             if (failed)
-                Draw(g, error, bodyFont, Bad,
+                Draw(g, error, BodyFont, Bad,
                     new Rectangle(Pad, 42, width - (details.Visible ? details.Width + 8 : 0), 18));
             else
-                Draw(g, doWorkArgs.CancelRequested ? "Canceling..." : Identity(p), bodyFont, Dim,
+                Draw(g, doWorkArgs.CancelRequested ? "Canceling..." : Identity(p), BodyFont, Dim,
                     new Rectangle(Pad, 42, width, 18));
             Bar(g, new Rectangle(Pad, 68, width, 6), failed && percent < 0 ? 0 : percent, failed ? Bad : Accent);
 
@@ -476,73 +442,6 @@ namespace MissionPlanner.Controls
             return (int) Math.Round(100 * arrived / (lost + arrived));
         }
 
-        private void Stat(Graphics g, int column, string label, string value, Color color)
-        {
-            int width = (ClientSize.Width - Pad * 2) / 4;
-            int x = Pad + column * width;
-            Draw(g, label, smallFont, Dim, new Rectangle(x, 88, width - 8, 15));
-            Draw(g, value, valueFont, color, new Rectangle(x, 104, width - 8, 20));
-        }
-
-        private static void Draw(Graphics g, string text, Font font, Color color, Rectangle bounds,
-            TextFormatFlags flags = TextFormatFlags.Left)
-        {
-            flags |= TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis;
-            if ((flags & TextFormatFlags.WordBreak) == 0)
-                flags |= TextFormatFlags.SingleLine;
-            TextRenderer.DrawText(g, text ?? "", font, bounds, color, flags);
-        }
-
-        /// <summary>The bar: filled to <paramref name="percent"/>, or with a piece sweeping across while it is -1.</summary>
-        private void Bar(Graphics g, Rectangle bounds, int percent, Color fill)
-        {
-            var state = g.Save();
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var track = Pill(bounds))
-            using (var faint = new SolidBrush(Faint))
-            using (var brush = new SolidBrush(fill))
-            {
-                g.FillPath(faint, track);
-                if (percent >= 0)
-                {
-                    int width = (int) Math.Round(bounds.Width * Math.Min(100, percent) / 100.0);
-                    if (width > 0)
-                        using (var part = Pill(new Rectangle(bounds.X, bounds.Y, Math.Max(width, bounds.Height),
-                                   bounds.Height)))
-                            g.FillPath(brush, part);
-                }
-                else
-                {
-                    // eased, so it slows at the ends as it turns round
-                    double t = (Environment.TickCount & int.MaxValue) % 1600 / 1600.0;
-                    t = t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t);
-                    int piece = bounds.Width / 4;
-                    int x = bounds.X - piece + (int) ((bounds.Width + piece) * t);
-                    g.SetClip(track, CombineMode.Intersect);
-                    using (var part = Pill(new Rectangle(x, bounds.Y, piece, bounds.Height)))
-                        g.FillPath(brush, part);
-                }
-            }
-
-            g.Restore(state);
-        }
-
-        private static GraphicsPath Pill(Rectangle r)
-        {
-            var path = new GraphicsPath();
-            int d = r.Height;
-            if (r.Width <= d)
-            {
-                path.AddEllipse(r);
-                return path;
-            }
-
-            path.AddArc(r.X, r.Y, d, d, 90, 180);
-            path.AddArc(r.Right - d, r.Y, d, d, 270, 180);
-            path.CloseFigure();
-            return path;
-        }
-
         /// <summary>A failed connect's mark: an exclamation in a red circle.</summary>
         private static void FailedMark(Graphics g, int x, int middle)
         {
@@ -560,18 +459,9 @@ namespace MissionPlanner.Controls
         protected override void Dispose(bool disposing)
         {
             if (disposing)
-            {
                 timer.Dispose();
-                titleFont.Dispose();
-                smallFont.Dispose();
-                valueFont.Dispose();
-            }
 
             base.Dispose(disposing);
-
-            // the window's own font, so after the window
-            if (disposing)
-                bodyFont.Dispose();
         }
     }
 }

@@ -1,7 +1,6 @@
 using MissionPlanner.Utilities;
 using System;
 using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -15,25 +14,16 @@ namespace MissionPlanner.Controls
     /// Escape cancels it, and the window goes when it is done. A failure stays on screen with what went wrong until
     /// closed.
     /// </summary>
-    public class DownloadDialog : Form
+    public class DownloadDialog : ProgressWindow
     {
-        private const int Pad = 18;
-        private const int Wide = 470;
-        private const int High = 140;
         // the speed over the last few seconds, not since the start
         private const double SpeedWindowSeconds = 3;
-
-        private static readonly Color Bad = Color.FromArgb(0xF0, 0x34, 0x4E);
 
         private readonly IDownloadProgress _download;
         // the title for each stage
         private readonly string _checking, _downloading, _done, _upToDate, _failed;
         private readonly CancellationTokenSource _cancel = new CancellationTokenSource();
         private readonly System.Windows.Forms.Timer _timer;
-        private readonly Font _titleFont = new Font("Segoe UI", 12F, FontStyle.Bold);
-        private readonly Font _bodyFont = new Font("Segoe UI", 9F);
-        private readonly Font _smallFont = new Font("Segoe UI", 8.25F);
-        private readonly Font _valueFont = new Font("Segoe UI Semibold", 10F);
 
         private bool _running;
         private bool _mayClose;
@@ -61,39 +51,15 @@ namespace MissionPlanner.Controls
             _upToDate = upToDate;
             _failed = failed;
 
-            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
-                     ControlStyles.UserPaint, true);
-            AutoScaleMode = AutoScaleMode.None;
-            Font = _bodyFont;
             Text = "Download";
-            FormBorderStyle = FormBorderStyle.FixedDialog;
-            ControlBox = true;
-            MaximizeBox = false;
-            MinimizeBox = false;
-            ShowIcon = false;
             ShowInTaskbar = false;
             StartPosition = FormStartPosition.CenterParent;
-            ClientSize = new Size(Wide, High);
-            KeyPreview = true;
+            ClientSize = new Size(Wide, TallHeight);
 
             _timer = new System.Windows.Forms.Timer { Interval = 50 };
             _timer.Tick += (s, e) => Tick();
 
             ThemeManager.ApplyThemeTo(this);
-        }
-
-        private static Color Accent => ThemeManager.ButBG.A == 0 ? Color.FromArgb(0xFF, 0x91, 0x1B) : ThemeManager.ButBG;
-
-        private Color Dim => Blend(BackColor, ForeColor, 0.62);
-
-        private Color Faint => Blend(BackColor, ForeColor, 0.14);
-
-        private static Color Blend(Color from, Color to, double amount)
-        {
-            return Color.FromArgb(
-                (int)(from.R + (to.R - from.R) * amount),
-                (int)(from.G + (to.G - from.G) * amount),
-                (int)(from.B + (to.B - from.B) * amount));
         }
 
         protected override async void OnShown(EventArgs e)
@@ -207,9 +173,9 @@ namespace MissionPlanner.Controls
                 title = _download.FilesToGet == 0 ? _upToDate : _done;
             else
                 title = _downloading;
-            Draw(g, title, _titleFont, ForeColor, new Rectangle(Pad, 14, width - 70, 26));
+            Draw(g, title, TitleFont, ForeColor, new Rectangle(Pad, 14, width - 70, 26));
             if (percent >= 0 && state != FileSetDownload.Stage.Checking)
-                Draw(g, percent + "%", _titleFont, failed ? Bad : Accent, new Rectangle(Pad + width - 70, 14, 70, 26),
+                Draw(g, percent + "%", TitleFont, failed ? Bad : Accent, new Rectangle(Pad + width - 70, 14, 70, 26),
                     TextFormatFlags.Right);
 
             // the file coming, or what went wrong
@@ -225,7 +191,7 @@ namespace MissionPlanner.Controls
                        (_download.CurrentSize > 0 ? " of " + FileSetDownload.FormatSize(_download.CurrentSize) : "");
             else
                 line = "";
-            Draw(g, line, _bodyFont, failed ? Bad : Dim, new Rectangle(Pad, 42, width, 18));
+            Draw(g, line, BodyFont, failed ? Bad : Dim, new Rectangle(Pad, 42, width, 18));
 
             Bar(g, new Rectangle(Pad, 68, width, 6), state == FileSetDownload.Stage.Checking ? -1 : percent,
                 failed ? Bad : Accent);
@@ -252,88 +218,15 @@ namespace MissionPlanner.Controls
                 : string.Format("{0}:{1:00}", span.Minutes, span.Seconds);
         }
 
-        private void Stat(Graphics g, int column, string label, string value, Color color)
-        {
-            int width = (ClientSize.Width - Pad * 2) / 4;
-            int x = Pad + column * width;
-            Draw(g, label, _smallFont, Dim, new Rectangle(x, 88, width - 8, 15));
-            Draw(g, value, _valueFont, color, new Rectangle(x, 104, width - 8, 20));
-        }
-
-        private static void Draw(Graphics g, string text, Font font, Color color, Rectangle bounds,
-            TextFormatFlags flags = TextFormatFlags.Left)
-        {
-            flags |= TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis |
-                     TextFormatFlags.SingleLine;
-            TextRenderer.DrawText(g, text ?? "", font, bounds, color, flags);
-        }
-
-        /// <summary>The bar: filled to <paramref name="percent"/>, or with a piece sweeping across while it is -1.</summary>
-        private void Bar(Graphics g, Rectangle bounds, int percent, Color fill)
-        {
-            var state = g.Save();
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var track = Pill(bounds))
-            using (var faint = new SolidBrush(Faint))
-            using (var brush = new SolidBrush(fill))
-            {
-                g.FillPath(faint, track);
-                if (percent >= 0)
-                {
-                    int width = (int)Math.Round(bounds.Width * Math.Min(100, percent) / 100.0);
-                    if (width > 0)
-                        using (var part = Pill(new Rectangle(bounds.X, bounds.Y, Math.Max(width, bounds.Height),
-                                   bounds.Height)))
-                            g.FillPath(brush, part);
-                }
-                else
-                {
-                    // eased, so it slows at the ends as it turns round
-                    double t = (Environment.TickCount & int.MaxValue) % 1600 / 1600.0;
-                    t = t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t);
-                    int piece = bounds.Width / 4;
-                    int x = bounds.X - piece + (int)((bounds.Width + piece) * t);
-                    g.SetClip(track, CombineMode.Intersect);
-                    using (var part = Pill(new Rectangle(x, bounds.Y, piece, bounds.Height)))
-                        g.FillPath(brush, part);
-                }
-            }
-
-            g.Restore(state);
-        }
-
-        private static GraphicsPath Pill(Rectangle r)
-        {
-            var path = new GraphicsPath();
-            int d = r.Height;
-            if (r.Width <= d)
-            {
-                path.AddEllipse(r);
-                return path;
-            }
-
-            path.AddArc(r.X, r.Y, d, d, 90, 180);
-            path.AddArc(r.Right - d, r.Y, d, d, 270, 180);
-            path.CloseFigure();
-            return path;
-        }
-
         protected override void Dispose(bool disposing)
         {
             if (disposing)
             {
                 _timer.Dispose();
                 _cancel.Dispose();
-                _titleFont.Dispose();
-                _smallFont.Dispose();
-                _valueFont.Dispose();
             }
 
             base.Dispose(disposing);
-
-            // the window's own font, so after the window
-            if (disposing)
-                _bodyFont.Dispose();
         }
     }
 }

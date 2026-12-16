@@ -286,7 +286,7 @@ namespace MissionPlanner.Log
                         int a = 0;
                         foreach (var fileName in openFileDialog1.FileNames)
                         {
-                            Loading.ShowLoading(fileName, this);
+                            Loading.ShowProgress("Loading log", Path.GetFileName(fileName), owner: this);
 
                             if (a == 0)
                             {
@@ -379,7 +379,7 @@ namespace MissionPlanner.Log
 
                 log.Info("process to datagrid " + (GC.GetTotalMemory(false) / 1024.0 / 1024.0));
 
-                Loading.ShowLoading("Scanning coloum widths", this);
+                Loading.ShowLoading("Scanning column widths", this);
 
                 colcount = 0;
 
