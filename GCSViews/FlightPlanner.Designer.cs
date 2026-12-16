@@ -77,15 +77,13 @@ namespace MissionPlanner.GCSViews
             this.lbl_status = new System.Windows.Forms.Label();
             this.panelWaypoints = new System.Windows.Forms.Panel();
             this.chk_usemavftp = new System.Windows.Forms.CheckBox();
-            this.BUT_center_on_mav = new MissionPlanner.Controls.MyButton();
-            this.BUT_clear_all = new MissionPlanner.Controls.MyButton();
-            this.but_mincommands = new MissionPlanner.Controls.MyButton();
+            this.BUT_clear_all = new MissionPlanner.Controls.SecondaryButton();
             this.CMB_altmode = new System.Windows.Forms.ComboBox();
             this.CHK_splinedefault = new System.Windows.Forms.CheckBox();
             this.label17 = new System.Windows.Forms.Label();
             this.TXT_altwarn = new System.Windows.Forms.TextBox();
             this.BUT_Add = new MissionPlanner.Controls.MyButton();
-            this.BUT_verifyheight = new MissionPlanner.Controls.MyButton();
+            this.BUT_verifyheight = new MissionPlanner.Controls.SecondaryButton();
             this.splitter1 = new System.Windows.Forms.Splitter();
             this.panelAction = new System.Windows.Forms.Panel();
             this.flowLayoutPanel1 = new System.Windows.Forms.FlowLayoutPanel();
@@ -228,8 +226,8 @@ namespace MissionPlanner.GCSViews
             this.AZ = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.TagData = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.Check = new System.Windows.Forms.DataGridViewCheckBoxColumn();
-            this.findLoc = new MissionPlanner.Controls.MyButton();
-            this.BUT_offlinemaps = new MissionPlanner.Controls.MyButton();
+            this.findLoc = new MissionPlanner.Controls.SecondaryButton();
+            this.BUT_offlinemaps = new MissionPlanner.Controls.SecondaryButton();
             this.gDALOpacityToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.editStyleToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
             this.useLegacyOverlayToolStripMenuItem = new System.Windows.Forms.ToolStripMenuItem();
@@ -423,9 +421,7 @@ namespace MissionPlanner.GCSViews
             // 
             this.panelWaypoints.Controls.Add(this.findLoc);
             this.panelWaypoints.Controls.Add(this.chk_usemavftp);
-            this.panelWaypoints.Controls.Add(this.BUT_center_on_mav);
             this.panelWaypoints.Controls.Add(this.BUT_clear_all);
-            this.panelWaypoints.Controls.Add(this.but_mincommands);
             this.panelWaypoints.Controls.Add(this.CMB_altmode);
             this.panelWaypoints.Controls.Add(this.CHK_splinedefault);
             this.panelWaypoints.Controls.Add(this.label17);
@@ -452,14 +448,6 @@ namespace MissionPlanner.GCSViews
             this.chk_usemavftp.UseVisualStyleBackColor = true;
             this.chk_usemavftp.CheckedChanged += new System.EventHandler(this.chk_usemavftp_CheckedChanged);
             // 
-            // BUT_center_on_mav
-            // 
-            resources.ApplyResources(this.BUT_center_on_mav, "BUT_center_on_mav");
-            this.BUT_center_on_mav.Name = "BUT_center_on_mav";
-            this.BUT_center_on_mav.TextColorNotEnabled = System.Drawing.Color.FromArgb(((int)(((byte)(64)))), ((int)(((byte)(87)))), ((int)(((byte)(4)))));
-            this.BUT_center_on_mav.UseVisualStyleBackColor = true;
-            this.BUT_center_on_mav.Click += new System.EventHandler(this.BUT_center_on_mav_Click);
-            // 
             // BUT_clear_all
             // 
             resources.ApplyResources(this.BUT_clear_all, "BUT_clear_all");
@@ -467,14 +455,6 @@ namespace MissionPlanner.GCSViews
             this.BUT_clear_all.TextColorNotEnabled = System.Drawing.Color.FromArgb(((int)(((byte)(64)))), ((int)(((byte)(87)))), ((int)(((byte)(4)))));
             this.BUT_clear_all.UseVisualStyleBackColor = true;
             this.BUT_clear_all.Click += new System.EventHandler(this.BUT_clear_all_Click);
-            // 
-            // but_mincommands
-            // 
-            resources.ApplyResources(this.but_mincommands, "but_mincommands");
-            this.but_mincommands.Name = "but_mincommands";
-            this.but_mincommands.TextColorNotEnabled = System.Drawing.Color.FromArgb(((int)(((byte)(64)))), ((int)(((byte)(87)))), ((int)(((byte)(4)))));
-            this.but_mincommands.UseVisualStyleBackColor = true;
-            this.but_mincommands.Click += new System.EventHandler(this.but_mincommands_Click);
             // 
             // CMB_altmode
             // 
@@ -1798,7 +1778,6 @@ namespace MissionPlanner.GCSViews
         public ToolStripMenuItem clearRallyPointsToolStripMenuItem;
         public ToolStripMenuItem saveToFileToolStripMenuItem1;
         public ToolStripMenuItem loadFromFileToolStripMenuItem1;
-        public MyButton but_mincommands;
         private ToolStripMenuItem polygonToolStripMenuItem;
         private ToolStripMenuItem toolStripMenuItem3;
         private ToolStripMenuItem testToolStripMenuItem;
@@ -1817,7 +1796,6 @@ namespace MissionPlanner.GCSViews
         private ToolStripMenuItem offsetPolygonToolStripMenuItem;
         private ToolStripMenuItem offsetPolygonToolStripMenuItem2;
         public CheckBox chk_usemavftp;
-        private Controls.MyButton BUT_center_on_mav;
         private Controls.MyButton BUT_clear_all;
         private DataGridViewComboBoxColumn Command;
         private DataGridViewTextBoxColumn Param1;

@@ -808,33 +808,6 @@
   <data name="&gt;&gt;chk_usemavftp.ZOrder" xml:space="preserve">
     <value>1</value>
   </data>
-  <data name="BUT_center_on_mav.ImeMode" type="System.Windows.Forms.ImeMode, System.Windows.Forms">
-    <value>NoControl</value>
-  </data>
-  <data name="BUT_center_on_mav.Location" type="System.Drawing.Point, System.Drawing">
-    <value>760, 10</value>
-  </data>
-  <data name="BUT_center_on_mav.Size" type="System.Drawing.Size, System.Drawing">
-    <value>95, 23</value>
-  </data>
-  <data name="BUT_center_on_mav.TabIndex" type="System.Int32, mscorlib">
-    <value>57</value>
-  </data>
-  <data name="BUT_center_on_mav.Text" xml:space="preserve">
-    <value>Center to Vehicle</value>
-  </data>
-  <data name="&gt;&gt;BUT_center_on_mav.Name" xml:space="preserve">
-    <value>BUT_center_on_mav</value>
-  </data>
-  <data name="&gt;&gt;BUT_center_on_mav.Type" xml:space="preserve">
-    <value>MissionPlanner.Controls.MyButton, MissionPlanner.Controls, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null</value>
-  </data>
-  <data name="&gt;&gt;BUT_center_on_mav.Parent" xml:space="preserve">
-    <value>panelWaypoints</value>
-  </data>
-  <data name="&gt;&gt;BUT_center_on_mav.ZOrder" xml:space="preserve">
-    <value>2</value>
-  </data>
   <data name="BUT_clear_all.ImeMode" type="System.Windows.Forms.ImeMode, System.Windows.Forms">
     <value>NoControl</value>
   </data>
@@ -861,36 +834,6 @@
   </data>
   <data name="&gt;&gt;BUT_clear_all.ZOrder" xml:space="preserve">
     <value>3</value>
-  </data>
-  <data name="but_mincommands.Anchor" type="System.Windows.Forms.AnchorStyles, System.Windows.Forms">
-    <value>Top, Right</value>
-  </data>
-  <data name="but_mincommands.ImeMode" type="System.Windows.Forms.ImeMode, System.Windows.Forms">
-    <value>NoControl</value>
-  </data>
-  <data name="but_mincommands.Location" type="System.Drawing.Point, System.Drawing">
-    <value>1442, 0</value>
-  </data>
-  <data name="but_mincommands.Size" type="System.Drawing.Size, System.Drawing">
-    <value>37, 21</value>
-  </data>
-  <data name="but_mincommands.TabIndex" type="System.Int32, mscorlib">
-    <value>55</value>
-  </data>
-  <data name="but_mincommands.Text" xml:space="preserve">
-    <value>˅</value>
-  </data>
-  <data name="&gt;&gt;but_mincommands.Name" xml:space="preserve">
-    <value>but_mincommands</value>
-  </data>
-  <data name="&gt;&gt;but_mincommands.Type" xml:space="preserve">
-    <value>MissionPlanner.Controls.MyButton, MissionPlanner.Controls, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null</value>
-  </data>
-  <data name="&gt;&gt;but_mincommands.Parent" xml:space="preserve">
-    <value>panelWaypoints</value>
-  </data>
-  <data name="&gt;&gt;but_mincommands.ZOrder" xml:space="preserve">
-    <value>4</value>
   </data>
   <data name="CMB_altmode.Location" type="System.Drawing.Point, System.Drawing">
     <value>213, 7</value>
@@ -1337,13 +1280,13 @@
     <value>5</value>
   </data>
   <data name="BUT_Add.Text" xml:space="preserve">
-    <value>Add Below</value>
+    <value>Add</value>
   </data>
   <metadata name="toolTip1.TrayLocation" type="System.Drawing.Point, System.Drawing, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b03f5f7f11d50a3a">
     <value>172, 17</value>
   </metadata>
   <data name="BUT_Add.ToolTip" xml:space="preserve">
-    <value>Add a line to the grid bellow</value>
+    <value>Add a row below the selected one</value>
   </data>
   <data name="&gt;&gt;BUT_Add.Name" xml:space="preserve">
     <value>BUT_Add</value>

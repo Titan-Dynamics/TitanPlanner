@@ -251,6 +251,14 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   moves the pivot back to the centre first. A rotated map turns its tiles about that point but its overlays
   about the view centre, so there `Pan` moves `Position` itself (re-centring and re-projecting each step). The DATA update loop changes overlays on its own thread and GMap's
   collections don't lock, so UI-thread code that walks overlays has to survive a collection changing under it.
+- **PLAN waypoint table.** `GCSViews/FlightPlanner.Table.cs` puts the designer's map and waypoint panels in a
+  `SplitContainer` with the FLY screen's `SplitterBar` (its `splitter1` and `splitter2` stay hidden; `FP_docking` is which
+  side, named for the old right-hand panel's) and gives the `Commands` grid to `Controls/WaypointTable`, which paints it as
+  `LogIndexList` draws itself. It is still the DataGridView the screen edits, finds by column and raises
+  `CellContentClick` from, by the columns' indexes: their order on screen is `DisplayIndex`. A new column is hidden from
+  the layout until it is added there (`Add`: its kind, least width and share of the width). Columns aren't sortable, as a row's place is its place in the mission. The bar over it is a
+  `Controls/ToolBarRow` of the designer's text boxes in `FieldBox`es named by their (hidden) labels, its check boxes drawn
+  by `Tick`, and its buttons; `CMB_altmode` stays hidden behind its `FieldBox`, so show or hide `altModeField`, not it.
 - **PLAN polygon.** While one is drawn (`polygongridmode`, in `GCSViews/FlightPlanner.PolygonDrawing.cs`) `drawnpolygon` is
   hidden and `PaintPolygonDrawing` draws it, its last side following the mouse; set the property, never the field, so it
   shows again. `FinishPolygon` ends it and keeps the corners.

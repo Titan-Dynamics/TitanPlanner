@@ -46,6 +46,12 @@ namespace MissionPlanner.Controls
                 Outline = outline;
             if (ColorMouseOver != hover)
                 ColorMouseOver = hover;
+            // disabled, its text fades; a MyButton's is tinted over in the green it started out in
+            var faded = Blend(fill, label, 0.4);
+            if (TextColorNotEnabled != faded)
+                TextColorNotEnabled = faded;
+            if (ColorNotEnabled != Color.Transparent)
+                ColorNotEnabled = Color.Transparent;
 
             base.OnPaint(pevent);
         }

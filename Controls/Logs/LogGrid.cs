@@ -634,7 +634,7 @@ namespace MissionPlanner.Controls.Logs
         }
 
         // a tick box: ticked, not, or (null) some ticked, as the header's is
-        private static void DrawBox(Graphics g, Rectangle cell, bool? state, Color back)
+        internal static void DrawBox(Graphics g, Rectangle cell, bool? state, Color back)
         {
             var box = new RectangleF(cell.X + (cell.Width - Box) / 2f, cell.Y + (cell.Height - Box) / 2f, Box, Box);
             var smoothing = g.SmoothingMode;

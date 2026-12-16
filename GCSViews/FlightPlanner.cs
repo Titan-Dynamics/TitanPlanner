@@ -69,20 +69,6 @@ namespace MissionPlanner.GCSViews
         }
 
 
-        private void but_mincommands_Click(object sender, System.EventArgs e)
-        {
-            if (panelWaypoints.Height <= 30)
-            {
-                panelWaypoints.Height = 166;
-                but_mincommands.Text = @"˅";
-            }
-            else
-            {
-                panelWaypoints.Height = but_mincommands.Height;
-                but_mincommands.Text = @"˄";
-            }
-        }
-
         public static GMapOverlay airportsoverlay;
         public static GMapOverlay objectsoverlay;
         public static GMapOverlay poioverlay = new GMapOverlay("POI");
@@ -187,6 +173,9 @@ namespace MissionPlanner.GCSViews
             // the distances, the zoom and the tools, drawn on the map over all of these
             InitMapOverlay();
 
+            // the table of waypoints, and the bar between it and the map
+            InitPlanSplit();
+
             MainMap.MapScaleInfoEnabled = false;
             MainMap.ScalePen = new Pen(Color.Red);
 
@@ -284,6 +273,7 @@ namespace MissionPlanner.GCSViews
             Check.HeaderCell = checkHeader;
             Check.HeaderText = checkHeaderText;
             Check.ToolTipText = checkHeaderTip;
+            InitTable();
             Commands.CurrentCellDirtyStateChanged += Commands_CurrentCellDirtyStateChanged;
             Commands.CellValueChanged += Commands_CellValueChanged;
 
@@ -339,10 +329,6 @@ namespace MissionPlanner.GCSViews
         {
             timer1.Start();
 
-            // Initialize center on MAV button state
-            bool hasLocation = MainV2.comPort.MAV.cs.lat != 0 || MainV2.comPort.MAV.cs.lng != 0;
-            BUT_center_on_mav.Enabled = hasLocation;
-
             // Sync map position and zoom from DATA tab
             try
             {
@@ -383,11 +369,11 @@ namespace MissionPlanner.GCSViews
             if (MainV2.comPort.BaseStream != null && MainV2.comPort.BaseStream.IsOpen && MainV2.comPort.MAV.cs.firmware == Firmwares.ArduCopter2 &&
                 MainV2.comPort.MAV.cs.version < new Version(3, 3))
             {
-                CMB_altmode.Visible = false;
+                altModeField.Visible = false;
             }
             else
             {
-                CMB_altmode.Visible = true;
+                altModeField.Visible = true;
             }
 
             // hide spline wp options if not arducopter
@@ -7300,7 +7286,8 @@ Column 1: Field type (RALLY is the only one at the moment -- may have RALLY_LAND
                     {
                         double height = lla.Alt - last.Alt;
                         double distance = lla.GetDistance(last);
-                        double grad = height / distance;
+                        // none to one at the same place, as two loiters in a row
+                        double grad = height == 0 ? 0 : height / distance;
 
                         Commands.Rows[int.Parse(lla.Tag) - 1].Cells[Grad.Index].Value =
                             (grad * 100).ToString("0.0");
@@ -7464,20 +7451,9 @@ Column 1: Field type (RALLY is the only one at the moment -- may have RALLY_LAND
 
         public void switchDockingToolStripMenuItem_Click(object sender, EventArgs e)
         {
-            if (panelAction.Dock == DockStyle.Bottom)
-            {
-                panelAction.Dock = DockStyle.Right;
-                panelWaypoints.Dock = DockStyle.Bottom;
-            }
-            else
-            {
-                panelAction.Dock = DockStyle.Bottom;
-                panelAction.Height = 120;
-                panelWaypoints.Dock = DockStyle.Right;
-                panelWaypoints.Width = Width / 2;
-            }
-
-            Settings.Instance["FP_docking"] = panelAction.Dock.ToString();
+            DockTable(!TableOnRight);
+            // named for where the panel that was on the other side went
+            Settings.Instance["FP_docking"] = (TableOnRight ? DockStyle.Bottom : DockStyle.Right).ToString();
         }
 
         public void takeoffToolStripMenuItem_Click(object sender, EventArgs e)
@@ -7596,11 +7572,6 @@ Column 1: Field type (RALLY is the only one at the moment -- may have RALLY_LAND
         {
             try
             {
-                // Enable/disable center on MAV button based on vehicle location availability
-                bool hasLocation = MainV2.comPort.MAV.cs.lat != 0 || MainV2.comPort.MAV.cs.lng != 0;
-                if (BUT_center_on_mav.Enabled != hasLocation)
-                    BUT_center_on_mav.Enabled = hasLocation;
-
                 if (isMouseDown || CurentRectMarker != null)
                     return;
 
@@ -9159,17 +9130,6 @@ Column 1: Field type (RALLY is the only one at the moment -- may have RALLY_LAND
         private void BUT_clear_all_Click(object sender, EventArgs e)
         {
             clearMissionToolStripMenuItem_Click(sender, e);
-        }
-
-        private void BUT_center_on_mav_Click(object sender, EventArgs e)
-        {
-            double lat = MainV2.comPort.MAV.cs.lat;
-            double lng = MainV2.comPort.MAV.cs.lng;
-
-            if (lat != 0 || lng != 0)
-            {
-                MainMap.Position = new PointLatLng(lat, lng);
-            }
         }
 
         private void gDALOpacityToolStripMenuItem_Click(object sender, EventArgs e)

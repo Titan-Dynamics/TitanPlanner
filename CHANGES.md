@@ -277,6 +277,7 @@ The WPOverlay2 rendering pipeline with its MissionStyleEditor, `MissionSegmentiz
 - Zooming to the mission, the vehicle or home on the PLAN map, and to a mission or polygon as it loads, uses the part of the map that is clear of the terrain profile and the controls
 - The PLAN map's menus, the right-click one included, are in the theme's colors
 - The home location on the PLAN map opens to type it in, take the vehicle's position or pick it on the map
+- The waypoint table has the Log Index's look and fills the width of the screen, with zeros faded, the current row in the accent and each row's up, down and delete at its end; the bar over it has each setting in a field of its own and wraps on a narrow screen; the bar between it and the map moves live, down to a tenth of the screen either way, and the size it is left at is remembered, under the map or at its right (**Switch Docking**)
 - Drawing a polygon on the PLAN map follows the mouse: the side being drawn with its length, the one that would close it and the area between them; a right click, a double click, Escape or a click on the first corner finishes it, and clicks on the map add waypoints again
 - **Terrain profile** along the foot of the PLAN map: the mission's altitude in the theme's accent over the ground under its route, with its peak and least clearance, places it goes below the terrain in red, and a readout and map marker for the point under the pointer; it folds to a slim bar, and takes the place of upstream's Map Tool → Elevation Graph dialog
 - The terrain profile shows the rally points in purple, at the route's nearest point or, without a mission, along a line through them, and follows spline and arc legs along the map's curve
@@ -290,7 +291,6 @@ The WPOverlay2 rendering pipeline with its MissionStyleEditor, `MissionSegmentiz
 - On the PLAN map an autoland sequence shows the obstacle height at the middle of its base leg and the altitudes at three evenly spaced points down its pre-approach; a pre-approach steeper than 6° turns those amber and a final approach steeper than 3° turns the landing box amber, and the panel warns about both
 - Convert to waypoints (Advanced mode) leaves an autoland sequence's rows as they are but as plain, individually editable waypoints; this PC remembers it, so it stays plain when the mission is loaded again
 - An autoland sequence is recognized again from its rows after loading a file, reading from the vehicle or undoing, so it stays editable; one edited by hand becomes plain waypoints
-- **Center to Vehicle** button
 - **Clear all** in PLAN tab; clear-path from FlightData
 - 2D ↔ 3D map waypoint sync
 - Improved mission table UI
