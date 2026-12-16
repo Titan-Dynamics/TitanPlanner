@@ -61,6 +61,8 @@ namespace MissionPlanner.GCSViews
 
             Commands.EndEdit();
             NoteChange();
+            // by their numbers, which are other items' in the next
+            groupmarkers.Clear();
             var plan = new KeptPlan {Vehicles = VehiclesPlan(shownPlan), History = history, Undone = undone};
             try
             {

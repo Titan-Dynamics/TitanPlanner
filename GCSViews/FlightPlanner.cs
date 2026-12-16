@@ -7609,6 +7609,10 @@ Column 1: Field type (RALLY is the only one at the moment -- may have RALLY_LAND
 
         private void groupmarkeradd(GMapMarker marker)
         {
+            // only a mission's are dragged and deleted together
+            if (!PlansMission)
+                return;
+
             System.Diagnostics.Debug.WriteLine("add marker " + marker.Tag.ToString());
             if (int.TryParse(marker.Tag.ToString(), out int temp))
             {
@@ -7955,6 +7959,12 @@ Column 1: Field type (RALLY is the only one at the moment -- may have RALLY_LAND
                 if (e.Button == MouseButtons.Left)
                 {
                     isMouseDown = false;
+                }
+
+                if (Control.ModifierKeys == Keys.Control && !PlansMission)
+                {
+                    isMouseDraging = false;
+                    return;
                 }
 
                 if (Control.ModifierKeys == Keys.Control)

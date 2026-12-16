@@ -472,6 +472,7 @@ The fork tracks `upstream/master` and currently includes upstream as of 2026-12-
 - Link quality counts reordered MAVLink packets (UDP over LTE, Starlink, VPNs) as received, so the HUD shows the real loss
 - The RF Map outline (Ctrl+W) shows the real line-of-sight range at the aircraft's current height
 - Mission, fence and rally uploads don't send the vehicle an extra MISSION_ACK
+- Ctrl-click and Ctrl-drag on the PLAN map, which select waypoints, don't give an error on the Fence and Rally tabs
 - Writing a fence or rally points leaves the vehicle's waypoint and loiter radius alone; only writing a mission sets them
 - A WinForms firmware picker with filters for platform, vehicle type, release and version
 - MAVLink mirrors (MAVLink Output) can be added and stopped safely while connected, and a TCP listener accepts a new client without crashing
