@@ -14,7 +14,7 @@ namespace MissionPlanner.Controls
     {
         private static readonly Color DangerText = Color.FromArgb(0xF0, 0x34, 0x4E);
 
-        private bool _danger;
+        private bool _danger, _on;
 
         /// <summary>Its text in red, for an action that can't be undone (Erase All Logs).</summary>
         public bool Danger
@@ -27,10 +27,23 @@ namespace MissionPlanner.Controls
             }
         }
 
-        protected override void OnPaint(PaintEventArgs pevent)
+        /// <summary>Filled in the theme's accent, for one that is chosen.</summary>
+        public bool On
         {
-            var fill = ThemeManager.ControlBGColor;
-            var text = ThemeManager.TextColor;
+            get { return _on; }
+            set
+            {
+                if (_on == value)
+                    return;
+                _on = value;
+                Invalidate();
+            }
+        }
+
+        protected override void UpdateColors()
+        {
+            var fill = _on ? MapButton.Accent : ThemeManager.ControlBGColor;
+            var text = _on ? Color.White : ThemeManager.TextColor;
             var outline = Blend(fill, text, 0.35);
             var hover = Color.FromArgb(40, text);
             var label = _danger ? DangerText : text;
@@ -52,8 +65,6 @@ namespace MissionPlanner.Controls
                 TextColorNotEnabled = faded;
             if (ColorNotEnabled != Color.Transparent)
                 ColorNotEnabled = Color.Transparent;
-
-            base.OnPaint(pevent);
         }
 
         private static Color Blend(Color from, Color to, double amount)

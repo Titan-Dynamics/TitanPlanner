@@ -1,3 +1,5 @@
+using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Globalization;
@@ -11,8 +13,7 @@ namespace MissionPlanner.GCSViews
     /// <summary>
     /// Drawing a polygon on the PLAN map: each click adds a corner, the side being drawn follows the pointer and a dashed
     /// one closes it, with the area it would have filled in. A right click, a double click, Escape or a click on the first
-    /// corner finishes it, and clicks on the map are for waypoints again. There is one polygon, so Draw a Polygon is on the
-    /// menus only until it is drawn.
+    /// corner finishes it, which selects it (FlightPlanner.Polygons.cs), and Undo takes back the last corner.
     /// </summary>
     public partial class FlightPlanner
     {
@@ -38,10 +39,18 @@ namespace MissionPlanner.GCSViews
                 polygonMouse = MainMap.PointToClient(MousePosition);
                 // the plus on a mission's leg isn't to be picked up meanwhile (MainMap_OnMarkerEnter)
                 CurrentMidLine = null;
+                if (value)
+                {
+                    // another one, beside those there are
+                    DoneWithAutoland();
+                    SelectPolygon(null);
+                    drawnpolygon = NewPolygon();
+                    undoneCorners.Clear();
+                }
+
                 // drawn by PaintPolygonDrawing meanwhile, its last side open, and without the pluses on its sides
                 drawnpolygon.IsVisible = !value;
-                if (drawnpolygon.Points.Count > 0)
-                    redrawPolygonSurvey(drawnpolygon.Points.Select(a => new PointLatLngAlt(a)).ToList());
+                ShowPolygons();
                 MainMap.Cursor = MapCursor();
                 ((Control) MainMap).Invalidate();
             }
@@ -49,7 +58,12 @@ namespace MissionPlanner.GCSViews
 
         private void InitPolygonDrawing()
         {
-            MainMap.Paint += (s, e) => PaintPolygonDrawing(e.Graphics);
+            InitPolygons();
+            MainMap.Paint += (s, e) =>
+            {
+                PaintPolygonHighlights(e.Graphics);
+                PaintPolygonDrawing(e.Graphics);
+            };
 
             // a right click while drawing finishes it, without the map's menu
             contextMenuStrip1.Opening += (s, e) =>
@@ -59,27 +73,26 @@ namespace MissionPlanner.GCSViews
                 e.Cancel = true;
                 FinishPolygon();
             };
-
-            foreach (var menu in new[] {contextMenuStrip1, contextMenuStripPoly})
-                menu.Opening += (s, e) =>
-                    addPolygonPointToolStripMenuItem.Visible = addPolygonPointToolStripMenuItem2.Visible = !HasPolygon;
         }
 
-        // drawn or loaded, and still on the map: clearing the map's shapes can leave its corners behind
-        private bool HasPolygon => drawnpolygon.Points.Count > 0 && drawnpolygonsoverlay.Polygons.Contains(drawnpolygon);
-
-        /// <summary>Stops drawing: the polygon stays, or goes where it hasn't the corners to be one.</summary>
+        /// <summary>Stops drawing: the polygon stays, selected, or goes where it hasn't the corners to be one.</summary>
         private void FinishPolygon()
         {
-            bool isArea = drawnpolygon.Points.Count >= 3;
             polygongridmode = false;
-            if (!isArea)
-                clearPolygonToolStripMenuItem_Click(this, null);
+            if (drawnpolygon.Points.Count < 3)
+            {
+                RemovePolygon(drawnpolygon);
+                return;
+            }
+
+            RememberPolygon(drawnpolygon, null);
+            SelectPolygon(drawnpolygon);
         }
 
         /// <summary>The mouse moved over the map: the side being drawn follows it.</summary>
         private void PolygonMouseMove(MouseEventArgs e)
         {
+            PolygonHover(e);
             if (!polygongridmode)
                 return;
 
@@ -144,7 +157,7 @@ namespace MissionPlanner.GCSViews
             var color = drawnpolygon.Stroke.Color;
             if (sides.Count >= 3)
             {
-                using (var fill = new SolidBrush(Color.FromArgb(40, color)))
+                using (var fill = new SolidBrush(Color.FromArgb(50, color)))
                     g.FillPolygon(fill, sides.ToArray());
             }
 

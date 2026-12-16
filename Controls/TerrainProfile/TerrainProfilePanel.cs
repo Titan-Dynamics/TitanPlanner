@@ -665,7 +665,8 @@ namespace MissionPlanner.Controls.TerrainProfile
                 Func<double, float> X = d => (float)(_plot.Left + (d - ViewStart) / (ViewEnd - ViewStart) * _plot.Width);
                 Func<double, float> Y = a => (float)(_plot.Bottom - (a - low) / (high - low) * _plot.Height);
 
-                // under the pointer: a waypoint near it, else the route at its distance
+                // under the pointer: a waypoint or rally point near it, else the route at its distance, which only a
+                // mission has: nothing flies the line the rally points are put along
                 MissionProfile.Waypoint hoverPoint = null;
                 MissionProfile.Sample? hover = null;
                 if (_open && _hover != null && _drag == DragMode.None)
@@ -676,7 +677,8 @@ namespace MissionPlanner.Controls.TerrainProfile
                     else
                     {
                         hover = profile.At(DistanceAt(_hover.Value.X));
-                        DrawMapMarker(g, hover.Value.Lat, hover.Value.Lng, accent);
+                        if (!profile.RallyChain)
+                            DrawMapMarker(g, hover.Value.Lat, hover.Value.Lng, accent);
                     }
                 }
 

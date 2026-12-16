@@ -8,7 +8,7 @@ namespace MissionPlanner.Controls
 {
     /// <summary>
     /// The look of the windows over something that takes a while: the parameter download's
-    /// (<see cref="ParamLoadDialogue"/>), the update's and SITL's (<see cref="DownloadDialog"/>) and the rest's
+    /// (<see cref="ParamLoadDialogue"/>), a mission read or written's (<see cref="MissionTransferDialog"/>), the update's and SITL's (<see cref="DownloadDialog"/>) and the rest's
     /// (<see cref="Loading"/>). A bold title, what it is at in dim text, a bar, and numbers under their names. It draws
     /// itself in the theme's colors.
     /// </summary>

@@ -207,9 +207,11 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   `TRK_zoom`, `Zoomlevel` and `distanceBar1` are hidden and only hold values (the progress is
   `DistanceBar.GetProgress`). The PLAN map's is `Controls/PlanMapOverlay` (cards of tools, round buttons, the
   mission's estimate and the pointer's readings), set up by `GCSViews/FlightPlanner.MapOverlay.cs`: the designer's
-  labels, mission type box and right-hand `panelAction` are hidden there too, hold the values and lend the tools their texts and handlers,
-  so add a tool to a card with `AddRow`, not a control on that panel. Its orange buttons are that panel's `MyButton`s
-  painting themselves on the map (`MyButton.DrawAt`). Both overlays have the zoom as a `MapZoom` and their look from
+  labels, mission type box (`cmb_missiontype`, chosen from in the table's bar) and right-hand `panelAction` are hidden
+  there too, hold the values and lend the tools their texts and handlers,
+  so add a tool to a card with `AddRow`, not a control on that panel. Its app buttons are that panel's `MyButton`s
+  painting themselves on the map (`MyButton.DrawAt`). Read and Write go the way
+  chosen beside them (`TransferBy`; `chk_usemavftp` is hidden and holds MAVFTP). Both overlays have the zoom as a `MapZoom` and their look from
   `MapButton`, and the PLAN map's menus and lists are drawn by `ThemedMenuRenderer` and `DropList`. A map takes one
   `OverlayPanel`, so each gives it a `MapPanels` with all of its panels, topmost first (on
   PLAN the zoom, the cards and the terrain profile), which sends the mouse to the one under it. What zooms the PLAN map
@@ -257,14 +259,34 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   `LogIndexList` draws itself. It is still the DataGridView the screen edits, finds by column and raises
   `CellContentClick` from, by the columns' indexes: their order on screen is `DisplayIndex`. A new column is hidden from
   the layout until it is added there (`Add`: its kind, least width and share of the width). Columns aren't sortable, as a row's place is its place in the mission. The bar over it is a
-  `Controls/ToolBarRow` of the designer's text boxes in `FieldBox`es named by their (hidden) labels, its check boxes drawn
-  by `Tick`, and its buttons; `CMB_altmode` stays hidden behind its `FieldBox`, so show or hide `altModeField`, not it.
-- **PLAN polygon.** While one is drawn (`polygongridmode`, in `GCSViews/FlightPlanner.PolygonDrawing.cs`) `drawnpolygon` is
-  hidden and `PaintPolygonDrawing` draws it, its last side following the mouse; set the property, never the field, so it
-  shows again. `FinishPolygon` ends it and keeps the corners.
+  `Controls/ToolBarRow` of Mission, Fence or Rally (a `SegmentBox` over `cmb_missiontype`), the designer's text boxes in
+  `FieldBox`es named by their (hidden) labels, its check boxes drawn by `Tick`, and its buttons; `CMB_altmode` stays hidden behind its `FieldBox`, so show or hide `altModeField`, not it.
+- **PLAN polygons.** `GCSViews/FlightPlanner.Polygons.cs`: the polygons are `drawnpolygonsoverlay`'s, and in Fence mode the
+  fence's, which are rows of the table (`ReadFencePolygons`, read again at the end of every `writeKML`). One is selected
+  (`SelectPolygon`, `SelectFence`), which shows its box (`Controls/PolygonPanel`) and closes the autoland's; only that
+  one has corner markers, so the map's `grid1`.. tags are `drawnpolygon`'s, the last one selected or drawn, which surveys
+  and plugins take (`Host.FPDrawnPolygon`). A change to one is told to `RememberPolygon` first, for Undo. The geometry
+  and the `.poly` files are `Utilities/MapPolygons`, tested in `MissionPlannerTests/Utilities/MapPolygonsTests.cs`.
+  While one is drawn (`polygongridmode`, in `GCSViews/FlightPlanner.PolygonDrawing.cs`) it is hidden and
+  `PaintPolygonDrawing` draws it, its last side following the mouse; set the property, never the field, so it shows
+  again. The round button's menu is the right-click menu's Polygon too.
 - **Clicks that close a menu.** Windows Forms passes the press that closes a menu on to what is under it. `myGMAP` drops it
   (`ExtLibs/Controls/MenuDismissal`), for any ToolStripDropDown open, before the screen's mouse handlers or the
   `OverlayPanel` hear of it.
+- **PLAN right-click menu.** Auto WP is in the menu itself in the designer, where plugins look for it to add theirs to it
+  (`Host.FPMenuMap.Items`), and is moved under Insert as the menu first opens (`ArrangeInsertMenu`), which also has Insert
+  for the plan being edited.
+- **PLAN mission, fence and rally.** The table has one of the three at a time (`cmb_missiontype`).
+  `GCSViews/FlightPlanner.Plans.cs` keeps the rows of the others as they were left, each with its undo `history` and
+  what was `undone`, and puts them back; the vehicle's copy
+  (`MAV.wps`, `fencepoints`, `rallypoints`) is shown the first time, and where the plan wasn't changed here
+  (`Utilities/PlanItems`, tested) and has been read again since. What needs one the table doesn't have asks
+  `ChangedPlan` before the vehicle's copy.
+- **PLAN undo.** A `PlanStep` has what a change changed as it was: the table's items, home, polygons. Every change to the
+  table gets one, from `updateUndoBuffer` before it or from `NoteChange`, which each `writeKML` asks for and which compares
+  the items with the last known ones once the change is done (typed cells, loads, plugins). Home's is `RememberHome`
+  before it is moved by hand, a polygon's `RememberPolygon`. Putting a step back leaves its opposite in the other list, so
+  a new kind of change needs adding to `NowOf`, `IsSame` and `PutBack`.
 - **PLAN terrain profile.** `Controls/TerrainProfile/` (excluded from the LIB build): `MissionProfile` is the pure
   route logic (mission order from home, altitudes AMSL by each item's frame, terrain-frame legs following the
   ground, takeoff/landing/RTL, rally points, spline and arc legs from `MissionSegmentizer` as WPOverlay2 draws them) and
@@ -272,7 +294,7 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   `FENCE_AUTOENABLE` / SYS_STATUS state), with tests in `MissionPlannerTests/Controls/TerrainProfileTests.cs`;
   `TerrainProfilePanel` draws it over `MainMap` from its Paint event and takes the mouse and wheel through
   the map's `MapPanels`. `FlightPlanner.UpdateTerrainProfile` hands it a `ProfileInput` after each edit and on
-  `timer1` (the grid for the type being edited, the vehicle's copies for the rest while connected, the fence
+  `timer1` (the grid for the type being edited, the others as they were left or the vehicle's while connected, the fence
   parameters); an unchanged signature rebuilds nothing. It rebuilds on a worker thread, taking the ground from a
   loaded GeoTIFF elevation model first (as `srtm.getAltitude` does), else `srtm.GetCell`, and retries while tiles
   download. It replaces upstream's `ElevationProfile` dialog.
@@ -414,8 +436,9 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   made once, at startup or by a scan): square, and one that is a long strip is taken as made before that and made
   again. Wrapping the folder and the texts are `Utilities/LogIndexText`, tested in
   `MissionPlannerTests/Utilities/LogIndexTextTests.cs`.
-- **Progress windows.** `Controls/ProgressWindow` is the look `ParamLoadDialogue`, `DownloadDialog` and `Loading`
-  share. `Loading` is one window for work without its own: `ShowLoading` or `ShowProgress` (a count, and a `cancel`
+- **Progress windows.** `Controls/ProgressWindow` is the look `ParamLoadDialogue`, `MissionTransferDialog`, `DownloadDialog`
+  and `Loading` share. The first two are over work with the vehicle, run by `Controls/WorkDialog` as
+  `ProgressReporterDialogue` runs it (`IProgressReporterDialogue`: the work's window is that, never cast to the old one). `Loading` is one window for work without its own: `ShowLoading` or `ShowProgress` (a count, and a `cancel`
   for its X) from any thread, then `Close`. Closed by the user it stays away until that `Close`, so always end the
   work with one; canceled work is known by its `cancel`, so pass the same one each time.
 - **Storage.** `ExtLibs/Utilities/DataCleanup`, run by `Program.Main` before the network is first used, keeps each kind of

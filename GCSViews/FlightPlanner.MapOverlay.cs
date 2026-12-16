@@ -14,13 +14,14 @@ namespace MissionPlanner.GCSViews
 {
     /// <summary>
     /// What is drawn on the PLAN map (<see cref="PlanMapOverlay"/>): the plan's buttons, the round ones for the polygon,
-    /// the zoom and autoland, what is being planned, home and the map's tools, the distances and the pointer's position,
-    /// and the zoom. The designer's labels, zoom slider and box, mission type box and right-hand panel
+    /// the zoom and autoland, home and the map's tools, the distances and the pointer's position, and the zoom. The
+    /// designer's labels, zoom slider and box, mission type box and right-hand panel
     /// (<see cref="panelAction"/>) are left hidden: they hold the values, and the tools run their handlers.
     /// </summary>
     public partial class FlightPlanner
     {
         private const string SettingToolsOpen = "plan_tools_open";
+        private const string SettingWriteFast = "plan_write_fast";
 
         private PlanMapOverlay mapOverlay;
         private MapPanels mapPanels;
@@ -66,12 +67,11 @@ namespace MissionPlanner.GCSViews
             };
 
             // dark, as what they open from
-            foreach (var menu in new[] {contextMenuStrip1, contextMenuStripPoly, contextMenuStripZoom})
+            foreach (var menu in new[] {contextMenuStrip1, contextMenuStripPoly, contextMenuStripZoom, contextMenuStripLoad})
                 ThemedMenuRenderer.Apply(menu);
 
             AddPlanButtons();
             AddRoundButtons();
-            AddTypes();
             AddMapTools();
 
             foreach (var control in new Control[]
@@ -102,13 +102,80 @@ namespace MissionPlanner.GCSViews
         // the hidden panel's own buttons, drawn here
         private void AddPlanButtons()
         {
-            mapOverlay.Plan.AddRow(false,
-                AppButton(BUT_loadwpfile, BUT_loadwpfile_Click, "Load a mission file", nameof(ShortcutLoadFile)),
+            // what to load; the shortcut goes straight to the first
+            loadWPFileToolStripMenuItem.ShortcutKeyDisplayString = KeyboardShortcuts.Text(Keys.Control | Keys.O);
+            var load = AppButton(BUT_loadwpfile, null, null, null);
+            load.Click = at => contextMenuStripLoad.Show(MainMap, new Point(at.Left, at.Bottom + 6));
+            load.ToolTip = () => "Load a mission, KML or SHP file";
+            mapOverlay.Files.AddRow(false, load,
                 AppButton(BUT_saveWPFile, BUT_saveWPFile_Click, "Save the mission to a file", nameof(ShortcutSaveFile)),
+                AppButton(findLoc, findLoc_Click, "Find a place by its name", null),
+                AppButton(BUT_offlinemaps, BUT_offlinemaps_Click, "Download maps and terrain to use without a connection", null));
+            mapOverlay.Edits.AddRow(false,
+                new PlanMapOverlay.Tool
+                {
+                    Look = PlanMapOverlay.Look.Icon, Icon = DrawUndoIcon, Enabled = () => CanUndo, Click = at => Undo(),
+                    ToolTip = () => KeyboardShortcuts.Label("Undo", GetType(), nameof(ShortcutUndo))
+                },
+                new PlanMapOverlay.Tool
+                {
+                    Look = PlanMapOverlay.Look.Icon, Icon = DrawRedoIcon, Enabled = () => CanRedo, Click = at => Redo(),
+                    ToolTip = () => KeyboardShortcuts.Label("Redo", GetType(), nameof(ShortcutRedo))
+                });
+            // the one that changes the vehicle in red, with how it does beside it
+            ConfigurationView.TuningLayout.StyleWrite(BUT_write);
+            mapOverlay.Plan.AddRow(false,
                 AppButton(BUT_read, BUT_read_Click, "Read the plan from the vehicle", nameof(ShortcutRead)),
-                AppButton(BUT_write, BUT_write_Click, "Write the plan to the vehicle", nameof(ShortcutWrite)),
-                AppButton(but_writewpfast, but_writewpfast_Click, "Write the mission to the vehicle, fast",
-                    nameof(ShortcutWriteFast)));
+                AppButton(BUT_write, (s, e) => WritePlan(), "Write the plan to the vehicle", nameof(ShortcutWrite)),
+                new PlanMapOverlay.Tool
+                {
+                    Look = PlanMapOverlay.Look.Choice,
+                    Text = () => TransferBy.ToString(),
+                    // as wide for each of them
+                    LeastWidth = 86,
+                    Click = ChooseTransfer,
+                    ToolTip = () => "How Read and Write go:\nStandard, item by item\n" +
+                                    "Fast, the same, but a mission is written all at once\nMAVFTP, both as one file"
+                });
+            chk_usemavftp.CheckedChanged += (s, e) => ((Control) MainMap).Invalidate();
+        }
+
+        private enum TransferMethod
+        {
+            Standard,
+            Fast,
+            MAVFTP
+        }
+
+        // the hidden box has whether it is MAVFTP; only a mission goes fast, and only to the vehicle
+        private TransferMethod TransferBy => chk_usemavftp.Checked ? TransferMethod.MAVFTP
+            : PlansMission && Settings.Instance.GetBoolean(SettingWriteFast) ? TransferMethod.Fast : TransferMethod.Standard;
+
+        private void WritePlan()
+        {
+            if (TransferBy == TransferMethod.Fast)
+                but_writewpfast_Click(this, EventArgs.Empty);
+            else
+                BUT_write_Click(this, EventArgs.Empty);
+        }
+
+        private void ChooseTransfer(Rectangle at)
+        {
+            if (DropList.IsOpen)
+                return;
+
+            var methods = PlansMission
+                ? new[] {TransferMethod.Standard, TransferMethod.Fast, TransferMethod.MAVFTP}
+                : new[] {TransferMethod.Standard, TransferMethod.MAVFTP};
+            DropList.Show(MainMap, at, MainMap.ClientRectangle, methods, TransferBy, a => a.ToString(), a =>
+            {
+                var method = (TransferMethod) a;
+                chk_usemavftp.Checked = method == TransferMethod.MAVFTP;
+                // a fence's doesn't change the mission's
+                if (PlansMission && method != TransferMethod.MAVFTP)
+                    Settings.Instance[SettingWriteFast] = (method == TransferMethod.Fast).ToString();
+                ((Control) MainMap).Invalidate();
+            });
         }
 
         // with its shortcut in the tooltip
@@ -139,10 +206,9 @@ namespace MissionPlanner.GCSViews
                     else
                         contextMenuStripPoly.Show(MainMap, new Point(at.Right + 4, at.Top));
                 },
-                RightClick = () => clearPolygonToolStripMenuItem_Click(this, null),
                 ToolTip = () => polygongridmode
-                    ? "Finish the polygon.\nRight-click to clear it."
-                    : "Draw an area, for a survey or a fence.\nRight-click to clear it."
+                    ? "Finish the polygon"
+                    : "Draw or load an area, for a survey or a fence.\nClick one's outline to select it."
             });
             mapOverlay.Rounds.Add(new PlanMapOverlay.Tool
             {
@@ -157,21 +223,30 @@ namespace MissionPlanner.GCSViews
                 ToolTip = () => "Add a fixed wing autoland.\nClick one of its waypoints to edit it."
             };
             mapOverlay.Rounds.Add(autolandButton);
-            mapOverlay.Taken = () => autolandPanel.Visible ? autolandPanel.Bounds : Rectangle.Empty;
 #endif
+            mapOverlay.Taken = () => polygonPanel.Visible ? polygonPanel.Bounds
+#if !LIB
+                : autolandPanel.Visible ? autolandPanel.Bounds
+#endif
+                : Rectangle.Empty;
         }
 
-        // by the box's names for them, which are in the types' order
-        private void AddTypes()
+        /// <summary>
+        /// Puts the box of what is being edited under the round buttons; on a map not tall enough for that, beside them, or
+        /// else beside the bar over them.
+        /// </summary>
+        private void PlaceBox(Control box)
         {
-            mapOverlay.Types.AddRow(false,
-                new[] {"cmb_missiontype.Items", "cmb_missiontype.Items1", "cmb_missiontype.Items2"}
-                    .Select((name, i) => new PlanMapOverlay.Tool
-                    {
-                        Text = () => rm.GetString(name),
-                        On = () => cmb_missiontype.SelectedIndex == i,
-                        Click = at => cmb_missiontype.SelectedIndex = i
-                    }).ToArray());
+            if (mapOverlay == null)
+                return;
+            var bar = mapOverlay.FilesBounds;
+            var button = mapOverlay.Rounds.Select(a => a.Bounds).LastOrDefault(a => !a.IsEmpty);
+            if (button.IsEmpty)
+                button = bar;
+            int lowest = MainMap.Height - box.Height - 8;
+            box.Location = button.Bottom + 8 <= lowest ? new Point(8, button.Bottom + 8)
+                : bar.Bottom + 8 <= lowest ? new Point(button.Right + 8, lowest)
+                : new Point(bar.Right + 8, 8);
         }
 
         private void AddMapTools()
@@ -240,6 +315,31 @@ namespace MissionPlanner.GCSViews
             return new Pen(color, width) {StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round};
         }
 
+        private static void DrawUndoIcon(Graphics g, float cx, float cy, Color color)
+        {
+            DrawTurnBackIcon(g, cx, cy, color, 1);
+        }
+
+        private static void DrawRedoIcon(Graphics g, float cx, float cy, Color color)
+        {
+            DrawTurnBackIcon(g, cx, cy, color, -1);
+        }
+
+        // an arrow that turns back, to the left, or the right for a side of -1
+        private static void DrawTurnBackIcon(Graphics g, float cx, float cy, Color color, int side)
+        {
+            PointF At(float x, float y) => new PointF(cx + x * side, cy + y);
+            using (var pen = IconPen(color))
+            using (var path = new GraphicsPath())
+            {
+                path.AddLine(At(-5.5f, -2), At(1.5f, -2));
+                path.AddBezier(At(1.5f, -2), At(7.3f, -2), At(7.3f, 5.5f), At(1.5f, 5.5f));
+                path.AddLine(At(1.5f, 5.5f), At(-2.5f, 5.5f));
+                g.DrawPath(pen, path);
+                g.DrawLines(pen, new[] {At(-2.3f, -5.2f), At(-5.5f, -2), At(-2.3f, 1.2f)});
+            }
+        }
+
         // an area with a dot on each corner
         private static void DrawPolygonIcon(Graphics g, float cx, float cy, Color color)
         {
@@ -302,7 +402,7 @@ namespace MissionPlanner.GCSViews
         // a cross while a click on the map places something
         private Cursor MapCursor()
         {
-            return sethome || polygongridmode ? Cursors.Cross : Cursors.Default;
+            return sethome || polygongridmode ? Cursors.Cross : hoveredPolygon != null ? Cursors.Hand : Cursors.Default;
         }
 
         private bool hoveringWaypoint;
@@ -323,13 +423,15 @@ namespace MissionPlanner.GCSViews
             }
         }
 
-        [KeyboardShortcut(Keys.Escape, "Finish the polygon being drawn, or cancel placing home")]
+        [KeyboardShortcut(Keys.Escape, "Finish the polygon being drawn, cancel placing home, or close a polygon's box")]
         private bool ShortcutStopPlacing()
         {
             if (polygongridmode)
                 FinishPolygon();
             else if (sethome)
                 PickHome(false);
+            else if (IsPolygonSelected)
+                SelectPolygon(null);
             else
                 return false;
             return true;
@@ -357,9 +459,10 @@ namespace MissionPlanner.GCSViews
         {
             var points = MainMap.Overlays.Where(a => a.Id == id)
                 .SelectMany(a => a.Markers.Where(m => m.IsVisible).Select(m => m.Position)
-                    .Concat(a.Routes.SelectMany(r => r.Points))).ToList();
+                    .Concat(a.Routes.SelectMany(r => r.Points))
+                    .Concat(a == drawnpolygonsoverlay ? a.Polygons.SelectMany(p => p.Points) : new PointLatLng[0])).ToList();
             // before the map is first shown it does its own, then
-            if (points.Count == 0 || !MainMap.IsHandleCreated || mapOverlay.PlanBounds.IsEmpty)
+            if (points.Count == 0 || !MainMap.IsHandleCreated || mapOverlay.FilesBounds.IsEmpty)
             {
                 MainMap.ZoomAndCenterMarkers(id);
                 return;
@@ -616,6 +719,7 @@ namespace MissionPlanner.GCSViews
                 homeEditor.Accepted += (lat, lng, alt) =>
                 {
                     homeEditor.Hide();
+                    RememberHome();
                     // drawn once, with all three
                     quickadd = true;
                     try

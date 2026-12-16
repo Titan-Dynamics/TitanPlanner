@@ -90,6 +90,11 @@ namespace MissionPlanner.Controls
             _ColorMouseDown = Color.FromArgb(150, 0x2b, 0x3a, 0x03);
         }
 
+        /// <summary>Sets the colors it is about to be drawn in, for a button that has them from something else.</summary>
+        protected virtual void UpdateColors()
+        {
+        }
+
         protected override void OnPaint(PaintEventArgs pevent)
         {
             //base.OnPaint(pevent);
@@ -101,6 +106,8 @@ namespace MissionPlanner.Controls
 
             try
             {
+                UpdateColors();
+
                 Graphics gr = pevent.Graphics;
 
                 gr.Clear(this.BackColor);
@@ -118,6 +125,7 @@ namespace MissionPlanner.Controls
         /// </summary>
         public void DrawAt(Graphics g, Rectangle bounds, bool hover, bool pressed)
         {
+            UpdateColors();
             var state = g.Save();
             try
             {

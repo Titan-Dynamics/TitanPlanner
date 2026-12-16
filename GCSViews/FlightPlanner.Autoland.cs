@@ -142,17 +142,8 @@ namespace MissionPlanner.GCSViews
 
         private void PlaceAutolandPanel()
         {
-            if (autolandPanel == null)
-                return;
-            // under its button; on a map not tall enough for that, beside it, or else beside the bar over it
-            var bar = mapOverlay?.PlanBounds ?? Rectangle.Empty;
-            var button = autolandButton?.Bounds ?? Rectangle.Empty;
-            if (button.IsEmpty)
-                button = bar;
-            int lowest = MainMap.Height - autolandPanel.Height - 8;
-            autolandPanel.Location = button.Bottom + 8 <= lowest ? new Point(8, button.Bottom + 8)
-                : bar.Bottom + 8 <= lowest ? new Point(button.Right + 8, lowest)
-                : new Point(bar.Right + 8, 8);
+            if (autolandPanel != null)
+                PlaceBox(autolandPanel);
         }
 
         private static string AutolandKey(PointLatLngAlt land)
@@ -512,6 +503,9 @@ namespace MissionPlanner.GCSViews
             var layout = start >= 0 ? AutolandAt(start) : null;
             autolandSelected = layout != null ? start : -1;
             autolandSelectedLand = layout?.Land;
+            // one thing is edited at a time
+            if (layout != null && IsPolygonSelected)
+                SelectPolygon(null);
 
             DrawAutolands();
             ShowAutolandPanel();
@@ -765,6 +759,7 @@ namespace MissionPlanner.GCSViews
                 int start = AutolandHoldingRow(Commands.CurrentCell.RowIndex);
                 if (start != autolandSelected)
                     SelectAutoland(start);
+                PickPolygonRow(Commands.CurrentCell.RowIndex);
             }));
         }
 #endif

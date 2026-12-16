@@ -11,7 +11,8 @@ namespace MissionPlanner.ArduPilot
     {
         private static readonly ILog log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);
 
-        public static async Task<List<Locationwp>> download(MAVLinkInterface port, uint sysid, byte compid, MAVLink.MAV_MISSION_TYPE type, Action<int, string> progress = null)
+        /// <param name="items">How many of the items have come, of how many.</param>
+        public static async Task<List<Locationwp>> download(MAVLinkInterface port, uint sysid, byte compid, MAVLink.MAV_MISSION_TYPE type, Action<int, string> progress = null, Action<int, int> items = null)
         {
             List<Locationwp> commandlist = new List<Locationwp>();
 
@@ -44,11 +45,13 @@ namespace MissionPlanner.ArduPilot
                 {
                     log.Info("Getting WP" + a);
                     progress?.Invoke((a * 100) / cmdcount, "Getting WP " + a);
+                    items?.Invoke(a, cmdcount);
                     commandlist.Add(await port.getWPAsync(sysid, compid, a, type).ConfigureAwait(false));
                 }
 
                 port.setWPACK(sysid, compid, type);
 
+                items?.Invoke(cmdcount, cmdcount);
                 progress?.Invoke(100, "Done");
 
                 log.Info("Done " + type);
@@ -62,7 +65,8 @@ namespace MissionPlanner.ArduPilot
             return commandlist;
         }
 
-        public static async Task upload(MAVLinkInterface port, uint sysid, byte compid, MAVLink.MAV_MISSION_TYPE type, List<Locationwp> commandlist, Action<int,string> progress = null)
+        /// <param name="items">How many of the items have gone, of how many.</param>
+        public static async Task upload(MAVLinkInterface port, uint sysid, byte compid, MAVLink.MAV_MISSION_TYPE type, List<Locationwp> commandlist, Action<int,string> progress = null, Action<int, int> items = null)
         {
             try
             {
@@ -96,6 +100,7 @@ namespace MissionPlanner.ArduPilot
                     int uploadwpno = a;
 
                     progress?.Invoke(((a*100) / commandlist.Count), "Uploading WP " + a);
+                    items?.Invoke(a, commandlist.Count);
 
                     // try send the wp
                     MAVLink.MAV_MISSION_RESULT ans = await port.setWPAsync(sysid, compid, temp, (ushort)(uploadwpno), (MAVLink.MAV_FRAME)temp.frame, 0, 1, use_int, type).ConfigureAwait(false);
@@ -148,6 +153,7 @@ namespace MissionPlanner.ArduPilot
                     }
                 }
 
+                items?.Invoke(commandlist.Count, commandlist.Count);
             }
             catch (Exception ex)
             {

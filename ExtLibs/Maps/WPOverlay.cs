@@ -16,6 +16,9 @@ namespace MissionPlanner.ArduPilot
     {
         public GMapOverlay overlay = new GMapOverlay("WPOverlay");
 
+        // red over any map, which shows through
+        private static readonly Color ExclusionFill = Color.FromArgb(80, 255, 0, 0);
+
         /// <summary>
         /// list of points as per the mission
         /// </summary>
@@ -316,8 +319,8 @@ namespace MissionPlanner.ArduPilot
                     addpolygonmarker((a + 1).ToString(), item.lng, item.lat,null, Color.Red, 0, MAVLink.MAV_MISSION_TYPE.FENCE);
                     if (fencepoly.Points.Count == item.p1)
                     {
-                        fencepoly.Fill = new SolidBrush(Color.FromArgb(30, 255, 0, 0));
-                        fencepoly.Stroke = Pens.Red;
+                        fencepoly.Fill = new SolidBrush(ExclusionFill);
+                        fencepoly.Stroke = new Pen(Color.Red, 2);
                         overlay.Polygons.Add(fencepoly);
                         fencepoly = null;
                     }
@@ -326,7 +329,7 @@ namespace MissionPlanner.ArduPilot
                 {
                     pointlist.Add(new PointLatLngAlt(item.lat, item.lng, 0, (a + 1).ToString()));
                     addpolygonmarker((a + 1).ToString(), item.lng, item.lat,
-                        null, Color.Red, item.p1, MAVLink.MAV_MISSION_TYPE.FENCE, Color.FromArgb(30, 255, 0, 0));
+                        null, Color.Red, item.p1, MAVLink.MAV_MISSION_TYPE.FENCE, ExclusionFill);
                 }
                 else if (command == (ushort)MAVLink.MAV_CMD.FENCE_CIRCLE_INCLUSION) // fence
                 {

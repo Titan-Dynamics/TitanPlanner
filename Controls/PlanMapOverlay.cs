@@ -10,10 +10,10 @@ namespace MissionPlanner.Controls
 {
     /// <summary>
     /// What the PLAN screen draws over its map, in the DATA map's style (<see cref="DataMapOverlay"/>): in the top-left
-    /// corner a bar of the app's own buttons for the plan (<see cref="Plan"/>) with round buttons under it
+    /// corner the app's own buttons for files (<see cref="Files"/>), undo and redo (<see cref="Edits"/>) and round buttons under them
     /// (<see cref="Rounds"/>), in the bottom-left corner how far and how long the mission
     /// is (<see cref="Mission"/>) and, over it while the pointer is on the map, where that is (<see cref="Pointer"/>), the
-    /// zoom down the right edge (<see cref="MapZoom"/>), and beside it what is being planned (<see cref="Types"/>) at the
+    /// zoom down the right edge (<see cref="MapZoom"/>), and beside it the app's buttons for the vehicle (<see cref="Plan"/>) at the
     /// top and home and the map (<see cref="Map"/>, which folds to its first row) at the bottom. The screen gives the texts
     /// and what the tools do; this only places and draws them and takes their clicks.
     /// </summary>
@@ -33,6 +33,9 @@ namespace MissionPlanner.Controls
 
             /// <summary>What is chosen, with an arrow for the list it opens.</summary>
             Choice,
+
+            /// <summary>An icon alone.</summary>
+            Icon,
 
             /// <summary>A name in the accent over a value, and a note after the name.</summary>
             Value
@@ -55,8 +58,14 @@ namespace MissionPlanner.Controls
             /// <summary>The button an <see cref="Look.AppButton"/> stands for, which has its text, colors and state.</summary>
             public MyButton Button;
 
-            /// <summary>A round button's icon, drawn about a point in a color.</summary>
+            /// <summary>The icon of a round button or an <see cref="Look.Icon"/>, drawn about a point in a color.</summary>
             public Action<Graphics, float, float, Color> Icon;
+
+            /// <summary>Whether it takes a click, or null for always; an <see cref="Look.Icon"/> that doesn't is faded.</summary>
+            public Func<bool> Enabled;
+
+            /// <summary>The least it takes in a bar, for one whose text changes.</summary>
+            public int LeastWidth;
 
             /// <summary>How far along what the button started is, 0 to 1; filled in the accent that far.</summary>
             public Func<float> Progress;
@@ -69,6 +78,8 @@ namespace MissionPlanner.Controls
             public Func<string> ToolTip;
 
             internal Rectangle Bounds;
+
+            internal bool IsEnabled => Enabled?.Invoke() != false;
 
             internal string Label => Look == Look.AppButton ? Button.Text : Text?.Invoke() ?? "";
         }
@@ -129,6 +140,7 @@ namespace MissionPlanner.Controls
         private const int CardGap = 4;
         private const int DividerSpace = 11;
         private const int FoldWidth = 26;
+        private const int IconWidth = 28;
         // the app's buttons are 75 by 23 almost everywhere
         private const int AppButtonWidth = 75;
         private const int AppButtonHeight = 23;
@@ -159,13 +171,16 @@ namespace MissionPlanner.Controls
         public MapZoom Zoom { get; }
 
         /// <summary>The bar of buttons in the top-left corner.</summary>
-        public Card Plan { get; } = new Card();
+        public Card Files { get; } = new Card();
 
-        /// <summary>The round buttons down the left edge under the bar.</summary>
+        /// <summary>The bar beside it.</summary>
+        public Card Edits { get; } = new Card();
+
+        /// <summary>The round buttons down the left edge under it.</summary>
         public List<Tool> Rounds { get; } = new List<Tool>();
 
-        /// <summary>The card at the top right, beside the zoom.</summary>
-        public Card Types { get; } = new Card();
+        /// <summary>The bar of buttons at the top right, beside the zoom.</summary>
+        public Card Plan { get; } = new Card();
 
         /// <summary>The card at the bottom right, beside the zoom; it folds to its first row (<see cref="Open"/>).</summary>
         public Card Map { get; } = new Card();
@@ -202,8 +217,8 @@ namespace MissionPlanner.Controls
         /// <summary>How much of the map's right the zoom and the cards beside it take, with the space beside them.</summary>
         public const int ColumnSpace = ZoomSpace + Margin + ColumnWidth;
 
-        /// <summary>Where the bar in the top-left corner was last drawn.</summary>
-        public Rectangle PlanBounds => Plan.Bounds;
+        /// <summary>Where the bars in the top-left corner were last drawn.</summary>
+        public Rectangle FilesBounds => Edits.Bounds.IsEmpty ? Files.Bounds : Rectangle.Union(Files.Bounds, Edits.Bounds);
 
         /// <summary>
         /// The map between the bars at the top, the zoom and <paramref name="bottom"/>, and what the cards cover of it, as
@@ -212,7 +227,7 @@ namespace MissionPlanner.Controls
         public Rectangle ClearArea(int bottom, out List<Rectangle> covered)
         {
             int right = _map.ClientSize.Width - ZoomSpace - Margin;
-            int top = Math.Max(Plan.Bounds.Bottom, Types.Bounds.Bottom) + Margin;
+            int top = Math.Max(FilesBounds.Bottom, Plan.Bounds.Bottom) + Margin;
             covered = Rounds.Select(a => a.Bounds).ToList();
             // the pointer's too while it isn't on the map, as it soon is
             covered.AddRange(StackReadings(bottom - Margin));
@@ -222,7 +237,7 @@ namespace MissionPlanner.Controls
             return Rectangle.FromLTRB(Margin, top, Math.Max(Margin, right), Math.Max(top, bottom - Margin));
         }
 
-        private IEnumerable<Card> Cards => new[] {Plan, Types, Map};
+        private IEnumerable<Card> Cards => new[] {Files, Edits, Plan, Map};
 
         private IEnumerable<Tool> AllTools => Cards.SelectMany(a => a.Tools).Concat(Rounds);
 
@@ -278,10 +293,18 @@ namespace MissionPlanner.Controls
                 case Look.Value:
                     return 36;
                 case Look.AppButton:
+                // level with them in the bar beside it
+                case Look.Icon:
                     return AppButtonHeight;
                 default:
                     return 26;
             }
+        }
+
+        // what is beside the app's buttons is as high as they are
+        private static int HeightOf(Row row)
+        {
+            return row.Tools.Any(a => a.Look == Look.AppButton) ? AppButtonHeight : row.Tools.Max(a => HeightOf(a));
         }
 
         private static float WidthOf(Graphics g, Tool tool)
@@ -290,8 +313,13 @@ namespace MissionPlanner.Controls
             {
                 case Look.Fold:
                     return FoldWidth;
+                case Look.Icon:
+                    return IconWidth;
                 case Look.AppButton:
                     return Math.Max(AppButtonWidth, Measure(g, tool.Label, tool.Button.Font) + 18);
+                case Look.Choice:
+                    // the chevron's room too
+                    return Math.Max(tool.LeastWidth, Measure(g, tool.Label, MapButton.TextFont) + 34);
                 default:
                     return Measure(g, tool.Label, MapButton.TextFont) + 14;
             }
@@ -305,12 +333,20 @@ namespace MissionPlanner.Controls
             foreach (var card in Cards)
                 card.Bounds = Rectangle.Empty;
 
-            // the bar as wide as its buttons
-            var buttons = Plan.Rows.FirstOrDefault()?.Tools ?? new Tool[0];
-            int wide = (int) Math.Ceiling(buttons.Sum(a => WidthOf(g, a)) + CardGap * (buttons.Length - 1)) + CardPadding * 2;
-            Place(g, Plan, Margin, Margin, wide, true);
+            // the bars as wide as their buttons, level, or under each other on a map too narrow for them
+            int end = Zoom.Bounds.Left - Margin;
+            Place(g, Files, Margin, Margin, BarWidth(g, Files), true);
+            int wide = BarWidth(g, Edits), beside = Files.Bounds.Right + Margin;
+            bool level = beside + wide <= end;
+            Place(g, Edits, level ? beside : Margin, level ? Margin : Files.Bounds.Bottom + Margin, wide, true);
 
-            int y = Plan.Bounds.Bottom + Margin;
+            wide = BarWidth(g, Plan);
+            beside = Math.Max(Margin, end - wide);
+            var bars = new[] {Files, Edits};
+            int down = bars.Where(a => a.Bounds.Right + Margin > beside).Select(a => a.Bounds.Bottom).DefaultIfEmpty(0).Max();
+            Place(g, Plan, beside, down + Margin, wide, true);
+
+            int y = bars.Concat(new[] {Plan}).Where(a => a.Bounds.Left < Margin * 2 + RoundSize).Max(a => a.Bounds.Bottom) + Margin;
             foreach (var tool in Rounds)
             {
                 // those there is room for
@@ -324,18 +360,21 @@ namespace MissionPlanner.Controls
             if (left < Margin)
                 return;
 
-            // level with the bar, or under it on a map too narrow for both
-            Place(g, Types, left, left < Plan.Bounds.Right + Margin ? Plan.Bounds.Bottom + Margin : Margin, ColumnWidth, true);
-
             // folded where there isn't the height for it
             foreach (bool open in new[] {Open, false})
             {
                 int top = bottom - Height(Map, open);
-                if (top < Types.Bounds.Bottom + Margin)
+                if (top < Plan.Bounds.Bottom + Margin)
                     continue;
                 Place(g, Map, left, top, ColumnWidth, open);
                 break;
             }
+        }
+
+        private static int BarWidth(Graphics g, Card bar)
+        {
+            var buttons = bar.Rows.FirstOrDefault()?.Tools ?? new Tool[0];
+            return (int) Math.Ceiling(buttons.Sum(a => WidthOf(g, a)) + CardGap * (buttons.Length - 1)) + CardPadding * 2;
         }
 
         // the rows there are to show, and the space over each
@@ -344,7 +383,7 @@ namespace MissionPlanner.Controls
             bool first = true;
             foreach (var row in open ? card.Rows : card.Rows.Take(1))
             {
-                yield return (row, first ? 0 : row.Divider ? DividerSpace : CardGap, row.Tools.Max(a => HeightOf(a)));
+                yield return (row, first ? 0 : row.Divider ? DividerSpace : CardGap, HeightOf(row));
                 first = false;
             }
         }
@@ -427,7 +466,7 @@ namespace MissionPlanner.Controls
             int right = (Map.Bounds.IsEmpty ? Zoom.Bounds : Map.Bounds).Left - Margin;
             Rectangle Fit(Rectangle at, object rows)
             {
-                return rows == null || at.Right > right || at.Top < Plan.Bounds.Bottom + Margin ? Rectangle.Empty : at;
+                return rows == null || at.Right > right || at.Top < FilesBounds.Bottom + Margin ? Rectangle.Empty : at;
             }
 
             Mission.Bounds = Fit(places[0], mission);
@@ -554,6 +593,15 @@ namespace MissionPlanner.Controls
                 return;
             }
 
+            if (tool.Look == Look.Icon)
+            {
+                bool live = tool.IsEnabled;
+                FillChip(g, r, live && hover ? Color.FromArgb(tool == _pressed ? 150 : 80, MapButton.Accent) : Chip);
+                tool.Icon(g, r.X + r.Width / 2f, r.Y + r.Height / 2f,
+                    !live ? Color.FromArgb(70, MapButton.Text) : hover ? Color.White : MapButton.Text);
+                return;
+            }
+
             // pressed is as under the pointer, only stronger
             FillChip(g, r, on ? Color.FromArgb(hover ? 255 : 225, MapButton.Accent)
                 : hover ? Color.FromArgb(tool == _pressed ? 150 : 80, MapButton.Accent) : Chip);
@@ -635,7 +683,7 @@ namespace MissionPlanner.Controls
 
         public bool IsClickable(Point location)
         {
-            return OnPosition(location) || ToolAt(location) != null;
+            return OnPosition(location) || ToolAt(location)?.IsEnabled == true;
         }
 
         public void OnMouseMove(MouseEventArgs e)
@@ -665,7 +713,7 @@ namespace MissionPlanner.Controls
             {
                 PositionClicked?.Invoke(this, EventArgs.Empty);
             }
-            else if (pressed != null && ToolAt(e.Location) == pressed)
+            else if (pressed != null && pressed.IsEnabled && ToolAt(e.Location) == pressed)
             {
                 // what it opens takes the pointer without the map hearing of it
                 SetHover(null, false, false);

@@ -70,19 +70,27 @@ namespace MissionPlanner.GCSViews
         {
             tableBar = new ToolBarRow {Dock = DockStyle.Top, Name = "tableBar"};
             panelWaypoints.SuspendLayout();
-            foreach (var label in new[] {LBL_WPRad, label5, LBL_defalutalt, label17})
-                label.Visible = false;
+            // the last three are on the map: how Read and Write go, and two of its buttons
+            foreach (var control in new Control[]
+                     {
+                         LBL_WPRad, label5, LBL_defalutalt, label17, chk_usemavftp, findLoc, BUT_offlinemaps
+                     })
+                control.Visible = false;
 
             altModeField = FieldBox.Of(Frame.HeaderText, CMB_altmode);
             tableBar.AddSettings(
+                // what the table has, by the box's names for them, which are in the types' order
+                new SegmentBox(cmb_missiontype, new[] {"cmb_missiontype.Items", "cmb_missiontype.Items1", "cmb_missiontype.Items2"}
+                    .Select(a => rm.GetString(a)).ToArray()),
                 FieldBox.Of(LBL_WPRad.Text, TXT_WPRad), FieldBox.Of(label5.Text, TXT_loiterrad),
                 FieldBox.Of(LBL_defalutalt.Text, TXT_DefaultAlt), altModeField,
                 FieldBox.Of(label17.Text, TXT_altwarn),
-                ToolBarRow.Tick(CHK_verifyheight), ToolBarRow.Tick(CHK_splinedefault), ToolBarRow.Tick(chk_usemavftp));
+                ToolBarRow.Tick(CHK_verifyheight), ToolBarRow.Tick(CHK_splinedefault));
 
             // the one used most in the accent, the rest of less weight, and the one that empties the plan in red
             ((SecondaryButton) BUT_clear_all).Danger = true;
-            tableBar.AddButtons(BUT_Add, BUT_verifyheight, findLoc, BUT_offlinemaps, BUT_clear_all);
+            // the first is only there with rows ticked, without moving the others
+            tableBar.AddButtons(BUT_verifyheight, BUT_Add, BUT_clear_all);
 
             panelWaypoints.Controls.Add(tableBar);
             Commands.Dock = DockStyle.Fill;
