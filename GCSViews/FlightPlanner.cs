@@ -6617,6 +6617,10 @@ namespace MissionPlanner.GCSViews
             if (float.TryParse(heading, out ans))
             {
                 MainMap.Bearing = ans;
+#if !LIB
+                // its handle points where the landing does on the screen
+                DrawAutolands();
+#endif
             }
         }
 

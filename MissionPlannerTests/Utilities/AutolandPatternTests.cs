@@ -303,6 +303,11 @@ namespace MissionPlanner.Utilities.Tests
             Assert.AreEqual(Heading, moved.HeadingDeg, 1e-9);
 
             // dragging the base end round to due south of LAND lands heading north
+            // the handle past the box is where it lands towards, the base leg's end where it comes from
+            var ahead = AutolandPattern.Drag(layout, AutolandHandle.Turn, Land.newpos(250, 120), out land);
+            Assert.AreEqual(250, ahead.HeadingDeg, 0.1);
+            Assert.AreEqual(Land.Lat, land.Lat);
+
             var turned = AutolandPattern.Drag(layout, AutolandHandle.Rotate, Land.newpos(180, 400), out land);
             Assert.AreEqual(0, Math.Min(turned.HeadingDeg, 360 - turned.HeadingDeg), 0.01);
             Assert.AreEqual(Land.Lat, land.Lat);

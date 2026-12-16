@@ -596,6 +596,8 @@ namespace MissionPlanner.GCSViews
                     {ToolTipText = "Drag to turn the landing heading", ToolTipMode = MarkerTooltipMode.OnMouseOver});
                 autolandOverlay.Markers.Add(new GMapMarkerAutolandHandle(layout.Land, a.Key, AutolandHandle.Move)
                     {ToolTipText = "Drag to move the landing", ToolTipMode = MarkerTooltipMode.OnMouseOver});
+                autolandOverlay.Markers.Add(new GMapMarkerAutolandTurn(layout.BoxEnd, a.Key, AutolandDirection(layout),
+                    layout.Params.HeadingDeg, autolandDrag?.Handle == AutolandHandle.Turn));
             }
 
             // above the mission, so the handles win over the waypoints they sit on
@@ -606,6 +608,15 @@ namespace MissionPlanner.GCSViews
             }
             autolandOverlay.ForceUpdate();
             MainMap.Invalidate();
+        }
+
+        // the landing's direction on the screen, which a turned map turns: from a point far enough off for the pixels
+        private PointF AutolandDirection(AutolandLayout layout)
+        {
+            var from = MainMap.FromLatLngToLocal(layout.Land);
+            var to = MainMap.FromLatLngToLocal(layout.Land.newpos(layout.Params.HeadingDeg, 20000));
+            double x = to.X - from.X, y = to.Y - from.Y, length = Math.Sqrt(x * x + y * y);
+            return length < 1 ? new PointF(0, -1) : new PointF((float) (x / length), (float) (y / length));
         }
 
         private void AutolandMarkerEnter(GMapMarker item)
@@ -677,6 +688,12 @@ namespace MissionPlanner.GCSViews
                     new PointLatLngAlt(point.Lat, point.Lng, 0), out var land);
                 autolandDrag.Preview = AutolandPattern.Generate(land, p);
                 DrawAutolands();
+                // the panel goes with it
+                if (autolandDrag.Start == autolandSelected)
+                {
+                    AutolandLoiterRadius(out _, out var source);
+                    autolandPanel.ShowLayout(autolandDrag.Preview, source);
+                }
             }
 
             return true;

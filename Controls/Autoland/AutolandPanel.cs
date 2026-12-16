@@ -11,8 +11,8 @@ namespace MissionPlanner.Controls.Autoland
     /// The inputs of the selected fixed wing autoland sequence, over the PLAN map. A change is handed on a moment
     /// after the last arrow click or wheel turn, or when typing is committed, so the sequence follows the panel.
     ///
-    /// It shows only the obstacle height (which sets the base leg's height, and with it the hold altitude) until
-    /// Advanced mode is ticked, which shows every input. The tick is kept in the settings.
+    /// It shows only the obstacle height (which sets the base leg's height, and with it the hold altitude) and the landing
+    /// heading until Advanced mode is ticked, which shows every input. The tick is kept in the settings.
     /// </summary>
     public class AutolandPanel : UserControl
     {
@@ -98,6 +98,17 @@ namespace MissionPlanner.Controls.Autoland
             obstacle = AddRow(layout, "Obstacle height", 0, 10000, 0, out altUnitObstacle, "m", false);
             obstacle.Increment = 5;
 
+            // round past north either way
+            heading = AddRow(layout, "Landing heading", -1, 360, 1, out _, "deg", false);
+            heading.Increment = 1;
+            heading.ValueChanged += (s, e) =>
+            {
+                if (heading.Value >= 360)
+                    heading.Value -= 360;
+                else if (heading.Value < 0)
+                    heading.Value += 360;
+            };
+
             advanced = new CheckBox
             {
                 Text = "Advanced mode", AutoSize = true, Checked = Advanced, Margin = new Padding(3, 4, 3, 2)
@@ -110,7 +121,6 @@ namespace MissionPlanner.Controls.Autoland
             layout.Controls.Add(advanced, 0, layout.RowCount++);
             layout.SetColumnSpan(advanced, 3);
 
-            heading = AddRow(layout, "Landing heading", 0, 359.9m, 1, out _, "deg", true);
             holdAlt = AddRow(layout, "Hold altitude", 1, 10000, 0, out altUnitHold, "m", true);
             preAngle = AddRow(layout, "Pre-approach angle", (decimal) AutolandPattern.MinAngleDeg,
                 (decimal) AutolandPattern.MaxAngleDeg, 1, out _, "deg", true);
@@ -121,7 +131,6 @@ namespace MissionPlanner.Controls.Autoland
             boxLength = AddRow(layout, "Box length", 1, 100000, 0, out distUnitLength, "m", true);
             boxWidth = AddRow(layout, "Box width", 1, 100000, 0, out distUnitWidth, "m", true);
 
-            heading.Increment = 1;
             preAngle.Increment = 0.5m;
             finalAngle.Increment = 0.5m;
             loiterTime.Increment = 5;

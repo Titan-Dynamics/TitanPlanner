@@ -68,6 +68,9 @@ namespace MissionPlanner.Utilities
         /// <summary>The end of the base leg on the extended centerline: turns the sequence about LAND.</summary>
         Rotate,
 
+        /// <summary>Past the landing box's far end: turns the sequence about LAND, to land towards it.</summary>
+        Turn,
+
         /// <summary>A corner of the landing box: sets its length and width.</summary>
         Corner,
 
@@ -145,6 +148,10 @@ namespace MissionPlanner.Utilities
 
         /// <summary>The landing box: near left, near right, far right, far left (near is the approach end).</summary>
         public PointLatLngAlt[] BoxCorners = new PointLatLngAlt[4];
+
+        /// <summary>The middle of the landing box's far end.</summary>
+        public PointLatLngAlt BoxEnd =>
+            AutolandPattern.FromLocal(Land, Params.HeadingDeg, Params.BoxLengthM / 2, 0, Land.Alt);
 
         /// <summary>Why an input was changed to make the sequence, for the panel.</summary>
         public List<string> Warnings = new List<string>();
@@ -644,6 +651,12 @@ namespace MissionPlanner.Utilities
                     ToLocal(layout.Land, 0, to, out var north, out var east);
                     if (north * north + east * east > 1)
                         p.HeadingDeg = Wrap360(Math.Atan2(-east, -north) * MathHelper.rad2deg);
+                    break;
+                case AutolandHandle.Turn:
+                    // this one is past LAND
+                    ToLocal(layout.Land, 0, to, out var ahead, out var aside);
+                    if (ahead * ahead + aside * aside > 1)
+                        p.HeadingDeg = Wrap360(Math.Atan2(aside, ahead) * MathHelper.rad2deg);
                     break;
                 case AutolandHandle.Corner:
                     p.BoxLengthM = Math.Max(MinBoxLengthM, Math.Abs(along) * 2);
