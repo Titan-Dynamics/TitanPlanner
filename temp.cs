@@ -958,9 +958,7 @@ namespace MissionPlanner
 
         private void butlogindex_Click(object sender, EventArgs e)
         {
-            var form = new LogIndex();
-
-            form.Show();
+            LogIndex.ShowWindow();
         }
 
         private void but_structtest_Click(object sender, EventArgs e)

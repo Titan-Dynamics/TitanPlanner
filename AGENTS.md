@@ -350,6 +350,20 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   lists are a `LogGrid`, a `DataGridView` that paints itself, as the theme pass styles only the plain type and the main
   window themes a form again as it activates. The index and the download's status line (`Utilities/LogDownloadText`)
   have tests in `MissionPlannerTests/Utilities/`.
+- **Log Index.** `Log/LogIndex` reads a folder's logs on pool threads (`Utilities/LogSummary`, straight from the file:
+  a `MAVLinkInterface` playing each back waits on the pool from the pool, and stalls with one per processor). The
+  totals (`Utilities/FlightTotals`: time in the air, distance, farthest from home) are counted step for step as the
+  UAV Log Viewer counts them (Titan-Dynamics/UAVLogViewer, `src/shared/lib/flightStats.js`, from what its extractors
+  give it), so both say the same for a log: change one with the other. Tested in
+  `MissionPlannerTests/Utilities/FlightTotalsTests.cs`, with the viewer's own cases. Each scan is a `ScanRun`; a
+  canceled one is over at once, its readers stopping by themselves. The logs are shown in `Log/LogIndexList`, which
+  draws itself (a DataGridView scrolls by whole rows, and decoded each picture as its row came up). It scrolls by the
+  pixel: `ScrollWindowEx` moves what is drawn and only the strip come into view is painted, so whatever else changes
+  has to be invalidated, and rows are drawn at `_drawnAt`, not `_offset`. `LogIndexPictures` reads the pictures on
+  pool threads for the rows on screen and a screen each way. The pictures are `LogMap`'s (`<log>.jpg` beside each log,
+  made once, at startup or by a scan): square, and one that is a long strip is taken as made before that and made
+  again. Wrapping the folder and the texts are `Utilities/LogIndexText`, tested in
+  `MissionPlannerTests/Utilities/LogIndexTextTests.cs`.
 - **Progress windows.** `Controls/ProgressWindow` is the look `ParamLoadDialogue`, `DownloadDialog` and `Loading`
   share. `Loading` is one window for work without its own: `ShowLoading` or `ShowProgress` (a count, and a `cancel`
   for its X) from any thread, then `Close`. Closed by the user it stays away until that `Close`, so always end the

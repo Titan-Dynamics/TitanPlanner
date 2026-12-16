@@ -3948,6 +3948,9 @@ namespace MissionPlanner.GCSViews
                 },
                 new[]
                 {
+                    new LogAction("Log Index",
+                        "List the logs of a folder with each one's flight on the map, how long and how far it went",
+                        LogIndex.ShowWindow),
                     new LogAction("Review Log [Legacy]", "Open a log in the planner's own log browser",
                         ReviewLogLegacy),
                     new LogAction(but_dflogtokml.Text, "Make KML and GPX files of the flights in .bin or .log logs",

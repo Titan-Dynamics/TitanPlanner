@@ -1,32 +1,188 @@
 ﻿using log4net;
 using MissionPlanner.Controls;
+using MissionPlanner.Controls.Logs;
 using MissionPlanner.Utilities;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
-using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace MissionPlanner.Log
 {
+    /// <summary>
+    /// The logs of a folder and those in it (the Logs tab's Tools, or Ctrl+F): each one's flight on the map, when it was,
+    /// how long and how far it went, and a way to view it. They are read when a folder is chosen; a folder read again adds
+    /// only its new ones.
+    /// </summary>
     public partial class LogIndex : Form
     {
         private static readonly ILog log =
             LogManager.GetLogger(System.Reflection.MethodBase.GetCurrentMethod().DeclaringType);
 
+        private readonly Font _font = new Font("Segoe UI", 9F);
+        private static LogIndex _open;
+
+        private readonly MyButton _defaultFolder, _chooseFolder;
+        private readonly SecondaryButton _delete;
+        private readonly Label _summary;
+        private readonly LogIndexList _list;
+
+        /// <summary>Opens the Log Index, or brings it forward if it is open.</summary>
+        public static void ShowWindow()
+        {
+            if (_open == null || _open.IsDisposed)
+            {
+                _open = new LogIndex();
+                _open.Show();
+                return;
+            }
+
+            if (_open.WindowState == FormWindowState.Minimized)
+                _open.WindowState = FormWindowState.Normal;
+            _open.Activate();
+        }
+
         public LogIndex()
         {
-            InitializeComponent();
+            Text = "Log Index";
+            AutoScaleMode = AutoScaleMode.None;
+            Font = _font;
+            var screen = Screen.FromPoint(MousePosition).WorkingArea;
+            ClientSize = new Size(Math.Min(1500, screen.Width - 60), Math.Min(860, screen.Height - 80));
+            MinimumSize = new Size(720, 360);
+            StartPosition = FormStartPosition.CenterScreen;
+
+            _defaultFolder = LogStyle.Button<MyButton>("Default Folder", _font);
+            _chooseFolder = LogStyle.Button<MyButton>("Choose Folder...", _font);
+            _delete = LogStyle.Button<SecondaryButton>("Delete Selected", _font);
+            _delete.Danger = true;
+            _defaultFolder.Margin = _chooseFolder.Margin = new Padding(0, 0, 8, 0);
+            _delete.Margin = new Padding(0);
+            _delete.Enabled = false;
+            _defaultFolder.Click += (s, e) => Scan(Settings.Instance.LogDir);
+            _chooseFolder.Click += (s, e) => ChooseFolder();
+            _delete.Click += (s, e) => DeleteSelected();
+            _summary = new Label {AutoSize = true, Anchor = AnchorStyles.Left, Margin = new Padding(8, 0, 0, 0)};
+
+            _list = new LogIndexList
+            {
+                Dock = DockStyle.Fill,
+                EmptyText = "Choose a folder to list the logs in it and in the folders under it."
+            };
+            _list.SelectionChanged += (s, e) => ShowSummary();
+            _list.ViewPressed += View;
+            _list.DeletePressed += (s, e) => DeleteSelected();
+
+            var tools = LogStyle.Row(new Control[] {_defaultFolder, _chooseFolder, _summary}, new Control[] {_delete});
+            tools.Dock = DockStyle.Top;
+            tools.Padding = new Padding(12, 10, 12, 10);
+
+            // the list first, as the last one docked has its side of the window first
+            Controls.Add(_list);
+            Controls.Add(tools);
+            ThemeManager.ApplyThemeTo(this);
         }
 
-        private void LogIndex_Load(object sender, EventArgs e)
+        protected override void Dispose(bool disposing)
         {
+            base.Dispose(disposing);
+            // the window's own font, so after the window
+            if (disposing)
+                _font.Dispose();
         }
 
-        private List<string> GetFiles(string path, string pattern)
+        // a folder being read: how many of its logs are, and what stops it. Each has its own, as the readers of one that
+        // was stopped can still be ending while the next one is on
+        private sealed class ScanRun
+        {
+            public string Folder;
+            public int Total;
+            public int Done;
+            public Action Cancel;
+            public readonly CancellationTokenSource Stop = new CancellationTokenSource();
+        }
+
+        // the last one
+        private ScanRun _scan;
+
+        private void Scan(string directory)
+        {
+            if (!Directory.Exists(directory))
+            {
+                CustomMessageBox.Show("There is no folder " + directory, Strings.ERROR);
+                return;
+            }
+
+            var scan = _scan = new ScanRun {Folder = directory};
+            scan.Cancel = () => CancelScan(scan);
+            _chooseFolder.Enabled = _defaultFolder.Enabled = false;
+            Loading.ShowProgress("Looking for logs", directory, owner: this, cancel: scan.Cancel);
+            ThreadPool.QueueUserWorkItem(o => Run(scan));
+        }
+
+        // the loading window closed: those read so far are listed, and another scan reads the rest
+        private void CancelScan(ScanRun scan)
+        {
+            scan.Stop.Cancel();
+            // once the window has gone
+            BeginInvoke((Action)(() => Ended(scan)));
+        }
+
+        // without waiting for the readers of one that was canceled, which stop by themselves
+        private void Ended(ScanRun scan)
+        {
+            if (IsDisposed || scan != _scan)
+                return;
+
+            ShowRead();
+            _chooseFolder.Enabled = _defaultFolder.Enabled = true;
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            base.OnFormClosed(e);
+            _scan?.Stop.Cancel();
+        }
+
+        private void Run(ScanRun scan)
+        {
+            try
+            {
+                var files = NewLogs(scan);
+                scan.Total = files.Count;
+                // no more at a time than there are processors, which while waiting for map tiles it would go over
+                Parallel.ForEach(files, new ParallelOptions {MaxDegreeOfParallelism = Environment.ProcessorCount},
+                    file => ProcessFile(scan, file));
+            }
+            catch (Exception ex)
+            {
+                // what was read, if anything; not the planner's end
+                log.Error("Can't look through " + scan.Folder, ex);
+            }
+
+            // the window over a canceled one has gone, and can be back for the next
+            if (!scan.Stop.IsCancellationRequested)
+            {
+                LogStyle.Post(this, () => Ended(scan));
+                Loading.Close();
+            }
+        }
+
+        // the folder's logs but those read by an earlier scan, which are in the list already
+        private List<string> NewLogs(ScanRun scan)
+        {
+            HashSet<string> read;
+            lock (logs)
+                read = new HashSet<string>(logs.Select(l => l.fullname), StringComparer.OrdinalIgnoreCase);
+            return new[] {"*.tlog", "*.bin", "*.log"}.SelectMany(a => GetFiles(scan, scan.Folder, a))
+                .Where(f => !read.Contains(f)).ToList();
+        }
+
+        private static List<string> GetFiles(ScanRun scan, string path, string pattern)
         {
             var files = new List<string>();
             var directories = new string[] { };
@@ -36,256 +192,128 @@ namespace MissionPlanner.Log
                 files.AddRange(Directory.GetFiles(path, pattern, SearchOption.TopDirectoryOnly));
                 directories = Directory.GetDirectories(path);
             }
-            catch (UnauthorizedAccessException) { }
+            catch (Exception ex) when (ex is UnauthorizedAccessException || ex is IOException) { }
 
             foreach (var directory in directories)
-                try
-                {
-                    files.AddRange(GetFiles(directory, pattern));
-                }
-                catch (UnauthorizedAccessException) { }
+            {
+                if (scan.Stop.IsCancellationRequested)
+                    break;
+
+                files.AddRange(GetFiles(scan, directory, pattern));
+            }
 
             return files;
         }
 
-        List<string> files = new List<string>();
-
-        void createFileList(object directory)
+        // the logs read that aren't in the list yet
+        private void ShowRead()
         {
-            Loading.ShowLoading("Scanning for files", this);
+            if (IsDisposed)
+                return;
 
-            var files1 = GetFiles(directory.ToString(), "*.tlog");
-            var files2 = GetFiles(directory.ToString(), "*.bin");
-            var files3 = GetFiles(directory.ToString(), "*.log");
-
-            lock (files)
-            {
-                files.Clear();
-
-                files.AddRange(files1);
-                files.AddRange(files2);
-                files.AddRange(files3);
-            }
+            List<loginfo> toshow;
+            lock (logs)
+                toshow = logs.Where(l => !shown.Contains(l)).ToList();
+            shown.UnionWith(toshow);
+            _list.Add(toshow);
+            if (_list.Logs.Count == 0)
+                _list.EmptyText = "There are no logs in " + _scan.Folder;
         }
 
-        private void queueRunner(object nothing)
+        private void ProcessFile(ScanRun scan, string file)
         {
-            a = 0;
-            lock (files)
-                // Parallel.ForEach does not wait for an async lambda, so the list used to be filled before the
-                // tlogs were read
-                Parallel.ForEach(files, file => ProcessFile(file).GetAwaiter().GetResult());
+            if (scan.Stop.IsCancellationRequested || !File.Exists(file))
+                return;
 
-            Loading.ShowLoading("Populating Data", this);
+            var name = file.StartsWith(scan.Folder, StringComparison.OrdinalIgnoreCase)
+                ? file.Substring(scan.Folder.Length).TrimStart('\\', '/')
+                : file;
+            Loading.ShowProgress("Reading logs", name, scan.Done, scan.Total, "Logs", this, scan.Cancel);
 
-            this.BeginInvokeIfRequired(a =>
-            {
-                List<loginfo> toshow;
-                lock (logs)
-                    toshow = logs.Where(l => !shown.Contains(l)).ToList();
-                foreach (var info in toshow)
-                {
-                    shown.Add(info);
-                    AddRow(info);
-                }
-            });
-
-            Loading.Close();
-        }
-
-        private async Task ProcessFile(string file)
-        {
-            if (File.Exists(file))
-                await processbg(file).ConfigureAwait(false);
-        }
-
-        List<loginfo> logs = new List<loginfo>();
-        // the logs already in the grid: a second scan adds only the new ones
-        HashSet<loginfo> shown = new HashSet<loginfo>();
-        int a = 0;
-        async Task processbg(string file)
-        {
-            a++;
-            Loading.ShowLoading(a + "/" + files.Count + " " + file, this);
-
-            if (!File.Exists(file + ".jpg"))
-            {
-                LogMap.MapLogs(new string[] { file });
-            }
-
-            var loginfo = new loginfo();
-
-            loginfo.fullname = file;
-
+            loginfo info = null;
             try
             {
-                // file not found exception even though it passes the exists check above.
-                loginfo.Size = new FileInfo(file).Length;
+                info = Read(file, scan.Stop.Token);
             }
-            catch
+            catch (Exception ex)
             {
-
-            }
-
-            if (File.Exists(file + ".jpg"))
-            {
-                loginfo.imgfile = file + ".jpg";
-            }
-
-            if (file.ToLower().EndsWith(".tlog"))
-            {
-                using (MAVLinkInterface mine = new MAVLinkInterface())
-                {
-                    try
-                    {
-                        mine.logplaybackfile =
-                            new BinaryReader(new BufferedStream(
-                                File.Open(file, FileMode.Open, FileAccess.Read, FileShare.Read), 1024 * 1024 * 5));
-                    }
-                    catch (Exception ex)
-                    {
-                        log.Debug(ex.ToString());
-                        CustomMessageBox.Show("Log Can not be opened. Are you still connected?");
-                        return;
-                    }
-                    mine.logreadmode = true;
-                    mine.speechenabled = false;
-
-                    // file is to small
-                    if (mine.logplaybackfile.BaseStream.Length < 1024 * 4)
-                        return;
-
-                    mine.getHeartBeat();
-
-                    loginfo.Date = mine.lastlogread;
-                    loginfo.Aircraft = mine.sysidcurrent;
-
-                    loginfo.Frame = mine.MAV.aptype.ToString();
-
-                    var start = mine.lastlogread;
-
-                    try
-                    {
-                        mine.logplaybackfile.BaseStream.Seek(0, SeekOrigin.Begin);
-                    }
-                    catch
-                    {
-                    }
-
-                    var end = mine.lastlogread;
-
-                    var length = mine.logplaybackfile.BaseStream.Length;
-
-                    var a = 0;
-                    var gpssec = 0;
-                    var updates = 0;
-
-                    // abandon last 100 bytes
-                    while (mine.logplaybackfile.BaseStream.Position < (length - 100))
-                    {
-                        var packet = await mine.readPacketAsync().ConfigureAwait(false);
-
-                        // gcs
-                        if (packet.sysid == 255)
-                            continue;
-
-                        if (packet.msgid == (uint)MAVLink.MAVLINK_MSG_ID.CAMERA_FEEDBACK)
-                            loginfo.CamMSG++;
-
-                        if (a % 200 == 0 || mine.MAV.cs.gpstime.Second != gpssec)
-                        {
-                            updates++;
-                            gpssec = mine.MAV.cs.gpstime.Second;
-                            mine.MAV.cs.UpdateCurrentSettings(null, true, mine);
-                        }
-
-                        a++;
-
-                        if (mine.lastlogread > end)
-                            end = mine.lastlogread;
-                    }
-
-                    log.Info("Finished reading " + file + " with " + a + " packets and " + updates + " updates");
-
-                    loginfo.Home = mine.MAV.cs.Location;
-
-                    loginfo.TimeInAir = mine.MAV.cs.timeInAir;
-
-                    loginfo.DistTraveled = mine.MAV.cs.distTraveled;
-
-                    loginfo.Duration = (end - start).ToString();
-                }
-            }
-            else if (file.EndsWith(".bin", StringComparison.OrdinalIgnoreCase) || file.EndsWith(".log", StringComparison.OrdinalIgnoreCase))
-            {
-                using (DFLogBuffer colbuf = new DFLogBuffer(file))
-                {
-                    PointLatLngAlt lastpos = null;
-                    DateTime start = DateTime.MinValue;
-                    DateTime end = DateTime.MinValue;
-                    DateTime tia = DateTime.MinValue;
-                    // set time in air/home/distancetraveled
-                    foreach (var dfItem in colbuf.GetEnumeratorType("GPS"))
-                    {
-                        if (dfItem["Status"] != null)
-                        {
-                            var status = int.Parse(dfItem["Status"]);
-                            if (status >= 3)
-                            {
-                                var pos = new PointLatLngAlt(
-                                    double.Parse(dfItem["Lat"], CultureInfo.InvariantCulture),
-                                    double.Parse(dfItem["Lng"], CultureInfo.InvariantCulture),
-                                    double.Parse(dfItem["Alt"], CultureInfo.InvariantCulture));
-
-                                if (lastpos == null)
-                                    lastpos = pos;
-
-                                if (start == DateTime.MinValue)
-                                {
-                                    loginfo.Date = dfItem.time;
-                                    start = dfItem.time;
-                                }
-
-                                end = dfItem.time;
-
-                                // set home
-                                if (loginfo.Home == null)
-                                    loginfo.Home = pos;
-
-                                if (dfItem.time > tia.AddSeconds(1))
-                                {
-                                    // add distance
-                                    loginfo.DistTraveled += (float)lastpos.GetDistance(pos);
-                                    lastpos = pos;
-
-                                    // ground speed  > 0.2 or  alt > homelat+2
-                                    if (double.Parse(dfItem["Spd"], CultureInfo.InvariantCulture) > 0.2 ||
-                                        pos.Alt > (loginfo.Home.Alt + 2))
-                                    {
-                                        loginfo.TimeInAir++;
-                                    }
-                                    tia = dfItem.time;
-                                }
-                            }
-                        }
-                    }
-
-                    loginfo.Duration = (end - start).ToString();
-
-                    loginfo.CamMSG = colbuf.GetEnumeratorType("CAM").Count();
-
-                    loginfo.Aircraft = 0;//colbuf.dflog.param[""];
-
-                    loginfo.Frame = "DFLog Unknown";//mine.MAV.aptype.ToString();
-                }
+                // a damaged log is listed as one, and doesn't end the scan (and the planner with it)
+                log.Error("Can't read " + file, ex);
+                info = new loginfo {fullname = file, Size = SizeOf(file), Damaged = true};
             }
 
             lock (logs)
-                logs.Add(loginfo);
-            log.Info("Finished " + file);
+            {
+                // one part read isn't listed, so that another scan reads it
+                if (info != null && !scan.Stop.IsCancellationRequested)
+                    logs.Add(info);
+            }
+
+            Interlocked.Increment(ref scan.Done);
         }
 
-        static object locker = new object();
+        private readonly List<loginfo> logs = new List<loginfo>();
+        // the logs already in the list: a second scan adds only the new ones
+        private readonly HashSet<loginfo> shown = new HashSet<loginfo>();
+
+        // null for one not to be listed: stopped before its end, or too small to have a flight in it
+        private static loginfo Read(string file, CancellationToken stop)
+        {
+            // its picture, where it has none yet
+            LogMap.ProcessFile(file, stop);
+            if (stop.IsCancellationRequested)
+                return null;
+
+            var info = new loginfo {fullname = file, Size = SizeOf(file)};
+            if (File.Exists(file + ".jpg"))
+                info.imgfile = file + ".jpg";
+
+            LogSummary summary;
+            if (file.EndsWith(".tlog", StringComparison.OrdinalIgnoreCase))
+            {
+                if (info.Size < 1024 * 4)
+                    return null;
+
+                using (var stream = File.Open(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+                    summary = LogSummary.ReadTelemetry(stream, stop);
+            }
+            else
+            {
+                using (var buffer = new DFLogBuffer(file))
+                    summary = LogSummary.ReadDataflash(buffer, stop);
+            }
+
+            if (summary == null)
+            {
+                info.Damaged = true;
+                return stop.IsCancellationRequested ? null : info;
+            }
+
+            info.Date = summary.Date;
+            info.Duration = summary.Duration;
+            info.Aircraft = summary.SystemId;
+            info.Frame = summary.VehicleType;
+            info.CamMSG = summary.Photos;
+            info.TimeInAir = summary.Totals.AirTime;
+            info.DistTraveled = summary.Totals.Distance;
+            info.MostAway = summary.Totals.MostAway;
+            if (summary.Home != null)
+                info.Home = new PointLatLngAlt(summary.Home.Value.Lat, summary.Home.Value.Lng);
+            return info;
+        }
+
+        private static long SizeOf(string file)
+        {
+            try
+            {
+                return new FileInfo(file).Length;
+            }
+            catch (IOException)
+            {
+                // deleted since it was found
+                return 0;
+            }
+        }
 
         public class loginfo
         {
@@ -302,158 +330,121 @@ namespace MissionPlanner.Log
             }
 
             internal string imgfile { get; set; }
-            private Bitmap image = null;
-            public Image img { get { lock (this) { if (image == null && !String.IsNullOrEmpty(imgfile)) image = GetBitmap(imgfile); return image; } } }
-            public string Duration { get; set; }
+
+            /// <summary>The log can't be read: there is only its name and size.</summary>
+            public bool Damaged { get; set; }
+
+            /// <summary>Seconds from its start to its end.</summary>
+            public double Duration { get; set; }
+
             public DateTime Date { get; set; }
             public uint Aircraft { get; set; }
             public long Size { get; set; }
             public PointLatLngAlt Home { get; set; }
 
+            /// <summary>The vehicle's type; null for a dataflash log, which isn't read for it.</summary>
             public string Frame { get; set; }
 
-            public float TimeInAir { get; set; }
+            /// <summary>Seconds; null for a log that doesn't say, as for the two after it.</summary>
+            public double? TimeInAir { get; set; }
 
-            public float DistTraveled { get; set; }
+            /// <summary>Meters.</summary>
+            public double? DistTraveled { get; set; }
+
+            /// <summary>Meters from where it was armed, at the most.</summary>
+            public double? MostAway { get; set; }
 
             public int CamMSG { get; set; }
+        }
 
-            public loginfo()
+        private void ChooseFolder()
+        {
+            using (var dialog = new FolderBrowserDialog {SelectedPath = _scan?.Folder ?? Settings.Instance.LogDir})
             {
+                if (dialog.ShowDialog(this) == DialogResult.OK)
+                    Scan(dialog.SelectedPath);
             }
         }
 
-        private static Bitmap GetBitmap(string imgFile)
+        // as the Logs tab's View Log does
+        private void View(loginfo info)
         {
-            using (var file = File.Open(imgFile, FileMode.Open, FileAccess.Read))
+            var file = info.fullname;
+            if (!File.Exists(file))
             {
-                // a 150x150 copy, the size the grid shows: the map pictures of many logs stay small in memory
-                using (var full = new Bitmap(file))
-                    return new Bitmap(full, 150, 150);
+                CustomMessageBox.Show(file + " isn't there any more", Strings.ERROR);
+                return;
             }
+
+            // the viewer doesn't read text logs: those go to the log browser
+            if (file.EndsWith(".log", StringComparison.OrdinalIgnoreCase))
+            {
+                var browser = new LogBrowse {logfilename = file};
+                ThemeManager.ApplyThemeTo(browser);
+                browser.Show();
+                return;
+            }
+
+            LogViewerWindow.ShowLog(file);
         }
 
-        private void AddRow(loginfo info)
+        private void DeleteSelected()
         {
-            // a copy of RowTemplate has its 150 px height; Tag and values are set before the grid sees the row
-            var row = (DataGridViewRow)dataGridView1.RowTemplate.Clone();
-            row.CreateCells(dataGridView1);
-            row.Tag = info;
-            FillRow(row, info);
-            dataGridView1.Rows.Add(row);
-        }
-
-        // the cells hold the values themselves, so a click on a column header sorts by them
-        private void FillRow(DataGridViewRow row, loginfo info)
-        {
-            row.Cells[colDate.Index].Value = info.Date;
-            row.Cells[colDirectory.Index].Value = info.Directory;
-            row.Cells[colFrame.Index].Value = info.Frame;
-            row.Cells[colAircraft.Index].Value = info.Aircraft;
-            row.Cells[colDuration.Index].Value = info.Duration;
-            row.Cells[colName.Index].Value = info.Name;
-            row.Cells[colSize.Index].Value = info.Size;
-            row.Cells[colHome.Index].Value = info.Home?.ToString();
-            row.Cells[colTimeInAir.Index].Value = info.TimeInAir;
-            row.Cells[colDistTraveled.Index].Value = info.DistTraveled;
-            row.Cells[colCamMSG.Index].Value = info.CamMSG;
-        }
-
-        private void dataGridView1_CellFormatting(object sender, DataGridViewCellFormattingEventArgs e)
-        {
-            // the map picture is loaded when its row is shown, not for every log at once
-            if (e.ColumnIndex != colImage.Index || e.RowIndex < 0)
+            var selected = _list.SelectedLogs;
+            if (selected.Count == 0 ||
+                CustomMessageBox.Show("Do you really want to delete " + LogDownloadText.Count(selected.Count, "log") + "?",
+                    MessageBoxButtons: CustomMessageBox.MessageBoxButtons.YesNo) != CustomMessageBox.DialogResult.Yes)
                 return;
 
-            var info = dataGridView1.Rows[e.RowIndex].Tag as loginfo;
-            e.Value = info?.img;
-            e.FormattingApplied = true;
-        }
-
-        private void BUT_changedir_Click(object sender, EventArgs e)
-        {
-            FolderBrowserDialog fbd = new FolderBrowserDialog();
-
-            if (fbd.ShowDialog() == System.Windows.Forms.DialogResult.OK)
+            var gone = new List<loginfo>();
+            var problems = new List<string>();
+            foreach (var info in selected)
             {
-                lock (files)
-                    files.Clear();
-                createFileList(fbd.SelectedPath);
-                System.Threading.ThreadPool.QueueUserWorkItem(queueRunner);
-            }
-        }
-
-        private void btnDeleteLog_Click(object sender, EventArgs e)
-        {
-            if (CustomMessageBox.Show(string.Format("Do you really want to delete {0} logs?", dataGridView1.SelectedRows.Count), MessageBoxButtons: CustomMessageBox.MessageBoxButtons.YesNo) == CustomMessageBox.DialogResult.Yes)
-            {
-                foreach (DataGridViewRow row in dataGridView1.SelectedRows)
+                try
                 {
-                    if (!(row.Tag is LogIndex.loginfo log) || log.fullname == "--- DELETED ---")
-                        continue;
-
-                    var files = Directory.GetFiles(Path.GetDirectoryName(log.fullname), Path.GetFileName(log.fullname) + ".*").ToList();
-                    if (Path.GetExtension(log.fullname).Equals(".TLOG", StringComparison.InvariantCultureIgnoreCase))
-                        files.Add(Path.ChangeExtension(log.fullname, "rlog"));
-
-                    foreach (var file in files)
+                    // with its picture and whatever else was made of it
+                    if (Directory.Exists(info.Directory))
                     {
-                        try
-                        {
-                            if (File.Exists(file))
-                                File.Delete(file);
-                        }
-                        catch (Exception ex)
-                        {
-                            CustomMessageBox.Show(string.Format("Error has been occured when trying to delete {0}\r\n{1}", log.fullname, ex.Message));
-                        }
+                        var files = Directory.GetFiles(info.Directory, info.Name + ".*").ToList();
+                        files.Add(info.fullname);
+                        if (Path.GetExtension(info.fullname).Equals(".TLOG", StringComparison.OrdinalIgnoreCase))
+                            files.Add(Path.ChangeExtension(info.fullname, "rlog"));
+                        foreach (var file in files.Distinct())
+                            File.Delete(file);
                     }
-
-                    log.fullname = "--- DELETED ---";
-                    log.imgfile = null;
-                    log.TimeInAir = 0;
-                    log.DistTraveled = 0;
-                    log.Duration = "";
-                    FillRow(row, log);
+                }
+                catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                {
+                    log.Error("Can't delete " + info.fullname, ex);
+                    problems.Add(info.Name + ": " + ex.Message);
                 }
 
-                dataGridView1.Invalidate();
-            }
-        }
-
-        private void dataGridView1_SelectionChanged(object sender, EventArgs e)
-        {
-            btnDeleteLog.Enabled = dataGridView1.SelectedRows.Count > 0;
-
-            float timeInAir = 0;
-            float distTraveled = 0;
-            foreach (DataGridViewRow row in dataGridView1.SelectedRows)
-            {
-                if (!(row.Tag is LogIndex.loginfo log))
-                    continue;
-
-                timeInAir += log.TimeInAir;
-                distTraveled += log.DistTraveled;
-
+                if (!File.Exists(info.fullname))
+                    gone.Add(info);
             }
 
-            lbStats.Text = string.Format("Selected: {2}; TimeInAir: {0}; DistTraveled: {1}m", ToHours(timeInAir), (int)distTraveled, dataGridView1.SelectedRows.Count);
+            lock (logs)
+                logs.RemoveAll(gone.Contains);
+            shown.ExceptWith(gone);
+            _list.Remove(gone);
+
+            if (problems.Count > 0)
+                CustomMessageBox.Show("Not everything could be deleted:\n" + string.Join("\n", problems.Take(10)) +
+                                      (problems.Count > 10 ? "\nand " + (problems.Count - 10) + " more" : ""), Strings.ERROR);
         }
 
-        private static string ToHours(float seconds)
+        // the logs selected, or all of them while none is, added up
+        private void ShowSummary()
         {
-            var hours = (int)Math.Floor(seconds / 3600);
-            var minutes = (int)Math.Floor((seconds % 3600) / 60);
-            var sec = (int)(seconds % 60);
+            var selected = _list.SelectedLogs;
+            _delete.Enabled = selected.Count > 0;
 
-            return (hours < 10 ? "0" : "") + hours + ":" + minutes.ToString("D2") + ":" + sec.ToString("D2");
-        }
-
-        private void but_defaultlogdir_Click(object sender, EventArgs e)
-        {
-            createFileList(Settings.Instance.LogDir);
-
-            System.Threading.ThreadPool.QueueUserWorkItem(queueRunner);
+            var counted = selected.Count > 0 ? selected : _list.Logs;
+            _summary.Text = counted.Count == 0
+                ? ""
+                : LogDownloadText.Count(counted.Count, "log") + (selected.Count > 0 ? " selected" : "") + "  \u00b7  " +
+                  LogIndexText.Duration(counted.Sum(a => a.TimeInAir ?? 0)) + " in the air  \u00b7  " +
+                  LogIndexText.Distance(counted.Sum(a => a.DistTraveled ?? 0));
         }
     }
 }
