@@ -172,6 +172,15 @@ namespace MissionPlanner.Controls
             return new PointF(cx + radius * (float) System.Math.Cos(angle), cy + radius * (float) System.Math.Sin(angle));
         }
 
+        /// <summary>The arrow that folds a panel at the foot of a map, about a point: down while it is open, up to open it.</summary>
+        public static void DrawFoldArrow(Graphics g, float cx, float cy, bool open, bool hover)
+        {
+            float dy = open ? 2.5f : -2.5f;
+            using (var pen = new Pen(hover ? Accent : Color.FromArgb(200, 225, 230, 236), 2f)
+                   {StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round})
+                g.DrawLines(pen, new[] {new PointF(cx - 5, cy - dy), new PointF(cx, cy + dy), new PointF(cx + 5, cy - dy)});
+        }
+
         /// <summary>A rectangle with round corners, for the panels drawn over the maps.</summary>
         public static GraphicsPath RoundedRect(RectangleF r, float radius)
         {

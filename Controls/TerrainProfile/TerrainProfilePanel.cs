@@ -813,12 +813,7 @@ namespace MissionPlanner.Controls.TerrainProfile
                     TextDim, Color.Empty, x, middle, right);
             }
 
-            // the chevron: down folds the panel, up opens it
-            var chevron = _toggleHover ? accent : Color.FromArgb(200, 225, 230, 236);
-            float cx = _toggle.Left + _toggle.Width / 2f, cy = _toggle.Top + _toggle.Height / 2f;
-            float dy = _open ? 2.5f : -2.5f;
-            using (var pen = new Pen(chevron, 2f) { StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round })
-                g.DrawLines(pen, new[] { new PointF(cx - 5, cy - dy), new PointF(cx, cy + dy), new PointF(cx + 5, cy - dy) });
+            MapButton.DrawFoldArrow(g, _toggle.Left + _toggle.Width / 2f, _toggle.Top + _toggle.Height / 2f, _open, _toggleHover);
         }
 
         static string FenceStateText(FenceState state)

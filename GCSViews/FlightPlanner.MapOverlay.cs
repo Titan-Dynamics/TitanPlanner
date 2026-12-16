@@ -49,7 +49,6 @@ namespace MissionPlanner.GCSViews
             };
             mapOverlay.Mission.Rows = MissionReadings;
             mapOverlay.Mission.ToolTip = MissionToolTip;
-            mapOverlay.Pointer.Title = "Cursor";
             mapOverlay.Pointer.Rows = PointerReadings;
             MainMap.MouseEnter += (s, e) => SetPointerOnMap(true);
             MainMap.MouseLeave += (s, e) => SetPointerOnMap(false);

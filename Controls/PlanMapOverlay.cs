@@ -11,11 +11,11 @@ namespace MissionPlanner.Controls
     /// <summary>
     /// What the PLAN screen draws over its map, in the DATA map's style (<see cref="DataMapOverlay"/>): in the top-left
     /// corner the app's own buttons for files (<see cref="Files"/>), undo and redo (<see cref="Edits"/>) and round buttons under them
-    /// (<see cref="Rounds"/>), in the bottom-left corner how far and how long the mission
-    /// is (<see cref="Mission"/>) and, over it while the pointer is on the map, where that is (<see cref="Pointer"/>), the
+    /// (<see cref="Rounds"/>), in the bottom-left corner how far and how long the mission is (<see cref="Mission"/>), the
     /// zoom down the right edge (<see cref="MapZoom"/>), and beside it the app's buttons for the vehicle (<see cref="Plan"/>) at the
-    /// top and home and the map (<see cref="Map"/>, which folds to its first row) at the bottom. The screen gives the texts
-    /// and what the tools do; this only places and draws them and takes their clicks.
+    /// top, home and the map (<see cref="Map"/>, which folds to its first row) at the bottom and, over that while the
+    /// pointer is on the map, where it is (<see cref="Pointer"/>). The screen gives the texts and what the tools do; this
+    /// only places and draws them and takes their clicks.
     /// </summary>
     public sealed class PlanMapOverlay : IMapPanel, IMapPanelCursor, IDisposable
     {
@@ -105,12 +105,9 @@ namespace MissionPlanner.Controls
             public bool Divider;
         }
 
-        /// <summary>A card of readings in the bottom-left corner.</summary>
+        /// <summary>A card of readings.</summary>
         public sealed class Readings
         {
-            /// <summary>Over the rows, or null for none.</summary>
-            public string Title;
-
             /// <summary>
             /// A name, a value, and a note faded after it. Ones without a value are left out, and without any there is no card.
             /// </summary>
@@ -134,8 +131,8 @@ namespace MissionPlanner.Controls
         private const int InfoPadding = 10;
         private const int InfoGap = 8;
 
-        // the cards beside the zoom, one under the other
-        private const int ColumnWidth = 220;
+        // the cards beside the zoom, one under the other: as wide as the pointer's needs in any of its systems
+        private const int ColumnWidth = 244;
         private const int CardPadding = 8;
         private const int CardGap = 4;
         private const int DividerSpace = 11;
@@ -188,7 +185,7 @@ namespace MissionPlanner.Controls
         /// <summary>What there is to say of the plan, in the bottom-left corner.</summary>
         public Readings Mission { get; } = new Readings();
 
-        /// <summary>What there is to say of where the pointer is, over <see cref="Mission"/>, which it leaves in its place.</summary>
+        /// <summary>What there is to say of where the pointer is, over the card at the bottom right.</summary>
         public Readings Pointer { get; } = new Readings();
 
         /// <summary>Which of the <see cref="Pointer"/>'s rows is its position, by its name: it takes a click.</summary>
@@ -230,7 +227,7 @@ namespace MissionPlanner.Controls
             int top = Math.Max(FilesBounds.Bottom, Plan.Bounds.Bottom) + Margin;
             covered = Rounds.Select(a => a.Bounds).ToList();
             // the pointer's too while it isn't on the map, as it soon is
-            covered.AddRange(StackReadings(bottom - Margin));
+            covered.AddRange(PlaceReadings(bottom - Margin));
             covered.Add(new Rectangle(Map.Bounds.X, bottom - Margin - Map.Bounds.Height, Map.Bounds.Width, Map.Bounds.Height));
             covered.Add(Taken?.Invoke() ?? Rectangle.Empty);
             covered.RemoveAll(a => a.Width == 0 || a.Height == 0);
@@ -259,8 +256,8 @@ namespace MissionPlanner.Controls
                 DrawReadings(g, bottom);
 
                 // the imagery's attribution between the cards at the bottom
-                int left = Math.Max(Mission.Bounds.Right, Pointer.Bounds.Right);
-                int right = (Map.Bounds.IsEmpty ? Zoom.Bounds : Map.Bounds).Left;
+                int left = Mission.Bounds.Right;
+                int right = new[] {Map.Bounds, Pointer.Bounds, Zoom.Bounds}.Where(a => a.Bottom >= bottom).Min(a => a.Left);
                 MapButton.DrawAttribution(g, _map.MapProvider?.Copyright,
                     RectangleF.FromLTRB(left + Margin, Margin, right - Margin, bottom + Margin / 2));
 
@@ -428,25 +425,24 @@ namespace MissionPlanner.Controls
         #region Drawing
 
         /// <summary>
-        /// Where the cards of readings go for the sizes they have, the mission's in the corner and the pointer's over it:
-        /// beside the round buttons where the two reach up to them, and beside what else is open there.
+        /// Where the cards of readings go for the sizes they have. The mission's is in the left corner, beside the round
+        /// buttons where it reaches up to them and beside what else is open there; the pointer's is over the card at the
+        /// right, as wide as that at least, or on a map too low for both, beside it.
         /// </summary>
-        private Rectangle[] StackReadings(int bottom)
+        private Rectangle[] PlaceReadings(int bottom)
         {
             var mission = new Rectangle(new Point(Margin, bottom - Mission.Size.Height), Mission.Size);
-            int top = Mission.Size.IsEmpty ? bottom : mission.Top - Margin;
-            var pointer = new Rectangle(new Point(Margin, top - Pointer.Size.Height), Pointer.Size);
-
-            int x = Margin;
-            var both = Mission.Size.IsEmpty ? pointer : Pointer.Size.IsEmpty ? mission : Rectangle.Union(mission, pointer);
-            if (Rounds.Any(a => a.Bounds.Bottom + Margin > both.Top))
-                x += RoundSize + Margin;
-            both.X = x;
+            if (Rounds.Any(a => a.Bounds.Bottom + Margin > mission.Top))
+                mission.X += RoundSize + Margin;
             var taken = Taken?.Invoke() ?? Rectangle.Empty;
-            if (taken.IntersectsWith(Rectangle.Inflate(both, Margin - 1, Margin - 1)))
-                x = taken.Right + Margin;
+            if (taken.IntersectsWith(Rectangle.Inflate(mission, Margin - 1, Margin - 1)))
+                mission.X = taken.Right + Margin;
 
-            mission.X = pointer.X = x;
+            int wide = Math.Max(ColumnWidth, Pointer.Size.Width), high = Pointer.Size.Height;
+            int over = Map.Bounds.IsEmpty ? 0 : Map.Bounds.Height + Margin;
+            var pointer = new Rectangle(Zoom.Bounds.Left - Margin - wide, bottom - over - high, wide, high);
+            if (over > 0 && pointer.Top < Plan.Bounds.Bottom + Margin)
+                pointer.Location = new Point(Map.Bounds.Left - Margin - wide, bottom - high);
             return new[] {mission, pointer};
         }
 
@@ -462,11 +458,17 @@ namespace MissionPlanner.Controls
             if (mission == null)
                 Mission.Size = Size.Empty;
 
-            var places = StackReadings(bottom);
-            int right = (Map.Bounds.IsEmpty ? Zoom.Bounds : Map.Bounds).Left - Margin;
+            var places = PlaceReadings(bottom);
+            var others = Cards.Select(a => a.Bounds).Concat(Rounds.Select(a => a.Bounds)).ToList();
+            others.Add(Taken?.Invoke() ?? Rectangle.Empty);
             Rectangle Fit(Rectangle at, object rows)
             {
-                return rows == null || at.Right > right || at.Top < FilesBounds.Bottom + Margin ? Rectangle.Empty : at;
+                var room = Rectangle.Inflate(at, Margin - 1, Margin - 1);
+                if (rows == null || at.Left < Margin || at.Top < Margin || at.Right > Zoom.Bounds.Left - Margin ||
+                    others.Any(a => a.IntersectsWith(room)))
+                    return Rectangle.Empty;
+                others.Add(at);
+                return at;
             }
 
             Mission.Bounds = Fit(places[0], mission);
@@ -492,7 +494,7 @@ namespace MissionPlanner.Controls
             if (names == card.Names)
                 width = Math.Max(width, card.Size.Width);
             card.Names = names;
-            card.Size = new Size(width, (rows.Count + (card.Title == null ? 0 : 1)) * InfoRow + InfoPadding);
+            card.Size = new Size(width, rows.Count * InfoRow + InfoPadding);
             return rows;
         }
 
@@ -513,12 +515,6 @@ namespace MissionPlanner.Controls
             using (var bright = new SolidBrush(MapButton.Text))
             using (var faded = new SolidBrush(Color.FromArgb(180, MapButton.Text)))
             {
-                if (card.Title != null)
-                {
-                    DrawAt(g, card.Title, MapButton.TextFont, faded, left, line.Y + InfoRow / 2f);
-                    line.Y += InfoRow;
-                }
-
                 foreach (var row in rows)
                 {
                     if (card == Pointer && row.Name == PositionName?.Invoke())
@@ -602,6 +598,12 @@ namespace MissionPlanner.Controls
                 return;
             }
 
+            if (tool.Look == Look.Fold)
+            {
+                MapButton.DrawFoldArrow(g, r.X + r.Width / 2f, r.Y + r.Height / 2f, Open, hover);
+                return;
+            }
+
             // pressed is as under the pointer, only stronger
             FillChip(g, r, on ? Color.FromArgb(hover ? 255 : 225, MapButton.Accent)
                 : hover ? Color.FromArgb(tool == _pressed ? 150 : 80, MapButton.Accent) : Chip);
@@ -621,22 +623,19 @@ namespace MissionPlanner.Controls
                 return;
             }
 
-            // down for what opens, and for the card folded; up for the card to fold
-            float cx = tool.Look == Look.Fold ? r.X + r.Width / 2f : r.Right - 14, cy = r.Y + r.Height / 2f;
-            float tip = tool.Look == Look.Fold && Open ? -2.5f : 2.5f;
+            // down, for the list it opens
+            float cx = r.Right - 14, cy = r.Y + r.Height / 2f;
+            const float tip = 2.5f;
             using (var pen = new Pen(hover ? Color.White : MapButton.Text, 1.8f)
                    {StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round})
                 g.DrawLines(pen, new[] {new PointF(cx - 4.5f, cy - tip), new PointF(cx, cy + tip), new PointF(cx + 4.5f, cy - tip)});
 
-            if (tool.Look == Look.Choice)
-            {
-                var inside = new RectangleF(r.X + inset, r.Y, r.Width - 28, r.Height);
-                var note = tool.Note?.Invoke();
-                float noteWidth = Measure(g, note, MapButton.TextFont);
-                DrawRight(g, note, faded, inside);
-                MapButton.DrawText(g, text, MapButton.TextFont, hover ? Color.White : MapButton.Text,
-                    new RectangleF(inside.X, inside.Y, inside.Width - (noteWidth > 0 ? noteWidth + 6 : 0), inside.Height), true);
-            }
+            var chosen = new RectangleF(r.X + inset, r.Y, r.Width - 28, r.Height);
+            var note = tool.Note?.Invoke();
+            float noteWidth = Measure(g, note, MapButton.TextFont);
+            DrawRight(g, note, faded, chosen);
+            MapButton.DrawText(g, text, MapButton.TextFont, hover ? Color.White : MapButton.Text,
+                new RectangleF(chosen.X, chosen.Y, chosen.Width - (noteWidth > 0 ? noteWidth + 6 : 0), chosen.Height), true);
         }
 
         private static void DrawRight(Graphics g, string text, Color color, RectangleF r)
