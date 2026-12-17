@@ -100,6 +100,23 @@ namespace MissionPlanner.Controls
             return Blend(back, Ink, 0.1);
         }
 
+        /// <summary>What a control is on, as at its corners: the color of its nearest parent that isn't see-through.</summary>
+        public static Color Behind(Control control)
+        {
+            return Flat.Behind(control);
+        }
+
+        /// <summary>A bar's, and what it is filled in.</summary>
+        public static Color BarTrack(Color back)
+        {
+            return Blend(back, Ink, 0.08);
+        }
+
+        public static Color BarFill(Color back)
+        {
+            return Blend(back, Accent, 0.75);
+        }
+
         /// <summary>The accent for text on a color, or the text's own where the accent is too near it to read.</summary>
         public static Color AccentOn(Color back)
         {
@@ -157,32 +174,15 @@ namespace MissionPlanner.Controls
 
         public static void DrawArrow(Graphics g, Color color, float x, float y, Pointing way, float size = 3.5f)
         {
-            float tip = size * 0.55f;
-            PointF[] points;
-            switch (way)
-            {
-                case Pointing.Up:
-                    points = new[] {new PointF(x - size, y + tip), new PointF(x, y - tip), new PointF(x + size, y + tip)};
-                    break;
-                case Pointing.Down:
-                    points = new[] {new PointF(x - size, y - tip), new PointF(x, y + tip), new PointF(x + size, y - tip)};
-                    break;
-                case Pointing.Left:
-                    points = new[] {new PointF(x + tip, y - size), new PointF(x - tip, y), new PointF(x + tip, y + size)};
-                    break;
-                default:
-                    points = new[] {new PointF(x - tip, y - size), new PointF(x + tip, y), new PointF(x - tip, y + size)};
-                    break;
-            }
-
-            DrawStroke(g, color, 1.6f, points);
+            Flat.DrawArrow(g, color, x, y, way == Pointing.Up ? ButtonArrow.Up : way == Pointing.Down ? ButtonArrow.Down
+                : way == Pointing.Left ? ButtonArrow.Left : ButtonArrow.Right, size);
         }
 
         /// <summary>The two arrows that step a number, one over the other, in the room at its field's right.</summary>
-        public static void DrawSteppers(Graphics g, Rectangle room, Color back, bool overUp, bool overDown)
+        public static void DrawSteppers(Graphics g, Rectangle room, Color back, bool overUp, bool overDown, bool enabled = true)
         {
             float x = room.X + room.Width / 2f, y = room.Y + room.Height / 2f;
-            var dim = Blend(back, Ink, 0.6);
+            var dim = Blend(back, Ink, enabled ? 0.6 : 0.2);
             DrawArrow(g, overUp ? AccentOn(back) : dim, x, y - 5, Pointing.Up, 3.2f);
             DrawArrow(g, overDown ? AccentOn(back) : dim, x, y + 5, Pointing.Down, 3.2f);
         }
@@ -199,7 +199,7 @@ namespace MissionPlanner.Controls
         /// <summary>A tick box in the middle of a cell: ticked, not, or (null) some of what it is for ticked.</summary>
         public static void DrawTick(Graphics g, Rectangle cell, bool? state, Color back, bool enabled = true)
         {
-            LogGrid.DrawBox(g, cell, state, back);
+            Smoothly(g, () => LogGrid.DrawBox(g, cell, state, back));
             if (enabled)
                 return;
             using (var veil = new SolidBrush(Color.FromArgb(180, back)))
@@ -212,37 +212,28 @@ namespace MissionPlanner.Controls
             DrawStroke(g, color, 1.8f, new PointF(x - 4.5f, y + 0.3f), new PointF(x - 1.3f, y + 3.4f), new PointF(x + 4.8f, y - 3.2f));
         }
 
-        /// <summary>A button, on a color.</summary>
-        public static void DrawButton(Graphics g, Rectangle r, string text, Color back, ButtonTone tone = ButtonTone.Quiet,
-            bool hover = false, bool pressed = false, bool enabled = true)
+        /// <summary>The line round what has the keyboard, where the keyboard was used to get there.</summary>
+        public static void DrawFocus(Graphics g, Rectangle r, Color back)
         {
-            Color fill, ink;
-            if (!enabled)
-            {
-                fill = Blend(back, Ink, 0.05);
-                ink = Blend(back, Ink, 0.3);
-            }
-            else if (tone == ButtonTone.Main)
-            {
-                fill = pressed ? Blend(Accent, Color.Black, 0.2) : hover ? Blend(Accent, Color.White, 0.18) : Accent;
-                ink = OnAccent;
-            }
-            else
-            {
-                var color = tone == ButtonTone.Danger ? Error : Accent;
-                fill = pressed ? color : hover ? Blend(back, color, 0.22) : Blend(back, Ink, 0.09);
-                ink = pressed ? tone == ButtonTone.Danger ? Color.White : OnAccent
-                    : tone == ButtonTone.Danger ? Error
-                    : hover ? AccentOn(fill) : Blend(back, Ink, 0.92);
-            }
+            Flat.DrawEdge(g, r, AccentOn(back));
+        }
 
-            Smoothly(g, () =>
-            {
-                using (var path = LogStyle.Rounded(r, 4))
-                using (var brush = new SolidBrush(fill))
-                    g.FillPath(brush, path);
-            });
-            TextRenderer.DrawText(g, text, Text, r, ink, OneLine | TextFormatFlags.HorizontalCenter);
+        /// <summary>A button, on a color. Returns the color its text is in, for what else goes on it.</summary>
+        public static Color DrawButton(Graphics g, Rectangle r, string text, Color back, ButtonTone tone = ButtonTone.Quiet,
+            bool hover = false, bool pressed = false, bool enabled = true, Font font = null)
+        {
+            // as every MyButton is, in the theme's own colors for them
+            if (tone == ButtonTone.Main || !enabled)
+                return Flat.DrawButton(g, r, text, font ?? Text, Accent, ThemeManager.ButtonTextColor, back, hover, pressed, enabled);
+
+            var color = tone == ButtonTone.Danger ? Error : Accent;
+            var fill = pressed ? color : hover ? Blend(back, color, 0.22) : Blend(back, Ink, 0.09);
+            var ink = pressed ? tone == ButtonTone.Danger ? Color.White : OnAccent
+                : tone == ButtonTone.Danger ? Error
+                : hover ? AccentOn(fill) : Blend(back, Ink, 0.92);
+            Flat.FillFace(g, r, fill);
+            Flat.DrawText(g, text, font ?? Text, ink, r, pad: 3);
+            return ink;
         }
 
         /// <summary>How wide a button is for its text.</summary>
@@ -254,16 +245,7 @@ namespace MissionPlanner.Controls
         /// <summary>A bar of how far something is, from none (0) to all (1) of it, with its text over it.</summary>
         public static void DrawBar(Graphics g, Rectangle r, double part, string text, Color back, bool live = true)
         {
-            using (var track = new SolidBrush(Blend(back, Ink, 0.08)))
-                g.FillRectangle(track, r);
-
-            int wide = (int) Math.Round(r.Width * Math.Max(0, Math.Min(1, part)));
-            if (wide > 0 && live)
-            {
-                using (var fill = new SolidBrush(Blend(back, Accent, 0.75)))
-                    g.FillRectangle(fill, r.X, r.Y, wide, r.Height);
-            }
-
+            Flat.DrawBar(g, r, 0, live ? part : 0, BarTrack(back), BarFill(back));
             if (!string.IsNullOrEmpty(text))
                 TextRenderer.DrawText(g, text, Text, r, live ? Ink : Off(back), OneLine | TextFormatFlags.HorizontalCenter);
         }
@@ -274,18 +256,26 @@ namespace MissionPlanner.Controls
         /// </summary>
         /// <param name="from">Where what it can be starts and ends, or NaN for a plain track.</param>
         /// <param name="ticks">How many marks there are along it, or 0.</param>
+        /// <param name="upright">Whether it stands, its start at its foot.</param>
         public static void DrawSlider(Graphics g, Rectangle r, double at, Color back, bool lit, bool enabled = true,
-            double from = double.NaN, double to = double.NaN, int ticks = 0)
+            double from = double.NaN, double to = double.NaN, int ticks = 0, bool upright = false)
         {
-            var track = SliderTrack(r);
-            int y = r.Y + r.Height / 2;
-            int X(double part) => track.X + (int) Math.Round(track.Width * Math.Max(0, Math.Min(1, part)));
+            var track = SliderTrack(r, upright);
+            int length = upright ? track.Height : track.Width, middle = upright ? r.X + r.Width / 2 : r.Y + r.Height / 2;
+            int Along(double part) => (int) Math.Round(length * Math.Max(0, Math.Min(1, part)));
+
+            // from so far along it, and so far across from its middle
+            void Fill(Brush brush, int start, int across, int run, int thick)
+            {
+                g.FillRectangle(brush, upright ? new Rectangle(middle + across, track.Bottom - start - run + 1, thick, run)
+                    : new Rectangle(track.X + start, middle + across, run, thick));
+            }
 
             using (var line = new SolidBrush(Blend(back, Ink, enabled ? 0.22 : 0.1)))
             {
-                g.FillRectangle(line, track.X, y, track.Width + 1, 2);
+                Fill(line, 0, 0, length + 1, 2);
                 for (int i = 0; i < ticks; i++)
-                    g.FillRectangle(line, X(i / (double) Math.Max(1, ticks - 1)), y - 3, 1, 8);
+                    Fill(line, Along(i / (double) Math.Max(1, ticks - 1)), -3, 1, 8);
             }
 
             if (!enabled)
@@ -294,17 +284,17 @@ namespace MissionPlanner.Controls
             if (!double.IsNaN(from) && !double.IsNaN(to))
             {
                 using (var range = new SolidBrush(Blend(back, Accent, 0.6)))
-                    g.FillRectangle(range, X(Math.Min(from, to)), y - 1, X(Math.Max(from, to)) - X(Math.Min(from, to)) + 1, 4);
+                    Fill(range, Along(Math.Min(from, to)), -1, Along(Math.Max(from, to)) - Along(Math.Min(from, to)) + 1, 4);
             }
 
             using (var thumb = new SolidBrush(lit ? Accent : Ink))
-                g.FillRectangle(thumb, X(at) - 3, y - 8, 7, 18);
+                Fill(thumb, Along(at) - 3, -8, 7, 18);
         }
 
         /// <summary>The part of a slider's room its thumb's middle goes along.</summary>
-        public static Rectangle SliderTrack(Rectangle r)
+        public static Rectangle SliderTrack(Rectangle r, bool upright = false)
         {
-            return Rectangle.Inflate(r, -CellPad - 6, 0);
+            return Rectangle.Inflate(r, upright ? 0 : -CellPad - 6, upright ? -CellPad - 6 : 0);
         }
 
         /// <summary>One of a choice of which only one can be on, as a round tick box.</summary>
@@ -340,12 +330,51 @@ namespace MissionPlanner.Controls
             });
         }
 
+        /// <summary>A group of controls: a faint rounded edge, with its name on it. One with room for no more is a line.</summary>
+        /// <param name="top">How far down the rectangle the edge starts: halfway down the name.</param>
+        public static void DrawGroup(Graphics g, Rectangle r, int top, string name, Color back, bool enabled = true)
+        {
+            var edge = Rectangle.FromLTRB(r.X, r.Y + top, r.Right, r.Bottom);
+            if (edge.Height < 8)
+            {
+                using (var line = new SolidBrush(Line(back)))
+                    g.FillRectangle(line, r.X, Math.Min(edge.Y, r.Bottom - 1), r.Width, 1);
+                return;
+            }
+
+            Smoothly(g, () =>
+            {
+                using (var path = LogStyle.Rounded(new RectangleF(edge.X + 0.5f, edge.Y + 0.5f, edge.Width - 1, edge.Height - 1), 4))
+                using (var pen = new Pen(Line(back)))
+                    g.DrawPath(pen, path);
+            });
+            if (string.IsNullOrEmpty(name))
+                return;
+
+            const int left = 8, gap = 4;
+            int wide = Math.Min(TextRenderer.MeasureText(g, name, Strong, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width,
+                r.Width - left);
+            if (wide <= 0)
+                return;
+            using (var clear = new SolidBrush(back))
+                g.FillRectangle(clear, r.X + left - gap, edge.Y, wide + gap * 2, 1);
+            // the letters' middle on it, and none of them cut off at the top
+            int y = Math.Max(r.Y - 1, edge.Y - Strong.Height / 2);
+            // moved and clipped as the rest is, where a see-through control has it drawn behind it
+            TextRenderer.DrawText(g, name, Strong, new Rectangle(r.X + left, y, wide, Strong.Height), enabled ? Ink : Off(back),
+                OneLine | TextFormatFlags.PreserveGraphicsTranslateTransform | TextFormatFlags.PreserveGraphicsClipping);
+        }
+
+        // without the offset, an edge on a line of pixels is drawn over two, half as strong
         private static void Smoothly(Graphics g, Action draw)
         {
-            var was = g.SmoothingMode;
+            var smoothing = g.SmoothingMode;
+            var offset = g.PixelOffsetMode;
             g.SmoothingMode = SmoothingMode.AntiAlias;
+            g.PixelOffsetMode = PixelOffsetMode.Half;
             draw();
-            g.SmoothingMode = was;
+            g.SmoothingMode = smoothing;
+            g.PixelOffsetMode = offset;
         }
 
         #endregion
