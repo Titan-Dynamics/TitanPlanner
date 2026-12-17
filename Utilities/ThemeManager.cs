@@ -698,6 +698,9 @@ namespace MissionPlanner.Utilities
                     if (NativeLook.IsWindows)
                         ListLook.Apply(list);
                     break;
+                case TabControl tabs:
+                    TabLook.Apply(tabs);
+                    break;
                 default:
                     ControlLook.Apply(control);
                     break;

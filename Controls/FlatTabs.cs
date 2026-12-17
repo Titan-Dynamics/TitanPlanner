@@ -12,7 +12,8 @@ namespace MissionPlanner.Controls
     /// Flat tabs in the colors of the FLY screen's tabs (<see cref="ThemedToolStripRenderer.TabStripBackColor"/>), the
     /// open one filled and marked by a line in the accent on the side joined to what it shows. They wrap onto as many
     /// rows as they need, <see cref="PreferredHeight"/> telling the owner how tall that is. The FLY screen's tabs under
-    /// the HUD (<see cref="ThemedTabStrip"/>) always have one open; those under the DATA map are <see cref="Closable"/>:
+    /// the HUD (<see cref="ThemedTabStrip"/>) always have one open, as has every TabControl, whose tabs these show
+    /// (<see cref="TabLook"/>); those under the DATA map are <see cref="Closable"/>:
     /// a click on the open tab closes it. With a <see cref="DragGroup"/>, a tab is
     /// dragged to another place among them or to another row of the group (<see cref="TabDropped"/>), and a + button at
     /// the right edge (<see cref="ShowAdd"/>) offers what its owner has to add. A right-click off the tabs is the owner's
@@ -26,6 +27,9 @@ namespace MissionPlanner.Controls
             public string Text;
             public string ToolTip;
 
+            /// <summary>Whether what it opens can be used: its name is dim where it can't. It opens all the same.</summary>
+            public bool Enabled = true;
+
             /// <summary>Its owner's object for it (a <see cref="ThemedTabStrip"/>'s TabPage).</summary>
             public object Tag;
         }
@@ -36,7 +40,8 @@ namespace MissionPlanner.Controls
         // what's under the pointer besides a tab, and the row pressed off its tabs and buttons
         private const int Nothing = -1, AddPart = -2, EmptyPart = -3;
 
-        private const int TabPadding = 12;
+        // the space at the sides of a tab's name, and the least of it where they draw in (DrawsIn)
+        private const int TabPadding = 12, LeastPadding = 6;
         private const int AddWidth = 28;
         // the + button's glyph kept clear of a split bar beside the row
         private const int EdgeGap = 4;
@@ -57,6 +62,7 @@ namespace MissionPlanner.Controls
         private ContextMenuStrip _addMenu;
         private bool _showAdd;
         private object _dragGroup;
+        private bool _drawsIn, _showFocus;
 
         // a tab pressed, which a move past the drag distance picks up, and where it was pressed
         private int _dragTab = Nothing;
@@ -90,6 +96,31 @@ namespace MissionPlanner.Controls
 
         /// <summary>Whether the open tab's line is along its top, joined to what is above, rather than its bottom.</summary>
         public bool AccentAtTop { get; set; }
+
+        /// <summary>Whether the tabs draw in closer, where that saves a second row, before they wrap.</summary>
+        public bool DrawsIn
+        {
+            get { return _drawsIn; }
+            set
+            {
+                _drawsIn = value;
+                DoLayout();
+                Invalidate();
+            }
+        }
+
+        /// <summary>Whether the open tab is outlined, as the arrow keys go from it to the next.</summary>
+        public bool ShowFocus
+        {
+            get { return _showFocus; }
+            set
+            {
+                if (_showFocus == value)
+                    return;
+                _showFocus = value;
+                Invalidate();
+            }
+        }
 
         /// <summary>The height of a row of tabs.</summary>
         public int RowHeight
@@ -253,6 +284,33 @@ namespace MissionPlanner.Controls
             Invalidate();
         }
 
+        /// <summary>
+        /// Has these tabs in place of its own, and the one at <paramref name="selected"/> open (<see cref="None"/> for
+        /// none), without raising <see cref="SelectedChanged"/>: what they are the tabs of has them already.
+        /// </summary>
+        public void SetTabs(IList<Tab> tabs, int selected)
+        {
+            bool same = tabs.Count == _tabs.Count && tabs.Zip(_tabs, (a, b) => a.Text == b.Text && a.ToolTip == b.ToolTip &&
+                                                                              a.Enabled == b.Enabled && Equals(a.Tag, b.Tag)).All(a => a);
+            if (selected < None || selected >= tabs.Count)
+                selected = None;
+            if (same && selected == _selected)
+                return;
+
+            _selected = selected;
+            if (!same)
+            {
+                _tabs.Clear();
+                _tabs.AddRange(tabs);
+                _tabBounds.Clear();
+                _tabBounds.AddRange(tabs.Select(a => Rectangle.Empty));
+                ForgetPointer();
+                DoLayout();
+            }
+
+            Invalidate();
+        }
+
         /// <summary>The open tab's index, or <see cref="None"/>.</summary>
         public int Selected
         {
@@ -313,6 +371,12 @@ namespace MissionPlanner.Controls
             DoLayout();
         }
 
+        protected override void OnEnabledChanged(EventArgs e)
+        {
+            base.OnEnabledChanged(e);
+            Invalidate();
+        }
+
         // Where the + and the tabs go, for drawing and for the mouse: the + at the right edge of the first row, and the
         // tabs from the left, a new row wherever the next doesn't fit before it.
         private void DoLayout()
@@ -332,10 +396,18 @@ namespace MissionPlanner.Controls
             right -= 4;
             // on one row until it has a width, not a row for each tab
             bool wrap = Width > 0;
-            int left = 4, x = left, row = 0;
+            int left = 4, x = left, row = 0, padding = TabPadding;
+            var names = _tabs.Select(a => TextRenderer.MeasureText(a.Text ?? "", Font).Width).ToArray();
+            if (wrap && _drawsIn && names.Length > 0)
+            {
+                int each = (right - left - names.Sum()) / names.Length / 2;
+                if (each >= LeastPadding)
+                    padding = Math.Min(padding, each);
+            }
+
             for (int i = 0; i < _tabs.Count; i++)
             {
-                int width = TextRenderer.MeasureText(_tabs[i].Text ?? "", Font).Width + TabPadding * 2;
+                int width = names[i] + padding * 2;
                 if (wrap && x > left && x + width > right)
                 {
                     row++;
@@ -386,12 +458,19 @@ namespace MissionPlanner.Controls
                 // the open tab is joined to what it shows by a line in the accent along that side
                 if (selected)
                 {
-                    using (var brush = new SolidBrush(lifted ? Color.FromArgb(110, accent) : accent))
+                    using (var brush = new SolidBrush(lifted || !Enabled ? Color.FromArgb(110, accent) : accent))
                         g.FillRectangle(brush, r.X, AccentAtTop ? r.Y : r.Bottom - 2, r.Width, 2);
                 }
 
+                if (selected && _showFocus && Enabled)
+                {
+                    using (var pen = new Pen(Look.Blend(open, accent, 0.8)))
+                        g.DrawRectangle(pen, r.X, r.Y, r.Width - 1, r.Height - 1);
+                }
+
                 TextRenderer.DrawText(g, _tabs[i].Text, Font, r,
-                    lifted ? Fade(text, back, 0.4f) : selected || i == _hover ? text : Fade(text, back, 0.7f),
+                    lifted || !Enabled || !_tabs[i].Enabled ? Fade(text, back, 0.4f)
+                    : selected || i == _hover ? text : Fade(text, back, 0.7f),
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix |
                     TextFormatFlags.SingleLine);
             }
