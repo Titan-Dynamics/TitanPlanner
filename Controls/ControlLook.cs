@@ -112,7 +112,7 @@ namespace MissionPlanner.Controls
                     bar.BGGradTop = Look.BarFill(Look.Behind(bar));
                     break;
                 case MaskedTextBox masked:
-                    masked.BackColor = ThemeManager.BGColorTextBox;
+                    masked.BackColor = Look.FieldOn(Look.PageOf(masked));
                     masked.ForeColor = ThemeManager.TextColor;
                     break;
             }
@@ -225,7 +225,7 @@ namespace MissionPlanner.Controls
             }
         }
 
-        /// <summary>A group box: a faint edge, with its heading on it where Windows has it.</summary>
+        /// <summary>A group box: a card, with its heading in it where Windows has it. One in another, or as a line, is only an edge.</summary>
         private sealed class GroupWindow : DrawnWindow
         {
             private readonly GroupBox _box;
@@ -239,12 +239,31 @@ namespace MissionPlanner.Controls
 
             protected override bool Ours => true;
 
+            private bool Inner
+            {
+                get
+                {
+                    for (var on = _box.Parent; on != null; on = on.Parent)
+                    {
+                        if (on is GroupBox)
+                            return true;
+                    }
+
+                    return false;
+                }
+            }
+
             protected override void Paint(Graphics g)
             {
-                var back = Back;
-                using (var fill = new SolidBrush(back))
-                    g.FillRectangle(fill, _box.ClientRectangle);
-                Look.DrawGroup(g, _box.ClientRectangle, _box.Font.Height / 2, Flat.Caption(_box.Text), back, _box.Enabled);
+                var r = _box.ClientRectangle;
+                var name = Flat.Caption(_box.Text);
+                bool card = r.Height >= 30 && !Inner;
+                using (var around = new SolidBrush(card ? Look.Behind(_box.Parent) : Back))
+                    g.FillRectangle(around, r);
+                if (card)
+                    Look.DrawGroupCard(g, r, name, Back, _box.Enabled);
+                else
+                    Look.DrawGroup(g, r, _box.Font.Height / 2, name, Back, _box.Enabled);
             }
         }
 

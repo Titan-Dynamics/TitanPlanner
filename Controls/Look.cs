@@ -123,6 +123,25 @@ namespace MissionPlanner.Controls
             return Flat.Behind(control);
         }
 
+        /// <summary>What a control in a window is on: the page, or the card that a group box round it is drawn as.</summary>
+        public static Color PageOf(Control control)
+        {
+            for (var on = control; on != null; on = on.Parent)
+            {
+                if (on is GroupBox)
+                    return Surface;
+            }
+
+            return Page;
+        }
+
+        /// <summary>A field's color on another: the theme's for text boxes, or a darker one where the two are alike.</summary>
+        public static Color FieldOn(Color back)
+        {
+            var field = ThemeManager.BGColorTextBox;
+            return Math.Abs(field.R - back.R) + Math.Abs(field.G - back.G) + Math.Abs(field.B - back.B) < 20 ? Blend(back, Page, 0.45) : field;
+        }
+
         /// <summary>A bar's, and what it is filled in.</summary>
         public static Color BarTrack(Color back)
         {
@@ -543,6 +562,23 @@ namespace MissionPlanner.Controls
                     g.DrawPath(pen, path);
                 }
             });
+        }
+
+        /// <summary>A group of controls as a card, its name at the top of it.</summary>
+        public static void DrawGroupCard(Graphics g, Rectangle r, string name, Color back, bool enabled = true)
+        {
+            Smoothly(g, () =>
+            {
+                using (var path = LogStyle.Rounded(new RectangleF(r.X + 0.5f, r.Y + 0.5f, r.Width - 1, r.Height - 1), 6))
+                using (var fill = new SolidBrush(back))
+                using (var edge = new Pen(Blend(back, Ink, 0.12)))
+                {
+                    g.FillPath(fill, path);
+                    g.DrawPath(edge, path);
+                }
+            });
+            TextRenderer.DrawText(g, name, Strong, new Rectangle(r.X + 9, r.Y + 2, r.Width - 12, Strong.Height), enabled ? Ink : Off(back),
+                OneLine | TextFormatFlags.PreserveGraphicsTranslateTransform | TextFormatFlags.PreserveGraphicsClipping);
         }
 
         /// <summary>A group of controls: a faint rounded edge, with its name on it. One with room for no more is a line.</summary>

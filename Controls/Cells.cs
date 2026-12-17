@@ -373,10 +373,8 @@ namespace MissionPlanner.Controls
         {
             if (look.Boxed)
             {
-                var fill = Marked(Enabled ? ThemeManager.BGColorTextBox : Look.Blend(look.Back, ThemeManager.BGColorTextBox, 0.5));
-                // a card can be in the fields' color
-                if (fill == look.Back)
-                    fill = Look.Blend(look.Back, Look.Page, 0.45);
+                var field = Look.FieldOn(look.Back);
+                var fill = Marked(Enabled ? field : Look.Blend(look.Back, field, 0.5));
                 Look.DrawField(g, r, fill, look.Hover, look.Focused || look.Editing, Enabled);
                 return fill;
             }

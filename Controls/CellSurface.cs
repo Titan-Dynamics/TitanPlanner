@@ -209,8 +209,7 @@ namespace MissionPlanner.Controls
             _editing = _at = cell;
             _edit.TextAlign = cell.EditOnRight ? HorizontalAlignment.Right : HorizontalAlignment.Left;
             _edit.UseSystemPasswordChar = cell is TextCell text && text.Secret;
-            var fill = Boxed ? Utilities.ThemeManager.BGColorTextBox : Look.Blend(Look.Page, Look.Ink, 0.1);
-            _edit.BackColor = Boxed && fill == BackOf(Find(cell)) ? Look.Blend(fill, Look.Page, 0.45) : fill;
+            _edit.BackColor = Boxed ? Look.FieldOn(BackOf(Find(cell))) : Look.Blend(Look.Page, Look.Ink, 0.1);
             _edit.ForeColor = Look.Ink;
             PlaceEdit();
             _edit.Text = with ?? cell.EditText;
