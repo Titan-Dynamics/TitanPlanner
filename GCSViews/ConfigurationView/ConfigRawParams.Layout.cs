@@ -38,7 +38,20 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             splitContainer1.Panel2.Controls.Remove(but_collapse);
 
             ((SecondaryButton) BUT_reset_params).Danger = true;
-            new ToolTip(components).SetToolTip(but_collapse, "Show or hide the groups");
+
+            // the groups are shown and hidden by a menu's three lines at the bar's left, as a pane of places to go is; the
+            // designer's button, which upstream's code points one way or the other, stays off the page
+            var groups = new SecondaryButton {Arrow = ButtonArrow.Menu, Name = "but_groups"};
+            var tips = new ToolTip(components);
+            void Tell() => tips.SetToolTip(groups, splitContainer1.Panel1Collapsed ? "Show the groups" : "Hide the groups");
+            groups.Click += (s, e) =>
+            {
+                but_collapse_Click(but_collapse, e);
+                Tell();
+            };
+            // shown and hidden as the page opens, too
+            groups.MouseEnter += (s, e) => Tell();
+            Tell();
 
             txt_search.Font = Look.Text;
             txt_search.Anchor = AnchorStyles.Top | AnchorStyles.Left;
@@ -47,9 +60,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             txt_search.Margin = new Padding(6, (FieldBox.FieldHeight - Look.FieldHeight) / 2, 12, (FieldBox.FieldHeight - Look.FieldHeight) / 2);
 
             var bar = new ToolBarRow {Dock = DockStyle.Top, Name = "paramsBar"};
-            but_collapse.Dock = DockStyle.None;
-            but_collapse.MinimumSize = but_collapse.MaximumSize = Size.Empty;
-            bar.AddSettings(ToolBarRow.Button(but_collapse, Look.FieldHeight), ToolBarRow.Button(BUT_refreshTable),
+            bar.AddSettings(ToolBarRow.Button(groups, Look.FieldHeight), ToolBarRow.Button(BUT_refreshTable),
                 ToolBarRow.Button(BUT_load), ToolBarRow.Button(BUT_save), ToolBarRow.Button(BUT_rerequestparams),
                 ToolBarRow.Button(BUT_compare), txt_search, ToolBarRow.Tick(chk_modified), ToolBarRow.Tick(chk_none_default));
             bar.AddButtons(BUT_writePIDS, BUT_commitToFlash, BUT_reboot, BUT_reset_params);

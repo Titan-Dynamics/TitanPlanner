@@ -41,7 +41,8 @@ namespace MissionPlanner.Controls
 
         protected override void PaintButton(Graphics gr, Rectangle bounds, Color back, bool mouseover, bool mousedown)
         {
-            PaintButton(gr, bounds, Flat.Caption(Text), back, mouseover, mousedown);
+            var ink = PaintButton(gr, bounds, Arrow == ButtonArrow.None ? Flat.Caption(Text) : null, back, mouseover, mousedown);
+            Flat.DrawArrow(gr, ink, bounds, Arrow);
         }
 
         /// <summary>Draws it with another text, or none. Returns the color its text is in.</summary>

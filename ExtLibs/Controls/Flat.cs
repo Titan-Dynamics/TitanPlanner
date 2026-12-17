@@ -152,8 +152,30 @@ namespace MissionPlanner.Controls
         }
 
         /// <summary>An arrow, as the app's lists have theirs.</summary>
+        /// <summary>An arrow, or a menu's lines, in the middle of a button and as large as suits it.</summary>
+        public static void DrawArrow(Graphics g, Color color, Rectangle r, ButtonArrow way)
+        {
+            if (way != ButtonArrow.None)
+                DrawArrow(g, color, r.X + r.Width / 2f, r.Y + r.Height / 2f, way, Math.Max(2.5f, Math.Min(5, Math.Min(r.Width, r.Height) / 4f)));
+        }
+
         public static void DrawArrow(Graphics g, Color color, float x, float y, ButtonArrow way, float size)
         {
+            if (way == ButtonArrow.Menu)
+            {
+                // on whole pixels, so its lines are sharp
+                float half = (float) Math.Round(size * 1.4f), apart = (float) Math.Round(size);
+                x = (float) Math.Round(x);
+                y = (float) Math.Round(y);
+                using (var pen = new Pen(color, 2) {StartCap = LineCap.Round, EndCap = LineCap.Round})
+                    Smoothly(g, () =>
+                    {
+                        for (int line = -1; line <= 1; line++)
+                            g.DrawLine(pen, x - half, y + line * apart, x + half, y + line * apart);
+                    });
+                return;
+            }
+
             float tip = size * 0.55f;
             var points = way == ButtonArrow.Left ? new[] {new PointF(x + tip, y - size), new PointF(x - tip, y), new PointF(x + tip, y + size)}
                 : way == ButtonArrow.Right ? new[] {new PointF(x - tip, y - size), new PointF(x + tip, y), new PointF(x - tip, y + size)}

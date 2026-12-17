@@ -9,14 +9,17 @@ using System.Windows.Forms;
 
 namespace MissionPlanner.Controls
 {
-    /// <summary>The way a MyButton's drawn arrow points (MyButton.Arrow).</summary>
+    /// <summary>What a MyButton has drawn on it in place of its text (MyButton.Arrow): an arrow the way it points, or a menu's three lines.</summary>
     public enum ButtonArrow
     {
         None,
         Left,
         Right,
         Up,
-        Down
+        Down,
+
+        /// <summary>A menu's three lines, for one that shows and hides a pane of places to go.</summary>
+        Menu
     }
 
     public class MyButton : Button
@@ -156,9 +159,7 @@ namespace MissionPlanner.Controls
             // flat, in the top one of its colors
             var ink = Flat.DrawButton(gr, bounds, _arrow == ButtonArrow.None ? Flat.Caption(this.Text) : null, this.Font, BGGradTop,
                 TextColor, back, mouseover, mousedown, Enabled);
-            if (_arrow != ButtonArrow.None)
-                Flat.DrawArrow(gr, ink, bounds.X + bounds.Width / 2f, bounds.Y + bounds.Height / 2f, _arrow,
-                    Math.Max(2.5f, Math.Min(5, Math.Min(bounds.Width, bounds.Height) / 4f)));
+            Flat.DrawArrow(gr, ink, bounds, _arrow);
             if (!EdgeColor.IsEmpty)
                 Flat.DrawEdge(gr, bounds, EdgeColor, 2);
         }
