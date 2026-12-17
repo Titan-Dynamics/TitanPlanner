@@ -1,68 +1,103 @@
-﻿using MissionPlanner.ArduPilot;
+﻿using log4net;
+using MissionPlanner.ArduPilot;
 using MissionPlanner.Controls;
+using MissionPlanner.Controls.Logs;
 using MissionPlanner.Utilities;
 using System;
-using System.Drawing;
-using System.Threading;
+using System.Collections.Generic;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using Timer = System.Windows.Forms.Timer;
 
 namespace MissionPlanner.GCSViews.ConfigurationView
 {
+    /// <summary>
+    /// Setup's Radio Calibration page: the calibration, a step at a time on a card, the two sticks beside it, and every
+    /// channel in a table. ConfigRadioInput.Layout.cs has how it is laid out and what it says.
+    /// </summary>
     public partial class ConfigRadioInput : MyUserControl, IActivate, IDeactivate
     {
-        private readonly float[] rcmax = new float[16];
-        private readonly float[] rcmin = new float[16];
-        private readonly float[] rctrim = new float[16];
-        private readonly Timer _timer = new Timer();
+        private static readonly ILog log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);
+
+        private const int Channels = 16;
+        // what a channel that is received is between, in microseconds
+        private const int LeastPulse = 800, MostPulse = 2200;
+        // what went from one end to the other got past both of these: a copter doesn't arm with a stick that didn't
+        private const int LowEnd = 1300, HighEnd = 1700;
+        // less is only noise
+        private const int LeastMove = 50;
+        // how many times a second the channels are asked for: for the page, and while they are calibrated
+        private const int ShowRate = 2, CalibrateRate = 10;
+        // of the receivers the vehicle listens for (RC_PROTOCOLS)
+        private const int AnyReceiver = 1 << 0, SpektrumReceiver = 1 << 5;
+
+        /// <summary>Where the calibration is.</summary>
+        private enum Step
+        {
+            None,
+
+            /// <summary>Everything is moved to its limits.</summary>
+            Move,
+
+            /// <summary>The sticks are left where they rest.</summary>
+            Rest,
+
+            Save
+        }
+
+        private readonly float[] rcmax = new float[Channels];
+        private readonly float[] rcmin = new float[Channels];
+        private readonly float[] rctrim = new float[Channels];
+        private readonly Timer _timer = new Timer {Interval = 100};
         private int chpitch = -1;
         private int chroll = -1;
         private int chthro = -1;
         private int chyaw = -1;
-        private bool run;
-        private bool startup;
+        private Step _step;
+        private DateTime _stepAt;
+        // the vehicle being calibrated, and the rates it goes back to
+        private MAVState _vehicle;
+        private (int Rc, int Attitude, int Position, int Status) _rates;
+        // the channel being saved
+        private int _saving;
+        // how the last calibration ended, until there is another
+        private (string Text, StatusTone Tone)? _result;
 
         public ConfigRadioInput()
         {
-            InitializeComponent();
-
-            // setup rc calib extents
-            for (var a = 0; a < rcmin.Length; a++)
-            {
-                rcmin[a] = 3000;
-                rcmax[a] = 0;
-                rctrim[a] = 1500;
-            }
-
+            BuildPage();
 
             // setup rc update
             _timer.Tick += timer_Tick;
+            Disposed += (sender, e) => _timer.Dispose();
         }
+
+        private static MAVLink.MAVLinkParamList Param => MainV2.comPort.MAV.param;
 
         public void Activate()
         {
-            _timer.Enabled = true;
-            _timer.Interval = 100;
-            _timer.Start();
-
             LoadChannelMapping();
-            SetupBarDataBindings();
-            SetupBarLabels();
-            SetupStickLabels();
-            RequestRCDataStream();
-            SetupElevonControls();
-            SetupReverseCheckboxes();
+            ReadChannels();
+            _table.ReadParams();
+            _elevons?.ReadParams();
+            // unless it only listens for receivers of other kinds
+            var kinds = Param["RC_PROTOCOLS"];
+            _bind.Visible = kinds == null || ((int) kinds.Value & (AnyReceiver | SpektrumReceiver)) != 0;
 
-            // Hide reversal checkboxes for main channels on copter (reversing would make it uncontrollable)
-            if (MainV2.comPort.MAV.cs.firmware == Firmwares.ArduCopter2)
-            {
-                CHK_revroll.Visible = false;
-                CHK_revpitch.Visible = false;
-                CHK_revthr.Visible = false;
-                CHK_revyaw.Visible = false;
-            }
+            RequestRCDataStream(MainV2.comPort.MAV, ShowRate);
+            ShowStep();
+            _timer.Start();
+        }
 
-            startup = false;
+        public void Deactivate()
+        {
+            _timer.Stop();
+            _result = null;
+            // nothing is written before it is saved; what is being saved goes on, and how it went shows on coming back
+            if (_step == Step.Move || _step == Step.Rest)
+                EndCalibration();
         }
 
         private void LoadChannelMapping()
@@ -91,118 +126,71 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             }
         }
 
-        private void SetupBarDataBindings()
+        private bool IsStick(int channel)
         {
-            var bars = new[] { BARroll, BARpitch, BARthrottle, BARyaw, BAR5, BAR6, BAR7, BAR8, BAR9, BAR10, BAR11, BAR12, BAR13, BAR14, BAR15, BAR16 };
+            return channel == chroll || channel == chpitch || channel == chthro || channel == chyaw;
+        }
 
-            foreach (var bar in bars)
+        /// <summary>What each channel does, and the range the vehicle has for it.</summary>
+        private void ReadChannels()
+        {
+            foreach (var channel in _channels)
             {
-                bar.DataBindings.Clear();
-            }
-
-            BARroll.DataBindings.Add(new Binding("Value", currentStateBindingSource, "ch" + chroll + "in", true));
-            BARpitch.DataBindings.Add(new Binding("Value", currentStateBindingSource, "ch" + chpitch + "in", true));
-            BARthrottle.DataBindings.Add(new Binding("Value", currentStateBindingSource, "ch" + chthro + "in", true));
-            BARyaw.DataBindings.Add(new Binding("Value", currentStateBindingSource, "ch" + chyaw + "in", true));
-
-            for (int i = 5; i <= 16; i++)
-            {
-                var bar = (HorizontalProgressBar2)this.GetType().GetField("BAR" + i, System.Reflection.BindingFlags.NonPublic | System.Reflection.BindingFlags.Instance).GetValue(this);
-                bar.DataBindings.Add(new Binding("Value", currentStateBindingSource, "ch" + i + "in", true));
+                double Setting(string name) => Param["RC" + channel.Number + "_" + name]?.Value ?? 0;
+                channel.Function = FunctionOf(channel.Number);
+                channel.Min = Setting("MIN");
+                channel.Trim = Setting("TRIM");
+                channel.Max = Setting("MAX");
             }
         }
 
-        private void SetupBarLabels()
+        /// <summary>The stick a channel is, or what else it does; empty for nothing.</summary>
+        private string FunctionOf(int channel)
         {
-            BARroll.Label += " (rc" + chroll + ")";
-            BARpitch.Label += " (rc" + chpitch + ")";
-            BARthrottle.Label += " (rc" + chthro + ")";
-            BARyaw.Label += " (rc" + chyaw + ")";
+            if (channel == chroll)
+                return MainV2.comPort.MAV.cs.firmware == Firmwares.ArduRover ? "Steering" : "Roll";
+            if (channel == chpitch)
+                return "Pitch";
+            if (channel == chthro)
+                return "Throttle";
+            if (channel == chyaw)
+                return "Yaw";
+
+            var mode = Param["FLTMODE_CH"] ?? Param["MODE_CH"];
+            if (mode != null && (int) mode.Value == channel)
+                return "Flight mode";
+
+            var name = new[] {"RC" + channel + "_OPTION", "CH" + channel + "_OPTION", "CH" + channel + "_OPT"}.FirstOrDefault(Param.ContainsKey);
+            int option = name == null ? 0 : (int) Param[name].Value;
+            if (option == 0)
+                return "";
+            var known = ParameterMetaDataRepository.GetParameterOptionsInt(name, MainV2.comPort.MAV.cs.firmware.ToString())
+                .FirstOrDefault(a => a.Key == option).Value;
+            return string.IsNullOrEmpty(known) ? "Function " + option : known;
         }
 
-        private void SetupStickLabels()
-        {
-            stickLeft.HorizontalLabel = "Yaw (rc" + chyaw + ")";
-            stickLeft.VerticalLabel = "Throttle (rc" + chthro + ")";
-            stickRight.HorizontalLabel = "Roll (rc" + chroll + ")";
-            stickRight.VerticalLabel = "Pitch (rc" + chpitch + ")";
-        }
-
-        private void RequestRCDataStream()
+        private static void RequestRCDataStream(MAVState vehicle, int rate)
         {
             try
             {
-                MainV2.comPort.requestDatastream(MAVLink.MAV_DATA_STREAM.RC_CHANNELS, 2);
+                // force this screen to work
+                vehicle.parent.requestDatastream(MAVLink.MAV_DATA_STREAM.RC_CHANNELS, rate, vehicle.sysid, vehicle.compid);
             }
             catch
             {
             }
         }
 
-        private void SetupElevonControls()
-        {
-            startup = true;
-
-            if (MainV2.comPort.MAV.cs.firmware == Firmwares.ArduPlane ||
-                MainV2.comPort.MAV.cs.firmware == Firmwares.Ateryx)
-            {
-                CHK_mixmode.setup(1, 0, "ELEVON_MIXING", MainV2.comPort.MAV.param);
-                CHK_elevonrev.setup(1, 0, "ELEVON_REVERSE", MainV2.comPort.MAV.param);
-                CHK_elevonch1rev.setup(1, 0, "ELEVON_CH1_REV", MainV2.comPort.MAV.param);
-                CHK_elevonch2rev.setup(1, 0, "ELEVON_CH2_REV", MainV2.comPort.MAV.param);
-            }
-            else
-            {
-                groupBoxElevons.Visible = false;
-            }
-        }
-
-        private void SetupReverseCheckboxes()
-        {
-            // Setup reverse checkboxes for main control channels
-            SetupReverseCheckbox(CHK_revroll, chroll);
-            SetupReverseCheckbox(CHK_revpitch, chpitch);
-            SetupReverseCheckbox(CHK_revthr, chthro);
-            SetupReverseCheckbox(CHK_revyaw, chyaw);
-
-            // Setup reverse checkboxes for channels 5-16
-            var reverseCheckboxes = new[] { CHK_rev5, CHK_rev6, CHK_rev7, CHK_rev8, CHK_rev9, CHK_rev10, CHK_rev11, CHK_rev12, CHK_rev13, CHK_rev14, CHK_rev15, CHK_rev16 };
-            for (int i = 0; i < reverseCheckboxes.Length; i++)
-            {
-                SetupReverseCheckbox(reverseCheckboxes[i], i + 5);
-            }
-        }
-
-        private void SetupReverseCheckbox(MavlinkCheckBox checkbox, int channel)
-        {
-            checkbox.setup(
-                new double[] { -1, 1 },
-                new double[] { 1, 0 },
-                new string[] { "RC" + channel + "_REV", "RC" + channel + "_REVERSED" },
-                MainV2.comPort.MAV.param);
-        }
-
-        public void Deactivate()
-        {
-            _timer.Stop();
-        }
-
         private void timer_Tick(object sender, EventArgs e)
         {
-            // update all linked controls - 10hz
+            // update all linked controls - 10hz, and more while calibrating
             try
             {
-                MainV2.comPort.MAV.cs.UpdateCurrentSettings(currentStateBindingSource.UpdateDataSource(MainV2.comPort.MAV.cs));
+                MainV2.comPort.MAV.cs.UpdateCurrentSettings(null);
 
-                // Update stick controls with current values
-                if (chyaw > 0 && chthro > 0 && chroll > 0 && chpitch > 0)
-                {
-                    stickLeft.HorizontalValue = GetChannelValue(chyaw);
-                    stickLeft.VerticalValue = GetChannelValue(chthro);
-
-                    stickRight.HorizontalValue = GetChannelValue(chroll);
-                    stickRight.VerticalValue = GetChannelValue(chpitch);
-                }
+                if (_step == Step.Move)
+                    UpdateChannelMinMax();
+                ShowLive();
             }
             catch (Exception ex)
             {
@@ -210,7 +198,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             }
         }
 
-        private int GetChannelValue(int channel)
+        private static int GetChannelValue(int channel)
         {
             switch (channel)
             {
@@ -234,196 +222,37 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             }
         }
 
+        private static bool IsReceived(double value)
+        {
+            return value > LeastPulse && value < MostPulse;
+        }
+
+        /// <summary>Whether the transmitter is heard at all: its first channel is there.</summary>
+        private static bool HasSignal => IsReceived(GetChannelValue(1));
+
         private void UpdateChannelMinMax()
         {
-            for (int i = 1; i <= 16; i++)
+            // check for non 0 values
+            if (!HasSignal)
+                return;
+
+            for (int i = 1; i <= Channels; i++)
             {
                 float channelValue = GetChannelValue(i);
+                // one that isn't received, or only wasn't for a moment
+                if (!IsReceived(channelValue))
+                    continue;
                 rcmin[i - 1] = Math.Min(rcmin[i - 1], channelValue);
                 rcmax[i - 1] = Math.Max(rcmax[i - 1], channelValue);
             }
         }
 
-        private void UpdateCalibrationBars()
-        {
-            BARroll.minline = (int)rcmin[chroll - 1];
-            BARroll.maxline = (int)rcmax[chroll - 1];
-            BARpitch.minline = (int)rcmin[chpitch - 1];
-            BARpitch.maxline = (int)rcmax[chpitch - 1];
-            BARthrottle.minline = (int)rcmin[chthro - 1];
-            BARthrottle.maxline = (int)rcmax[chthro - 1];
-            BARyaw.minline = (int)rcmin[chyaw - 1];
-            BARyaw.maxline = (int)rcmax[chyaw - 1];
-
-            setBARStatus(BAR5, rcmin[4], rcmax[4]);
-            setBARStatus(BAR6, rcmin[5], rcmax[5]);
-            setBARStatus(BAR7, rcmin[6], rcmax[6]);
-            setBARStatus(BAR8, rcmin[7], rcmax[7]);
-            setBARStatus(BAR9, rcmin[8], rcmax[8]);
-            setBARStatus(BAR10, rcmin[9], rcmax[9]);
-            setBARStatus(BAR11, rcmin[10], rcmax[10]);
-            setBARStatus(BAR12, rcmin[11], rcmax[11]);
-            setBARStatus(BAR13, rcmin[12], rcmax[12]);
-            setBARStatus(BAR14, rcmin[13], rcmax[13]);
-            setBARStatus(BAR15, rcmin[14], rcmax[14]);
-            setBARStatus(BAR16, rcmin[15], rcmax[15]);
-        }
-
-        private void UpdateStickCalibrationLines()
-        {
-            stickLeft.HorizontalMinLine = (int)rcmin[chyaw - 1];
-            stickLeft.HorizontalMaxLine = (int)rcmax[chyaw - 1];
-            stickLeft.VerticalMinLine = (int)rcmin[chthro - 1];
-            stickLeft.VerticalMaxLine = (int)rcmax[chthro - 1];
-
-            stickRight.HorizontalMinLine = (int)rcmin[chroll - 1];
-            stickRight.HorizontalMaxLine = (int)rcmax[chroll - 1];
-            stickRight.VerticalMinLine = (int)rcmin[chpitch - 1];
-            stickRight.VerticalMaxLine = (int)rcmax[chpitch - 1];
-        }
-
-        private void UpdateStickPositions()
-        {
-            stickLeft.HorizontalValue = GetChannelValue(chyaw);
-            stickLeft.VerticalValue = GetChannelValue(chthro);
-            stickRight.HorizontalValue = GetChannelValue(chroll);
-            stickRight.VerticalValue = GetChannelValue(chpitch);
-        }
-
         private void CaptureTrimValues()
         {
-            for (int i = 1; i <= 16; i++)
+            for (int i = 1; i <= Channels; i++)
             {
                 rctrim[i - 1] = Constrain(GetChannelValue(i), i - 1);
             }
-        }
-
-        private void BUT_Calibrateradio_Click(object sender, EventArgs e)
-        {
-            if (run)
-            {
-                BUT_Calibrateradio.Text = Strings.Completed;
-                run = false;
-                return;
-            }
-
-            // Combined dialog - merge the two calibration setup messages
-            CustomMessageBox.Show(
-                "Radio Calibration Setup:\n\n" +
-                "1. Ensure your transmitter is on and receiver is powered and connected\n" +
-                "2. Ensure your motor does not have power/no props!!!\n\n" +
-                "After clicking OK, move all RC sticks and switches to their\nextreme positions so the red bars hit the limits.\n\n" +
-                "Click 'Click when Done' button when finished moving sticks.");
-
-            var oldrc = MainV2.comPort.MAV.cs.raterc;
-            var oldatt = MainV2.comPort.MAV.cs.rateattitude;
-            var oldpos = MainV2.comPort.MAV.cs.rateposition;
-            var oldstatus = MainV2.comPort.MAV.cs.ratestatus;
-
-            MainV2.comPort.MAV.cs.raterc = 10;
-            MainV2.comPort.MAV.cs.rateattitude = 0;
-            MainV2.comPort.MAV.cs.rateposition = 0;
-            MainV2.comPort.MAV.cs.ratestatus = 0;
-
-            try
-            {
-                MainV2.comPort.requestDatastream(MAVLink.MAV_DATA_STREAM.RC_CHANNELS, 10);
-            }
-            catch
-            {
-            }
-
-            BUT_Calibrateradio.Text = Strings.Click_when_Done;
-
-            run = true;
-
-
-            while (run)
-            {
-                Application.DoEvents();
-
-                Thread.Sleep(5);
-
-                MainV2.comPort.MAV.cs.UpdateCurrentSettings(currentStateBindingSource.UpdateDataSource(MainV2.comPort.MAV.cs), true, MainV2.comPort);
-
-                // check for non 0 values
-                if (MainV2.comPort.MAV.cs.ch1in > 800 && MainV2.comPort.MAV.cs.ch1in < 2200)
-                {
-                    UpdateChannelMinMax();
-                    UpdateCalibrationBars();
-                    UpdateStickCalibrationLines();
-                    UpdateStickPositions();
-                }
-            }
-
-            if (rcmin[0] > 800 && rcmin[0] < 2200)
-            {
-            }
-            else
-            {
-                CustomMessageBox.Show("Bad channel 1 input, canceling");
-                return;
-            }
-
-            CustomMessageBox.Show("Ensure all your sticks are centered and throttle is down, and click ok to continue");
-
-            MainV2.comPort.MAV.cs.UpdateCurrentSettings(currentStateBindingSource.UpdateDataSource(MainV2.comPort.MAV.cs), true, MainV2.comPort);
-
-            CaptureTrimValues();
-
-            var data = "---------------\n";
-
-            for (var a = 0; a < rctrim.Length; a++)
-            {
-                // we want these to save no matter what
-                BUT_Calibrateradio.Text = Strings.Saving;
-                try
-                {
-                    // min < max and min/max != 0
-                    // trim < max && trim >= min && trim != 0 && min != max
-                    if (rcmin[a] < rcmax[a] && rcmin[a] != 0 && rcmax[a] != 0 &&
-                        rctrim[a] <= rcmax[a] && rctrim[a] >= rcmin[a] && rctrim[a] != 0 &&
-                        rcmin[a] != rcmax[a])
-                    {
-                        MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte) MainV2.comPort.compidcurrent,
-                            "RC" + (a + 1).ToString("0") + "_MIN", rcmin[a], true);
-                        MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte) MainV2.comPort.compidcurrent,
-                            "RC" + (a + 1).ToString("0") + "_MAX", rcmax[a], true);
-                        MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte) MainV2.comPort.compidcurrent,
-                            "RC" + (a + 1).ToString("0") + "_TRIM", rctrim[a], true);
-                    }
-                    else
-                    {
-                        continue;
-                    }
-                }
-                catch
-                {
-                    if (MainV2.comPort.MAV.param.ContainsKey("RC" + (a + 1).ToString("0") + "_MIN"))
-                        CustomMessageBox.Show("Failed to set Channel " + (a + 1));
-                }
-
-                data = data + "CH" + (a + 1) + " " + rcmin[a] + " | " + rcmax[a] + "\n";
-            }
-
-            MainV2.comPort.MAV.cs.raterc = oldrc;
-            MainV2.comPort.MAV.cs.rateattitude = oldatt;
-            MainV2.comPort.MAV.cs.rateposition = oldpos;
-            MainV2.comPort.MAV.cs.ratestatus = oldstatus;
-
-            try
-            {
-                MainV2.comPort.requestDatastream(MAVLink.MAV_DATA_STREAM.RC_CHANNELS, oldrc);
-            }
-            catch
-            {
-            }
-
-            CustomMessageBox.Show(
-                "Here are the detected radio options\nNOTE Channels not connected are displayed as 1500 +-2\nNormal values are around 1100 | 1900\nChannel:Min | Max \n" +
-                data, "Radio");
-
-            BUT_Calibrateradio.Text = Strings.Completed;
         }
 
         private float Constrain(float chin, int v)
@@ -431,10 +260,132 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             return Math.Min(Math.Max(chin, rcmin[v]), rcmax[v]);
         }
 
-        private void setBARStatus(HorizontalProgressBar2 bar, float min, float max)
+        /// <summary>Whether a channel has gone from one end to the other since the calibration began.</summary>
+        private bool WentAllTheWay(int channel)
         {
-            bar.minline = (int)min;
-            bar.maxline = (int)max;
+            return rcmin[channel - 1] < LowEnd && rcmax[channel - 1] > HighEnd;
+        }
+
+        // the one button goes through the steps
+        private void BUT_Calibrateradio_Click(object sender, EventArgs e)
+        {
+            // a double click is one press, not two steps
+            if ((DateTime.Now - _stepAt).TotalMilliseconds < SystemInformation.DoubleClickTime)
+                return;
+
+            switch (_step)
+            {
+                case Step.None:
+                    StartCalibration();
+                    break;
+                case Step.Move:
+                    if (IsReceived(rcmin[0]))
+                        SetStep(Step.Rest);
+                    else
+                        EndCalibration("Nothing came on channel 1, so nothing was saved. " + WhatToCheck, StatusTone.Error);
+                    break;
+                case Step.Rest:
+                    SaveCalibration();
+                    break;
+            }
+        }
+
+        private void SetStep(Step step)
+        {
+            _step = step;
+            _stepAt = DateTime.Now;
+            ShowStep();
+        }
+
+        private void StartCalibration()
+        {
+            // setup rc calib extents
+            for (var a = 0; a < rcmin.Length; a++)
+            {
+                rcmin[a] = 3000;
+                rcmax[a] = 0;
+                rctrim[a] = 1500;
+            }
+
+            // the link is left to the channels for now
+            _vehicle = MainV2.comPort.MAV;
+            var cs = _vehicle.cs;
+            _rates = (cs.raterc, cs.rateattitude, cs.rateposition, cs.ratestatus);
+            cs.raterc = CalibrateRate;
+            cs.rateattitude = 0;
+            cs.rateposition = 0;
+            cs.ratestatus = 0;
+            RequestRCDataStream(_vehicle, CalibrateRate);
+
+            // often enough that none of what comes is missed
+            _timer.Interval = 25;
+            SetStep(Step.Move);
+        }
+
+        private void EndCalibration(string result = null, StatusTone tone = StatusTone.Done)
+        {
+            var cs = _vehicle.cs;
+            cs.raterc = _rates.Rc;
+            cs.rateattitude = _rates.Attitude;
+            cs.rateposition = _rates.Position;
+            cs.ratestatus = _rates.Status;
+            RequestRCDataStream(_vehicle, Math.Max(ShowRate, _rates.Rc));
+
+            _result = result == null ? ((string, StatusTone)?) null : (result, tone);
+            if (IsDisposed)
+            {
+                // the page was closed as it was saving
+                if (tone == StatusTone.Error)
+                    CustomMessageBox.Show(result, Strings.ERROR);
+                return;
+            }
+
+            _timer.Interval = 100;
+            ReadChannels();
+            SetStep(Step.None);
+        }
+
+        private async void SaveCalibration()
+        {
+            CaptureTrimValues();
+
+            var saved = new List<int>();
+            var failed = new List<int>();
+            for (var a = 0; a < rctrim.Length; a++)
+            {
+                // min < max and min/max != 0
+                // trim < max && trim >= min && trim != 0 && min != max
+                if (!(rcmin[a] < rcmax[a] && rcmin[a] != 0 && rcmax[a] != 0 &&
+                      rctrim[a] <= rcmax[a] && rctrim[a] >= rcmin[a] && rctrim[a] != 0 &&
+                      rcmax[a] - rcmin[a] >= LeastMove))
+                    continue;
+
+                _saving = a + 1;
+                if (_step != Step.Save)
+                    SetStep(Step.Save);
+                try
+                {
+                    if (_vehicle.parent.BaseStream?.IsOpen != true)
+                        throw new Exception("not connected");
+                    // we want these to save no matter what, the same as they were or not
+                    if (await Write("MIN", rcmin[a]) && await Write("MAX", rcmax[a]) && await Write("TRIM", rctrim[a]))
+                        saved.Add(_saving);
+                }
+                catch (Exception ex)
+                {
+                    log.Error(ex);
+                    failed.Add(_saving);
+                }
+            }
+
+            EndCalibration(ReportOf(saved, failed, out var tone), tone);
+        }
+
+        // false for one the vehicle doesn't have
+        private Task<bool> Write(string setting, float value)
+        {
+            var name = "RC" + _saving + "_" + setting;
+            return Task.Run(() => _vehicle.parent.setParamAsync(_vehicle.sysid, _vehicle.compid, name, value, true));
         }
 
         private void BUT_Bindradiodsm2_Click(object sender, EventArgs e)
@@ -452,17 +403,31 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             BindRadio(2);
         }
 
-        private void BindRadio(int mode)
+        private async void BindRadio(int mode)
         {
+            var port = MainV2.comPort;
+            var sysid = port.sysidcurrent;
+            var compid = (byte)port.compidcurrent;
+            bool accepted = false;
+
+            _bind.SetResult(null);
+            _bind.Enabled = false;
             try
             {
-                MainV2.comPort.doCommand(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, MAVLink.MAV_CMD.START_RX_PAIR, 0, mode, 0, 0, 0, 0, 0);
-                CustomMessageBox.Show(Strings.Put_the_transmitter_in_bind_mode__Receiver_is_waiting);
+                accepted = await Task.Run(() => port.doCommandAsync(sysid, compid, MAVLink.MAV_CMD.START_RX_PAIR, 0, mode, 0, 0, 0, 0, 0));
             }
-            catch
+            catch (Exception ex)
             {
-                CustomMessageBox.Show(Strings.Error_binding);
+                log.Error(ex);
             }
+
+            if (IsDisposed)
+                return;
+            _bind.Enabled = true;
+            if (accepted)
+                _bind.SetResult(Strings.Put_the_transmitter_in_bind_mode__Receiver_is_waiting);
+            else
+                _bind.SetResult(Strings.Error_binding + ": the flight controller didn't take it.", StatusTone.Error);
         }
     }
 }
