@@ -60,15 +60,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 "How the vehicle measures its batteries. Plug one in, and check the voltage here against a multimeter's.");
             if (_batteries.Count == 0)
                 _cards.Add(new CardText(Connected ? "This vehicle has no battery monitors." : "Connect to a vehicle to set up its batteries.", 9.5F), 20);
-            for (int i = 0; i < _batteries.Count; i++)
-            {
-                int gap = i == 0 ? 20 : 12;
-                // two in use are beside each other, and one that is off is a row
-                if (_batteries[i].On && i + 1 < _batteries.Count && _batteries[i + 1].On)
-                    _cards.Add(new CardGrid(LeastCard, _batteries[i].Card, _batteries[++i].Card) {Packed = true}, gap);
-                else
-                    _cards.Add(_batteries[i].Card, gap);
-            }
+            // two to a row, the first two beside each other whether or not they are in use
+            if (_batteries.Count > 0)
+                _cards.Add(new CardGrid(LeastCard, _batteries.Select(a => (Control) a.Card).ToArray()) {Packed = true}, 20);
 
             _cards.Add(AlertCard());
 

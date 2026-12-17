@@ -208,7 +208,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         private void ShowKind()
         {
-            _kind.Hint = !On ? "What measures the battery. Most power modules are Analog Voltage and Current."
+            _kind.Hint = !On ? null
                 : ReadsVoltage || ReadsCurrent || Monitor == FuelLevel ? null
                 : "It sends what it measures: if the voltage is off, calibrate the monitor itself";
             _reboot.Hint = Misses ? "Its other settings show then" : null;
@@ -310,7 +310,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                         return;
                     Write(_amps, Modules[a].Amps);
                     Write(_divider, Modules[a].Divider);
-                })).WithHint("If yours isn't listed, calibrate it below").VisibleWhen = () => Monitor == VoltageAndCurrent;
+                })).VisibleWhen = () => Monitor == VoltageAndCurrent;
             }
 
             if (_voltagePin != null && _currentPin != null)
@@ -326,7 +326,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                             return;
                         Write(_voltagePin, Autopilots[a].Voltage);
                         Write(_currentPin, Autopilots[a].Current);
-                    })).WithHint("Sets the pins of its power port. If yours isn't listed, its guide has them.").VisibleWhen =
+                    })).VisibleWhen =
                         () => ReadsVoltage || ReadsCurrent;
                 }
 
@@ -340,8 +340,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             AddDigital("Shunt resistor", NameOf("SHUNT"), "Ω", 1, 0.0001, 6);
 
             if (_capacity != null)
-                Card.Add(Text("label29"), Amount(_capacity, "mAh", 0, 10000000, 50)).WithHint("What it holds when full, to tell how much is left")
-                    .VisibleWhen = () => On;
+                Card.Add(Text("label29"), Amount(_capacity, "mAh", 0, 10000000, 50)).VisibleWhen = () => On;
         }
 
         // a digital monitor's, which the vehicle only has while it is the one it started with
@@ -389,7 +388,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             const string unplugged = "Plug the battery in first";
             if (_divider != null)
             {
-                AddMeasured(Text("label32"), "Measure the battery's voltage with a multimeter and enter it", "V", () => Voltage, _divider, unplugged,
+                AddMeasured("Measured voltage", "Measure the battery's voltage with a multimeter and enter it", "V", () => Voltage, _divider, unplugged,
                     Text("btnCalcVoltage"), () => ReadsVoltage);
                 AddFactor(Text("label34"), _divider, null, () => ReadsVoltage);
             }
@@ -398,14 +397,14 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             if (_amps != null)
             {
                 bool Scaled() => ReadsCurrent || Monitor == SyntheticCurrent;
-                AddMeasured(Text("label3"), how, "A", Current, _amps, none, Text("btnCalcCurrent"), Scaled);
+                AddMeasured("Measured current", how, "A", Current, _amps, none, Text("btnCalcCurrent"), Scaled);
                 AddFactor(Text("label35"), _amps, "A/V", Scaled);
             }
 
             // one on DroneCAN sends amps, which newer firmware can scale
             if (_multiplier != null)
             {
-                AddMeasured(Text("label3"), how, "A", Current, _multiplier, none, Text("btnCalcCurrent"), () => Monitor == DroneCan);
+                AddMeasured("Measured current", how, "A", Current, _multiplier, none, Text("btnCalcCurrent"), () => Monitor == DroneCan);
                 AddFactor("Current multiplier", _multiplier, null, () => Monitor == DroneCan);
             }
         }
@@ -447,7 +446,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 new ButtonCell(() => button, Calibrate)
                 {
                     Live = true, EnabledWhen = () => Reads() && reading() != used, ToolTipWhen = () => Reads() ? null : none
-                }).WithHint(how);
+                });
             row.VisibleWhen = when;
         }
 
