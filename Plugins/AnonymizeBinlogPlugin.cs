@@ -1,4 +1,6 @@
 using MissionPlanner;
+using MissionPlanner.Controls;
+using MissionPlanner.Controls.Logs;
 using MissionPlanner.Plugin;
 using System;
 using System.Collections.Generic;
@@ -27,7 +29,10 @@ namespace AnonymizeBinlog
 
         public override bool Loaded()
         {
-            Host.FDMenuMap.Items.Add(new ToolStripMenuItem("Anonymize Bin Log...", null, OnAnonymizeBinlog));
+            // with the other log tools, on the Logs tab
+            Host.MainForm.FlightData.AddLogTool(new LogAction("Anonymize Bin Log",
+                "Copy a .bin log with its positions moved, to share it without where it was flown",
+                () => OnAnonymizeBinlog(this, EventArgs.Empty)));
             return true;
         }
 
@@ -71,30 +76,23 @@ namespace AnonymizeBinlog
                 outputPath = sfd.FileName;
             }
 
-            string offsetLatStr = "0";
-            string offsetLonStr = "0";
-
-            if (InputBox("Latitude Offset (degrees, blank = random)", ref offsetLatStr) != DialogResult.OK)
-                return;
-            if (InputBox("Longitude Offset (degrees, blank = random)", ref offsetLonStr) != DialogResult.OK)
-                return;
-
             var rng = new Random();
-            double offsetLat = string.IsNullOrWhiteSpace(offsetLatStr) ? RandomOffset(rng) : double.Parse(offsetLatStr);
-            double offsetLon = string.IsNullOrWhiteSpace(offsetLonStr) ? RandomOffset(rng) : double.Parse(offsetLonStr);
+            double offsetLat, offsetLon;
+            if (!AskOffset("Latitude", rng, out offsetLat) || !AskOffset("Longitude", rng, out offsetLon))
+                return;
 
             try
             {
                 Anonymizer.Anonymize(inputPath, outputPath, offsetLat, offsetLon);
-                MessageBox.Show(
-                    $"Anonymization complete.\n\nOutput: {outputPath}\n\nLat offset: {offsetLat:+0.000000;-0.000000}°\nLon offset: {offsetLon:+0.000000;-0.000000}°",
+                CustomMessageBox.Show(
+                    $"Anonymization complete.\n\nOutput: {outputPath}\n\nLat offset: {offsetLat:+0.000000;-0.000000}\u00B0\nLon offset: {offsetLon:+0.000000;-0.000000}\u00B0",
                     "Anonymize Bin Log",
                     MessageBoxButtons.OK,
                     MessageBoxIcon.Information);
             }
             catch (Exception ex)
             {
-                MessageBox.Show("Error: " + ex.Message, "Anonymize Bin Log", MessageBoxButtons.OK, MessageBoxIcon.Error);
+                CustomMessageBox.Show("Error: " + ex.Message, "Anonymize Bin Log", MessageBoxButtons.OK, MessageBoxIcon.Error);
             }
         }
 
@@ -105,19 +103,26 @@ namespace AnonymizeBinlog
             return magnitude * sign;
         }
 
-        private static DialogResult InputBox(string prompt, ref string value)
+        // blank as it starts, for a random one: the log keeps its own positions only where 0 is typed
+        private static bool AskOffset(string name, Random rng, out double offset)
         {
-            var form = new Form { Text = "Anonymize Bin Log", Width = 360, Height = 140, FormBorderStyle = FormBorderStyle.FixedDialog, StartPosition = FormStartPosition.CenterParent, MaximizeBox = false, MinimizeBox = false };
-            var label = new Label { Left = 10, Top = 10, Width = 330, Text = prompt };
-            var textBox = new TextBox { Left = 10, Top = 35, Width = 330, Text = value };
-            var ok = new Button { Text = "OK", Left = 170, Top = 65, Width = 80, DialogResult = DialogResult.OK };
-            var cancel = new Button { Text = "Cancel", Left = 260, Top = 65, Width = 80, DialogResult = DialogResult.Cancel };
-            form.Controls.AddRange(new Control[] { label, textBox, ok, cancel });
-            form.AcceptButton = ok;
-            form.CancelButton = cancel;
-            var result = form.ShowDialog();
-            value = textBox.Text;
-            return result;
+            string text = "";
+            while (InputBox.Show("Anonymize Bin Log", name + " offset in degrees (blank = random)", ref text) == DialogResult.OK)
+            {
+                if (string.IsNullOrWhiteSpace(text))
+                {
+                    offset = RandomOffset(rng);
+                    return true;
+                }
+
+                if (double.TryParse(text, out offset))
+                    return true;
+
+                CustomMessageBox.Show("The offset is a number of degrees.", "Anonymize Bin Log", MessageBoxButtons.OK, MessageBoxIcon.Error);
+            }
+
+            offset = 0;
+            return false;
         }
     }
 

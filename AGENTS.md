@@ -430,7 +430,8 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   (`FlightData_LogsPage`). Dataflash Logs lists the vehicle's logs only on Refresh and downloads them on a thread of
   their own, holding `VehicleParamLoader.Suspend()`; Cancel uses `MAVLinkInterface.GetLog`'s overload with a
   `CancellationToken` (upstream's code), which sends LOG_REQUEST_END and deletes the part downloaded. The screen's log
-  tools are handed to it as `LogAction`s under their translated names. Telemetry Logs lists the tlogs under the log
+  tools are handed to it as `LogAction`s under their translated names, and a plugin adds its own with
+  `FlightData.AddLogTool` (Anonymize Bin Log). Telemetry Logs lists the tlogs under the log
   folder as `LogSort` files them (`Utilities/TelemetryLogIndex`) and lays out the screen's playback controls
   (`BUT_playlog`, `tracklog`, `lbl_logpercent`, the speed box), which `FlightData` goes on driving; Play plays the log
   picked in the list when it isn't the one open (`PlayClicked`). A log playing is read in place of the link, so playback

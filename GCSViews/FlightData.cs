@@ -3979,6 +3979,12 @@ namespace MissionPlanner.GCSViews
             tabTLogs.Controls.Add(_logsPanel);
         }
 
+        /// <summary>Adds a log tool to the Logs tab's Tools menu, for plugins.</summary>
+        public void AddLogTool(LogAction tool)
+        {
+            _logsPanel.Dataflash.AddTool(tool);
+        }
+
         // Play: the log picked in the Logs tab's list if it isn't the one open, else the one open played or paused
         private void PlayClicked(object sender, EventArgs e)
         {
