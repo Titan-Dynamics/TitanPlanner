@@ -6190,13 +6190,15 @@ namespace MissionPlanner.GCSViews
             flightPlannerToolStripMenuItem.Visible = false;
             // its items are the camera's
             gimbalVideoToolStripMenuItem.Visible = false;
+            // a copter's, but there for every vehicle
+            takeOffToolStripMenuItem.Visible = false;
 
             // added again, an item moves to the end
             contextMenuStripMap.Items.AddRange(new ToolStripItem[]
             {
-                new ToolStripSeparator(), takeOffToolStripMenuItem, orbit, jumpToTagToolStripMenuItem,
+                new ToolStripSeparator(), orbit, jumpToTagToolStripMenuItem,
                 new ToolStripSeparator(), camera, setHomeHereToolStripMenuItem, flightPlannerToolStripMenuItem,
-                gimbalVideoToolStripMenuItem
+                gimbalVideoToolStripMenuItem, takeOffToolStripMenuItem
             });
         }
 
