@@ -306,7 +306,7 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   (`ConfigADSB`), or use `Controls/PageParams` (`Cells(on, names)`, `Open`/`Close` in Activate/Deactivate, its `Reboot`
   card), which does that for the settings behind a sensor's type. `CardGrid` has the ways cards go side by side (`Packed`
   for ones whose rows come and go, `Tiled`, `Shares`; a hidden card gives its room to the others, or with `KeepsColumns`
-  leaves them as wide, as for a search), `CardStack` one under another, `CellBar` a bar at a page's foot, `PictureTile` a
+  leaves them as wide, as for a search), `CardStack` one under another, `CellBar` a bar at a page's foot, `CellRow` cells on the page itself with no card, `PictureTile` a
   thing to pick by its picture, and `CardFrame` a control of another kind among cards (a map, graph, table or log; in a card
   of its own given a title, empty for none, and what it is for, where a `SettingsTable` takes the card's colors and grows
   with its rows). `CardPage.LeastWidth` keeps its rows from going narrower, scrolling sideways (Servo Output's table). A

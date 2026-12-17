@@ -27,7 +27,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         private readonly Timer _timer = new Timer {Interval = 250};
         private List<BatteryCard> _batteries = new List<BatteryCard>();
         private CardPage _cards;
-        private CellBar _alert;
         private string _shown;
         private DateTime? _rebooted;
 
@@ -64,13 +63,10 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             // two to a row, the first two beside each other whether or not they are in use
             if (_batteries.Count > 0)
                 _cards.Add(new CardGrid(LeastCard, _batteries.Select(a => (Control) a.Card).ToArray()) {Packed = true}, 20);
+            _cards.Add(AlertRow(), 16);
 
             ThemeManager.ApplyThemeTo(_cards);
             Controls.Add(_cards);
-            // under the page
-            var wasAlert = _alert;
-            Controls.Add(_alert = AlertBar(_cards));
-            wasAlert?.Dispose();
             if (was == null)
                 return;
             _cards.AutoScrollPosition = new Point(0, -was.AutoScrollPosition.Y);
@@ -173,18 +169,19 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         #region Alert
 
-        // along the page's foot: whether this computer says when battery 1 is low, and below what (what it says is under
+        // directly under the cards: whether this computer says when battery 1 is low, and below what (what it says is under
         // speech in the Planner settings)
-        private static CellBar AlertBar(CardPage page)
+        private static CellRow AlertRow()
         {
-            var tick = new TickCell(() => Alerts, SetAlert) {Text = "Say when the battery is low", ToolTip = "Every 30 seconds while it is"};
+            var tick = new TickCell(() => Alerts, SetAlert)
+                {Text = "Low battery alert", ToolTip = "This computer says when battery 1 is low, every 30 seconds while it is"};
             var below = Threshold("speechbatteryvolt", 0.1, 1, "V");
             below.ToolTip = "Below this voltage";
             var left = Threshold("speechbatterypercent", 1, 0, "%");
             left.ToolTip = "Or with less than this left";
             below.Width = left.Width = 96;
             below.VisibleWhen = left.VisibleWhen = () => Alerts;
-            return new CellBar(page, tick, below, left) {Height = 44};
+            return new CellRow(tick, below, left);
         }
 
         private static NumberCell Threshold(string setting, double step, int decimals, string units)
