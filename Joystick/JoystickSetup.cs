@@ -990,38 +990,40 @@ namespace MissionPlanner.Joystick
             OpenJoystick();
         }
 
-        // the windows for the buttons' functions
+        /// <summary>What the button's function needs set, in a window of its own.</summary>
         private void ShowButtonSettings(int slot)
         {
-            var name = slot.ToString();
+            using (var window = SettingsWindow(slot))
+            {
+                if (window == null || window.ShowDialog(this) != DialogResult.OK)
+                    return;
+            }
 
-            // the dialogs change the button's settings
             dirty = true;
+            _buttons.Invalidate();
+        }
 
+        private static JoyButtonDialog SettingsWindow(int slot)
+        {
             switch (ButtonOf(slot).function)
             {
                 case buttonfunction.ChangeMode:
-                    new Joy_ChangeMode(name).ShowDialog();
-                    break;
+                    return new Joy_ChangeMode(slot);
                 case buttonfunction.Mount_Mode:
-                    new Joy_Mount_Mode(name).ShowDialog();
-                    break;
+                    return new Joy_Mount_Mode(slot);
                 case buttonfunction.Do_Repeat_Relay:
-                    new Joy_Do_Repeat_Relay(name).ShowDialog();
-                    break;
+                    return new Joy_Do_Repeat_Relay(slot);
                 case buttonfunction.Do_Repeat_Servo:
-                    new Joy_Do_Repeat_Servo(name).ShowDialog();
-                    break;
+                    return new Joy_Do_Repeat_Servo(slot);
                 case buttonfunction.Do_Set_Relay:
-                    new Joy_Do_Set_Relay(name).ShowDialog();
-                    break;
+                    return new Joy_Do_Set_Relay(slot);
                 case buttonfunction.Do_Set_Servo:
-                    new Joy_Do_Set_Servo(name).ShowDialog();
-                    break;
+                    return new Joy_Do_Set_Servo(slot);
                 case buttonfunction.Button_axis0:
                 case buttonfunction.Button_axis1:
-                    new Joy_Button_axis(name).ShowDialog();
-                    break;
+                    return new Joy_Button_axis(slot);
+                default:
+                    return null;
             }
         }
 

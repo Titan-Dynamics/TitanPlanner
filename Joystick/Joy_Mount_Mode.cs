@@ -1,54 +1,43 @@
-﻿using MissionPlanner.Utilities;
-using System;
-using System.Collections.Generic;
-using System.Windows.Forms;
+using System.Linq;
+using MissionPlanner.Controls;
 
 namespace MissionPlanner.Joystick
 {
-    public partial class Joy_Mount_Mode : Form
+    /// <summary>The mode a button puts the gimbal in.</summary>
+    public class Joy_Mount_Mode : JoyButtonDialog
     {
-        public Joy_Mount_Mode(string name)
+        public Joy_Mount_Mode(int slot) : base(slot)
         {
-            InitializeComponent();
-
-            Utilities.ThemeManager.ApplyThemeTo(this);
-
-            this.Tag = name;
-
-            var mnt_mode_paramnames = new List<string> { "MNT1_DEFLT_MODE", "MNT_DEFLT_MODE", "MNT_MODE" };
-            foreach (var paramname in mnt_mode_paramnames)
+            var modes = ButtonFunctions.MountModes().Select(a => new DropItem(a.Value, a.Key)).ToList();
+            SettingsRow row = null;
+            row = Card.Add("Mode", Cell.Choice(() => modes, () => (int) Button.p1, a =>
             {
-                var item = ParameterMetaDataRepository.GetParameterOptionsInt(paramname, MainV2.comPort.MAV.cs.firmware.ToString());
-                if (item.Count > 0)
-                {
-                    comboBox1.DataSource = item;
-                    comboBox1.DisplayMember = "Value";
-                    comboBox1.ValueMember = "Key";
-                    break;
-                }
-            }
-
-            this.comboBox1.SelectedIndexChanged += new System.EventHandler(this.comboBox1_SelectedIndexChanged);
-
-            var config = MainV2.joystick.getButton(int.Parse(name));
-
-            comboBox1.SelectedValue = (int)config.p1;
+                Button.p1 = (int) a;
+                row.Hint = About((int) a);
+            })).WithHint(About((int) Button.p1));
         }
 
-        private void comboBox1_SelectedIndexChanged(object sender, EventArgs e)
+        private static string About(int mode)
         {
-            // get the index
-            int name = int.Parse(this.Tag.ToString());
-
-            // get existing config
-            var config = MainV2.joystick.getButton(name);
-
-            // change what we modified
-            config.function = buttonfunction.Mount_Mode;
-            config.p1 = (int)comboBox1.SelectedValue;
-
-            // update entry
-            MainV2.joystick.setButton(name, config);
+            switch ((MAVLink.MAV_MOUNT_MODE) mode)
+            {
+                case MAVLink.MAV_MOUNT_MODE.RETRACT:
+                    return "Folded away";
+                case MAVLink.MAV_MOUNT_MODE.NEUTRAL:
+                    return "Straight ahead";
+                case MAVLink.MAV_MOUNT_MODE.MAVLINK_TARGETING:
+                    return "Pointed from the ground station";
+                case MAVLink.MAV_MOUNT_MODE.RC_TARGETING:
+                    return "Pointed with the transmitter";
+                case MAVLink.MAV_MOUNT_MODE.GPS_POINT:
+                    return "Kept on a point on the ground";
+                case MAVLink.MAV_MOUNT_MODE.SYSID_TARGET:
+                    return "Kept on another vehicle";
+                case MAVLink.MAV_MOUNT_MODE.HOME_LOCATION:
+                    return "Kept on home";
+                default:
+                    return null;
+            }
         }
     }
 }

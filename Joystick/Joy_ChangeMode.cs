@@ -1,43 +1,16 @@
-﻿using System;
-using System.Windows.Forms;
+using System.Linq;
+using MissionPlanner.Controls;
 
 namespace MissionPlanner.Joystick
 {
-    public partial class Joy_ChangeMode : Form
+    /// <summary>The flight mode a button changes to.</summary>
+    public class Joy_ChangeMode : JoyButtonDialog
     {
-        public Joy_ChangeMode(string name)
+        public Joy_ChangeMode(int slot) : base(slot)
         {
-            InitializeComponent();
-
-            Utilities.ThemeManager.ApplyThemeTo(this);
-
-            this.Tag = name;
-
-            comboBox1.DataSource = ArduPilot.Common.getModesList(MainV2.comPort.MAV.cs.firmware);
-            comboBox1.ValueMember = "Key";
-            comboBox1.DisplayMember = "Value";
-
-            this.comboBox1.SelectedIndexChanged += new System.EventHandler(this.comboBox1_SelectedIndexChanged);
-
-            var config = MainV2.joystick.getButton(int.Parse(name));
-
-            comboBox1.Text = config.mode;
-        }
-
-        private void comboBox1_SelectedIndexChanged(object sender, EventArgs e)
-        {
-            // get the index
-            int name = int.Parse(this.Tag.ToString());
-
-            // get existing config
-            var config = MainV2.joystick.getButton(name);
-
-            // change what we modified
-            config.function = buttonfunction.ChangeMode;
-            config.mode = comboBox1.Text.ToString();
-
-            // update entry
-            MainV2.joystick.setButton(name, config);
+            // the vehicle's, or those of the type the settings are for
+            var modes = ArduPilot.Common.getModesList(JoystickSetup.FirmwareOfConfig()).Select(a => new DropItem(a.Value, a.Value)).ToList();
+            Card.Add("Mode", Cell.Choice(() => modes, () => Button.mode, a => Button.mode = (string) a));
         }
     }
 }

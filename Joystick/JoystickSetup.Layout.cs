@@ -282,7 +282,7 @@ namespace MissionPlanner.Joystick
         }
 
         // the vehicle's, or that of the settings shown while none is connected
-        private static Firmwares FirmwareOfConfig()
+        internal static Firmwares FirmwareOfConfig()
         {
             if (JoystickBase.VehicleConfigType(MainV2.comPort) == null && Enum.TryParse(MainV2.joystick?.ConfigType, out Firmwares firmware))
                 return firmware;

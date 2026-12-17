@@ -54,6 +54,12 @@ namespace MissionPlanner.Joystick
                 .Select(a => new DropItem(a.ToString().Replace('_', ' '), a)))
             .ToArray();
 
+        /// <summary>A function's name, for people.</summary>
+        public static string NameOf(buttonfunction function)
+        {
+            return Items.First(a => Equals(a.Value, function)).Text;
+        }
+
         /// <summary>Whether there is more to set than the function.</summary>
         public static bool HasSettings(buttonfunction function)
         {
