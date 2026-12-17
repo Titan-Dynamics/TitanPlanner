@@ -1,4 +1,5 @@
-﻿using MissionPlanner.ArduPilot;
+﻿using log4net;
+using MissionPlanner.ArduPilot;
 using MissionPlanner.Controls;
 using MissionPlanner.Utilities;
 using System;
@@ -6,476 +7,305 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
 using System.Linq;
+using System.Reflection;
+using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
+using System.Threading.Tasks;
 using System.Windows.Forms;
-using Transitions;
 
 namespace MissionPlanner.GCSViews.ConfigurationView
 {
-    public partial class ConfigMount : MyUserControl, IActivate
+    /// <summary>
+    /// Setup's Camera Gimbal page: what the gimbal is, the servo, the angles and the radio channel of each of its axes, where it
+    /// points by itself, and what takes a picture. They are the parameters of the vehicle's first gimbal and camera, written in
+    /// the background as they are changed: MNT1_ and CAM1_, or MNT_ and CAM_ on older firmware, which has the limits in smaller
+    /// units and the radio's channels in the gimbal's own parameters, not in the channels' options.
+    /// </summary>
+    public partial class ConfigMount : MyUserControl, IActivate, IDeactivate
     {
-        private readonly Transition _NoErrorTransition;
-        private Transition[] _ErrorTransition;
-        public string ParamHead = "MNT_";
-        private bool startup = true;
+        private static readonly ILog log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);
+
+        // the gimbals turned by the flight controller's own outputs, by ArduPilot's numbers (MNT1_TYPE)
+        private const int ServoGimbal = 1, BrushlessGimbal = 7;
+
+        // what an output is set to for an axis and the shutter (SERVO9_FUNCTION), and a channel and a relay (RC9_OPTION,
+        // RELAY1_FUNCTION)
+        private const int PanOutput = 6, TiltOutput = 7, RollOutput = 8, CameraOutput = 10;
+        private const int RollOption = 212, TiltOption = 213, PanOption = 214, CameraOption = 9, CameraRelay = 4;
+
+        // a number is written once it has been left alone for this long, as while its arrow is held
+        private const int EditDelayMs = 300;
+
+        // what the vehicle lists only while it has a gimbal, and a camera
+        private static readonly string[] GimbalSettings =
+        {
+            "MNT1_DEFLT_MODE", "MNT1_RC_RATE", "MNT1_PITCH_MIN", "MNT1_PITCH_MAX", "MNT1_ROLL_MIN", "MNT1_ROLL_MAX", "MNT1_YAW_MIN",
+            "MNT1_YAW_MAX", "MNT1_NEUTRAL_X", "MNT1_NEUTRAL_Y", "MNT1_NEUTRAL_Z", "MNT1_RETRACT_X", "MNT1_RETRACT_Y", "MNT1_RETRACT_Z"
+        };
+
+        private static readonly string[] CameraSettings = {"CAM1_DURATION", "CAM1_SERVO_ON", "CAM1_SERVO_OFF", "CAM1_RELAY_ON"};
+
+        /// <summary>The vehicle's outputs, radio channels or relays, by the parameters that say what each is for.</summary>
+        private sealed class Slots
+        {
+            private readonly string _pattern;
+
+            public Slots(string kind, string pattern)
+            {
+                Kind = kind;
+                _pattern = pattern;
+            }
+
+            public string Kind { get; }
+
+            public List<string> Names { get; private set; } = new List<string>();
+
+            public static int NumberOf(string name) => int.Parse(Regex.Match(name, @"\d+").Value);
+
+            public void Find(IEnumerable<string> names)
+            {
+                Names = names.Where(a => Regex.IsMatch(a, _pattern)).OrderBy(NumberOf).ToList();
+            }
+        }
+
+        private readonly Slots _outputs = new Slots("Output", @"^(SERVO|RC)\d+_FUNCTION$");
+        private readonly Slots _channels = new Slots("Channel", @"^(RC\d+_OPTION|CH\d+_OPT)$");
+        private readonly Slots _relays = new Slots("Relay", @"^RELAY\d+_FUNCTION$");
+
+        private readonly Dictionary<string, List<KeyValuePair<int, string>>> _options = new Dictionary<string, List<KeyValuePair<int, string>>>();
+
+        // what is on its way to the vehicle: it shows at once
+        private readonly Dictionary<string, (double Value, int Writes)> _writing = new Dictionary<string, (double, int)>();
+
+        // what the gimbal's and the camera's types were as they were first seen here: a vehicle only sets them up as it starts
+        private static readonly ConditionalWeakTable<MAVState, Dictionary<string, int>> Started =
+            new ConditionalWeakTable<MAVState, Dictionary<string, int>>();
+
+        // the settings asked for by name since the page was opened
+        private readonly HashSet<string[]> _asked = new HashSet<string[]>();
+        private bool _active, _reading;
 
         public ConfigMount()
         {
-            InitializeComponent();
-
-            var delay = new Transition(new TransitionType_Linear(2000));
-            var fadeIn = new Transition(new TransitionType_Linear(800));
-
-            _ErrorTransition = new[] { delay, fadeIn };
-
-            _NoErrorTransition = new Transition(new TransitionType_Linear(10));
-
-            LNK_wiki.MouseEnter += (s, e) => FadeLinkTo((LinkLabel)s, Color.CornflowerBlue);
-            LNK_wiki.MouseLeave += (s, e) => FadeLinkTo((LinkLabel)s, Color.WhiteSmoke);
-
-            SetErrorMessageOpacity();
-
-            if (MainV2.comPort.MAV.cs.firmware == Firmwares.ArduPlane)
-            {
-                mavlinkComboBoxTilt.Items.AddRange(Enum.GetNames(typeof(Channelap)));
-                mavlinkComboBoxRoll.Items.AddRange(Enum.GetNames(typeof(Channelap)));
-                mavlinkComboBoxPan.Items.AddRange(Enum.GetNames(typeof(Channelap)));
-                CMB_shuttertype.Items.AddRange(Enum.GetNames(typeof(ChannelCameraShutter)));
-            }
-            else
-            {
-                mavlinkComboBoxTilt.Items.AddRange(Enum.GetNames(typeof(Channelac)));
-                mavlinkComboBoxRoll.Items.AddRange(Enum.GetNames(typeof(Channelac)));
-                mavlinkComboBoxPan.Items.AddRange(Enum.GetNames(typeof(Channelac)));
-                CMB_shuttertype.Items.AddRange(Enum.GetNames(typeof(ChannelCameraShutter)));
-            }
-
-            string remove = "SERVO";
-            //cleanup list based on version
-            if (MainV2.comPort.MAV.param.ContainsKey("SERVO1_MIN"))
-            {
-                remove = "RC";
-            }
-
-            for (int i = 0; i < mavlinkComboBoxTilt.Items.Count; i++)
-            {
-                var item = mavlinkComboBoxTilt.Items[i] as string;
-                if (item.StartsWith(remove))
-                {
-                    mavlinkComboBoxTilt.Items.Remove(mavlinkComboBoxTilt.Items[i]);
-                    i--;
-                    continue;
-                }
-            }
-            for (int i = 0; i < mavlinkComboBoxRoll.Items.Count; i++)
-            {
-                var item = mavlinkComboBoxRoll.Items[i] as string;
-                if (item.StartsWith(remove))
-                {
-                    mavlinkComboBoxRoll.Items.Remove(mavlinkComboBoxRoll.Items[i]);
-                    i--;
-                    continue;
-                }
-            }
-            for (int i = 0; i < mavlinkComboBoxPan.Items.Count; i++)
-            {
-                var item = mavlinkComboBoxPan.Items[i] as string;
-                if (item.StartsWith(remove))
-                {
-                    mavlinkComboBoxPan.Items.Remove(mavlinkComboBoxPan.Items[i]);
-                    i--;
-                    continue;
-                }
-            }
-            for (int i = 0; i < CMB_shuttertype.Items.Count; i++)
-            {
-                var item = CMB_shuttertype.Items[i] as string;
-                if (item.StartsWith(remove))
-                {
-                    CMB_shuttertype.Items.Remove(CMB_shuttertype.Items[i]);
-                    i--;
-                    continue;
-                }
-            }
-
-            CMB_mnt_type.setup(ParameterMetaDataRepository.GetParameterOptionsInt(ParamHead + "TYPE",
-                MainV2.comPort.MAV.cs.firmware.ToString()), ParamHead + "TYPE", MainV2.comPort.MAV.param);
+            Name = "ConfigMount";
+            Size = new Size(1000, 600);
+            BuildPage();
         }
 
         public void Activate()
         {
-            var copy = new Dictionary<string, double>((Dictionary<string, double>)MainV2.comPort.MAV.param);
+            _active = true;
+            _asked.Clear();
+            _options.Clear();
+            var names = Param.Keys.ToList();
+            foreach (var slots in new[] {_outputs, _channels, _relays})
+                slots.Find(names);
+            NoteTypes();
+            ShowPage();
+            ReadHidden();
+        }
 
-            if (!copy.ContainsKey("CAM_TRIGG_TYPE"))
+        public void Deactivate()
+        {
+            _active = false;
+            ParamWriteQueue.Flush();
+        }
+
+        #region Its parameters
+
+        private static MAVLink.MAVLinkParamList Param => MainV2.comPort.MAV.param;
+
+        private static string Firmware => MainV2.comPort.MAV.cs.firmware.ToString();
+
+        private static bool Has(string name) => name != null && Param.ContainsKey(name);
+
+        /// <summary>The first of a parameter's names the vehicle has, or null.</summary>
+        private static string NameOf(params string[] names) => names.FirstOrDefault(Has);
+
+        private static string About(string name) => name == null ? null : Cell.Description(name, Firmware);
+
+        private double Value(string name)
+        {
+            return name == null ? 0 : _writing.TryGetValue(name, out var to) ? to.Value : Param[name]?.Value ?? 0;
+        }
+
+        private int Whole(string name) => (int) Math.Round(Value(name));
+
+        private void Write(string name, double value, Action then = null, int delayMs = 0)
+        {
+            _writing.TryGetValue(name, out var was);
+            _writing[name] = (value, was.Writes + 1);
+            ParamWriteQueue.Write(name, value, ok =>
             {
-                Enabled = false;
+                var now = _writing[name];
+                if (now.Writes > 1)
+                    _writing[name] = (now.Value, now.Writes - 1);
+                else
+                    _writing.Remove(name);
+                if (IsDisposed)
+                    return;
+                if (ok)
+                    then?.Invoke();
+                ShowPage();
+            }, delayMs);
+            ShowPage();
+        }
+
+        private List<KeyValuePair<int, string>> OptionsOf(string name)
+        {
+            if (!_options.TryGetValue(name, out var options))
+                _options[name] = options = ParameterMetaDataRepository.GetParameterOptionsInt(name, Firmware);
+            return options;
+        }
+
+        private static string TypeName => NameOf("MNT1_TYPE", "MNT_TYPE");
+
+        private static string ShutterName => NameOf("CAM1_TYPE", "CAM_TRIGG_TYPE");
+
+        // the oldest firmware has a gimbal without a type
+        private static bool HasGimbal => TypeName != null || Has("MNT_ANGMIN_TIL");
+
+        private bool GimbalOn => HasGimbal && (TypeName == null || Whole(TypeName) != 0);
+
+        private bool GimbalByServo => GimbalOn && (TypeName == null || Whole(TypeName) == ServoGimbal || Whole(TypeName) == BrushlessGimbal);
+
+        // what takes a picture is a number lower on older firmware, which has no None
+        private int Shutter => Has("CAM1_TYPE") ? Whole("CAM1_TYPE") : Has("CAM_TRIGG_TYPE") ? Whole("CAM_TRIGG_TYPE") + 1 : 0;
+
+        private bool ShutterByServo => Shutter == 1;
+
+        private bool ShutterByRelay => Shutter == 2;
+
+        /// <summary>
+        /// Has the settings of a gimbal or camera that has been turned on, which the vehicle leaves out of its list while there
+        /// is none. They are asked for by name, and show as they come.
+        /// </summary>
+        private async void ReadHidden()
+        {
+            var hidden = new[] {("MNT1_TYPE", GimbalSettings), ("CAM1_TYPE", CameraSettings)}
+                .Where(a => Whole(a.Item1) != 0 && !a.Item2.Any(Has)).Select(a => a.Item2).ToList();
+            if (_reading || hidden.Count(a => _asked.Add(a)) == 0)
                 return;
-            }
 
-            startup = true;
-
-            CMB_shuttertype.SelectedItem = Enum.GetName(typeof(ChannelCameraShutter),
-                (Int32)MainV2.comPort.MAV.param["CAM_TRIGG_TYPE"]);
-
-            foreach (string item in copy.Keys)
-            {
-                if (item.EndsWith("_FUNCTION"))
-                {
-                    switch (MainV2.comPort.MAV.param[item].ToString())
-                    {
-                        case "6":
-                            mavlinkComboBoxPan.Text = item.Replace("_FUNCTION", "");
-                            break;
-                        case "7":
-                            mavlinkComboBoxTilt.Text = item.Replace("_FUNCTION", "");
-                            break;
-                        case "8":
-                            mavlinkComboBoxRoll.Text = item.Replace("_FUNCTION", "");
-                            break;
-                        case "10":
-                            CMB_shuttertype.Text = item.Replace("_FUNCTION", "");
-                            break;
-                        default:
-                            break;
-                    }
-                }
-            }
-
-            startup = false;
-
+            _reading = true;
+            ShowPage();
             try
             {
-                updateShutter();
-                updatePitch();
-                updateRoll();
-                updateYaw();
-
-                CHK_stab_tilt.setup(1, 0, ParamHead + "STAB_TILT", MainV2.comPort.MAV.param);
-                CHK_stab_roll.setup(1, 0, ParamHead + "STAB_ROLL", MainV2.comPort.MAV.param);
-
-                NUD_NEUTRAL_x.setup(-180, 180, 1, 1, ParamHead + "NEUTRAL_X", MainV2.comPort.MAV.param);
-                NUD_NEUTRAL_y.setup(-180, 180, 1, 1, ParamHead + "NEUTRAL_Y", MainV2.comPort.MAV.param);
-                NUD_NEUTRAL_z.setup(-180, 180, 1, 1, ParamHead + "NEUTRAL_Z", MainV2.comPort.MAV.param);
-
-                NUD_RETRACT_x.setup(-180, 180, 1, 1, ParamHead + "RETRACT_X", MainV2.comPort.MAV.param);
-                NUD_RETRACT_y.setup(-180, 180, 1, 1, ParamHead + "RETRACT_Y", MainV2.comPort.MAV.param);
-                NUD_RETRACT_z.setup(-180, 180, 1, 1, ParamHead + "RETRACT_Z", MainV2.comPort.MAV.param);
+                var port = MainV2.comPort;
+                var (sysid, compid) = (port.sysidcurrent, (byte) port.compidcurrent);
+                var reading = Task.Run(() => ParamWriteByName.ReadBatch(port, sysid, compid, hidden.SelectMany(a => a).ToList(), () => !_active));
+                while (await Task.WhenAny(reading, Task.Delay(300)) != reading && !IsDisposed)
+                    ShowPage();
+                await reading;
             }
             catch (Exception ex)
             {
-                CustomMessageBox.Show("Failed to set Param\n" + ex);
-                Enabled = false;
+                // the link closed
+                log.Error(ex);
             }
+
+            _reading = false;
+            if (IsDisposed)
+                return;
+            ShowPage();
+            // the other one turned on meanwhile
+            ReadHidden();
         }
 
-        private void ensureDisabled(ComboBox cmb, int number, string exclude = "")
+        #endregion
+
+        #region Outputs, channels and relays
+
+        /// <summary>The one that is set to something, by the parameter that says so, or null.</summary>
+        private string Which(Slots slots, int what) => slots.Names.FirstOrDefault(a => Whole(a) == what);
+
+        /// <summary>A setting of the output that does something, such as SERVO9_MIN, or null without one.</summary>
+        private string OfOutput(int function, params string[] settings)
         {
-            foreach (var itemobj in cmb.Items)
-            {
-                string item = itemobj.ToString();
-                if (MainV2.comPort.MAV.param.ContainsKey(item + "_FUNCTION"))
-                {
-                    var ans = (float)MainV2.comPort.MAV.param[item + "_FUNCTION"];
-
-                    if (item == exclude)
-                        continue;
-
-                    if (ans == number)
-                    {
-                        MainV2.comPort.setParam(item + "_FUNCTION", 0);
-                    }
-                }
-            }
+            var output = Which(_outputs, function);
+            return output == null ? null : NameOf(settings.Select(a => output.Replace("FUNCTION", a)).ToArray());
         }
 
-        private void updateShutter()
+        // what one is for, or null for nothing
+        private string UseOf(Slots slots, string name)
         {
-            // shutter
-            if (CMB_shuttertype.Text == "")
+            if (slots == _channels && Slots.NumberOf(name) == Whole(NameOf("FLTMODE_CH", "MODE_CH")))
+                return "Flight mode";
+            int now = Whole(name);
+            // they all have the same options
+            return now == 0 ? null : OptionsOf(slots.Names[0]).Where(a => a.Key == now).Select(a => a.Value).FirstOrDefault() ?? now.ToString();
+        }
+
+        private static string TextOf(Slots slots, string name) => slots.Kind + " " + Slots.NumberOf(name);
+
+        /// <summary>Sets one to something and the others not to, or none of them. What it is for already is asked about.</summary>
+        private void Give(Slots slots, string to, int what)
+        {
+            if (to == Which(slots, what))
+                return;
+            var use = to == null ? null : UseOf(slots, to);
+            if (use != null && CustomMessageBox.Show($"{TextOf(slots, to)} is set to {use}. Use it for this instead?", "Camera Gimbal",
+                    MessageBoxButtons.YesNo) != (int) DialogResult.Yes)
                 return;
 
-            if (CMB_shuttertype.Text != "Disable")
+            foreach (var other in slots.Names.Where(a => a != to && Whole(a) == what))
+                Write(other, 0);
+            if (to != null)
+                Write(to, what);
+        }
+
+        #endregion
+
+        private void NoteTypes()
+        {
+            var started = Started.GetOrCreateValue(MainV2.comPort.MAV);
+            foreach (var type in new[] {TypeName, ShutterName}.Where(a => a != null && !started.ContainsKey(a)))
+                started[type] = Whole(type);
+        }
+
+        // whether a type is another than the flight controller started with
+        private bool IsNew(string type)
+        {
+            return type != null && Started.GetOrCreateValue(MainV2.comPort.MAV).TryGetValue(type, out int was) && Whole(type) != was;
+        }
+
+        private void Reboot()
+        {
+            if (MainV2.comPort.MAV.cs.armed)
             {
-                if (CMB_shuttertype.Text == ChannelCameraShutter.Relay.ToString())
+                CustomMessageBox.Show("Disarm the vehicle to reboot it.", "Camera Gimbal");
+                return;
+            }
+
+            var vehicle = MainV2.comPort.MAV;
+            try
+            {
+                if (MainV2.comPort.doReboot(false, true))
                 {
-                    ensureDisabled(CMB_shuttertype, 10);
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "CAM_TRIGG_TYPE", 1);
-                }
-                else if (CMB_shuttertype.Text == ChannelCameraShutter.Transistor.ToString())
-                {
-                    ensureDisabled(CMB_shuttertype, 10);
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "CAM_TRIGG_TYPE", 4);
+                    Started.Remove(vehicle);
+                    NoteTypes();
                 }
                 else
                 {
-                    ensureDisabled(CMB_shuttertype, 10);
-                    MainV2.comPort.setParam(CMB_shuttertype.Text + "_FUNCTION", 10);
-                    // servo
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "CAM_TRIGG_TYPE", 0);
+                    CustomMessageBox.Show(Strings.CommandFailed, Strings.ERROR);
                 }
-            }
-            else
-            {
-                // servo
-                MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "CAM_TRIGG_TYPE", 0);
-                ensureDisabled(CMB_shuttertype, 10);
-            }
-
-
-            mavlinkNumericUpDownShutM.setup(800, 2200, 1, 1, CMB_shuttertype.Text + "_MIN", MainV2.comPort.MAV.param);
-            mavlinkNumericUpDownShutMX.setup(800, 2200, 1, 1, CMB_shuttertype.Text + "_MAX", MainV2.comPort.MAV.param);
-
-            mavlinkNumericUpDownshut_pushed.setup(800, 2200, 1, 1, "CAM_SERVO_ON", MainV2.comPort.MAV.param);
-            mavlinkNumericUpDownshut_notpushed.setup(800, 2200, 1, 1, "CAM_SERVO_OFF", MainV2.comPort.MAV.param);
-            mavlinkNumericUpDownshut_duration.setup(1, 200, 1, 1, "CAM_DURATION", MainV2.comPort.MAV.param);
-        }
-
-        private void updatePitch()
-        {
-            // pitch
-            if (mavlinkComboBoxTilt.Text == "")
-                return;
-
-            if (mavlinkComboBoxTilt.Text != "Disable")
-            {
-                MainV2.comPort.setParam(mavlinkComboBoxTilt.Text + "_FUNCTION", 7);
-                //MainV2.MainV2.comPort.setParam(ParamHead+"STAB_TILT", 1);
-            }
-            else
-            {
-                //MainV2.comPort.setParam(ParamHead+"STAB_TILT", 0);
-                ensureDisabled(mavlinkComboBoxTilt, 7);
-            }
-
-
-            mavlinkNumericUpDownTSM.setup(800, 2200, 1, 1, mavlinkComboBoxTilt.Text + "_MIN", MainV2.comPort.MAV.param);
-            mavlinkNumericUpDownTSMX.setup(800, 2200, 1, 1, mavlinkComboBoxTilt.Text + "_MAX", MainV2.comPort.MAV.param);
-            mavlinkNumericUpDownTAM.setup(-90, 0, 100, 1, ParamHead + "ANGMIN_TIL", MainV2.comPort.MAV.param);
-            mavlinkNumericUpDownTAMX.setup(0, 90, 100, 1, ParamHead + "ANGMAX_TIL", MainV2.comPort.MAV.param);
-            mavlinkCheckBoxTR.setup(new double[] { -1, 1 }, new double[] { 1, 0 },
-                new string[] { mavlinkComboBoxTilt.Text + "_REV", mavlinkComboBoxTilt.Text + "_REVERSED" },
-                MainV2.comPort.MAV.param);
-            CMB_inputch_tilt.setup(typeof(Channelinput), ParamHead + "RC_IN_TILT", MainV2.comPort.MAV.param);
-        }
-
-        private void updateRoll()
-        {
-            // roll
-            if (mavlinkComboBoxRoll.Text == "")
-                return;
-
-            if (mavlinkComboBoxRoll.Text != "Disable")
-            {
-                MainV2.comPort.setParam(mavlinkComboBoxRoll.Text + "_FUNCTION", 8);
-                //MainV2.comPort.setParam(ParamHead+"STAB_ROLL", 1);
-            }
-            else
-            {
-                //MainV2.comPort.setParam(ParamHead+"STAB_ROLL", 0);
-                ensureDisabled(mavlinkComboBoxRoll, 8);
-            }
-
-            mavlinkNumericUpDownRSM.setup(800, 2200, 1, 1, mavlinkComboBoxRoll.Text + "_MIN", MainV2.comPort.MAV.param);
-            mavlinkNumericUpDownRSMX.setup(800, 2200, 1, 1, mavlinkComboBoxRoll.Text + "_MAX", MainV2.comPort.MAV.param);
-            mavlinkNumericUpDownRAM.setup(-90, 0, 100, 1, ParamHead + "ANGMIN_ROL", MainV2.comPort.MAV.param);
-            mavlinkNumericUpDownRAMX.setup(0, 90, 100, 1, ParamHead + "ANGMAX_ROL", MainV2.comPort.MAV.param);
-            mavlinkCheckBoxRR.setup(new double[] { -1, 1 }, new double[] { 1, 0 },
-                new string[] { mavlinkComboBoxRoll.Text + "_REV", mavlinkComboBoxRoll.Text + "_REVERSED" },
-                MainV2.comPort.MAV.param);
-            CMB_inputch_roll.setup(typeof(Channelinput), ParamHead + "RC_IN_ROLL", MainV2.comPort.MAV.param);
-        }
-
-        private void updateYaw()
-        {
-            // yaw
-            if (mavlinkComboBoxPan.Text == "")
-                return;
-
-            if (mavlinkComboBoxPan.Text != "Disable")
-            {
-                MainV2.comPort.setParam(mavlinkComboBoxPan.Text + "_FUNCTION", 6);
-            }
-            else
-            {
-                ensureDisabled(mavlinkComboBoxPan, 6);
-            }
-
-            mavlinkNumericUpDownPSM.setup(800, 2200, 1, 1, mavlinkComboBoxPan.Text + "_MIN", MainV2.comPort.MAV.param);
-            mavlinkNumericUpDownPSMX.setup(800, 2200, 1, 1, mavlinkComboBoxPan.Text + "_MAX", MainV2.comPort.MAV.param);
-            mavlinkNumericUpDownPAM.setup(-180, 0, 100, 1, ParamHead + "ANGMIN_PAN", MainV2.comPort.MAV.param);
-            mavlinkNumericUpDownPAMX.setup(0, 180, 100, 1, ParamHead + "ANGMAX_PAN", MainV2.comPort.MAV.param);
-            mavlinkCheckBoxPR.setup(new double[] { -1, 1 }, new double[] { 1, 0 },
-                new string[] { mavlinkComboBoxPan.Text + "_REV", mavlinkComboBoxPan.Text + "_REVERSED" },
-                MainV2.comPort.MAV.param);
-            CMB_inputch_pan.setup(typeof(Channelinput), ParamHead + "RC_IN_PAN", MainV2.comPort.MAV.param);
-        }
-
-        private void SetErrorMessageOpacity()
-        {
-            /* if (_presenter.HasError)
-            {
-                // Todo - is this the prob? maybe single log trasition
-                var t = new Transition(new TransitionType_Acceleration(1000));
-                t.add(PBOX_WarningIcon, "Opacity", 1.0F);
-                t.add(LBL_Error, "Opacity", 1.0F);
-                t.run();
-
-                //Transition.runChain(_ErrorTransition);
-            }
-            else*/
-            {
-                _NoErrorTransition.run();
-            }
-        }
-
-        private static void FadeLinkTo(LinkLabel l, Color c)
-        {
-            var changeColorTransition = new Transition(new TransitionType_Linear(300));
-            changeColorTransition.add(l, "LinkColor", c);
-            changeColorTransition.run();
-        }
-
-        private void LNK_Wiki_Clicked(object sender, LinkLabelLinkClickedEventArgs e)
-        {
-            Process.Start(
-                new ProcessStartInfo(
-                    "http://copter.ardupilot.com/wiki/common-optional-hardware/common-cameras-and-gimbals/common-camera-gimbal/") { UseShellExecute = true });
-        }
-
-        private void mavlinkComboBox_SelectedIndexChanged(object sender, EventArgs e)
-        {
-            if (startup)
-                return;
-
-            var cmb = sender as ComboBox;
-
-            try
-            {
-                // cleanup all others - disableing any previous selection
-                ensureDisabled(cmb, 6, mavlinkComboBoxPan.Text);
-                ensureDisabled(cmb, 7, mavlinkComboBoxTilt.Text);
-                ensureDisabled(cmb, 8, mavlinkComboBoxRoll.Text);
-
-                // enable 3 axis stabilize
-                if (MainV2.comPort.MAV.param.ContainsKey(ParamHead + "MODE"))
-                    MainV2.comPort.setParam(ParamHead + "MODE", 3);
-
-                updateShutter();
-                updatePitch();
-                updateRoll();
-                updateYaw();
             }
             catch (Exception ex)
             {
-                CustomMessageBox.Show("Failed to set Param\n" + ex);
+                log.Error(ex);
+                CustomMessageBox.Show(Strings.CommandFailed, Strings.ERROR);
             }
+
+            if (!IsDisposed)
+                ShowPage();
         }
 
-        // 0 = disabled 1 = enabled
-        private enum Channelap
+        private static void OpenWiki()
         {
-            Disable = 0,
-            RC5 = 1,
-            RC6 = 1,
-            RC7 = 1,
-            RC8 = 1,
-            RC9 = 1,
-            RC10 = 1,
-            RC11 = 1,
-            RC12 = 1,
-            RC13 = 1,
-            RC14 = 1,
-            SERVO1 = 1,
-            SERVO2 = 1,
-            SERVO3 = 1,
-            SERVO4 = 1,
-            SERVO5 = 1,
-            SERVO6 = 1,
-            SERVO7 = 1,
-            SERVO8 = 1,
-            SERVO9 = 1,
-            SERVO10 = 1,
-            SERVO11 = 1,
-            SERVO12 = 1,
-            SERVO13 = 1,
-            SERVO14 = 1
-        }
-
-        // 0 = disabled 1 = enabled
-        private enum Channelac
-        {
-            Disable = 0,
-            RC5 = 1,
-            RC6 = 1,
-            RC7 = 1,
-            RC8 = 1,
-            RC9 = 1,
-            RC10 = 1,
-            RC11 = 1,
-            RC12 = 1,
-            RC13 = 1,
-            RC14 = 1,
-            SERVO1 = 1,
-            SERVO2 = 1,
-            SERVO3 = 1,
-            SERVO4 = 1,
-            SERVO5 = 1,
-            SERVO6 = 1,
-            SERVO7 = 1,
-            SERVO8 = 1,
-            SERVO9 = 1,
-            SERVO10 = 1,
-            SERVO11 = 1,
-            SERVO12 = 1,
-            SERVO13 = 1,
-            SERVO14 = 1
-        }
-
-        private enum ChannelCameraShutter
-        {
-            Disable = 0,
-            RC5 = 5,
-            RC6 = 6,
-            RC7 = 7,
-            RC8 = 8,
-            RC9 = 9,
-            RC10 = 10,
-            RC11 = 11,
-            RC12 = 12,
-            RC13 = 13,
-            RC14 = 14,
-            SERVO1 = 1,
-            SERVO2 = 2,
-            SERVO3 = 3,
-            SERVO4 = 4,
-            SERVO5 = 5,
-            SERVO6 = 6,
-            SERVO7 = 7,
-            SERVO8 = 8,
-            SERVO9 = 9,
-            SERVO10 = 10,
-            SERVO11 = 11,
-            SERVO12 = 12,
-            SERVO13 = 13,
-            SERVO14 = 14,
-            Relay = 1,
-            Transistor = 4
-        }
-
-        private enum Channelinput
-        {
-            Disable = 0,
-            RC5 = 5,
-            RC6 = 6,
-            RC7 = 7,
-            RC8 = 8,
-            RC9 = 9,
-            RC10 = 10,
-            RC11 = 11,
-            RC12 = 12,
-            RC13 = 13,
-            RC14 = 14,
-            RC15 = 15,
-            RC16 = 16,
+            var firmware = MainV2.comPort.MAV.cs.firmware;
+            Process.Start(new ProcessStartInfo("https://ardupilot.org/" +
+                                               (firmware == Firmwares.ArduPlane ? "plane" : firmware == Firmwares.ArduRover ? "rover" : "copter") +
+                                               "/docs/common-cameras-and-gimbals.html") {UseShellExecute = true});
         }
     }
 }
