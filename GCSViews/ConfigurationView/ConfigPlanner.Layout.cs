@@ -20,10 +20,10 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         {
             Controls.Clear();
 
-            var page = new CardPage("TitanPlanner");
+            var page = new CardPage("TitanPlanner", "Application settings");
             page.Add(ProfileCard(), 20);
             // two side by side on all but a narrow page
-            page.Add(new CardGrid(420, UnitsCard(), AppearanceCard(), ConnectionCard(), RatesCard(), MessagesCard(), GeneralCard(),
+            page.Add(new CardGrid(420, GeneralCard(), AppearanceCard(), UnitsCard(), ConnectionCard(), RatesCard(), MessagesCard(),
                 MapsCard(), UpdatesCard()) {Packed = true});
             page.AddHeading("Keyboard shortcuts");
             page.Add(ShortcutsTable());
@@ -46,7 +46,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         private SettingsCard ProfileCard()
         {
             var card = new SettingsCard();
-            var save = Cell.Of(BUT_saveconfig, toolTip: "Keeps the settings in use under a name you give");
+            var save = (ButtonCell) Cell.Of(BUT_saveconfig, toolTip: "Keeps the settings in use under a name you give");
+            save.Tone = ButtonTone.Main;
             var reset = Cell.Button("Reset", ResetAllSettings, ButtonTone.Danger);
             reset.ToolTip = "Every setting back to its default. TitanPlanner closes and starts again.";
             card.Add("Settings profile", Cell.Of(CMB_configprofile), save, reset);
@@ -224,7 +225,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         {
             const int wide = 130;
             var card = new SettingsCard("Updates");
-            card.Add("Newest version", new ButtonCell(() => "Check for Updates", CheckForUpdates) {Width = wide});
+            card.Add("Newest version", new ButtonCell(() => "Check for Updates", CheckForUpdates) {Width = wide, Tone = ButtonTone.Main});
             card.Add("Newest development build", new ButtonCell(() => "Update to Dev", UpdateToDev) {Width = wide});
             Tick(card, CHK_beta);
             card.Add("Manual downloads", new ButtonCell(() => "GitHub Releases", OpenReleases) {Width = wide});
