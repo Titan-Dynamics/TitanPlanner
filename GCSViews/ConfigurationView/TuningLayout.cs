@@ -68,7 +68,13 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         private readonly CardText _none = new CardText("", 9.5F) {Visible = false};
         private CardGrid _grid;
+        // the actions: along the foot of FLY's pane, where the cards scroll under them, or right under the cards on a page of
+        // their own; and what is going on beside them
         private CellBar _bar;
+        private CellRow _row;
+        private Cell[] _actions;
+        private string _status;
+        private bool _statusWrong, _used;
         private Control _note;
         private int _writing;
         private bool _reading, _written;
@@ -199,10 +205,12 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 tick.Text = tick.Control.Text;
             cells.First(a => a.Control == actions[0]).ToolTip = KeyboardShortcuts.Label("Send the changes to the vehicle",
                 _page.GetType(), "ShortcutWrite");
-            _bar = new CellBar(_body, cells) {Height = 44, Visible = false};
+            _actions = cells;
             _page.Controls.Clear();
             _page.Controls.Add(_body);
-            _page.Controls.Add(_bar);
+            _page.ParentChanged += (s, e) => PlaceActions();
+            _page.VisibleChanged += (s, e) => PlaceActions();
+            _page.HandleCreated += (s, e) => PlaceActions();
             _page.ResumeLayout(false);
             _page.Disposed += (s, e) => all.ForEach(a => a.Dispose());
         }
@@ -305,9 +313,52 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         private void Use(bool used)
         {
+            _used = used;
             _none.Visible = !used;
-            _grid.Visible = _bar.Visible = used;
+            _grid.Visible = used;
+            if (_bar != null)
+                _bar.Visible = used;
+            if (_row != null)
+                _row.Visible = used;
             ShowState();
+        }
+
+        // once the page is in a window, where it is says where its actions go
+        private void PlaceActions()
+        {
+            if (_bar != null || _row != null || _page.FindForm() == null)
+                return;
+
+            bool pane = false;
+            for (var on = _page.Parent; on != null && !pane; on = on.Parent)
+                pane = on is FlightData;
+            if (pane)
+            {
+                _bar = new CellBar(_body, _actions) {Height = 44, Visible = _used};
+                _page.Controls.Add(_bar);
+            }
+            else
+            {
+                // the main one first
+                var said = new ValueCell(() => _status ?? "") {Live = true, Ink = () => _statusWrong ? Look.Error : Look.Dim(Look.Page)};
+                _row = new CellRow(_actions.Reverse().Concat(new Cell[] {said}).ToArray()) {Visible = _used};
+                _body.Add(_row, 12);
+            }
+
+            ShowState();
+        }
+
+        private void Say(string text, bool wrong)
+        {
+            _status = text;
+            _statusWrong = wrong;
+            if (_bar != null)
+            {
+                _bar.Wrong = wrong;
+                _bar.Text = text;
+            }
+
+            _row?.RefreshLive();
         }
 
         // as its parameter's description has it, where the input itself doesn't: a number that is one of a few, or a set of bits
@@ -510,8 +561,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             FillAgain();
             if (missing == 0)
                 return;
-            _bar.Wrong = true;
-            _bar.Text = Count(missing, "parameter") + " did not come from the vehicle. Try again.";
+            Say(Count(missing, "parameter") + " did not come from the vehicle. Try again.", true);
         }
 
         // how many didn't come
@@ -545,16 +595,14 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         private void ShowState()
         {
-            if (_bar == null)
-                return;
             _written &= _changes.Count == 0;
-            _bar.Wrong = _failed.Count > 0 && _writing == 0;
             var state = _reading ? "Reading from the vehicle…"
                 : _writing > 0 ? "Writing " + Count(_writing, "parameter") + "…"
                 : _failed.Count > 0 ? Count(_failed.Count, "parameter") + " not written. Try again."
                 : _changes.Count > 0 ? Count(_changes.Count, "change") + " to write"
                 : _written ? "Written to the vehicle" : "";
-            _bar.Text = _note != null && _note.Visible ? (state.Length > 0 ? state.TrimEnd('.') + ". " : "") + _note.Text : state;
+            Say(_note != null && _note.Visible ? (state.Length > 0 ? state.TrimEnd('.') + ". " : "") + _note.Text : state,
+                _failed.Count > 0 && _writing == 0);
         }
 
         #endregion
