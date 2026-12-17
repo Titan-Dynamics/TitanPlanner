@@ -39,7 +39,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             signal.VisibleWhen = () => ModeChannel > 0;
             var channel = Cell.Of(CMB_modeChannel, 120);
             channel.ToolTipWhen = () => About(ModeChannelParam);
-            var head = _switch.Add(labelModeCh, signal, channel).WithHint("Flip it: its mode lights up");
+            var head = _switch.Add("Mode channel", signal, channel);
             head.Titled = true;
             head.VisibleWhen = () => ModeChannelParam != null;
 
@@ -63,14 +63,11 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 row.VisibleWhen = () => modes[position].Items.Count > 0;
             }
 
-            var simple = _simple.Add(linkLabel1_ss, Cell.Button("Read more", () => linkLabel1_ss_LinkClicked(linkLabel1_ss, null))).WithHint(
-                "In Simple the sticks go by the way the copter faced as it was armed, however it has turned since. In Super Simple they go " +
-                "by home: pulling back brings it closer.");
+            var simple = _simple.Add(linkLabel1_ss, Cell.Button("Read more", () => linkLabel1_ss_LinkClicked(linkLabel1_ss, null)));
             simple.Titled = true;
             simple.VisibleWhen = () => linkLabel1_ss.Visible;
 
-            _optionsHead.Add("RC options", Cell.Button("Edit list", EditUserParams)).WithHint("What the transmitter's other channels do")
-                .Titled = true;
+            _optionsHead.Add("Aux functions", Cell.Button("Edit list", EditUserParams)).Titled = true;
             _options.AddColumn("Channel", 134).AddColumn("Position", 110, 35).AddColumn("Function", 160, 65);
 
             var page = new CardPage("Flight Modes", "The mode each position of the transmitter's mode switch selects, and what its other channels do.");
@@ -132,7 +129,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             _options.AddRow(new[]
             {
                 new ValueCell(() => channel.ToString()) {Width = 28},
-                new ValueCell(() => channel == ModeChannel ? "Mode switch" : "") {Dim = true, Live = true}
+                new ValueCell(() => channel == ModeChannel ? "Mode channel" : "") {Dim = true, Live = true}
             }, signal, value);
         }
 
