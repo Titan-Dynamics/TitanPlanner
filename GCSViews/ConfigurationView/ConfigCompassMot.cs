@@ -1,8 +1,10 @@
-﻿using MissionPlanner.Controls;
+﻿using log4net;
+using MissionPlanner.Controls;
+using MissionPlanner.Controls.Logs;
 using System;
-using System.Collections.Generic;
-using System.Drawing;
-using System.Text;
+using System.Linq;
+using System.Reflection;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using ZedGraph;
 
@@ -10,23 +12,32 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 {
     public partial class ConfigCompassMot : MyUserControl, IActivate, IDeactivate
     {
+        private static readonly ILog log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);
+
+        // what the vehicle says as it ends
+        private const string Succeeded = "Calibration successful", Failed = "Failed";
+
         private readonly LineItem current = new LineItem("Current");
         private readonly PointPairList currentlist = new PointPairList();
         private readonly LineItem interference = new LineItem("Interference");
         private readonly PointPairList interferencelist = new PointPairList();
         private bool incompassmot;
 
+        // when it was started, and what came of it
+        private DateTime _started = DateTime.MaxValue;
+        private MAVLink.mavlink_compassmot_status_t? _status;
+
         public ConfigCompassMot()
         {
-            InitializeComponent();
+            BuildPage();
             setupgraph();
         }
 
         public void Activate()
         {
-            BUT_compassmot.Text = lbl_start.Text;
-
             sub = MainV2.comPort.SubscribeToPacketType(MAVLink.MAVLINK_MSG_ID.COMPASSMOT_STATUS, ProcessCompassMotMSG, MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent);
+            timer1.Start();
+            ShowRunning();
         }
 
         public void Deactivate()
@@ -44,45 +55,46 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             {
             }
 
+            incompassmot = false;
             timer1.Stop();
         }
 
-        private void DoCompassMot()
+        private async void StartCompassMot()
         {
-            if (incompassmot)
+            _started = DateTime.Now;
+            _status = null;
+            interferencelist.Clear();
+            currentlist.Clear();
+            incompassmot = true;
+            ShowRunning();
+
+            bool ok = false;
+            try
             {
-                MainV2.comPort.SendAck();
-                incompassmot = false;
-                BUT_compassmot.Text = lbl_start.Text;
+                var port = MainV2.comPort;
+                var (sysid, compid) = (port.sysidcurrent, (byte) port.compidcurrent);
+                // the vehicle answers as it starts, and goes on until it is told to finish
+                ok = await Task.Run(() => port.doCommand(sysid, compid, MAVLink.MAV_CMD.PREFLIGHT_CALIBRATION, 0, 0, 0, 0, 0, 1, 0));
             }
-            else
+            catch (Exception ex)
             {
-                // compassmot
-                MainV2.comPort.MAV.cs.messages.Clear();
-                interference.Clear();
-                current.Clear();
-                try
-                {
-                    MainV2.comPort.doCommand(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, MAVLink.MAV_CMD.PREFLIGHT_CALIBRATION, 0, 0, 0, 0, 0, 1, 0);
-                }
-                catch
-                {
-                    CustomMessageBox.Show("Compassmot requires AC 3.2+", Strings.ERROR);
-                }
-                incompassmot = true;
+                log.Error(ex);
             }
+
+            if (ok || IsDisposed)
+                return;
+            incompassmot = false;
+            ShowRunning("It didn't start: see what the vehicle says.");
+        }
+
+        private void FinishCompassMot()
+        {
+            MainV2.comPort.SendAck();
+            incompassmot = false;
+            ShowRunning();
         }
 
         private int sub;
-
-        private void BUT_compassmot_Click(object sender, EventArgs e)
-        {
-            BUT_compassmot.Text = lbl_finish.Text;
-            DoCompassMot();
-
-
-            timer1.Start();
-        }
 
         private bool ProcessCompassMotMSG(MAVLink.MAVLinkMessage arg)
         {
@@ -90,22 +102,14 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             {
                 var status = (MAVLink.mavlink_compassmot_status_t)arg.data;
 
-                interferencelist.Add(status.throttle / 10.0, status.interference);
-                currentlist.Add(status.throttle / 10.0, status.current);
-
-                interferencelist.Sort();
-                currentlist.Sort();
-
-                var msg = "Current: " + status.current.ToString("0.00") + "\nx,y,z " +
-                          status.CompensationX.ToString("0.00") + "," +
-                          status.CompensationY.ToString("0.00") +
-                          "," + status.CompensationZ.ToString("0.00") + "\nThrottle: " +
-                          (status.throttle / 10.0) +
-                          "\nInterference: " + status.interference;
-
-                this.BeginInvokeIfRequired(() =>
+                LogStyle.Post(this, () =>
                 {
-                    lbl_status.Text = msg;
+                    _status = status;
+                    interferencelist.Add(status.throttle / 10.0, status.interference);
+                    currentlist.Add(status.throttle / 10.0, status.current);
+
+                    interferencelist.Sort();
+                    currentlist.Sort();
 
                     interference.Points = interferencelist;
                     current.Points = currentlist;
@@ -120,56 +124,48 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         private void setupgraph()
         {
-            zedGraphControl1.GraphPane.YAxis.Title.IsVisible = true;
-            zedGraphControl1.GraphPane.YAxis.Title.Text = "Interference %";
-            zedGraphControl1.GraphPane.Title.IsVisible = true;
-            zedGraphControl1.GraphPane.Title.Text = "Compass Motor Calibration";
-            zedGraphControl1.GraphPane.XAxis.Title.Text = "Throttle %";
-
-            zedGraphControl1.GraphPane.Y2Axis.Title.IsVisible = true;
-            zedGraphControl1.GraphPane.Y2Axis.Title.Text = "Amps";
-            zedGraphControl1.GraphPane.Y2Axis.IsVisible = true;
-
+            var pane = zedGraphControl1.GraphPane;
+            pane.Title.IsVisible = false;
+            pane.XAxis.Title.Text = "Throttle, %";
+            pane.YAxis.Title.Text = "Interference, %";
+            pane.Y2Axis.Title.Text = "Current, A";
+            pane.Y2Axis.IsVisible = true;
 
             current.IsY2Axis = true;
             current.YAxisIndex = 0;
             current.Symbol.IsVisible = false;
-            //current.Bar.Fill.Color = Color.Green;
-
-            //interference.Bar.Fill.Color = Color.Red;
-
-            current.Line.Color = Color.Green;
-
-
-            interference.Line.Color = Color.Red;
             interference.Symbol.IsVisible = false;
+            current.Line.Width = interference.Line.Width = 2;
 
-            zedGraphControl1.GraphPane.CurveList.Add(interference);
-            zedGraphControl1.GraphPane.CurveList.Add(current);
+            pane.CurveList.Add(interference);
+            pane.CurveList.Add(current);
 
-            zedGraphControl1.GraphPane.XAxis.Scale.Min = 0;
-            zedGraphControl1.GraphPane.XAxis.Scale.Max = 100;
-            zedGraphControl1.GraphPane.XAxis.Scale.MinorStep = 5;
-            zedGraphControl1.GraphPane.XAxis.Scale.MajorStep = 10;
+            pane.XAxis.Scale.Min = 0;
+            pane.XAxis.Scale.Max = 100;
+            pane.XAxis.Scale.MinorStep = 5;
+            pane.XAxis.Scale.MajorStep = 10;
 
-            zedGraphControl1.GraphPane.YAxis.Scale.Min = 0;
-            zedGraphControl1.GraphPane.YAxis.Scale.Max = 100;
-            zedGraphControl1.GraphPane.YAxis.Scale.MinorStep = 5;
-            zedGraphControl1.GraphPane.YAxis.Scale.MajorStep = 10;
+            pane.YAxis.Scale.Min = 0;
+            pane.YAxis.Scale.Max = 100;
+            pane.YAxis.Scale.MinorStep = 5;
+            pane.YAxis.Scale.MajorStep = 10;
 
             zedGraphControl1.AxisChange();
-            zedGraphControl1.Invalidate();
         }
 
         private void timer1_Tick(object sender, EventArgs e)
         {
-            var message = new StringBuilder();
+            var messages = MainV2.comPort.MAV.cs.messages.ToArray().Where(a => a.time >= _started).Select(a => a.message).ToList();
 
-            MainV2.comPort.MAV.cs.messages.ForEach(x => { message.AppendLine(x.message); });
+            // it ends by itself too, as when the radio is lost
+            if (incompassmot && messages.Any(a => a == Succeeded || a == Failed))
+            {
+                incompassmot = false;
+                ShowRunning();
+            }
 
-            txt_status.Text = message.ToString();
-            txt_status.SelectionStart = txt_status.Text.Length;
-            txt_status.ScrollToCaret();
+            ShowMessages(messages);
+            _now.RefreshLive();
         }
     }
 }
