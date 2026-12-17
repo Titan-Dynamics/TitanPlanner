@@ -413,6 +413,19 @@ namespace MissionPlanner.Controls
             return true;
         }
 
+        // Tab comes to its first cell from the control before it, and Shift and Tab to its last from the one after
+        protected override void Select(bool directed, bool forward)
+        {
+            base.Select(directed, forward);
+            var usable = _places.Where(a => a.Cell.CanUse).ToList();
+            if (!directed || usable.Count == 0)
+                return;
+
+            _at = (forward ? usable.First() : usable.Last()).Cell;
+            ScrollTo(Find(_at).At);
+            Invalidate();
+        }
+
         private void ScrollTo(Rectangle at)
         {
             for (var parent = Parent; parent != null; parent = parent.Parent)
@@ -426,6 +439,17 @@ namespace MissionPlanner.Controls
                     host.AutoScrollPosition = new Point(-host.AutoScrollPosition.X, -host.AutoScrollPosition.Y + (over < 0 ? over : under));
                 return;
             }
+        }
+
+        // whether the key was down already: one held presses a cell once, where the arrow keys step on
+        private bool _held;
+
+        protected override void WndProc(ref Message m)
+        {
+            const int WM_KEYDOWN = 0x0100;
+            if (m.Msg == WM_KEYDOWN)
+                _held = (m.LParam.ToInt64() & (1 << 30)) != 0;
+            base.WndProc(ref m);
         }
 
         protected override void OnKeyDown(KeyEventArgs e)
@@ -447,11 +471,13 @@ namespace MissionPlanner.Controls
                 case Keys.F4:
                 case Keys.Space:
                 case Keys.Enter:
+                    e.Handled = e.SuppressKeyPress = true;
+                    if (_held)
+                        break;
                     if (_at.EditText != null && !(_at is ChoiceCell))
                         BeginEdit(_at);
                     else
                         _at.Activate(Find(_at).At);
-                    e.Handled = e.SuppressKeyPress = true;
                     break;
                 default:
                     return;

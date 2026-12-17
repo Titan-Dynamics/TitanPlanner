@@ -1,0 +1,99 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Linq;
+using System.Windows.Forms;
+
+namespace MissionPlanner.Controls
+{
+    /// <summary>
+    /// A bar along the foot of a <see cref="CardPage"/>, for what has to be in reach wherever the page is scrolled to: a line
+    /// or two on what is going on, and at the right its <see cref="Cell"/>s, such as a Stop, level with the page's cards. It
+    /// goes under the page: add it after.
+    /// </summary>
+    public sealed class CellBar : CellSurface
+    {
+        private const int Pad = 8, Gap = 8;
+
+        private readonly CardPage _page;
+        private readonly Cell[] _cells;
+        private bool _wrong;
+
+        public CellBar(CardPage page, params Cell[] cells)
+        {
+            _page = page;
+            _cells = cells;
+            foreach (var cell in cells)
+                cell.Surface = this;
+            Dock = DockStyle.Bottom;
+            Height = 56;
+            // a scroll bar comes or goes
+            page.Layout += (s, e) => LayOut();
+        }
+
+        protected override IEnumerable<Cell> AllCells => _cells;
+
+        protected override bool Boxed => true;
+
+        /// <summary>Whether its text is of something that went wrong, which tints it in red.</summary>
+        public bool Wrong
+        {
+            get { return _wrong; }
+            set
+            {
+                if (_wrong == value)
+                    return;
+                _wrong = value;
+                Invalidate();
+            }
+        }
+
+        // what is in it is drawn on the bar
+        public override Color BackColor
+        {
+            get { return _wrong ? Look.Blend(Look.Surface, Look.Error, 0.16) : Look.Surface; }
+            set { }
+        }
+
+        protected override Color BackOf(Place place) => BackColor;
+
+        // from the right; a button that stops something is as high as the bar lets it
+        protected override IEnumerable<Place> PlacesFor(int width)
+        {
+            var places = new List<Place>();
+            int right = _page.Across.Right;
+            foreach (var cell in _cells.Where(a => a.Visible).Reverse())
+            {
+                int wide = cell.Width > 0 ? cell.Width : cell.Wanted;
+                int high = cell is ButtonCell button && button.Tone == ButtonTone.Stop ? Height - 1 - Pad * 2 : Look.FieldHeight;
+                places.Add(new Place {Cell = cell, At = new Rectangle(right - wide, 1 + (Height - 1 - high) / 2, wide, high), Row = -1});
+                right -= wide + Gap;
+            }
+
+            places.Reverse();
+            return places;
+        }
+
+        protected override void OnTextChanged(EventArgs e)
+        {
+            base.OnTextChanged(e);
+            Invalidate();
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            var back = BackColor;
+            g.Clear(back);
+            using (var line = new Pen(_wrong ? Look.Error : Look.Line(back)))
+                g.DrawLine(line, 0, 0, Width, 0);
+
+            int left = _page.Across.Left, right = Places.Count > 0 ? Places[0].At.X - Gap * 2 : _page.Across.Right;
+            var room = new Rectangle(left, 1, Math.Max(0, right - left), Height - 1);
+            int high = Math.Min(room.Height, CardText.Measure(Text, Look.Text, room.Width));
+            TextRenderer.DrawText(g, Text, Look.Text, new Rectangle(room.X, room.Y + (room.Height - high) / 2, room.Width, high),
+                _wrong ? Look.Ink : Look.Dim(back), CardText.Wrapped | TextFormatFlags.EndEllipsis);
+            PaintCells(g, e.ClipRectangle);
+        }
+    }
+}

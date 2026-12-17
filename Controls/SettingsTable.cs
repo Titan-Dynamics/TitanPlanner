@@ -64,6 +64,13 @@ namespace MissionPlanner.Controls
             return this;
         }
 
+        /// <summary>Another heading for a column, where what is under it is for something else now.</summary>
+        public void SetHeading(int column, string name)
+        {
+            _columns[column].Name = name;
+            Invalidate();
+        }
+
         /// <summary>
         /// Adds a row: for each column a <see cref="Cell"/>, several in an array, a text, a function for a text that changes
         /// (<see cref="CellSurface.RefreshLive"/>), or null for nothing.

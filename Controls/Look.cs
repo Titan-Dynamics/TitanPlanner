@@ -26,7 +26,10 @@ namespace MissionPlanner.Controls
         Main,
 
         /// <summary>What can't be undone: in red.</summary>
-        Danger
+        Danger,
+
+        /// <summary>What stops something that moves: filled in red, to be found at once.</summary>
+        Stop
     }
 
     /// <summary>What a small button at the end of a table's row does, which is what it shows.</summary>
@@ -365,8 +368,10 @@ namespace MissionPlanner.Controls
             bool hover = false, bool pressed = false, bool enabled = true, Font font = null)
         {
             // as every MyButton is, in the theme's own colors for them
-            if (tone == ButtonTone.Main || !enabled)
-                return Flat.DrawButton(g, r, text, font ?? Text, Accent, ThemeManager.ButtonTextColor, back, hover, pressed, enabled);
+            bool stop = tone == ButtonTone.Stop;
+            if (tone == ButtonTone.Main || stop || !enabled)
+                return Flat.DrawButton(g, r, text, font ?? (stop ? Title : Text), stop ? Error : Accent,
+                    stop ? Color.White : ThemeManager.ButtonTextColor, back, hover, pressed, enabled);
 
             var color = tone == ButtonTone.Danger ? Error : Accent;
             var fill = pressed ? color : hover ? Blend(back, color, 0.22) : Blend(back, Ink, 0.09);
