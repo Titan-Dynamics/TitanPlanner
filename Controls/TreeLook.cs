@@ -34,7 +34,7 @@ namespace MissionPlanner.Controls
         /// <summary>What to show a node as, where that isn't its text.</summary>
         public Func<TreeNode, string> TextOf { get; set; }
 
-        /// <summary>Whether a node of a tree with tick boxes has one; all do by default.</summary>
+        /// <summary>Whether a node of a tree with tick boxes has one; all do by default. One without can't be ticked.</summary>
         public Func<TreeNode, bool> HasTick { get; set; }
 
         /// <summary>Draws a node's picture, in the place of the one in the tree's image list, on a color.</summary>
@@ -57,6 +57,7 @@ namespace MissionPlanner.Controls
             tree.DrawMode = TreeViewDrawMode.OwnerDrawAll;
 
             tree.DrawNode += DrawRow;
+            tree.BeforeCheck += (s, e) => e.Cancel |= HasTick != null && !HasTick(e.Node);
             tree.MouseMove += (s, e) => SetHover(tree.GetNodeAt(e.Location));
             tree.MouseLeave += (s, e) => SetHover(null);
 #if !LIB
@@ -206,6 +207,21 @@ namespace MissionPlanner.Controls
                 NativeLook.SendMessage(Handle, TVM_SETEXTENDEDSTYLE, (IntPtr) TVS_EX_DOUBLEBUFFER, (IntPtr) TVS_EX_DOUBLEBUFFER);
             }
 
+            // a press where Windows has a node's tick box. The second of a double click turns it over again, as the first did,
+            // where Windows would turn over only its own; and a node without one has its name there
+            private void PressTick(ref Message m)
+            {
+                var at = NativeLook.PointOf(m);
+                var hit = _tree.HitTest(at);
+                if (hit.Location != TreeViewHitTestLocations.StateImage)
+                    return;
+
+                if (_look.HasTick == null || _look.HasTick(hit.Node))
+                    m.Msg = NativeLook.WM_LBUTTONDOWN;
+                else
+                    m.LParam = (IntPtr) (at.Y << 16 | (hit.Node.Bounds.X + 1) & 0xffff);
+            }
+
             protected override void WndProc(ref Message m)
             {
                 switch (m.Msg)
@@ -217,11 +233,9 @@ namespace MissionPlanner.Controls
                     case NativeLook.WM_CTLCOLOREDIT:
                         NativeLook.ColorEditor(ref m);
                         return;
-                    // the second press of a double click turns a tick over again, as the first did: Windows would turn over
-                    // only its own
-                    case NativeLook.WM_LBUTTONDBLCLK when _tree.CheckBoxes &&
-                                                          _tree.HitTest(NativeLook.PointOf(m)).Location == TreeViewHitTestLocations.StateImage:
-                        m.Msg = NativeLook.WM_LBUTTONDOWN;
+                    case NativeLook.WM_LBUTTONDOWN when _tree.CheckBoxes:
+                    case NativeLook.WM_LBUTTONDBLCLK when _tree.CheckBoxes:
+                        PressTick(ref m);
                         break;
                     // another row comes under the pointer as they move
                     case NativeLook.WM_VSCROLL:

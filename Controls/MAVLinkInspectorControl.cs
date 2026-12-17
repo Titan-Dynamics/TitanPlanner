@@ -273,7 +273,7 @@ namespace MissionPlanner.Controls
             _tree.Invalidate();
         }
 
-        private static string Bandwidth(double bytesPerSecond)
+        internal static string Bandwidth(double bytesPerSecond)
         {
             return bytesPerSecond < 1000
                 ? bytesPerSecond.ToString("0", CultureInfo.InvariantCulture) + " B/s"

@@ -17,20 +17,27 @@ namespace MissionPlanner.Controls
 {
     public class DroneCANInspector : Form
     {
-        private GroupBox groupBox1;
-        private MyTreeView treeView1;
+        private TreeView treeView1;
         private Timer timer1;
         private IContainer components;
 
         private PacketInspector<(DroneCAN.CANFrame frame, object message)>
             pktinspect = new PacketInspector<(DroneCAN.CANFrame, object)>();
         private MyButton but_graphit;
-        private MyButton but_subscribe;
+        private SecondaryButton but_subscribe;
         private DroneCAN.DroneCAN can;
+
+        // where the values go, past the longest name
+        private int valuesAt;
 
         public DroneCANInspector(DroneCAN.DroneCAN can)
         {
             InitializeComponent();
+
+            var bar = new ToolBarRow {Dock = DockStyle.Top};
+            bar.AddButtons(but_graphit, but_subscribe);
+            Controls.Add(bar);
+            TreeLook.Apply(treeView1).DrawAfter = DrawDetails;
 
             this.can = can;
 
@@ -69,25 +76,25 @@ namespace MissionPlanner.Controls
                 {
                     sysidnode = new TreeNode("ID " + dronecanMessage.frame.SourceNode)
                     {
-                        Name = dronecanMessage.frame.SourceNode.ToString()
+                        Name = dronecanMessage.frame.SourceNode.ToString(),
+                        NodeFont = Look.Strong
                     };
                     treeView1.Nodes.Add(sysidnode);
                     added = true;
                 }
                 else
-                {
                     sysidnode = sysidnodes.First();
-                    sysidnode.Text = "ID " + dronecanMessage.frame.SourceNode + " - " + can.GetNodeName(dronecanMessage.frame.SourceNode) + " " + pktinspect
-                        .SeenBps(dronecanMessage.frame.SourceNode, 0)
-                        .ToString("~0Bps");
-                }
+
+                sysidnode.Tag = can.GetNodeName(dronecanMessage.frame.SourceNode) + "    " +
+                                MAVLinkInspectorControl.Bandwidth(pktinspect.SeenBps(dronecanMessage.frame.SourceNode, 0));
 
                 var msgidnodes = sysidnode.Nodes.Find(dronecanMessage.frame.MsgTypeID.ToString(), false);
                 if (msgidnodes.Length == 0)
                 {
-                    msgidnode = new TreeNode(dronecanMessage.frame.MsgTypeID.ToString())
+                    msgidnode = new TreeNode(dronecanMessage.message.GetType().Name)
                     {
-                        Name = dronecanMessage.frame.MsgTypeID.ToString()
+                        Name = dronecanMessage.frame.MsgTypeID.ToString(),
+                        NodeFont = Look.Strong
                     };
                     sysidnode.Nodes.Add(msgidnode);
                     added = true;
@@ -97,12 +104,8 @@ namespace MissionPlanner.Controls
 
                 var seenrate = (pktinspect.SeenRate(dronecanMessage.frame.SourceNode, 0, dronecanMessage.frame.MsgTypeID));
 
-                var msgidheader = dronecanMessage.message.GetType().Name + " (" +
-                                  seenrate.ToString("0.0 Hz") + ", #" + dronecanMessage.frame.MsgTypeID + ") " +
-                                  pktinspect.SeenBps(dronecanMessage.frame.SourceNode, 0, dronecanMessage.frame.MsgTypeID).ToString("~0Bps");
-
-                if (msgidnode.Text != msgidheader)
-                    msgidnode.Text = msgidheader;
+                msgidnode.Tag = "#" + dronecanMessage.frame.MsgTypeID + "    " + seenrate.ToString("0.0 Hz") + "    " +
+                                MAVLinkInspectorControl.Bandwidth(pktinspect.SeenBps(dronecanMessage.frame.SourceNode, 0, dronecanMessage.frame.MsgTypeID));
 
                 var minfo = DroneCAN.DroneCAN.MSG_INFO.First(a => a.Item1 == dronecanMessage.Item2.GetType());
                 var fields = minfo.Item1.GetFields().Where(f => !f.IsLiteral).ToArray();
@@ -116,13 +119,32 @@ namespace MissionPlanner.Controls
             treeView1.EndUpdate();
         }
 
-        private static void PopulateMSG(FieldInfo[] Fields, TreeNode MsgIdNode, object message)
+        // a field's value and its type, and the name, rate and bandwidth of what has fields
+        private void DrawDetails(Graphics g, TreeNode node, Rectangle room, Color back)
+        {
+            int from = node.Parent == null ? room.X + 12 : Math.Max(room.X + 16, valuesAt);
+            var rest = new Rectangle(from, room.Y, Math.Max(0, room.Right - from - 6), room.Height);
+            if (node.Tag is ValueTuple<string, string> field)
+                TreeLook.DrawValue(g, rest, field.Item1, field.Item2, back);
+            else if (node.Tag is string note)
+                TreeLook.DrawNote(g, rest, note, back);
+        }
+
+        private TreeNode AddField(TreeNode to, string name)
+        {
+            var node = new TreeNode(name) {Name = name};
+            to.Nodes.Add(node);
+            valuesAt = Math.Max(valuesAt, (node.Level + 1) * treeView1.Indent + Look.WidthOf(name, Look.Text) + 24);
+            return node;
+        }
+
+        private void PopulateMSG(FieldInfo[] Fields, TreeNode MsgIdNode, object message)
         {
             foreach (var field in Fields)
             {
                 if (!MsgIdNode.Nodes.ContainsKey(field.Name))
                 {
-                    MsgIdNode.Nodes.Add(new TreeNode() {Name = field.Name});
+                    AddField(MsgIdNode, field.Name);
                 }
 
                 object value = field.GetValue(message);
@@ -159,18 +181,13 @@ namespace MissionPlanner.Controls
 
                             if (!elementtype.IsPrimitive)
                             {
-                                MsgIdNode.Nodes[field.Name].Text = field.Name;
                                 int a = 0;
                                 foreach (var valuei in value2)
                                 {
                                     var name = field.Name + "[" + a.ToString() + "]" ;
                                     if (!MsgIdNode.Nodes[field.Name].Nodes.ContainsKey(name))
                                     {
-                                        MsgIdNode.Nodes[field.Name].Nodes.Add(new TreeNode()
-                                        {
-                                            Name = name,
-                                            Text = name
-                                        });
+                                        AddField(MsgIdNode.Nodes[field.Name], name);
                                     }
 
                                     PopulateMSG(fields, MsgIdNode.Nodes[field.Name].Nodes[name], valuei);
@@ -189,49 +206,29 @@ namespace MissionPlanner.Controls
 
                 if (!field.FieldType.IsArray && field.FieldType.IsClass)
                 {
-                    MsgIdNode.Nodes[field.Name].Text = field.Name;
-                    PopulateMSG(field.FieldType.GetFields(), MsgIdNode.Nodes[field.Name], value);
+                    PopulateMSG(field.FieldType.GetFields().Where(f => !f.IsLiteral).ToArray(), MsgIdNode.Nodes[field.Name], value);
                     continue;
                 }
                 
-                MsgIdNode.Nodes[field.Name].Text = (String.Format("{0,-32} {1,20} {2,-20}", field.Name, value,
-                    field.FieldType.Name));
+                MsgIdNode.Nodes[field.Name].Tag = (Convert.ToString(value), field.FieldType.Name);
             }
         }
 
         private void InitializeComponent()
         {
             this.components = new System.ComponentModel.Container();
-            this.treeView1 = new MissionPlanner.Controls.DroneCANInspector.MyTreeView();
-            this.groupBox1 = new System.Windows.Forms.GroupBox();
+            this.treeView1 = new System.Windows.Forms.TreeView();
             this.timer1 = new System.Windows.Forms.Timer(this.components);
             this.but_graphit = new MissionPlanner.Controls.MyButton();
-            this.but_subscribe = new MissionPlanner.Controls.MyButton();
-            this.groupBox1.SuspendLayout();
+            this.but_subscribe = new MissionPlanner.Controls.SecondaryButton();
             this.SuspendLayout();
             // 
             // treeView1
             // 
             this.treeView1.Dock = System.Windows.Forms.DockStyle.Fill;
-            this.treeView1.Font = new System.Drawing.Font("Courier New", 12F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            this.treeView1.Location = new System.Drawing.Point(3, 16);
             this.treeView1.Name = "treeView1";
-            this.treeView1.Size = new System.Drawing.Size(693, 259);
             this.treeView1.TabIndex = 0;
-            this.treeView1.DrawNode += new System.Windows.Forms.DrawTreeNodeEventHandler(this.treeView1_DrawNode);
             this.treeView1.AfterSelect += new System.Windows.Forms.TreeViewEventHandler(this.treeView1_AfterSelect);
-            // 
-            // groupBox1
-            // 
-            this.groupBox1.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom) 
-            | System.Windows.Forms.AnchorStyles.Left) 
-            | System.Windows.Forms.AnchorStyles.Right)));
-            this.groupBox1.Controls.Add(this.treeView1);
-            this.groupBox1.Location = new System.Drawing.Point(0, 30);
-            this.groupBox1.Name = "groupBox1";
-            this.groupBox1.Size = new System.Drawing.Size(699, 278);
-            this.groupBox1.TabIndex = 1;
-            this.groupBox1.TabStop = false;
             // 
             // timer1
             // 
@@ -240,9 +237,7 @@ namespace MissionPlanner.Controls
             // but_graphit
             // 
             this.but_graphit.Enabled = false;
-            this.but_graphit.Location = new System.Drawing.Point(12, 3);
             this.but_graphit.Name = "but_graphit";
-            this.but_graphit.Size = new System.Drawing.Size(75, 23);
             this.but_graphit.TabIndex = 4;
             this.but_graphit.Text = "Graph It";
             this.but_graphit.UseVisualStyleBackColor = true;
@@ -250,9 +245,8 @@ namespace MissionPlanner.Controls
             // 
             // but_subscribe
             // 
-            this.but_subscribe.Location = new System.Drawing.Point(93, 3);
+            this.but_subscribe.Enabled = false;
             this.but_subscribe.Name = "but_subscribe";
-            this.but_subscribe.Size = new System.Drawing.Size(75, 23);
             this.but_subscribe.TabIndex = 5;
             this.but_subscribe.Text = "Subscribe";
             this.but_subscribe.UseVisualStyleBackColor = true;
@@ -260,30 +254,13 @@ namespace MissionPlanner.Controls
             // 
             // UAVCANInspector
             // 
-            this.ClientSize = new System.Drawing.Size(698, 311);
-            this.Controls.Add(this.but_subscribe);
-            this.Controls.Add(this.but_graphit);
-            this.Controls.Add(this.groupBox1);
+            this.ClientSize = new System.Drawing.Size(860, 520);
+            this.Controls.Add(this.treeView1);
             this.Name = "UAVCANInspector";
-            this.Text = "UAVCAN Inspector";
+            this.Text = "DroneCAN Inspector";
             this.FormClosing += new System.Windows.Forms.FormClosingEventHandler(this.MAVLinkInspector_FormClosing);
-            this.groupBox1.ResumeLayout(false);
             this.ResumeLayout(false);
 
-        }
-
-        private void treeView1_DrawNode(object sender, DrawTreeNodeEventArgs e)
-        {
-            if (e.Bounds.Y < 0 || e.Bounds.X == -1)
-                return;
-
-            var tv = sender as TreeView;
-
-            new SolidBrush(Color.FromArgb(e.Bounds.Y % 200, e.Bounds.Y % 200, e.Bounds.Y % 200));
-
-            e.Graphics.DrawString(e.Node.Text, tv.Font, new SolidBrush(this.ForeColor)
-                , e.Bounds.X,
-                e.Bounds.Y);
         }
 
         private void MAVLinkInspector_FormClosing(object sender, FormClosingEventArgs e)
@@ -291,35 +268,6 @@ namespace MissionPlanner.Controls
             can.MessageReceived -= Can_MessageReceived;
 
             timer1.Stop();
-        }
-
-        public class MyTreeView : TreeView
-        {
-            public MyTreeView()
-            {
-                SetStyle(ControlStyles.OptimizedDoubleBuffer, true);
-                //SetStyle(ControlStyles.AllPaintingInWmPaint, true);
-                //UpdateStyles();
-            }
-
-            protected override void OnPaint(PaintEventArgs e)
-            {
-                if (GetStyle(ControlStyles.UserPaint))
-                {
-                    Message m = new Message
-                    {
-                        HWnd = Handle
-                    };
-                    int WM_PRINTCLIENT = 0x318;
-                    m.Msg = WM_PRINTCLIENT;
-                    m.WParam = e.Graphics.GetHdc();
-                    int PRF_CLIENT = 0x00000004;
-                    m.LParam = (IntPtr)PRF_CLIENT;
-                    DefWndProc(ref m);
-                    e.Graphics.ReleaseHdc(m.WParam);
-                }
-                base.OnPaint(e);
-            }
         }
 
         private string selectedmsgid;
