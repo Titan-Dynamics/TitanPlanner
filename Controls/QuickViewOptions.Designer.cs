@@ -121,10 +121,9 @@ namespace MissionPlanner.Controls
             // TXT_color
             // 
             this.TXT_color.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
-            this.TXT_color.BorderStyle = System.Windows.Forms.BorderStyle.None;
             this.TXT_color.Location = new System.Drawing.Point(105, 38);
             this.TXT_color.Name = "TXT_color";
-            this.TXT_color.Size = new System.Drawing.Size(118, 13);
+            this.TXT_color.Size = new System.Drawing.Size(118, 20);
             this.TXT_color.TabIndex = 6;
             this.TXT_color.Text = "FFFFFF";
             this.TXT_color.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
@@ -241,10 +240,9 @@ namespace MissionPlanner.Controls
             // TXT_customformat
             // 
             this.TXT_customformat.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
-            this.TXT_customformat.BorderStyle = System.Windows.Forms.BorderStyle.None;
             this.TXT_customformat.Location = new System.Drawing.Point(105, 68);
             this.TXT_customformat.Name = "TXT_customformat";
-            this.TXT_customformat.Size = new System.Drawing.Size(118, 13);
+            this.TXT_customformat.Size = new System.Drawing.Size(118, 20);
             this.TXT_customformat.TabIndex = 10;
             this.TXT_customformat.Text = "0.00";
             this.TXT_customformat.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
@@ -254,10 +252,9 @@ namespace MissionPlanner.Controls
             // TXT_customlabel
             // 
             this.TXT_customlabel.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
-            this.TXT_customlabel.BorderStyle = System.Windows.Forms.BorderStyle.None;
             this.TXT_customlabel.Location = new System.Drawing.Point(105, 8);
             this.TXT_customlabel.Name = "TXT_customlabel";
-            this.TXT_customlabel.Size = new System.Drawing.Size(118, 13);
+            this.TXT_customlabel.Size = new System.Drawing.Size(118, 20);
             this.TXT_customlabel.TabIndex = 16;
             this.TXT_customlabel.Text = "EFI Fuel Pressure (kPa)";
             this.TXT_customlabel.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
@@ -267,10 +264,9 @@ namespace MissionPlanner.Controls
             // TXT_offset
             // 
             this.TXT_offset.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
-            this.TXT_offset.BorderStyle = System.Windows.Forms.BorderStyle.None;
             this.TXT_offset.Location = new System.Drawing.Point(105, 158);
             this.TXT_offset.Name = "TXT_offset";
-            this.TXT_offset.Size = new System.Drawing.Size(118, 13);
+            this.TXT_offset.Size = new System.Drawing.Size(118, 20);
             this.TXT_offset.TabIndex = 18;
             this.TXT_offset.Text = "0.0";
             this.TXT_offset.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
@@ -281,10 +277,9 @@ namespace MissionPlanner.Controls
             // TXT_scale
             // 
             this.TXT_scale.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
-            this.TXT_scale.BorderStyle = System.Windows.Forms.BorderStyle.None;
             this.TXT_scale.Location = new System.Drawing.Point(105, 128);
             this.TXT_scale.Name = "TXT_scale";
-            this.TXT_scale.Size = new System.Drawing.Size(118, 13);
+            this.TXT_scale.Size = new System.Drawing.Size(118, 20);
             this.TXT_scale.TabIndex = 17;
             this.TXT_scale.Text = "1.0";
             this.TXT_scale.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
@@ -341,10 +336,9 @@ namespace MissionPlanner.Controls
             // TXT_gaugeMin
             //
             this.TXT_gaugeMin.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
-            this.TXT_gaugeMin.BorderStyle = System.Windows.Forms.BorderStyle.None;
             this.TXT_gaugeMin.Location = new System.Drawing.Point(105, 218);
             this.TXT_gaugeMin.Name = "TXT_gaugeMin";
-            this.TXT_gaugeMin.Size = new System.Drawing.Size(118, 13);
+            this.TXT_gaugeMin.Size = new System.Drawing.Size(118, 20);
             this.TXT_gaugeMin.TabIndex = 22;
             this.TXT_gaugeMin.Text = "0";
             this.TXT_gaugeMin.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
@@ -355,10 +349,9 @@ namespace MissionPlanner.Controls
             // TXT_gaugeMax
             //
             this.TXT_gaugeMax.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
-            this.TXT_gaugeMax.BorderStyle = System.Windows.Forms.BorderStyle.None;
             this.TXT_gaugeMax.Location = new System.Drawing.Point(105, 248);
             this.TXT_gaugeMax.Name = "TXT_gaugeMax";
-            this.TXT_gaugeMax.Size = new System.Drawing.Size(118, 13);
+            this.TXT_gaugeMax.Size = new System.Drawing.Size(118, 20);
             this.TXT_gaugeMax.TabIndex = 23;
             this.TXT_gaugeMax.Text = "100";
             this.TXT_gaugeMax.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
@@ -392,9 +385,8 @@ namespace MissionPlanner.Controls
             // TXT_redValue
             //
             this.TXT_redValue.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
-            this.TXT_redValue.BorderStyle = System.Windows.Forms.BorderStyle.None;
             this.TXT_redValue.Name = "TXT_redValue";
-            this.TXT_redValue.Size = new System.Drawing.Size(118, 13);
+            this.TXT_redValue.Size = new System.Drawing.Size(118, 20);
             this.TXT_redValue.TabIndex = 26;
             this.TXT_redValue.Text = "0";
             this.TXT_redValue.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
@@ -416,9 +408,8 @@ namespace MissionPlanner.Controls
             // TXT_yellowValue
             //
             this.TXT_yellowValue.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
-            this.TXT_yellowValue.BorderStyle = System.Windows.Forms.BorderStyle.None;
             this.TXT_yellowValue.Name = "TXT_yellowValue";
-            this.TXT_yellowValue.Size = new System.Drawing.Size(118, 13);
+            this.TXT_yellowValue.Size = new System.Drawing.Size(118, 20);
             this.TXT_yellowValue.TabIndex = 28;
             this.TXT_yellowValue.Text = "50";
             this.TXT_yellowValue.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
@@ -440,9 +431,8 @@ namespace MissionPlanner.Controls
             // TXT_greenValue
             //
             this.TXT_greenValue.Anchor = ((System.Windows.Forms.AnchorStyles)((System.Windows.Forms.AnchorStyles.Left | System.Windows.Forms.AnchorStyles.Right)));
-            this.TXT_greenValue.BorderStyle = System.Windows.Forms.BorderStyle.None;
             this.TXT_greenValue.Name = "TXT_greenValue";
-            this.TXT_greenValue.Size = new System.Drawing.Size(118, 13);
+            this.TXT_greenValue.Size = new System.Drawing.Size(118, 20);
             this.TXT_greenValue.TabIndex = 30;
             this.TXT_greenValue.Text = "100";
             this.TXT_greenValue.TextAlign = System.Windows.Forms.HorizontalAlignment.Center;
