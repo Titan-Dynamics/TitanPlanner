@@ -2,11 +2,9 @@ using MissionPlanner.Utilities;
 using System;
 using System.Collections.Generic;
 using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
 namespace MissionPlanner.Controls
@@ -16,16 +14,13 @@ namespace MissionPlanner.Controls
     /// message on the link by system, component and message, with each message's rate and bandwidth and its fields'
     /// latest values. Selecting a field graphs it at once, from the readings kept for each message
     /// (<see cref="MAVLinkFieldGraph"/>); selecting anything else, or nothing, shows no graph. Pop out puts the graph in
-    /// a window of its own (<see cref="MAVLinkGraphWindow"/>).
+    /// a window of its own (<see cref="MAVLinkGraphWindow"/>). The rows are the app's (<see cref="TreeLook"/>), with the
+    /// values and rates after their names.
     /// </summary>
     public class MAVLinkInspectorControl : UserControl
     {
         // the most readings kept for each message, for a field's graph to start from
         private const int HistoryLimit = 2000;
-
-        private const TextFormatFlags Flags = TextFormatFlags.Left | TextFormatFlags.VerticalCenter |
-                                              TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix |
-                                              TextFormatFlags.NoPadding;
 
         private enum RowKind
         {
@@ -71,7 +66,7 @@ namespace MissionPlanner.Controls
         private readonly Dictionary<(uint, byte, uint), TreeNode> _messages = new Dictionary<(uint, byte, uint), TreeNode>();
         private readonly Dictionary<TreeNode, TreeNode[]> _fields = new Dictionary<TreeNode, TreeNode[]>();
 
-        private readonly InspectorTree _tree;
+        private readonly TreeView _tree;
         private readonly SplitContainer _split;
         private readonly MAVLinkFieldGraph _graph;
         private readonly PlaceholderTextBox _searchBox;
@@ -81,9 +76,6 @@ namespace MissionPlanner.Controls
         // the search, lower case; while the tree is rebuilt for it, the selection it moves is not the user's
         private string _search = "";
         private bool _rebuilding;
-        private readonly Font _nameFont = new Font("Segoe UI", 9F);
-        private readonly Font _boldFont = new Font("Segoe UI Semibold", 9F);
-        private readonly Font _valueFont = new Font("Consolas", 9F);
 
         // the widest field name, for the values to line up past it
         private int _fieldNameWidth;
@@ -93,22 +85,8 @@ namespace MissionPlanner.Controls
 
         public MAVLinkInspectorControl()
         {
-            _tree = new InspectorTree
-            {
-                Dock = DockStyle.Fill,
-                BorderStyle = BorderStyle.None,
-                DrawMode = TreeViewDrawMode.OwnerDrawAll,
-                FullRowSelect = true,
-                HideSelection = false,
-                ShowLines = false,
-                ShowPlusMinus = true,
-                ShowRootLines = true,
-                ShowNodeToolTips = true,
-                Font = _nameFont,
-                ItemHeight = 22,
-                Indent = 18
-            };
-            _tree.DrawNode += DrawRow;
+            _tree = new TreeView {Dock = DockStyle.Fill, ShowNodeToolTips = true};
+            TreeLook.Apply(_tree).DrawAfter = DrawDetails;
             _tree.AfterSelect += (s, e) =>
             {
                 if (!_rebuilding)
@@ -340,7 +318,8 @@ namespace MissionPlanner.Controls
                 return node;
 
             var label = "System " + sysid;
-            node = new TreeNode(label) {Tag = new Row {Kind = RowKind.System, Sysid = sysid, Label = label}};
+            node = new TreeNode(label)
+                {NodeFont = Look.Strong, Tag = new Row {Kind = RowKind.System, Sysid = sysid, Label = label}};
             _systems[sysid] = node;
             return node;
         }
@@ -353,6 +332,7 @@ namespace MissionPlanner.Controls
             var label = "Comp " + compid;
             node = new TreeNode(label)
             {
+                NodeFont = Look.Strong,
                 Tag = new Row {Kind = RowKind.Component, Sysid = sysid, Compid = compid, Label = label}
             };
             _components[(sysid, compid)] = node;
@@ -366,6 +346,7 @@ namespace MissionPlanner.Controls
 
             var node = new TreeNode(name)
             {
+                NodeFont = Look.Strong,
                 Tag = new Row
                 {
                     Kind = RowKind.Message, Sysid = message.sysid, Compid = message.compid, Msgid = message.msgid,
@@ -389,8 +370,7 @@ namespace MissionPlanner.Controls
                         },
                         ToolTipText = units.Length > 0 ? description + " (" + units + ")" : description
                     });
-                    _fieldNameWidth = Math.Max(_fieldNameWidth,
-                        TextRenderer.MeasureText(field.Name, _nameFont, Size.Empty, Flags).Width);
+                    _fieldNameWidth = Math.Max(_fieldNameWidth, Look.WidthOf(field.Name, Look.Text));
                 }
             }
 
@@ -667,89 +647,19 @@ namespace MissionPlanner.Controls
             _arranged = orientation;
         }
 
-        private void DrawRow(object sender, DrawTreeNodeEventArgs e)
+        // a field's value, and the name, rate and bandwidth of what has fields
+        private void DrawDetails(Graphics g, TreeNode node, Rectangle room, Color back)
         {
-            var node = e.Node;
-            var text = node.Bounds;
-            if (e.Bounds.Width <= 0 || e.Bounds.Height <= 0 || e.Bounds.Y < 0 || text.X < 0)
-                return;
-
-            var g = e.Graphics;
-            var row = node.Tag as Row;
-            var back = _tree.BackColor;
-            var fore = _tree.ForeColor;
-            var accent = MapButton.Accent;
-            var dim = Blend(back, fore, 0.55);
-            var selected = (e.State & TreeNodeStates.Selected) != 0;
-            int y = e.Bounds.Y, h = e.Bounds.Height, right = _tree.ClientSize.Width;
-
-            using (var brush = new SolidBrush(selected ? Blend(back, accent, 0.25) : back))
-                g.FillRectangle(brush, 0, y, right, h);
-            if (selected)
-                using (var bar = new SolidBrush(accent))
-                    g.FillRectangle(bar, 0, y, 3, h);
-
-            int x = text.X;
-            if (node.Nodes.Count > 0)
-                DrawChevron(g, x - _tree.Indent / 2 - 1, y + h / 2, node.IsExpanded, dim);
-
-            if (row == null)
-            {
-                TextRenderer.DrawText(g, node.Text, _nameFont, new Rectangle(x, y, right - x, h), fore, Flags);
-                return;
-            }
-
-            var font = row.Kind == RowKind.Field ? _nameFont : _boldFont;
-            var nameWidth = TextRenderer.MeasureText(g, row.Label, font, Size.Empty, Flags).Width;
-            TextRenderer.DrawText(g, row.Label, font, new Rectangle(x, y, Math.Max(0, right - x), h), fore,
-                Flags | TextFormatFlags.EndEllipsis);
-
-            // values and message details line up past the longest field name; a component's follows its name
-            var column = row.Kind == RowKind.Field || row.Kind == RowKind.Message
-                ? Math.Max(x + nameWidth + 16, _tree.Indent * 4 + _fieldNameWidth + 24)
-                : x + nameWidth + 12;
-            var width = right - column - 6;
-            if (width <= 8)
-                return;
-
+            // those of messages and fields line up past the longest field's name; a component's follow its name
+            var row = (Row) node.Tag;
+            int from = row.Kind == RowKind.Field || row.Kind == RowKind.Message
+                ? Math.Max(room.X + 16, _tree.Indent * 4 + _fieldNameWidth + 24)
+                : room.X + 12;
+            var rest = new Rectangle(from, room.Y, Math.Max(0, room.Right - from - 6), room.Height);
             if (row.Kind == RowKind.Field)
-            {
-                var valueWidth = TextRenderer.MeasureText(g, row.Value, _valueFont, Size.Empty, Flags).Width;
-                TextRenderer.DrawText(g, row.Value, _valueFont, new Rectangle(column, y, width, h), accent,
-                    Flags | TextFormatFlags.EndEllipsis);
-                if (row.Units.Length > 0 && valueWidth + 14 < width)
-                    TextRenderer.DrawText(g, row.Units, _nameFont,
-                        new Rectangle(column + valueWidth + 8, y, width - valueWidth - 8, h), dim,
-                        Flags | TextFormatFlags.EndEllipsis);
-            }
-            else if (row.Detail.Length > 0)
-            {
-                TextRenderer.DrawText(g, row.Detail, _nameFont, new Rectangle(column, y, width, h), dim,
-                    Flags | TextFormatFlags.EndEllipsis);
-            }
-        }
-
-        private static void DrawChevron(Graphics g, int cx, int cy, bool expanded, Color color)
-        {
-            var state = g.Save();
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var pen = new Pen(color, 1.6f))
-            {
-                var points = expanded
-                    ? new[] {new PointF(cx - 4, cy - 2), new PointF(cx, cy + 2), new PointF(cx + 4, cy - 2)}
-                    : new[] {new PointF(cx - 2, cy - 4), new PointF(cx + 2, cy), new PointF(cx - 2, cy + 4)};
-                g.DrawLines(pen, points);
-            }
-
-            g.Restore(state);
-        }
-
-        private static Color Blend(Color from, Color to, double amount)
-        {
-            return Color.FromArgb(
-                (int) (from.R + (to.R - from.R) * amount),
-                (int) (from.G + (to.G - from.G) * amount),
-                (int) (from.B + (to.B - from.B) * amount));
+                TreeLook.DrawValue(g, rest, row.Value, row.Units, back);
+            else
+                TreeLook.DrawNote(g, rest, row.Detail, back);
         }
 
         protected override void Dispose(bool disposing)
@@ -761,58 +671,6 @@ namespace MissionPlanner.Controls
             }
 
             base.Dispose(disposing);
-
-            // the tree's font, so after the tree
-            if (disposing)
-            {
-                _nameFont.Dispose();
-                _boldFont.Dispose();
-                _valueFont.Dispose();
-            }
-        }
-
-        private class InspectorTree : TreeView
-        {
-#if !LIB
-            private const int TVM_SETEXTENDEDSTYLE = 0x1100 + 44;
-            private const int TVS_EX_DOUBLEBUFFER = 0x0004;
-            private const int WM_ERASEBKGND = 0x0014;
-
-            [DllImport("user32.dll")]
-            private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
-
-            private bool _buffered;
-
-            protected override void OnHandleCreated(EventArgs e)
-            {
-                base.OnHandleCreated(e);
-
-                // .NET Framework's DoubleBuffered doesn't reach a native control's own painting, so each refresh
-                // erased the tree and drew its rows on screen one by one: the tree buffers it itself
-                try
-                {
-                    SendMessage(Handle, TVM_SETEXTENDEDSTYLE, (IntPtr) TVS_EX_DOUBLEBUFFER,
-                        (IntPtr) TVS_EX_DOUBLEBUFFER);
-                    _buffered = true;
-                }
-                catch (Exception)
-                {
-                    // not on Windows: as it was
-                }
-            }
-
-            protected override void WndProc(ref Message m)
-            {
-                // the buffer paints the background with the rows
-                if (m.Msg == WM_ERASEBKGND && _buffered)
-                {
-                    m.Result = (IntPtr) 1;
-                    return;
-                }
-
-                base.WndProc(ref m);
-            }
-#endif
         }
     }
 }

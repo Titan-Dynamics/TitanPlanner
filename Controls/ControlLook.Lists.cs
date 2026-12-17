@@ -53,7 +53,7 @@ namespace MissionPlanner.Controls
                     var asked = (NMCUSTOMDRAW) Marshal.PtrToStructure(m.LParam, typeof(NMCUSTOMDRAW));
                     if (asked.hdr.code == NM_CUSTOMDRAW && asked.dwDrawStage == CDDS_PREPAINT)
                     {
-                        WindowPaint.Buffered(asked.hdc, _track.ClientRectangle, Paint);
+                        NativeLook.Paint(asked.hdc, _track.ClientRectangle, Paint);
                         m.Result = (IntPtr) CDRF_SKIPDEFAULT;
                         return;
                     }

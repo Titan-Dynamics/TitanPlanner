@@ -41,7 +41,7 @@ namespace MissionPlanner.Controls
         private static readonly object Done = new object();
 
         /// <summary>Whether the controls have it: Mono draws them its own way.</summary>
-        public static bool Works => Environment.OSVersion.Platform == PlatformID.Win32NT && !Program.MONO;
+        public static bool Works => NativeLook.IsWindows;
 
         /// <summary>Gives it to a control, once however often it is asked, and the theme's colors of the time.</summary>
         public static void Apply(Control control)
@@ -217,7 +217,7 @@ namespace MissionPlanner.Controls
                     case WM_PAINT when Ours:
                         if (Whole)
                             InvalidateRect(Handle, IntPtr.Zero, false);
-                        WindowPaint.Buffered(Handle, _control.ClientSize, Paint);
+                        NativeLook.Paint(Handle, _control.ClientSize, Paint);
                         return;
                 }
 

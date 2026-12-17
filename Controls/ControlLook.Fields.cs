@@ -86,7 +86,7 @@ namespace MissionPlanner.Controls
                         m.Result = (IntPtr) 1;
                         return;
                     case WM_PAINT when !_edit.Enabled:
-                        WindowPaint.Buffered(Handle, _edit.ClientSize, g => PaintOff(g, Handle, Shown, _edit.Font, Fill, _edit.Multiline));
+                        NativeLook.Paint(Handle, _edit.ClientSize, g => PaintOff(g, Handle, Shown, _edit.Font, Fill, _edit.Multiline));
                         return;
                     case WM_NCCALCSIZE when _centered:
                         base.WndProc(ref m);

@@ -648,8 +648,7 @@ namespace MissionPlanner.Utilities
             ApplyTheme(control, 0);
             ApplyScrollBarTheme(control);
             ThemeMenus(control);
-            ThemeDropDowns(control);
-            ThemeControls(control);
+            ThemeParts(control);
 
             // Apply Windows dark mode and icon to title bar if this is a form
             if (control is Form form)
@@ -673,31 +672,34 @@ namespace MissionPlanner.Utilities
                 ThemeMenus(child);
         }
 
-        // every combo box is drawn as the app's fields are, and opens its one drop-down list
-        private static void ThemeDropDowns(Control control)
+        // Windows' own controls are drawn in the app's look, each by the class that has its kind's. The classes are given a
+        // control once, however often the theme is applied
+        private static void ThemeParts(Control control)
         {
-            if (control is ComboBox box)
+            switch (control)
             {
-                // Windows works out its own list's height again for each item it is given, which took a page of long ones
-                // seconds to show. Off, they fill several times as fast. Before it is made, as turning it off makes it again
-                if (!box.IsHandleCreated)
-                {
-                    box.IntegralHeight = false;
-                    box.MaxDropDownItems = 30;
-                }
-                ComboLook.Apply(box);
+                case ComboBox box:
+                    // Windows works out its own list's height again for each item it is given, which took a page of long ones
+                    // seconds to show. Off, they fill several times as fast. Before it is made, as turning it off makes it again
+                    if (!box.IsHandleCreated)
+                    {
+                        box.IntegralHeight = false;
+                        box.MaxDropDownItems = 30;
+                    }
+
+                    ComboLook.Apply(box);
+                    break;
+                case TreeView tree when tree.DrawMode == TreeViewDrawMode.Normal:
+                    if (NativeLook.IsWindows)
+                        TreeLook.Apply(tree);
+                    break;
+                default:
+                    ControlLook.Apply(control);
+                    break;
             }
 
             foreach (Control child in control.Controls)
-                ThemeDropDowns(child);
-        }
-
-        // and the other standard controls have their own part of the look
-        private static void ThemeControls(Control control)
-        {
-            ControlLook.Apply(control);
-            foreach (Control child in control.Controls)
-                ThemeControls(child);
+                ThemeParts(child);
         }
 
         public static Color getQvNumberColor()

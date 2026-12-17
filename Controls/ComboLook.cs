@@ -36,9 +36,8 @@ namespace MissionPlanner.Controls
     /// </summary>
     public sealed class ComboLook : NativeWindow
     {
-        private const int WM_PAINT = 0x000F, WM_ERASEBKGND = 0x0014, WM_PRINTCLIENT = 0x0318, WM_SETFOCUS = 0x0007,
-            WM_KILLFOCUS = 0x0008, WM_ENABLE = 0x000A, WM_SETTEXT = 0x000C, WM_KEYDOWN = 0x0100, WM_CHAR = 0x0102,
-            WM_SYSKEYDOWN = 0x0104, WM_LBUTTONDOWN = 0x0201, WM_LBUTTONUP = 0x0202, WM_LBUTTONDBLCLK = 0x0203,
+        private const int WM_PRINTCLIENT = 0x0318, WM_SETFOCUS = 0x0007, WM_KILLFOCUS = 0x0008, WM_ENABLE = 0x000A,
+            WM_SETTEXT = 0x000C, WM_CHAR = 0x0102, WM_SYSKEYDOWN = 0x0104, WM_LBUTTONUP = 0x0202,
             WM_SETREDRAW = 0x000B, EM_SETMARGINS = 0x00D3, CB_RESETCONTENT = 0x014B, CB_SETCURSEL = 0x014E, CB_SHOWDROPDOWN = 0x014F,
             CB_GETDROPPEDSTATE = 0x0157;
 
@@ -77,8 +76,7 @@ namespace MissionPlanner.Controls
         /// <param name="text">What to show an item as, where that isn't its text: a port with its device's name.</param>
         public static void Apply(ComboBox combo, Func<object, string> text = null)
         {
-            if (combo.DropDownStyle == ComboBoxStyle.Simple || Environment.OSVersion.Platform != PlatformID.Win32NT ||
-                Program.MONO || All.TryGetValue(combo, out _))
+            if (combo.DropDownStyle == ComboBoxStyle.Simple || !NativeLook.IsWindows || All.TryGetValue(combo, out _))
                 return;
             All.Add(combo, new ComboLook(combo, text));
         }
@@ -220,8 +218,8 @@ namespace MissionPlanner.Controls
             switch (m.Msg)
             {
                 // the text box of one that is typed in has a window of its own, and its own presses
-                case WM_LBUTTONDOWN:
-                case WM_LBUTTONDBLCLK:
+                case NativeLook.WM_LBUTTONDOWN:
+                case NativeLook.WM_LBUTTONDBLCLK:
                     _combo.Focus();
                     RaiseMouse(Pressing, m.LParam);
                     Open(clicked: true);
@@ -229,7 +227,7 @@ namespace MissionPlanner.Controls
                 case WM_LBUTTONUP:
                     RaiseMouse(Releasing, m.LParam);
                     return;
-                case WM_KEYDOWN when (Keys) m.WParam == Keys.F4:
+                case NativeLook.WM_KEYDOWN when (Keys) m.WParam == Keys.F4:
                 case WM_SYSKEYDOWN when (Keys) m.WParam == Keys.Down || (Keys) m.WParam == Keys.Up:
                     Open();
                     return;
@@ -250,7 +248,7 @@ namespace MissionPlanner.Controls
                     m.Result = (IntPtr) (_list != null ? 1 : 0);
                     return;
 
-                case WM_ERASEBKGND:
+                case NativeLook.WM_ERASEBKGND:
                     m.Result = (IntPtr) 1;
                     return;
                 case WM_PRINTCLIENT:
@@ -262,7 +260,7 @@ namespace MissionPlanner.Controls
                     }
 
                     break;
-                case WM_PAINT:
+                case NativeLook.WM_PAINT:
                     if (Typed)
                     {
                         // round the text box in it
@@ -272,7 +270,7 @@ namespace MissionPlanner.Controls
                         return;
                     }
 
-                    WindowPaint.Buffered(Handle, _combo.ClientSize, Paint);
+                    NativeLook.Paint(Handle, _combo.ClientSize, Paint);
                     return;
 
                 // Windows draws it at once as these change it, not as it is asked to paint
@@ -280,16 +278,16 @@ namespace MissionPlanner.Controls
                 case WM_KILLFOCUS:
                 case WM_ENABLE:
                 case WM_SETTEXT:
-                case WM_KEYDOWN:
+                case NativeLook.WM_KEYDOWN:
                 case WM_CHAR:
                 case CB_SETCURSEL:
                 case CB_RESETCONTENT:
                     bool shown = _combo.Visible && !Typed;
                     if (shown)
-                        SendMessage(Handle, WM_SETREDRAW, IntPtr.Zero, IntPtr.Zero);
+                        NativeLook.SendMessage(Handle, WM_SETREDRAW, IntPtr.Zero, IntPtr.Zero);
                     base.WndProc(ref m);
                     if (shown && Handle != IntPtr.Zero)
-                        SendMessage(Handle, WM_SETREDRAW, (IntPtr) 1, IntPtr.Zero);
+                        NativeLook.SendMessage(Handle, WM_SETREDRAW, (IntPtr) 1, IntPtr.Zero);
                     _combo.Invalidate();
                     return;
             }
@@ -359,7 +357,7 @@ namespace MissionPlanner.Controls
                 var combo = _look._combo;
                 if (m.Msg == WM_PAINT && !combo.Enabled)
                 {
-                    WindowPaint.Buffered(Handle, _look.TextArea().Size, g => ControlLook.PaintOff(g, Handle, combo.Text, combo.Font, _look.Fill, false));
+                    NativeLook.Paint(Handle, _look.TextArea().Size, g => ControlLook.PaintOff(g, Handle, combo.Text, combo.Font, _look.Fill, false));
                     return;
                 }
 
@@ -370,17 +368,11 @@ namespace MissionPlanner.Controls
         #region Windows
 
         [StructLayout(LayoutKind.Sequential)]
-        private struct RECT
-        {
-            public int Left, Top, Right, Bottom;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
         private struct COMBOBOXINFO
         {
             public int cbSize;
-            public RECT rcItem;
-            public RECT rcButton;
+            public NativeLook.RECT rcItem;
+            public NativeLook.RECT rcButton;
             public int stateButton;
             public IntPtr hwndCombo;
             public IntPtr hwndItem;
@@ -389,9 +381,6 @@ namespace MissionPlanner.Controls
 
         [DllImport("user32.dll")]
         private static extern bool GetComboBoxInfo(IntPtr hWnd, ref COMBOBOXINFO pcbi);
-
-        [DllImport("user32.dll")]
-        private static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, IntPtr lParam);
 
         #endregion
     }

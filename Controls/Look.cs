@@ -146,6 +146,31 @@ namespace MissionPlanner.Controls
             return TextRenderer.MeasureText(text ?? "", font, Size.Empty, TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix).Width;
         }
 
+        /// <summary>
+        /// Fills a table's, list's or tree's row in its color (<see cref="Row"/>), with a bar at the start of the current one.
+        /// </summary>
+        /// <returns>The color, to draw what is in the row on.</returns>
+        public static Color FillRow(Graphics g, Rectangle r, Color back, bool hover, bool current)
+        {
+            var color = Row(back, hover, current);
+            using (var fill = new SolidBrush(color))
+                g.FillRectangle(fill, r);
+            if (current)
+            {
+                using (var bar = new SolidBrush(Accent))
+                    g.FillRectangle(bar, r.X, r.Y, 3, r.Height);
+            }
+
+            return color;
+        }
+
+        /// <summary>The picture with this index in an image list, if it has one, in the middle of a rectangle.</summary>
+        public static void DrawImage(Graphics g, Rectangle r, ImageList images, int index)
+        {
+            if (index >= 0 && index < images.Images.Count)
+                images.Draw(g, r.X + (r.Width - images.ImageSize.Width) / 2, r.Y + (r.Height - images.ImageSize.Height) / 2, index);
+        }
+
         /// <summary>The box a value is typed or chosen in. Outlined in the accent while it has the keyboard.</summary>
         public static void DrawField(Graphics g, Rectangle r, Color fill, bool hover, bool focused, bool enabled = true)
         {
