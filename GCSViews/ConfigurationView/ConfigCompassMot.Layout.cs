@@ -45,7 +45,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 "The motors' current disturbs the compass. This measures by how much, so the vehicle can allow for it.");
             page.Add(new CardWarning {Text = "The motors turn during this. Keep everyone away from the vehicle."}, 16);
             page.Add(new CardGrid(400, _steps, _now));
-            page.Add(new CardFrame("By throttle", zedGraphControl1, 230));
+            page.Add(new CardFrame(zedGraphControl1, 230, "By throttle"));
             Controls.Add(page);
 
             timer1.Tick += timer1_Tick;

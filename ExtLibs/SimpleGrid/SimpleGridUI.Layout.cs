@@ -1,6 +1,7 @@
-using System.Linq;
+using System;
 using System.Windows.Forms;
 using MissionPlanner.Controls;
+using static MissionPlanner.Grid.SurveyCards;
 
 namespace MissionPlanner.SimpleGrid
 {
@@ -18,23 +19,15 @@ namespace MissionPlanner.SimpleGrid
             _lines.Add(label2, Number(NUM_Distance, "m"));
             CMB_startfrom.DropDownStyle = ComboBoxStyle.DropDownList;
             var start = (ChoiceCell) Cell.Of(CMB_startfrom, 176, "The corner the first line is nearest to");
-            start.TextOf = Grid.GridUI.StartText;
+            start.TextOf = StartText;
             _lines.Add(label6, start);
-            _lines.Add(label5, Number(NUM_overshoot, "m", "Of the lines flown out", 84), Number(NUM_overshoot2, "m", "Of the lines flown back", 84))
-                .WithHint("Past each line's end, out and back");
+            _lines.Add(label5, Pair(NUM_overshoot, NUM_overshoot2)).WithHint("Past each line's end, out and back");
             _lines.Add(label24, Number(NUM_UpDownFlySpeed, CurrentState.SpeedUnit)).WithHint("Set at the start of the mission");
-            _lines.Add(CHK_internals, Cell.Of(CHK_internals));
-            var apart = _lines.Add(label3, Number(NUM_spacing, "m"));
-            apart.Indented = true;
-            apart.VisibleWhen = () => CHK_internals.Checked;
+            Tick(_lines, CHK_internals);
+            Under(_lines.Add(label3, Number(NUM_spacing, "m")), () => CHK_internals.Checked);
 
             var shown = new SettingsCard(groupBox4.Text) {Tight = true};
-            shown.AddAcross(new[] {chk_boundary, chk_grid, chk_markers}.Select(a =>
-            {
-                var cell = (TickCell) Cell.Of(a);
-                cell.Text = a.Text;
-                return (Cell) cell;
-            }).ToArray());
+            shown.AddAcross(WithText(chk_boundary), WithText(chk_grid), WithText(chk_markers));
 
             var page = new CardPage {Tight = true};
             page.Add(_lines, 0);
@@ -43,24 +36,13 @@ namespace MissionPlanner.SimpleGrid
             var accept = (ButtonCell) Cell.Of(BUT_Accept, 0, "Puts the lines' waypoints after those of the mission in PLAN");
             accept.Tone = ButtonTone.Main;
 
+            Func<bool> has = () => grid != null && grid.Count > 0;
             _stats = new SettingsCard {Tight = true};
-            _stats.AddAcross(Reading(label22, lbl_area), Reading(label23, lbl_distance), Reading(label33, lbl_strips),
-                Reading(label25, lbl_distbetweenlines));
+            _stats.AddAcross(Reading(label22, lbl_area, has), Reading(label23, lbl_distance, has), Reading(label33, lbl_strips, has),
+                Reading(label25, lbl_distbetweenlines, has));
 
             WindowMap.LayOut(this, map, page, new CellBar(page, accept) {Height = 44}, _stats);
             WindowMap.Fit(this, 1120, 700);
-        }
-
-        private static Cell Number(NumericUpDown box, string units, string toolTip = null, int width = 0)
-        {
-            var cell = (NumberCell) Cell.Of(box, width, toolTip);
-            cell.Units = units;
-            return cell;
-        }
-
-        private Cell Reading(Label name, Label value)
-        {
-            return new ReadingCell(name.Text.Trim().TrimEnd(':'), () => grid != null && grid.Count > 0 ? value.Text : "–");
         }
 
         // after the lines are worked out

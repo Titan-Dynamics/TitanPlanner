@@ -1,11 +1,11 @@
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 using System.Linq;
 using System.Windows.Forms;
 using MissionPlanner.ArduPilot;
 using MissionPlanner.Controls;
 using MissionPlanner.Utilities;
+using static MissionPlanner.Grid.SurveyCards;
 
 namespace MissionPlanner.Grid
 {
@@ -22,7 +22,7 @@ namespace MissionPlanner.Grid
             var survey = Pane(tabSimple, PhotosCard(), FlightCard(), MissionCard(), MapCard());
             Pane(tabGrid, LinesCard(), CopterCard(), PlaneCard());
             Pane(tabCamera, TriggerCard(), LensCard());
-            // what hid the last two
+            // the last two are always there
             CHK_advanced.CheckedChanged -= CHK_advanced_CheckedChanged;
 
             var open = Cell.Button("Open", LoadGrid);
@@ -55,39 +55,6 @@ namespace MissionPlanner.Grid
             return card;
         }
 
-        private static SettingsRow Tick(SettingsCard card, CheckBox box, string hint = null)
-        {
-            return card.Add(box, Cell.Of(box)).WithHint(hint);
-        }
-
-        private static SettingsRow Under(SettingsRow row, Func<bool> when = null)
-        {
-            row.Indented = true;
-            row.VisibleWhen = when;
-            return row;
-        }
-
-        private static NumberCell Number(NumericUpDown box, string units, string toolTip = null, int width = 0)
-        {
-            var cell = (NumberCell) Cell.Of(box, width, toolTip);
-            cell.Units = units;
-            return cell;
-        }
-
-        // a number that is kept as text
-        private static NumberCell Number(TextBox box, double least, double most, int decimals, string units)
-        {
-            return new NumberCell(() => double.TryParse(box.Text, out var value) ? value : double.NaN,
-                a => box.Text = a.ToString(CultureInfo.CurrentCulture), () => least, () => most, decimals == 0 ? 1 : 0.1, decimals)
-                {Units = units, Trimmed = true, Live = true};
-        }
-
-        // one for the lines flown out and one for those back
-        private static Cell[] Pair(NumericUpDown there, NumericUpDown back)
-        {
-            return new Cell[] {Number(there, "m", "Of the lines flown out", 84), Number(back, "m", "Of the lines flown back", 84)};
-        }
-
         // lines from side to side, which a corridor and a spiral aren't
         private bool HasStraightLines => !chk_Corridor.Checked && !chk_spiral.Checked || chk_crossgrid.Checked;
 
@@ -98,19 +65,8 @@ namespace MissionPlanner.Grid
         private SettingsCard PhotosCard()
         {
             var card = Card("Photos");
-            var camera = Cell.Choice(
-                () => new[] {new DropItem("None", "")}.Concat(CMB_camera.Items.Cast<string>().Select((a, i) => new DropItem(a, a) {Apart = i == 0})),
-                () => CMB_camera.Text, a =>
-                {
-                    if ((string) a == "")
-                        CMB_camera.SelectedIndex = -1;
-                    else
-                        CMB_camera.Text = (string) a;
-                });
-            camera.Live = true;
-            camera.ToolTip = "What the lines' distance, the photos' and the numbers under the map are worked out for.\n" +
-                             "With none the lines are as far apart as is set on the Lines tab.";
-            card.Add(label26, camera);
+            card.Add(label26, Camera(CMB_camera, "What the lines' distance, the photos' and the numbers under the map are worked out for.\n" +
+                                                 "With none the lines are as far apart as is set on the Lines tab."));
 
             Func<bool> has = () => CMB_camera.Text != "";
             var front = Number(num_overlap, "%", "How much of a photo the next one along the line has too");
@@ -146,17 +102,9 @@ namespace MissionPlanner.Grid
         private SettingsCard MapCard()
         {
             var card = Card(groupBox4.Text);
-
-            Cell Shown(CheckBox box)
-            {
-                var cell = (TickCell) Cell.Of(box);
-                cell.Text = box.Text;
-                return cell;
-            }
-
-            card.AddAcross(Shown(CHK_boundary), Shown(CHK_grid), Shown(CHK_markers));
+            card.AddAcross(WithText(CHK_boundary), WithText(CHK_grid), WithText(CHK_markers));
             // the last is only room, to have them under those
-            card.AddAcross(Shown(CHK_internals), Shown(CHK_footprints), new ValueCell(() => "") {Width = 1});
+            card.AddAcross(WithText(CHK_internals), WithText(CHK_footprints), new ValueCell(() => "") {Width = 1});
             return card;
         }
 
@@ -195,26 +143,6 @@ namespace MissionPlanner.Grid
             card.Add(label32, Pair(NUM_leadin, NUM_leadin2)).WithHint("Before each line's start, out and back").VisibleWhen = () => HasStraightLines;
             Tick(card, chk_crossgrid, "A second set of lines across the first");
             return card;
-        }
-
-        /// <summary>What the other surveys' windows have the corner to start from as too.</summary>
-        public static string StartText(object where)
-        {
-            switch (where as string)
-            {
-                case nameof(Utilities.Grid.StartPosition.BottomLeft):
-                    return "Bottom left";
-                case nameof(Utilities.Grid.StartPosition.TopLeft):
-                    return "Top left";
-                case nameof(Utilities.Grid.StartPosition.BottomRight):
-                    return "Bottom right";
-                case nameof(Utilities.Grid.StartPosition.TopRight):
-                    return "Top right";
-                case nameof(Utilities.Grid.StartPosition.Point):
-                    return "Corner by its number";
-                default:
-                    return null;
-            }
         }
 
         // whether the vehicle is one of these, as far as is known: none is connected, or it has what it needs set already
@@ -271,29 +199,7 @@ namespace MissionPlanner.Grid
         private SettingsCard TriggerCard()
         {
             var card = Card(groupBox3.Text);
-            // in their group box still, which has one of them on
-            var ways = new[] {rad_trigdist, rad_digicam, rad_repeatservo, rad_do_set_servo};
-            var way = Cell.Choice(() => ways.Select((a, i) => new DropItem(a.Text, i)), () => Array.FindIndex(ways, a => a.Checked),
-                a => ways[(int) a].Checked = true);
-            way.Live = true;
-            card.Add("Photos are taken", way);
-            void Explain()
-            {
-                card.About = rad_trigdist.Checked ? "The autopilot fires the camera by itself as it flies."
-                    : rad_digicam.Checked ? "A waypoint at each photo point has the autopilot fire the camera."
-                    : rad_do_set_servo.Checked ? "A servo output is held for as long as a line is flown."
-                    : chk_stopstart.Checked ? "A servo output pulses all along a line."
-                    : "A waypoint at each photo point has a servo output pulse once.";
-                card.LayOut();
-            }
-
-            foreach (var one in ways)
-                one.CheckedChanged += (s, e) => Explain();
-            chk_stopstart.CheckedChanged += (s, e) => Explain();
-            Explain();
-
-            Tick(card, chk_stopstart, "Not in the turns").VisibleWhen = () => rad_trigdist.Checked || rad_repeatservo.Checked;
-
+            AddTrigger(card, rad_trigdist, rad_digicam, rad_repeatservo, rad_do_set_servo, chk_stopstart);
             Func<bool> pulses = () => rad_repeatservo.Checked, held = () => rad_do_set_servo.Checked;
             card.Add(label16, Number(NUM_reptservo, null)).VisibleWhen = pulses;
             card.Add(label18, Number(num_reptpwm, "µs")).VisibleWhen = pulses;
@@ -325,10 +231,7 @@ namespace MissionPlanner.Grid
         {
             var card = new SettingsCard {Tight = true};
 
-            ReadingCell Reading(Label name, Label value, string toolTip = null)
-            {
-                return new ReadingCell(name.Text.Trim().TrimEnd(':'), () => HasLines ? value.Text : "–") {ToolTip = toolTip};
-            }
+            ReadingCell Reading(Label name, Label value, string toolTip = null) => SurveyCards.Reading(name, value, () => HasLines, toolTip);
 
             card.AddAcross(Reading(label31, lbl_flighttime, "With the way there and back, at four fifths of the flying speed"),
                 Reading(label23, lbl_distance, "With the way there and back"), Reading(label34, lbl_pictures),

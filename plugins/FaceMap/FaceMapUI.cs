@@ -133,6 +133,7 @@ namespace MissionPlanner
             this.plugin = plugin;
 
             InitializeComponent();
+            BuildPage();
 
             loading = true;
 
@@ -161,9 +162,6 @@ namespace MissionPlanner
 
             if (plugin.Host.cs.firmware == Firmwares.ArduPlane)
                 NUM_UpDownFlySpeed.Value = (decimal)(12 * CurrentState.multiplierspeed);
-
-            map.MapScaleInfoEnabled = true;
-            map.ScalePen = new Pen(Color.Orange);
 
             foreach (var temp in FlightData.kmlpolygons.Polygons)
             {
@@ -195,7 +193,7 @@ namespace MissionPlanner
 
         private void FaceMapUI_Resize(object sender, EventArgs e)
         {
-            map.ZoomAndCenterMarkers("polygons");
+            map.ZoomAndCenterMarkers("routes");
         }
 
         // Load/Save
@@ -218,6 +216,10 @@ namespace MissionPlanner
                         Loadfacemapdata(test);
                         loading = false;
                     }
+
+                    // in the open window; before that, it is worked out as the window loads
+                    if (IsHandleCreated)
+                        DomainUpDown1_ValueChanged(this, null);
                 }
             }
         }
@@ -271,6 +273,7 @@ namespace MissionPlanner
             rad_trigdist.Checked = facemapdata.trigdist;
             rad_digicam.Checked = facemapdata.digicam;
             rad_repeatservo.Checked = facemapdata.repeatservo;
+            CheckTrigger();
             chk_stopstart.Checked = facemapdata.breaktrigdist;
 
             NUM_reptservo.Value = facemapdata.repeatservo_no;
@@ -290,6 +293,13 @@ namespace MissionPlanner
             NUM_copter_delay.Value = facemapdata.copter_delay;
 
             loadedfromfile = true;
+        }
+
+        // the trigger saved is one of the other three, or none of them for this one
+        void CheckTrigger()
+        {
+            if (!rad_trigdist.Checked && !rad_digicam.Checked && !rad_repeatservo.Checked)
+                rad_do_set_servo.Checked = true;
         }
 
         FaceMapData SaveFaceMapData()
@@ -369,11 +379,16 @@ namespace MissionPlanner
                 Loadsetting("facemap_trigdist", rad_trigdist);
                 Loadsetting("facemap_digicam", rad_digicam);
                 Loadsetting("facemap_repeatservo", rad_repeatservo);
+                CheckTrigger();
                 Loadsetting("facemap_breakstopstart", chk_stopstart);
 
                 Loadsetting("facemap_repeatservo_no", NUM_reptservo);
                 Loadsetting("facemap_repeatservo_pwm", num_reptpwm);
                 Loadsetting("facemap_repeatservo_cycle", NUM_repttime);
+
+                Loadsetting("facemap_setservo_no", num_setservono);
+                Loadsetting("facemap_setservo_low", num_setservolow);
+                Loadsetting("facemap_setservo_high", num_setservohigh);
 
                 // camera last as it invokes a reload
                 Loadsetting("facemap_camera", CMB_camera);
@@ -444,6 +459,10 @@ namespace MissionPlanner
             plugin.Host.config["facemap_repeatservo_no"] = NUM_reptservo.Value.ToString();
             plugin.Host.config["facemap_repeatservo_pwm"] = num_reptpwm.Value.ToString();
             plugin.Host.config["facemap_repeatservo_cycle"] = NUM_repttime.Value.ToString();
+
+            plugin.Host.config["facemap_setservo_no"] = num_setservono.Value.ToString();
+            plugin.Host.config["facemap_setservo_low"] = num_setservolow.Value.ToString();
+            plugin.Host.config["facemap_setservo_high"] = num_setservohigh.Value.ToString();
 
             // Copter Settings
             plugin.Host.config["facemap_copter_delay"] = NUM_copter_delay.Value.ToString();
@@ -617,7 +636,10 @@ namespace MissionPlanner
                      CHK_FollowPathHome.Checked, startalt, (FlightPlanner.altmode)plugin.Host.MainForm.FlightPlanner.CMB_altmode.SelectedValue);
 
             if (grid.Count == 0)
+            {
+                ShowResults();
                 return;
+            }
 
             PointLatLngAlt prevprevpoint = grid[0];
             PointLatLngAlt prevpoint = grid[0];
@@ -701,17 +723,7 @@ namespace MissionPlanner
                     lbl_distance.Text = distance.ToString("0.##") + " miles";
                 }
 
-                float alt = (float)grid[0].Alt * 3280.84f;
-                //face width
-                if (distance < 5280f)
-                {
-                    lbl_initialalt.Text = distance.ToString("0.##") + " ft";
-                }
-                else
-                {
-                    distance = distance / 5280f;
-                    lbl_initialalt.Text = distance.ToString("0.##") + " miles";
-                }
+                lbl_initialalt.Text = (grid[0].Alt * 3.2808399).ToString("0.#") + " ft";
 
                 lbl_spacing.Text = (NUM_spacing.Value * 3.2808399m).ToString("#") + " ft";
                 lbl_grndres.Text = inchpixel;
@@ -723,7 +735,7 @@ namespace MissionPlanner
             else
             {
                 // Meters
-                lbl_initialalt.Text = grid[0].Alt.ToString("0.##") + "m";
+                lbl_initialalt.Text = grid[0].Alt.ToString("0.##") + " m";
                 lbl_spacing.Text = NUM_spacing.Value.ToString("#") + " m";
                 lbl_distance.Text = routetotal.ToString("0.##") + " km";
                 lbl_grndres.Text = TXT_cmpixel.Text;
@@ -768,6 +780,7 @@ namespace MissionPlanner
             if (!isMouseDown && sender != NUM_angle)
                 map.ZoomAndCenterMarkers("routes");
 
+            ShowResults();
             map.Invalidate();
             pictureBox1.Invalidate();
         }
@@ -805,8 +818,9 @@ namespace MissionPlanner
 
         string SecondsToNice(double seconds)
         {
-            if (seconds < 0)
-                return "Infinity Seconds";
+            // at no speed at all
+            if (seconds < 0 || double.IsInfinity(seconds) || double.IsNaN(seconds))
+                return "–";
 
             double secs = seconds % 60;
             int mins = (int)(seconds / 60) % 60;
@@ -814,15 +828,15 @@ namespace MissionPlanner
 
             if (hours > 0)
             {
-                return hours + ":" + mins.ToString("00") + ":" + secs.ToString("00") + " Hours";
+                return hours + ":" + mins.ToString("00") + ":" + secs.ToString("00") + " h";
             }
             else if (mins > 0)
             {
-                return mins + ":" + secs.ToString("00") + " Minutes";
+                return mins + ":" + secs.ToString("00") + " min";
             }
             else
             {
-                return secs.ToString("0.00") + " Seconds";
+                return secs.ToString("0.00") + " s";
             }
         }
 
@@ -1226,26 +1240,16 @@ namespace MissionPlanner
         {
             Camerainfo camera = new Camerainfo();
 
-            string camname = "Default";
+            string camname = CMB_camera.Text == "" ? "Default" : CMB_camera.Text;
 
-            if (MissionPlanner.Controls.InputBox.Show("Camera Name", "Please and a camera name", ref camname) != System.Windows.Forms.DialogResult.OK)
+            if (MissionPlanner.Controls.InputBox.Show("Save Camera", "Its name in the list of cameras", ref camname) != System.Windows.Forms.DialogResult.OK ||
+                string.IsNullOrWhiteSpace(camname))
                 return;
 
-            CMB_camera.Text = camname;
-
-            // check if camera exists alreay
-            if (cameras.ContainsKey(CMB_camera.Text))
-            {
-                camera = cameras[CMB_camera.Text];
-            }
-            else
-            {
-                cameras.Add(CMB_camera.Text, camera);
-            }
-
+            // read before its name is chosen, which shows what is kept under it
             try
             {
-                camera.name = CMB_camera.Text;
+                camera.name = camname;
                 camera.focallen = (float)NUM_focallength.Value;
                 camera.imageheight = float.Parse(TXT_imgheight.Text);
                 camera.imagewidth = float.Parse(TXT_imgwidth.Text);
@@ -1254,7 +1258,10 @@ namespace MissionPlanner
             }
             catch { CustomMessageBox.Show("One of your entries is not a valid number"); return; }
 
-            cameras[CMB_camera.Text] = camera;
+            cameras[camname] = camera;
+            if (!CMB_camera.Items.Contains(camname))
+                CMB_camera.Items.Add(camname);
+            CMB_camera.Text = camname;
 
             Xmlcamera(true, Settings.GetUserDataDirectory() + "cameras.xml");
         }
@@ -1266,13 +1273,13 @@ namespace MissionPlanner
 
             if (grid != null && grid.Count > 0)
             {
-                MainV2.instance.FlightPlanner.quickadd = true;
-
                 if (NUM_split.Value > 1 && CHK_toandland.Checked != true)
                 {
                     CustomMessageBox.Show("You must use Land/RTL to split a mission", Strings.ERROR);
                     return;
                 }
+
+                MainV2.instance.FlightPlanner.quickadd = true;
 
                 var gridobject = SaveFaceMapData();
 
@@ -1655,7 +1662,7 @@ namespace MissionPlanner
             }
             else
             {
-                CustomMessageBox.Show("Bad Grid", "Error");
+                CustomMessageBox.Show("There is nothing to fly: no pass fits the face.", Strings.ERROR);
             }
         }
 
@@ -1749,7 +1756,7 @@ namespace MissionPlanner
             double totalWidth = (float)CopterDistX + (double)NUM_Benches.Value * ((double)NUM_BermDepth.Value + BenchDepth);
             double totalHeight = (double)NUM_Benches.Value * ((double)NUM_BenchHeight.Value) + CopterDistY + vertIncrement / 2;
 
-            double scaleFactor = 390 / Math.Max(totalWidth, totalHeight);
+            double scaleFactor = Math.Max(1, Math.Min(pictureBox1.Width, pictureBox1.Height) - 60) / Math.Max(totalWidth, totalHeight);
 
             //draw ground from 0,0
             List<PointF> points = new List<PointF>();

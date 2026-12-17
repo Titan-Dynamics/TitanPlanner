@@ -371,7 +371,10 @@ namespace MissionPlanner.Controls
         }
     }
 
-    /// <summary>Something of another kind on a page of cards, in a card under its title: a graph, a camera's picture.</summary>
+    /// <summary>
+    /// Something of another kind among cards (a map, a graph, a picture, a table, a log) as a row of a page or beside the cards
+    /// of a grid: as high as it is given, or as its place in a grid is. Given a title, it is in a card under that.
+    /// </summary>
     public sealed class CardFrame : Panel, ICardRow
     {
         private const int Pad = 16;
@@ -380,8 +383,8 @@ namespace MissionPlanner.Controls
         private readonly Control _inside;
         private readonly int _height;
 
-        /// <param name="height">How high what is in it is; its width is the card's.</param>
-        public CardFrame(string title, Control inside, int height)
+        /// <param name="height">How high what is in it is; its width is the frame's.</param>
+        public CardFrame(Control inside, int height, string title = null)
         {
             DoubleBuffered = true;
             ResizeRedraw = true;
@@ -393,33 +396,45 @@ namespace MissionPlanner.Controls
             Controls.Add(inside);
         }
 
-        // what is in it is on the card
+        private bool Carded => _title != null;
+
+        // what is in a card is on it
         public override Color BackColor
         {
-            get { return Look.Surface; }
+            get { return Carded ? Look.Surface : Parent?.BackColor ?? Look.Page; }
             set { }
         }
 
-        private static int Head => Pad + Look.Title.Height + 8;
+        private int Head => Carded ? Pad + Look.Title.Height + 8 : 0;
+
+        private int Around => Carded ? Pad : 0;
 
         public int HeightFor(int width)
         {
-            return Head + _height + Pad;
+            return Head + _height + Around;
         }
 
         protected override void OnLayout(LayoutEventArgs e)
         {
             base.OnLayout(e);
-            _inside.Bounds = new Rectangle(Pad, Head, Math.Max(0, Width - Pad * 2), Math.Max(0, Height - Head - Pad));
+            _inside.Bounds = new Rectangle(Around, Head, Math.Max(0, Width - Around * 2), Math.Max(0, Height - Head - Around));
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
+            if (!Carded)
+            {
+                base.OnPaint(e);
+                return;
+            }
+
             e.Graphics.Clear(Parent?.BackColor ?? Look.Page);
             Look.DrawCard(e.Graphics, ClientRectangle);
             TextRenderer.DrawText(e.Graphics, _title, Look.Title, new Rectangle(Pad, Pad, Width - Pad * 2, Look.Title.Height), Look.Ink,
                 CardText.Wrapped);
         }
+    }
+
     /// <summary>A control of the page's as a row of it, of a height of its own: a table that is edited, a log.</summary>
     public sealed class ControlRow : Panel, ICardRow
     {

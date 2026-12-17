@@ -505,7 +505,7 @@
     <value>24</value>
   </data>
   <data name="label44.Text" xml:space="preserve">
-    <value>Min Shutter Speed:</value>
+    <value>Slowest shutter</value>
   </data>
   <data name="&gt;&gt;label44.Name" xml:space="preserve">
     <value>label44</value>
@@ -565,7 +565,7 @@
     <value>22</value>
   </data>
   <data name="label40.Text" xml:space="preserve">
-    <value>Ground Elevation:</value>
+    <value>Ground height</value>
   </data>
   <data name="&gt;&gt;label40.Name" xml:space="preserve">
     <value>label40</value>
@@ -625,7 +625,7 @@
     <value>20</value>
   </data>
   <data name="label36.Text" xml:space="preserve">
-    <value>Turn Dia (at 45d):</value>
+    <value>Turn diameter</value>
   </data>
   <data name="&gt;&gt;label36.Name" xml:space="preserve">
     <value>label36</value>
@@ -685,7 +685,7 @@
     <value>18</value>
   </data>
   <data name="label35.Text" xml:space="preserve">
-    <value>Photo every (est):</value>
+    <value>Photo every</value>
   </data>
   <data name="&gt;&gt;label35.Name" xml:space="preserve">
     <value>label35</value>
@@ -745,7 +745,7 @@
     <value>16</value>
   </data>
   <data name="label31.Text" xml:space="preserve">
-    <value>Flight Time (est):</value>
+    <value>Flight time</value>
   </data>
   <data name="&gt;&gt;label31.Name" xml:space="preserve">
     <value>label31</value>
@@ -805,7 +805,7 @@
     <value>14</value>
   </data>
   <data name="label25.Text" xml:space="preserve">
-    <value>Dist between lines:</value>
+    <value>Pass spacing</value>
   </data>
   <data name="&gt;&gt;label25.Name" xml:space="preserve">
     <value>label25</value>
@@ -865,7 +865,7 @@
     <value>12</value>
   </data>
   <data name="label30.Text" xml:space="preserve">
-    <value>Footprint:</value>
+    <value>Footprint</value>
   </data>
   <data name="&gt;&gt;label30.Name" xml:space="preserve">
     <value>label30</value>
@@ -955,7 +955,7 @@
     <value>9</value>
   </data>
   <data name="label33.Text" xml:space="preserve">
-    <value>No of Strips:</value>
+    <value>Passes</value>
   </data>
   <data name="&gt;&gt;label33.Name" xml:space="preserve">
     <value>label33</value>
@@ -985,7 +985,7 @@
     <value>8</value>
   </data>
   <data name="label34.Text" xml:space="preserve">
-    <value>Pictures:</value>
+    <value>Photos</value>
   </data>
   <data name="&gt;&gt;label34.Name" xml:space="preserve">
     <value>label34</value>
@@ -1045,7 +1045,7 @@
     <value>6</value>
   </data>
   <data name="label29.Text" xml:space="preserve">
-    <value>Ground Resolution: </value>
+    <value>Resolution</value>
   </data>
   <data name="&gt;&gt;label29.Name" xml:space="preserve">
     <value>label29</value>
@@ -1105,7 +1105,7 @@
     <value>4</value>
   </data>
   <data name="label27.Text" xml:space="preserve">
-    <value>Dist between images: </value>
+    <value>Photo spacing</value>
   </data>
   <data name="&gt;&gt;label27.Name" xml:space="preserve">
     <value>label27</value>
@@ -1195,7 +1195,7 @@
     <value>1</value>
   </data>
   <data name="label23.Text" xml:space="preserve">
-    <value>Distance: </value>
+    <value>Distance</value>
   </data>
   <data name="&gt;&gt;label23.Name" xml:space="preserve">
     <value>label23</value>
@@ -1225,7 +1225,7 @@
     <value>0</value>
   </data>
   <data name="label22.Text" xml:space="preserve">
-    <value>Initial Altitude:</value>
+    <value>First pass at</value>
   </data>
   <data name="&gt;&gt;label22.Name" xml:space="preserve">
     <value>label22</value>
@@ -1300,7 +1300,7 @@
     <value>1</value>
   </data>
   <data name="tabCamera.Text" xml:space="preserve">
-    <value>Camera Config</value>
+    <value>Camera</value>
   </data>
   <data name="&gt;&gt;tabCamera.Name" xml:space="preserve">
     <value>tabCamera</value>
@@ -1528,7 +1528,7 @@
     <value>19</value>
   </data>
   <data name="groupBox3.Text" xml:space="preserve">
-    <value>Trigger Method</value>
+    <value>Camera trigger</value>
   </data>
   <data name="&gt;&gt;groupBox3.Name" xml:space="preserve">
     <value>groupBox3</value>
@@ -1558,7 +1558,7 @@
     <value>45</value>
   </data>
   <data name="label42.Text" xml:space="preserve">
-    <value>Servo</value>
+    <value>Servo output</value>
   </data>
   <data name="&gt;&gt;label42.Name" xml:space="preserve">
     <value>label42</value>
@@ -1609,7 +1609,7 @@
     <value>43</value>
   </data>
   <data name="label41.Text" xml:space="preserve">
-    <value>PWM H</value>
+    <value>Between lines</value>
   </data>
   <data name="&gt;&gt;label41.Name" xml:space="preserve">
     <value>label41</value>
@@ -1639,7 +1639,7 @@
     <value>42</value>
   </data>
   <data name="label39.Text" xml:space="preserve">
-    <value>PWM L</value>
+    <value>Along a line</value>
   </data>
   <data name="&gt;&gt;label39.Name" xml:space="preserve">
     <value>label39</value>
@@ -1711,7 +1711,7 @@
     <value>39</value>
   </data>
   <data name="rad_do_set_servo.Text" xml:space="preserve">
-    <value>DO_SET_SERVO</value>
+    <value>Servo, held along each line</value>
   </data>
   <data name="&gt;&gt;rad_do_set_servo.Name" xml:space="preserve">
     <value>rad_do_set_servo</value>
@@ -1741,7 +1741,7 @@
     <value>38</value>
   </data>
   <data name="chk_stopstart.Text" xml:space="preserve">
-    <value>Breakup starts</value>
+    <value>Only along the lines</value>
   </data>
   <data name="&gt;&gt;chk_stopstart.Name" xml:space="preserve">
     <value>chk_stopstart</value>
@@ -1771,7 +1771,7 @@
     <value>37</value>
   </data>
   <data name="label18.Text" xml:space="preserve">
-    <value>PWM</value>
+    <value>Pulse</value>
   </data>
   <data name="&gt;&gt;label18.Name" xml:space="preserve">
     <value>label18</value>
@@ -1801,7 +1801,7 @@
     <value>36</value>
   </data>
   <data name="label17.Text" xml:space="preserve">
-    <value>Cycle Time [s]</value>
+    <value>Cycle time</value>
   </data>
   <data name="&gt;&gt;label17.Name" xml:space="preserve">
     <value>label17</value>
@@ -1831,7 +1831,7 @@
     <value>35</value>
   </data>
   <data name="label16.Text" xml:space="preserve">
-    <value>Servo</value>
+    <value>Servo output</value>
   </data>
   <data name="&gt;&gt;label16.Name" xml:space="preserve">
     <value>label16</value>
@@ -1924,7 +1924,7 @@
     <value>29</value>
   </data>
   <data name="rad_digicam.Text" xml:space="preserve">
-    <value>DO_DIGICAM_CONTROL</value>
+    <value>At each photo point</value>
   </data>
   <data name="&gt;&gt;rad_digicam.Name" xml:space="preserve">
     <value>rad_digicam</value>
@@ -1954,7 +1954,7 @@
     <value>27</value>
   </data>
   <data name="rad_repeatservo.Text" xml:space="preserve">
-    <value>DO_REPEAT_SERVO</value>
+    <value>Servo, in pulses</value>
   </data>
   <data name="&gt;&gt;rad_repeatservo.Name" xml:space="preserve">
     <value>rad_repeatservo</value>
@@ -1987,7 +1987,7 @@
     <value>26</value>
   </data>
   <data name="rad_trigdist.Text" xml:space="preserve">
-    <value>CAM_TRIGG_DIST</value>
+    <value>By distance flown</value>
   </data>
   <data name="&gt;&gt;rad_trigdist.Name" xml:space="preserve">
     <value>rad_trigdist</value>
@@ -2242,7 +2242,7 @@
     <value>17</value>
   </data>
   <data name="groupBox2.Text" xml:space="preserve">
-    <value>Camera Options</value>
+    <value>Lens and sensor</value>
   </data>
   <data name="&gt;&gt;groupBox2.Name" xml:space="preserve">
     <value>groupBox2</value>
@@ -2269,7 +2269,7 @@
     <value>70</value>
   </data>
   <data name="BUT_samplephoto.Text" xml:space="preserve">
-    <value>Load Sample Photo</value>
+    <value>Read from Photo</value>
   </data>
   <data name="&gt;&gt;BUT_samplephoto.Name" xml:space="preserve">
     <value>BUT_samplephoto</value>
@@ -2599,7 +2599,7 @@
     <value>50</value>
   </data>
   <data name="label9.Text" xml:space="preserve">
-    <value>Sensor Height [mm]</value>
+    <value>Sensor height</value>
   </data>
   <data name="&gt;&gt;label9.Name" xml:space="preserve">
     <value>label9</value>
@@ -2629,7 +2629,7 @@
     <value>49</value>
   </data>
   <data name="label10.Text" xml:space="preserve">
-    <value>Sensor Width [mm]</value>
+    <value>Sensor width</value>
   </data>
   <data name="&gt;&gt;label10.Name" xml:space="preserve">
     <value>label10</value>
@@ -2659,7 +2659,7 @@
     <value>48</value>
   </data>
   <data name="label14.Text" xml:space="preserve">
-    <value>Image Height [Pixels]</value>
+    <value>Image height</value>
   </data>
   <data name="&gt;&gt;label14.Name" xml:space="preserve">
     <value>label14</value>
@@ -2689,7 +2689,7 @@
     <value>47</value>
   </data>
   <data name="label13.Text" xml:space="preserve">
-    <value>Image Width [Pixels]</value>
+    <value>Image width</value>
   </data>
   <data name="&gt;&gt;label13.Name" xml:space="preserve">
     <value>label13</value>
@@ -2719,7 +2719,7 @@
     <value>46</value>
   </data>
   <data name="label11.Text" xml:space="preserve">
-    <value>Focal Length [mm]</value>
+    <value>Focal length</value>
   </data>
   <data name="&gt;&gt;label11.Name" xml:space="preserve">
     <value>label11</value>
@@ -2746,7 +2746,7 @@
     <value>45</value>
   </data>
   <data name="BUT_save.Text" xml:space="preserve">
-    <value>Save</value>
+    <value>Save Camera</value>
   </data>
   <data name="&gt;&gt;BUT_save.Name" xml:space="preserve">
     <value>BUT_save</value>
@@ -2839,7 +2839,7 @@
     <value>77</value>
   </data>
   <data name="label53.Text" xml:space="preserve">
-    <value>Extra Toe Line Passes</value>
+    <value>Extra passes along the toe</value>
   </data>
   <data name="&gt;&gt;label53.Name" xml:space="preserve">
     <value>label53</value>
@@ -2869,7 +2869,7 @@
     <value>72</value>
   </data>
   <data name="label43.Text" xml:space="preserve">
-    <value>First Pass Height Above Toe </value>
+    <value>First pass above the toe</value>
   </data>
   <data name="&gt;&gt;label43.Name" xml:space="preserve">
     <value>label43</value>
@@ -2989,7 +2989,7 @@
     <value>73</value>
   </data>
   <data name="CHK_extraimages.Text" xml:space="preserve">
-    <value>Capture Extra Corner Images</value>
+    <value>Extra photos at the corners</value>
   </data>
   <data name="&gt;&gt;CHK_extraimages.Name" xml:space="preserve">
     <value>CHK_extraimages</value>
@@ -3019,7 +3019,7 @@
     <value>71</value>
   </data>
   <data name="CHK_usespeed.Text" xml:space="preserve">
-    <value>Use speed for this mission</value>
+    <value>Set this speed in the mission</value>
   </data>
   <data name="&gt;&gt;CHK_usespeed.Name" xml:space="preserve">
     <value>CHK_usespeed</value>
@@ -3049,7 +3049,7 @@
     <value>70</value>
   </data>
   <data name="label24.Text" xml:space="preserve">
-    <value>Flying Speed (est)</value>
+    <value>Flying speed</value>
   </data>
   <data name="&gt;&gt;label24.Name" xml:space="preserve">
     <value>label24</value>
@@ -3157,7 +3157,7 @@
     <value>51</value>
   </data>
   <data name="label2.Text" xml:space="preserve">
-    <value>Distance From Face</value>
+    <value>Distance from the face</value>
   </data>
   <data name="&gt;&gt;label2.Name" xml:space="preserve">
     <value>label2</value>
@@ -3187,7 +3187,7 @@
     <value>51</value>
   </data>
   <data name="label8.Text" xml:space="preserve">
-    <value>Overlap [%]</value>
+    <value>Overlap up and down</value>
   </data>
   <data name="&gt;&gt;label8.Name" xml:space="preserve">
     <value>label8</value>
@@ -3217,7 +3217,7 @@
     <value>52</value>
   </data>
   <data name="label15.Text" xml:space="preserve">
-    <value>Sidelap [%]</value>
+    <value>Overlap along the line</value>
   </data>
   <data name="&gt;&gt;label15.Name" xml:space="preserve">
     <value>label15</value>
@@ -3388,7 +3388,7 @@
     <value>0</value>
   </data>
   <data name="tabGrid.Text" xml:space="preserve">
-    <value>Grid Options</value>
+    <value>Passes</value>
   </data>
   <data name="&gt;&gt;tabGrid.Name" xml:space="preserve">
     <value>tabGrid</value>
@@ -3418,7 +3418,7 @@
     <value>3</value>
   </data>
   <data name="LBL_copter_delay.Text" xml:space="preserve">
-    <value>Delay at WP (sec)</value>
+    <value>Wait for each</value>
   </data>
   <data name="&gt;&gt;LBL_copter_delay.Name" xml:space="preserve">
     <value>LBL_copter_delay</value>
@@ -3514,7 +3514,7 @@
     <value>3</value>
   </data>
   <data name="tabSimple.Text" xml:space="preserve">
-    <value>Simple</value>
+    <value>Survey</value>
   </data>
   <data name="&gt;&gt;tabSimple.Name" xml:space="preserve">
     <value>tabSimple</value>
@@ -3827,7 +3827,7 @@ Control-O to load form file</value>
     <value>64</value>
   </data>
   <data name="CHK_FollowPathHome.Text" xml:space="preserve">
-    <value>Follow Survey Path Home</value>
+    <value>Fly the passes back home</value>
   </data>
   <data name="&gt;&gt;CHK_FollowPathHome.Name" xml:space="preserve">
     <value>CHK_FollowPathHome</value>
@@ -3857,7 +3857,7 @@ Control-O to load form file</value>
     <value>64</value>
   </data>
   <data name="CHK_toandland_RTL.Text" xml:space="preserve">
-    <value>Use RTL</value>
+    <value>Land with RTL</value>
   </data>
   <data name="&gt;&gt;CHK_toandland_RTL.Name" xml:space="preserve">
     <value>CHK_toandland_RTL</value>
@@ -3887,7 +3887,7 @@ Control-O to load form file</value>
     <value>63</value>
   </data>
   <data name="CHK_toandland.Text" xml:space="preserve">
-    <value>Add Takeoff and Land WP's</value>
+    <value>Add takeoff and landing</value>
   </data>
   <data name="&gt;&gt;CHK_toandland.Name" xml:space="preserve">
     <value>CHK_toandland</value>
@@ -3947,7 +3947,7 @@ Control-O to load form file</value>
     <value>7</value>
   </data>
   <data name="label5.Text" xml:space="preserve">
-    <value>Camera Pitch [deg]</value>
+    <value>Camera pitch</value>
   </data>
   <data name="&gt;&gt;label5.Name" xml:space="preserve">
     <value>label5</value>
@@ -3977,7 +3977,7 @@ Control-O to load form file</value>
     <value>7</value>
   </data>
   <data name="label28.Text" xml:space="preserve">
-    <value>Number of Benches</value>
+    <value>Benches</value>
   </data>
   <data name="&gt;&gt;label28.Name" xml:space="preserve">
     <value>label28</value>
@@ -4007,7 +4007,7 @@ Control-O to load form file</value>
     <value>7</value>
   </data>
   <data name="label7.Text" xml:space="preserve">
-    <value>Berm Depth [m]</value>
+    <value>Berm depth</value>
   </data>
   <data name="&gt;&gt;label7.Name" xml:space="preserve">
     <value>label7</value>
@@ -4037,7 +4037,7 @@ Control-O to load form file</value>
     <value>7</value>
   </data>
   <data name="label4.Text" xml:space="preserve">
-    <value>Angle [deg]</value>
+    <value>Face angle</value>
   </data>
   <data name="&gt;&gt;label4.Name" xml:space="preserve">
     <value>label4</value>
@@ -4154,7 +4154,7 @@ Control-O to load form file</value>
     <value>60</value>
   </data>
   <data name="CHK_camPitchUnlock.Text" xml:space="preserve">
-    <value>Unlock Camera Pitch</value>
+    <value>Set the camera pitch yourself</value>
   </data>
   <data name="&gt;&gt;CHK_camPitchUnlock.Name" xml:space="preserve">
     <value>CHK_camPitchUnlock</value>
@@ -4184,7 +4184,7 @@ Control-O to load form file</value>
     <value>60</value>
   </data>
   <data name="CHK_facedirection.Text" xml:space="preserve">
-    <value>Flip Face Mapping Direction</value>
+    <value>Face on the line's other side</value>
   </data>
   <data name="&gt;&gt;CHK_facedirection.Name" xml:space="preserve">
     <value>CHK_facedirection</value>
@@ -4277,7 +4277,7 @@ Control-O to load form file</value>
     <value>1</value>
   </data>
   <data name="label6.Text" xml:space="preserve">
-    <value>Toe Height [m]</value>
+    <value>Toe height</value>
   </data>
   <data name="&gt;&gt;label6.Name" xml:space="preserve">
     <value>label6</value>
@@ -4307,7 +4307,7 @@ Control-O to load form file</value>
     <value>1</value>
   </data>
   <data name="label1.Text" xml:space="preserve">
-    <value>Bench Height [m]</value>
+    <value>Bench height</value>
   </data>
   <data name="&gt;&gt;label1.Name" xml:space="preserve">
     <value>label1</value>
@@ -4367,7 +4367,7 @@ Control-O to load form file</value>
     <value>2</value>
   </data>
   <data name="groupBox4.Text" xml:space="preserve">
-    <value>Display</value>
+    <value>On the map</value>
   </data>
   <data name="&gt;&gt;groupBox4.Name" xml:space="preserve">
     <value>groupBox4</value>
@@ -4397,7 +4397,7 @@ Control-O to load form file</value>
     <value>2</value>
   </data>
   <data name="CHK_grid.Text" xml:space="preserve">
-    <value>Flight Path</value>
+    <value>Flight path</value>
   </data>
   <data name="&gt;&gt;CHK_grid.Name" xml:space="preserve">
     <value>CHK_grid</value>
@@ -4427,7 +4427,7 @@ Control-O to load form file</value>
     <value>1</value>
   </data>
   <data name="CHK_markers.Text" xml:space="preserve">
-    <value>Markers</value>
+    <value>Waypoints</value>
   </data>
   <data name="&gt;&gt;CHK_markers.Name" xml:space="preserve">
     <value>CHK_markers</value>
@@ -4457,7 +4457,7 @@ Control-O to load form file</value>
     <value>0</value>
   </data>
   <data name="CHK_boundary.Text" xml:space="preserve">
-    <value>Toe Line Definition</value>
+    <value>Toe line</value>
   </data>
   <data name="&gt;&gt;CHK_boundary.Name" xml:space="preserve">
     <value>CHK_boundary</value>
@@ -4487,7 +4487,7 @@ Control-O to load form file</value>
     <value>22</value>
   </data>
   <data name="BUT_Accept.Text" xml:space="preserve">
-    <value>Accept</value>
+    <value>Add to Mission</value>
   </data>
   <data name="&gt;&gt;BUT_Accept.Name" xml:space="preserve">
     <value>BUT_Accept</value>
@@ -4613,7 +4613,7 @@ Control-O to load form file</value>
     <value>1345, 537</value>
   </data>
   <data name="$this.Text" xml:space="preserve">
-    <value>FaceMap</value>
+    <value>Face Map</value>
   </data>
   <data name="&gt;&gt;$this.Name" xml:space="preserve">
     <value>FaceMapUI</value>
