@@ -291,6 +291,27 @@ namespace MissionPlanner.Controls
                 Look.DrawText(g, EmptyText, Look.Text, Look.Dim(Ground), new Rectangle(0, Look.HeaderHeight, Width, RowHeight), pad: 12);
             if (e.ClipRectangle.Top < HeadTop + Look.HeaderHeight)
                 DrawHead(g);
+            DrawSides(g);
+        }
+
+        // its sides, in its rows' lines' color, so the headings' bar and the rows are one box
+        private void DrawSides(Graphics g)
+        {
+            bool none = !_rows.Any(a => a.Visible);
+            int bottom = none ? Look.HeaderHeight + RowHeight : _rows.Where(a => a.Visible).Max(a => a.Top + RowHeight);
+            using (var line = new Pen(Look.Line(Ground)))
+            {
+                g.DrawLine(line, 0, 0, 0, bottom - 1);
+                g.DrawLine(line, Width - 1, 0, Width - 1, bottom - 1);
+                // and under the line that says there are none
+                if (none)
+                    g.DrawLine(line, 0, bottom - 1, Width - 1, bottom - 1);
+            }
+
+            // the current row's bar over its side
+            if (CurrentRow >= 0 && CurrentRow < _rows.Count && _rows[CurrentRow].Visible)
+                using (var bar = new SolidBrush(Look.Accent))
+                    g.FillRectangle(bar, 0, _rows[CurrentRow].Top, 3, RowHeight - 1);
         }
 
         private void DrawHead(Graphics g)

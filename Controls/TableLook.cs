@@ -607,6 +607,7 @@ namespace MissionPlanner.Controls
                 Fill(g, Rectangle.FromLTRB(ColumnsEnd, 0, right, high), Look.Surface);
             if (down != null && across != null)
                 Fill(g, new Rectangle(down.Left, across.Top, down.Width, across.Height), Look.Page);
+            DrawSides(g, high, right);
 
             if (EmptyText == null || _grid.Rows.GetFirstRow(DataGridViewElementStates.Visible) >= 0)
                 return;
@@ -615,6 +616,30 @@ namespace MissionPlanner.Controls
             TextRenderer.DrawText(g, EmptyText() ?? "", Look.Text, new Rectangle(area.X, area.Y + high, area.Width, area.Height - high),
                 Look.Blend(Look.Page, Look.Ink, 0.6),
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.WordBreak | TextFormatFlags.NoPrefix);
+        }
+
+        // its sides, in its rows' lines' color, so the headings and the rows are one box; the rows by their states only, which
+        // leaves a virtual grid's shared
+        private void DrawSides(Graphics g, int high, int right)
+        {
+            const DataGridViewElementStates shown = DataGridViewElementStates.Displayed;
+            int first = _grid.Rows.GetFirstRow(shown), last = _grid.Rows.GetLastRow(shown);
+            int bottom = last >= 0 ? _grid.GetRowDisplayRectangle(last, true).Bottom : high;
+            if (bottom <= 0)
+                return;
+
+            var line = Look.Line(Look.Page);
+            Fill(g, new Rectangle(0, 0, 1, bottom), line);
+            Fill(g, new Rectangle(right - 1, 0, 1, bottom), line);
+
+            // the chosen rows' bars over the left one
+            for (int i = first; i >= 0 && i <= last; i = _grid.Rows.GetNextRow(i, shown))
+            {
+                if (!IsChosen(i))
+                    continue;
+                var r = _grid.GetRowDisplayRectangle(i, true);
+                Fill(g, new Rectangle(r.X, r.Y, 3, r.Height - 1), Look.Accent);
+            }
         }
 
         // under a row
