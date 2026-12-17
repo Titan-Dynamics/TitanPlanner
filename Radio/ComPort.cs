@@ -12,7 +12,9 @@ namespace MissionPlanner.Radio
             if (_Port == null)
             {
                 MainV2.comPort.Close();
-                MissionPlanner.Radio.Sikradio.Connect(ref _Port);
+                // one that didn't open is tried again the next time, as the port can be another by then
+                if (!MissionPlanner.Radio.Sikradio.Connect(ref _Port))
+                    FinishedWithComPortForSiKRadio();
             }
 
             return _Port;

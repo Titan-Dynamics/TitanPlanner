@@ -31,6 +31,16 @@ namespace MissionPlanner.Radio
         private string firmwarefile = Path.GetTempFileName();
         private Dictionary<Control, bool> _DefaultLocalEnabled = new Dictionary<Control, bool>();
         private Dictionary<ComboBox, object> _DefaultCBObjects = new Dictionary<ComboBox, object>();
+
+        // each radio's controls, by the group box they are made in: the page shows them elsewhere
+        private readonly Dictionary<GroupBox, Control[]> _controlsOf = new Dictionary<GroupBox, Control[]>();
+
+        // the settings the radios have, by the control that holds each: "/" in their names is "_" here
+        private readonly Dictionary<Control, string> _settingOf = new Dictionary<Control, string>();
+
+        private const string NoPort = "The radio's port couldn't be opened. Pick it at the top right, and close any other program that uses it.",
+            NoAnswer = "The radio didn't answer. Check the port and the speed, or unplug the radio and plug it in again.";
+
         RFD.RFD900.TSession _Session;
         ExtraParamControlsSet _LocalExtraParams;
         ExtraParamControlsSet _RemoteExtraParams;
@@ -42,8 +52,8 @@ namespace MissionPlanner.Radio
         Dictionary<string, string> _KnownNameDescriptions = new Dictionary<string, string>()
         {
             {"RSSI_IN_DBM", "RSSI in dBm"},
-            {"AUXSER_SPEED", "Aux Baud"},
-            {"AIR_FRAMELEN", "Air Frame Length"},
+            {"AUXSER_SPEED", "Aux serial speed"},
+            {"AIR_FRAMELEN", "Air frame length"},
         };
 
         RFD.RFD900.TSettings _LocalSettings, _RemoteSettings;
@@ -70,9 +80,22 @@ S14: RTSCTS=0
 S15: MAX_WINDOW=131
          */
 
+        // how the page looks is in Sikradio.Layout.cs, which the SikRadio tool does without
+        partial void BuildPage();
+
+        /// <summary>Shows the settings the radios have, once they are read or another file is loaded.</summary>
+        partial void ShowSettings();
+
+        /// <summary>Shows how far the progress bar is.</summary>
+        partial void ShowProgress();
+
         public Sikradio()
         {
             InitializeComponent();
+
+            foreach (var box in new[] {groupBoxLocal, groupBoxRemote})
+                _controlsOf[box] = box.Controls.Cast<Control>().ToArray();
+            BuildPage();
 
             // hide advanced view
             //SPLIT_local.Panel2Collapsed = true;
@@ -94,21 +117,17 @@ S15: MAX_WINDOW=131
             NETID.DataSource = Enumerable.Range(0, 500).ToArray();
             RNETID.DataSource = Enumerable.Range(0, 500).ToArray();
 
-            MAVLINK.DisplayMember = "Value";
-            MAVLINK.ValueMember = "Key";
             SetupComboForMavlink(MAVLINK, false);
-            RMAVLINK.DisplayMember = "Value";
-            RMAVLINK.ValueMember = "Key";
             SetupComboForMavlink(RMAVLINK, false);
 
             MAX_WINDOW.DataSource = Enumerable.Range(33, 131 - 32).ToArray();
             RMAX_WINDOW.DataSource = Enumerable.Range(33, 131 - 32).ToArray();
 
-            foreach (Control C in groupBoxLocal.Controls)
+            foreach (Control C in _controlsOf[groupBoxLocal])
             {
                 _DefaultLocalEnabled[C] = C.Enabled;
             }
-            foreach (Control C in groupBoxRemote.Controls)
+            foreach (Control C in _controlsOf[groupBoxRemote])
             {
                 _DefaultLocalEnabled[C] = C.Enabled;
             }
@@ -131,26 +150,26 @@ S15: MAX_WINDOW=131
             RFDLib.GUI.Settings.TDynamicLabelEditorPair SBUSIN = new RFDLib.GUI.Settings.TDynamicLabelEditorPair(lblSBUSIN, GPO1_3SBUSIN,
                 new RFDLib.GUI.Settings.TDynamicLabelEditorPair.TSettingNameLabelTextPair[]
                 {
-                    new RFDLib.GUI.Settings.TDynamicLabelEditorPair.TSettingNameLabelTextPair("GPO1_3SBUSIN", "GPO1_3SBUSIN"),
-                    new RFDLib.GUI.Settings.TDynamicLabelEditorPair.TSettingNameLabelTextPair("GPO1_1SBUSIN", "GPO1_1SBUSIN"),
+                    new RFDLib.GUI.Settings.TDynamicLabelEditorPair.TSettingNameLabelTextPair("GPO1_3SBUSIN", "SBUS input, pin 1.3"),
+                    new RFDLib.GUI.Settings.TDynamicLabelEditorPair.TSettingNameLabelTextPair("GPO1_1SBUSIN", "SBUS input, pin 1.1"),
                 });
             RFDLib.GUI.Settings.TDynamicLabelEditorPair RSBUSIN = new RFDLib.GUI.Settings.TDynamicLabelEditorPair(lblRSBUSIN, RGPO1_3SBUSIN,
                 new RFDLib.GUI.Settings.TDynamicLabelEditorPair.TSettingNameLabelTextPair[]
                 {
-                    new RFDLib.GUI.Settings.TDynamicLabelEditorPair.TSettingNameLabelTextPair("RGPO1_3SBUSIN", "GPO1_3SBUSIN"),
-                    new RFDLib.GUI.Settings.TDynamicLabelEditorPair.TSettingNameLabelTextPair("RGPO1_1SBUSIN", "GPO1_1SBUSIN"),
+                    new RFDLib.GUI.Settings.TDynamicLabelEditorPair.TSettingNameLabelTextPair("RGPO1_3SBUSIN", "SBUS input, pin 1.3"),
+                    new RFDLib.GUI.Settings.TDynamicLabelEditorPair.TSettingNameLabelTextPair("RGPO1_1SBUSIN", "SBUS input, pin 1.1"),
                 });
             RFDLib.GUI.Settings.TDynamicLabelEditorPair SBUSOUT = new RFDLib.GUI.Settings.TDynamicLabelEditorPair(lblSBUSOUT, GPO1_3SBUSOUT,
                 new RFDLib.GUI.Settings.TDynamicLabelEditorPair.TSettingNameLabelTextPair[]
                 {
-                    new RFDLib.GUI.Settings.TDynamicLabelEditorPair.TSettingNameLabelTextPair("GPO1_3SBUSOUT", "GPO1_3SBUSOUT"),
-                    new RFDLib.GUI.Settings.TDynamicLabelEditorPair.TSettingNameLabelTextPair("GPO1_1SBUSOUT", "GPO1_1SBUSOUT"),
+                    new RFDLib.GUI.Settings.TDynamicLabelEditorPair.TSettingNameLabelTextPair("GPO1_3SBUSOUT", "SBUS output, pin 1.3"),
+                    new RFDLib.GUI.Settings.TDynamicLabelEditorPair.TSettingNameLabelTextPair("GPO1_1SBUSOUT", "SBUS output, pin 1.1"),
                 });
             RFDLib.GUI.Settings.TDynamicLabelEditorPair RSBUSOUT = new RFDLib.GUI.Settings.TDynamicLabelEditorPair(lblRSBUSOUT, RGPO1_3SBUSOUT,
                 new RFDLib.GUI.Settings.TDynamicLabelEditorPair.TSettingNameLabelTextPair[]
                 {
-                    new RFDLib.GUI.Settings.TDynamicLabelEditorPair.TSettingNameLabelTextPair("RGPO1_3SBUSOUT", "GPO1_3SBUSOUT"),
-                    new RFDLib.GUI.Settings.TDynamicLabelEditorPair.TSettingNameLabelTextPair("RGPO1_1SBUSOUT", "GPO1_1SBUSOUT"),
+                    new RFDLib.GUI.Settings.TDynamicLabelEditorPair.TSettingNameLabelTextPair("RGPO1_3SBUSOUT", "SBUS output, pin 1.3"),
+                    new RFDLib.GUI.Settings.TDynamicLabelEditorPair.TSettingNameLabelTextPair("RGPO1_1SBUSOUT", "SBUS output, pin 1.1"),
                 });
             _DynamicLabelEditorPairRegister = new RFDLib.GUI.Settings.TDynamicLabelEditorPairRegister(new RFDLib.GUI.Settings.TDynamicLabelEditorPair[]
                 {
@@ -457,6 +476,7 @@ S15: MAX_WINDOW=131
             try
             {
                 Progressbar.Value = (int) (completed*100);
+                ShowProgress();
                 Application.DoEvents();
             }
             catch
@@ -507,6 +527,7 @@ S15: MAX_WINDOW=131
             try
             {
                 Progressbar.Value = (int)Math.Min (completed*100,100);
+                ShowProgress();
                 Application.DoEvents();
             }
             catch
@@ -689,7 +710,7 @@ S15: MAX_WINDOW=131
             }
             else
             {
-                string ErrorMsg = Remote ? "Remote" : "Local" + " settings invalid, operation aborted:";
+                string ErrorMsg = (Remote ? "The remote" : "The local") + " radio's settings aren't valid, so nothing was saved:";
 
                 foreach (var em in Errors)
                 {
@@ -717,6 +738,7 @@ S15: MAX_WINDOW=131
 
             foreach (var kvp in Changed)
             {
+                string EditorName = kvp.Key.Replace("/", "_");
                 if (!kvp.Key.Contains("FORMAT"))
                 {
                     var cmdanswer = doCommand(Port,
@@ -725,8 +747,8 @@ S15: MAX_WINDOW=131
 
                     if (cmdanswer.Contains("OK"))
                     {
-                        if (kvp.Key.Contains("GPO1_1R_COUT") ||
-                            kvp.Key.Contains("GPO1_3SBUSOUT"))
+                        if (EditorName.Contains("GPO1_1R_COUT") ||
+                            EditorName.Contains("GPO1_3SBUSOUT"))
                         {
                             if (kvp.Value is RFD.RFD900.TSetting && ((RFD.RFD900.TSetting)kvp.Value).Value == 1)
                             {
@@ -740,8 +762,8 @@ S15: MAX_WINDOW=131
                                     CommandPrefix + "TPI=1");
                             }
                         }
-                        else if (kvp.Key.Contains("GPI1_1R_CIN") ||
-                            kvp.Key.Contains("GPO1_3SBUSIN"))
+                        else if (EditorName.Contains("GPI1_1R_CIN") ||
+                            EditorName.Contains("GPO1_3SBUSIN"))
                         {
                             //Also need to set RTPI.
                             cmdanswer = doCommand(Port,
@@ -749,7 +771,7 @@ S15: MAX_WINDOW=131
                         }
                         if (!cmdanswer.Contains("OK"))
                         {
-                            MsgBox.CustomMessageBox.Show("Set Command error");
+                            MsgBox.CustomMessageBox.Show("The radio didn't set the pins for " + kvp.Key + ".");
                         }
 
                     }
@@ -763,7 +785,7 @@ S15: MAX_WINDOW=131
                         }
                         else
                         {
-                            MsgBox.CustomMessageBox.Show("Set Command error");
+                            MsgBox.CustomMessageBox.Show("The radio didn't take the new " + kvp.Key + ".");
                         }
                     }
                 }
@@ -874,25 +896,9 @@ S15: MAX_WINDOW=131
                     return;
                 }
 
-                List<Control> EnabledControls = new List<Control>();
-                foreach (Control C in groupBoxLocal.Controls)
-                {
-                    if (C.Enabled)
-                    {
-                        EnabledControls.Add(C);
-                    }
-                }
-                foreach (Control C in groupBoxRemote.Controls)
-                {
-                    if (C.Enabled)
-                    {
-                        EnabledControls.Add(C);
-                    }
-                }
-
                 EnableConfigControls(false, false);
                 EnableProgrammingControls(false);
-                lbl_status.Text = "Connecting";
+                lbl_status.Text = "Connecting to the radio";
 
                 if (Session.PutIntoATCommandMode() == RFD.RFD900.TSession.TMode.AT_COMMAND)
                 {
@@ -901,7 +907,7 @@ S15: MAX_WINDOW=131
 
                     Session.Port.DiscardInBuffer();
 
-                    lbl_status.Text = "Doing Command";
+                    lbl_status.Text = "Writing the settings";
 
 
                     if (RTI.Text != "")
@@ -947,7 +953,7 @@ S15: MAX_WINDOW=131
                             {
                                 //Complain that encryption key invalid.
                                 lbl_status.Text = "Fail";
-                                MsgBox.CustomMessageBox.Show("Encryption key not valid hex number <= " + MaxKeyLength.ToString() + " hex numerals");
+                                MsgBox.CustomMessageBox.Show("The encryption key has to be up to " + MaxKeyLength.ToString() + " hex digits: 0 to 9 and A to F.");
                             }
                         }
                         if (GetIsEncryptionEnabled(ENCRYPTION_LEVEL))
@@ -964,7 +970,7 @@ S15: MAX_WINDOW=131
                             {
                                 //Complain that encryption key invalid.
                                 lbl_status.Text = "Fail";
-                                MsgBox.CustomMessageBox.Show("Encryption key not valid hex number <= " + MaxKeyLength.ToString() + " hex numerals");
+                                MsgBox.CustomMessageBox.Show("The encryption key has to be up to " + MaxKeyLength.ToString() + " hex digits: 0 to 9 and A to F.");
                             }
                         }
 
@@ -982,7 +988,7 @@ S15: MAX_WINDOW=131
                         var cmdwriteanswer = doCommand(Session.Port, "AT&W");
                         if (!cmdwriteanswer.Contains("OK"))
                         {
-                            MsgBox.CustomMessageBox.Show("Failed to save parameters");
+                            MsgBox.CustomMessageBox.Show("The radio didn't save its settings.");
                         }
 
                         // return to normal mode
@@ -998,7 +1004,7 @@ S15: MAX_WINDOW=131
                     doCommand(Session.Port, "ATZ");
 
                     lbl_status.Text = "Fail";
-                    MsgBox.CustomMessageBox.Show("Failed to enter command mode");
+                    MsgBox.CustomMessageBox.Show(NoAnswer);
                     EnableConfigControls(true, false);
                 }
 
@@ -1171,6 +1177,9 @@ S15: MAX_WINDOW=131
             }
 
             CB.DataSource = dict.ToArray();
+            // a radio that names its options has them without these
+            CB.DisplayMember = "Value";
+            CB.ValueMember = "Key";
         }
 
         /// <summary>
@@ -1203,16 +1212,9 @@ S15: MAX_WINDOW=131
             Control Result = _DynamicLabelEditorPairRegister.FindAndSetUpEditorWithSettingName(Name);
             if (Result == null)
             {
-                var Array = GB.Controls.Find(Name, true);
-
-                if (Array.Length == 0)
-                {
-                    return null;
-                }
-                else
-                {
-                    return Array[0];
-                }
+                // some radios have "/" in the names of their settings
+                Name = Name.Replace("/", "_");
+                return _controlsOf[GB].FirstOrDefault(C => string.Equals(C.Name, Name, StringComparison.OrdinalIgnoreCase));
             }
             else
             {
@@ -1304,8 +1306,9 @@ S15: MAX_WINDOW=131
             bool Remote)
         {
             bool SomeSettingsInvalid = false;
-            control.Parent.Enabled = true;
+            (Remote ? groupBoxRemote : groupBoxLocal).Enabled = true;
             control.Enabled = true;
+            _settingOf[control] = SettingName.Replace("/", "_");
 
             if (control is CheckBox)
             {
@@ -1337,6 +1340,11 @@ S15: MAX_WINDOW=131
                         Value, Remote, SettingName))
                     {
                         ((ComboBox)control).Text = Value;
+                        // one that isn't listed is added, or a save would give the radio the one that shows in its place
+                        if (((ComboBox)control).Text != Value)
+                        {
+                            AddOption((ComboBox)control, Value);
+                        }
                         if (((ComboBox)control).Text != Value)
                         {
                             SomeSettingsInvalid = true;
@@ -1344,8 +1352,25 @@ S15: MAX_WINDOW=131
                     }
                 }
             }
+            else if (control is ComboBox)
+            {
+                // one the radio hasn't said what it can be of isn't saved either
+                AddOption((ComboBox)control, Value);
+                control.Enabled = false;
+            }
 
             return SomeSettingsInvalid;
+        }
+
+        /// <summary>
+        /// Select a value the given combo box doesn't have among its options.
+        /// </summary>
+        private static void AddOption(ComboBox CB, string Value)
+        {
+            var Options = CB.Items.Cast<object>().Select(x => CB.GetItemText(x)).Concat(new[] {Value}).ToArray();
+            int Number;
+            CB.DataSource = Options.All(x => int.TryParse(x, out Number)) ? Options.OrderBy(int.Parse).ToArray() : Options;
+            CB.Text = Value;
         }
 
         /// <summary>
@@ -1356,6 +1381,9 @@ S15: MAX_WINDOW=131
         /// <param name="Settings">The settings.  Must not be null.</param>
         void UpdateControlsWithValues(GroupBox GB, bool Remote, Dictionary<string, RFD.RFD900.TBaseSetting> Settings)
         {
+            // the encryption level is written with the rest, once they are saved
+            _AlreadyInEncCheckChangedEvtHdlr = true;
+
             foreach (var kvp in Settings)
             {
                 string EditorName = (Remote ? "R" : "") + kvp.Key;
@@ -1364,9 +1392,12 @@ S15: MAX_WINDOW=131
 
                 if (control != null)
                 {
-                    UpdateControlWithValue(control, Settings, EditorName, kvp.Value.GetValueAsString(), Remote);
+                    UpdateControlWithValue(control, Settings, kvp.Key, kvp.Value.GetValueAsString(), Remote);
                 }
-            } 
+            }
+
+            _AlreadyInEncCheckChangedEvtHdlr = false;
+            ShowSettings();
         }
 
         /// <summary>
@@ -1478,14 +1509,15 @@ S15: MAX_WINDOW=131
 
             _AlreadyInEncCheckChangedEvtHdlr = true;
 
-            ResetAllControls(groupBoxLocal);
-            ResetAllControls(groupBoxRemote);
+            ResetAllControls(_controlsOf[groupBoxLocal]);
+            ResetAllControls(_controlsOf[groupBoxRemote]);
+            _settingOf.Clear();
             SetupCBWithDefaultEncryptionOptions(ENCRYPTION_LEVEL);
             SetupCBWithDefaultEncryptionOptions(RENCRYPTION_LEVEL);
 
             EnableConfigControls(false, false);
             EnableProgrammingControls(false);
-            lbl_status.Text = "Connecting";
+            lbl_status.Text = "Connecting to the radio";
 
             //System.Diagnostics.Debug.WriteLine(SW.ElapsedMilliseconds.ToString() + ":  Putting into AT CMD mode");
 
@@ -1505,7 +1537,7 @@ S15: MAX_WINDOW=131
 
                     Session.Port.DiscardInBuffer();
 
-                    lbl_status.Text = "Doing Command ATI & RTI";
+                    lbl_status.Text = "Reading the local radio";
 
                     //Set the text box to show the radio version
                     int multipoint_fix = -1;    //If this radio has multipoint firmware, the index within returned strings to use for returned values, otherwise -1.
@@ -1685,7 +1717,7 @@ S15: MAX_WINDOW=131
                     //System.Diagnostics.Debug.WriteLine(SW.ElapsedMilliseconds.ToString() + ":  Done ATI7 cmd");
 
 
-                    lbl_status.Text = "Doing Command ATI5";
+                    lbl_status.Text = "Reading the local radio's settings";
 
                     var answer = doCommand(Session.Port, "ATI5", true); //Session.ATCClient.DoQueryWithMultiLineResponse("ATI5");// doCommand(Session.Port, "ATI5", true);
 
@@ -1706,7 +1738,9 @@ S15: MAX_WINDOW=131
 
                     foreach (var kvp in _DefaultLocalEnabled)
                     {
-                        kvp.Key.Enabled = kvp.Value;
+                        // the keys' are as the radios answer for them
+                        if (kvp.Key != AESKEY && kvp.Key != RAESKEY)
+                            kvp.Key.Enabled = kvp.Value;
                     }
 
                     btnSaveToFile.Enabled = true;
@@ -1745,7 +1779,8 @@ S15: MAX_WINDOW=131
                     //System.Diagnostics.Debug.WriteLine(SW.ElapsedMilliseconds.ToString() + ":  Done setting up controls for local modem");
 
                     // remote
-                    foreach (Control ctl in groupBoxRemote.Controls)
+                    lbl_status.Text = "Looking for the remote radio";
+                    foreach (Control ctl in _controlsOf[groupBoxRemote])
                     {
                         if ((ctl.Name != "RSSI")&& (!(ctl is Label)) && !(ctl is Button))
                         {
@@ -1806,7 +1841,7 @@ S15: MAX_WINDOW=131
                             SetupComboForMavlink(RMAVLINK, true);
                         }
 
-                        lbl_status.Text = "Doing Command RTI5";
+                        lbl_status.Text = "Reading the remote radio's settings";
 
                         answer = doCommand(Session.Port, "RTI5", true);
 
@@ -1820,7 +1855,7 @@ S15: MAX_WINDOW=131
 
                         if ((RemoteFWVer != null) &&  (LocalFWVer != RemoteFWVer) && UsedAltRanges)
                         {
-                            MsgBox.CustomMessageBox.Show("The ranges and options shown for the remote modem may not be accurate.  To ensure accurate, use the same firmware version in both the local and remote modems");
+                            MsgBox.CustomMessageBox.Show("The radios have different firmware, so some of the choices for the remote one may not be right. Put the same version on both.");
                         }
 
                         items = answer.Split('\n');
@@ -1864,7 +1899,7 @@ S15: MAX_WINDOW=131
 
                     if (SomeSettingsInvalid)
                     {
-                        lbl_status.Text = "Done.  Some settings in modem were invalid.";
+                        lbl_status.Text = "Done. Some of the settings aren't ones the radio should have.";
                     }
                     else
                     {
@@ -1880,7 +1915,7 @@ S15: MAX_WINDOW=131
                     Session.PutIntoTransparentMode();
 
                     lbl_status.Text = "Fail";
-                    MsgBox.CustomMessageBox.Show("Failed to enter command mode.  Try power-cycling modem.");
+                    MsgBox.CustomMessageBox.Show(NoAnswer);
                     EnableConfigControls(true, false);
                 }
 
@@ -1894,12 +1929,17 @@ S15: MAX_WINDOW=131
             }
             catch (Exception ex)
             {
+                log.Error(ex);
                 lbl_status.Text = "Error";
-                MsgBox.CustomMessageBox.Show("Error during read " + ex);
+                MsgBox.CustomMessageBox.Show("The radio's settings couldn't be read. " + ex.Message);
+                // to be tried again
+                EnableConfigControls(true, false);
+                EnableProgrammingControls(true);
             }
             _AlreadyInEncCheckChangedEvtHdlr = false;
 
             UpdateSetPPMFailSafeButtons();
+            ShowSettings();
         }
 
         void UpdateSetPPMFailSafeButtons()
@@ -1942,7 +1982,6 @@ S15: MAX_WINDOW=131
 
             comPort.DiscardInBuffer();
 
-            lbl_status.Text = "Doing Command " + cmd;
             log.Info("Doing Command " + cmd);
             comPort.ReadTimeout = 1000;
 
@@ -2114,7 +2153,7 @@ red LED solid - in firmware update mode");
                 return;
             }
 
-            lbl_status.Text = "Connecting";
+            lbl_status.Text = "Connecting to the radio";
 
             if (Session.PutIntoATCommandMode() == RFD.RFD900.TSession.TMode.AT_COMMAND)
             {
@@ -2125,13 +2164,11 @@ red LED solid - in firmware update mode");
 
                     Session.Port.DiscardInBuffer();
 
-                    lbl_status.Text = "Doing Command RTI & AT&F";
+                    lbl_status.Text = "Resetting the remote radio";
 
                     doCommand(Session.Port, "RT&F");
 
                     doCommand(Session.Port, "RT&W");
-
-                    lbl_status.Text = "Reset";
 
                     doCommand(Session.Port, "RTZ");
 
@@ -2142,13 +2179,13 @@ red LED solid - in firmware update mode");
 
                 Session.Port.DiscardInBuffer();
 
-                lbl_status.Text = "Doing Command ATI & AT&F";
+                lbl_status.Text = "Resetting the local radio";
 
-                DoCommandShowErrorIfNotOK(Session.Port, "AT&F", "Failed to reset parameters to factory defaults");
+                DoCommandShowErrorIfNotOK(Session.Port, "AT&F", "The radio didn't go back to its factory settings.");
 
-                DoCommandShowErrorIfNotOK(Session.Port, "AT&W", "Failed to write parameters to EEPROM");
+                DoCommandShowErrorIfNotOK(Session.Port, "AT&W", "The radio didn't save its factory settings.");
 
-                lbl_status.Text = "Reset";
+                lbl_status.Text = "Done";
                 doCommand(Session.Port, "ATZ");
 
                 //Session must be ended because modem rebooted.
@@ -2160,7 +2197,7 @@ red LED solid - in firmware update mode");
                 Session.PutIntoTransparentMode();
 
                 lbl_status.Text = "Fail";
-                MsgBox.CustomMessageBox.Show("Failed to enter command mode.  Try power-cycling modem.");
+                MsgBox.CustomMessageBox.Show(NoAnswer);
             }
         }
 
@@ -2193,10 +2230,10 @@ red LED solid - in firmware update mode");
             BUT_savesettings.Enabled = SaveSettingsEnable;
             BUT_resettodefault.Enabled = Enable;
         }
-        public static void ResetAllControls(Control form)
+        public static void ResetAllControls(IEnumerable<Control> controls)
         {
             {
-                foreach (Control control in form.Controls)
+                foreach (Control control in controls)
                 {
                     control.Enabled = false;
                     if (control is TextBox)
@@ -2254,9 +2291,9 @@ red LED solid - in firmware update mode");
             {
                 //EndSession();
                 var Session = GetSession();
-                UpdateStatus("Determining mode...");
+                UpdateStatus("Looking for the radio");
                 var Mode = Session.GetMode();
-                UpdateStatus("Mode is " + Mode.ToString());
+                log.Info("Mode is " + Mode.ToString());
                 //Console.WriteLine("Mode is " + Mode.ToString());
                 //port.Close();
 
@@ -2264,36 +2301,36 @@ red LED solid - in firmware update mode");
 
                 if (RFD900 == null)
                 {
-                    UpdateStatus("Unknown modem");
-                    MsgBox.CustomMessageBox.Show("Couldn't communicate with modem.  Try power-cycling modem.");
+                    UpdateStatus("Fail");
+                    MsgBox.CustomMessageBox.Show(NoAnswer);
                     EndSession();
                 }
                 else
                 {
                     if (Custom)
                     {
-                        UpdateStatus("Asking user for firmware file");
+                        UpdateStatus("Choose the firmware file");
                     }
                     else
                     {
-                        UpdateStatus("Getting firmware from internet");
+                        UpdateStatus("Downloading the firmware");
                     }
                     if (getFirmware(RFD900.Board, RFD900, Custom))
                     {
-                        UpdateStatus("Programming firmware into device");
+                        UpdateStatus("Writing the firmware");
                         if (RFD900.ProgramFirmware(firmwarefile, UpdateStatusCallback))
                         {
-                            UpdateStatus("Programmed firmware into device");
+                            UpdateStatus("Done");
                         }
                         else
                         {
-                            UpdateStatus("Programming failed.  (Try again?)");
+                            UpdateStatus("The firmware wasn't written. Try again.");
                         }
                         EndSession();
                     }
                     else
                     {
-                        UpdateStatus("Firmware file selection cancelled");
+                        UpdateStatus("");
                     }
                 }
             }
@@ -2301,7 +2338,7 @@ red LED solid - in firmware update mode");
             {
                 try
                 {
-                    UpdateStatus("Programming failed.  (Try again?)");
+                    UpdateStatus("The firmware wasn't written. Try again.");
                     EndSession();
                 }
                 catch
@@ -2320,6 +2357,7 @@ red LED solid - in firmware update mode");
                 Progressbar.Minimum = 0;
                 Progressbar.Maximum = 100;
                 Progressbar.Value = Math.Min((int)(Completed * 100F), 100);
+                ShowProgress();
                 Application.DoEvents();
                 
             }
@@ -2381,7 +2419,6 @@ red LED solid - in firmware update mode");
 
         private void SetPPMFailSafe(string SetCmd, string SaveCmd)
         {
-            lbl_status.Text = "Connecting";
             RFD.RFD900.TSession Session = GetSession();
 
             if (Session == null)
@@ -2389,13 +2426,14 @@ red LED solid - in firmware update mode");
                 return;
             }
 
+            lbl_status.Text = "Connecting to the radio";
             if (Session.PutIntoATCommandMode() == RFD.RFD900.TSession.TMode.AT_COMMAND)
             {
                 // cleanup
                 //Session.Port.DiscardInBuffer();
                 //doCommand(Session.Port, "AT&T", false, 1);
 
-                lbl_status.Text = "Doing Command";
+                lbl_status.Text = "Writing the failsafe";
 
                 Session.Port.DiscardInBuffer();
                 bool Result = Session.ATCClient.DoCommand(SetCmd);
@@ -2421,7 +2459,7 @@ red LED solid - in firmware update mode");
                 //doCommand(Session.Port, "ATO");
 
                 lbl_status.Text = "Fail";
-                MsgBox.CustomMessageBox.Show("Failed to enter command mode");
+                MsgBox.CustomMessageBox.Show(NoAnswer);
             }
         }
 
@@ -2445,15 +2483,23 @@ red LED solid - in firmware update mode");
                         _Session = new RFD.RFD900.TSession(p, MainV2.comPort.BaseStream.BaudRate);
                     }
                 }
-                catch
+                catch (Exception ex)
                 {
-                    MsgBox.CustomMessageBox.Show("Invalid ComPort or in use");
+                    log.Error(ex);
+                }
+
+                if (_Session == null)
+                {
+                    MsgBox.CustomMessageBox.Show(NoPort);
                     return null;
                 }
             }
             else if (_Session.Port.BaudRate != MainV2.comPort.BaseStream.BaudRate ||
                 (MainV2.comPort.BaseStream.PortName != "TCP" && (_Session.Port.PortName != MainV2.comPort.BaseStream.PortName)))
             {
+                // another was picked since, to be opened in its place
+                if (!(_Session.Port is TcpSerial && MainV2.comPort.BaseStream is TcpSerial))
+                    MissionPlanner.Radio.ComPort.FinishedWithComPortForSiKRadio();
                 _Session.Dispose();
                 _Session = null;
                 GetSession();
@@ -2557,6 +2603,7 @@ red LED solid - in firmware update mode");
                 {
                     return;
                 }
+                lbl_status.Text = "Writing the encryption";
                 Session.PutIntoATCommandMode();
                 var ATI5answer = doCommand(Session.Port, ATI5Command, true);
 
@@ -2568,6 +2615,7 @@ red LED solid - in firmware update mode");
                     var Setting = Settings["ENCRYPTION_LEVEL"];
                     if (!SetSetting(Setting.Designator, GetEncryptionLevelValue(CB), Remote))
                     {
+                        lbl_status.Text = "Fail";
                         return;
                     }
                 }
@@ -2580,7 +2628,7 @@ red LED solid - in firmware update mode");
                 //BUT_getcurrent_Click(this, null);
                 //txt_aeskey.Text = doCommand(Session.Port, "AT&E?").Trim();
                 EncKeyTextBox.Text = RemoveMultiPointLocalNodeID(doCommand(Session.Port, EncKeyQuery).Trim()).Trim();
-                lbl_status.Text = "Done.";
+                lbl_status.Text = "Done";
             }
             finally
             {
@@ -2653,11 +2701,11 @@ red LED solid - in firmware update mode");
             {
                 if (ToSave.SaveToFile(dlgSave.FileName))
                 {
-                    System.Windows.Forms.MessageBox.Show("Saved settings to " + dlgSave.FileName + " OK");
+                    MsgBox.CustomMessageBox.Show("Saved to " + dlgSave.FileName + ".");
                 }
                 else
                 {
-                    System.Windows.Forms.MessageBox.Show("Failed to save settings to " + dlgSave.FileName);
+                    MsgBox.CustomMessageBox.Show("Couldn't write " + dlgSave.FileName + ".");
                 }
             }
         }
@@ -2683,22 +2731,20 @@ red LED solid - in firmware update mode");
 
                 if (x == null)
                 {
-                    System.Windows.Forms.MessageBox.Show("Failed to load settings from " + dlgOpen.FileName);
+                    MsgBox.CustomMessageBox.Show("Couldn't read " + dlgOpen.FileName + ".");
                 }
                 else
                 {
                     UpdateControlsWithValues(GB, Remote, S.Settings);
 
-                    string Temp = "Loaded\n";
+                    string Temp = "Loaded from " + dlgOpen.FileName + ", to be saved to the radio:\n";
 
                     foreach (var kvp in x)
                     {
                         Temp += kvp.Value.Name + " = " + kvp.Value.Value.ToString() + "\n";
                     }
 
-                    Temp += "from " + dlgOpen.FileName + " OK";
-
-                    System.Windows.Forms.MessageBox.Show(Temp);
+                    MsgBox.CustomMessageBox.Show(Temp);
                 }
             }
         }
