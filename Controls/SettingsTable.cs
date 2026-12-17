@@ -43,6 +43,7 @@ namespace MissionPlanner.Controls
             public string Name;
             public int Least, Share, Left, Width;
             public TextFormatFlags Side;
+            public bool Spare;
         }
 
         private readonly List<Column> _columns = new List<Column>();
@@ -61,9 +62,10 @@ namespace MissionPlanner.Controls
         /// <param name="least">Its least width.</param>
         /// <param name="share">Its share of the width left over, or 0 for one that stays as wide as that.</param>
         /// <param name="side">Where its heading is; what is under it is there by itself.</param>
-        public SettingsTable AddColumn(string name, int least, int share = 0, TextFormatFlags side = TextFormatFlags.Left)
+        /// <param name="spare">Whether it goes where the table is too narrow for all of them.</param>
+        public SettingsTable AddColumn(string name, int least, int share = 0, TextFormatFlags side = TextFormatFlags.Left, bool spare = false)
         {
-            _columns.Add(new Column {Name = name, Least = least, Share = share, Side = side});
+            _columns.Add(new Column {Name = name, Least = least, Share = share, Side = side, Spare = spare});
             return this;
         }
 
@@ -123,7 +125,7 @@ namespace MissionPlanner.Controls
         }
 
         /// <summary>The narrowest it can be, and how high its rows are.</summary>
-        public int LeastWidth => _columns.Where(Shows).Sum(a => a.Least);
+        public int LeastWidth => _columns.Where(a => !a.Spare && Shows(a)).Sum(a => a.Least);
 
         public int FullHeight => Look.HeaderHeight + Math.Max(1, _rows.Count(a => a.Visible)) * RowHeight + 1;
 
@@ -135,15 +137,17 @@ namespace MissionPlanner.Controls
 
         protected override IEnumerable<Place> PlacesFor(int width)
         {
-            var shown = _columns.Where(Shows).ToList();
+            var used = _columns.Where(Shows).ToList();
+            // where there isn't room for all of them, those that can go do
+            bool all = used.Sum(a => a.Least) <= width;
+            var shown = used.Where(a => all || !a.Spare).ToList();
             int least = Math.Max(1, shown.Sum(a => a.Least)), room = Math.Max(0, width - least), shares = Math.Max(1, shown.Sum(a => a.Share));
             int x = 0, given = 0, before = 0;
             foreach (var column in _columns)
+                column.Width = 0;
+            foreach (var column in shown)
             {
                 column.Left = x;
-                column.Width = 0;
-                if (!shown.Contains(column))
-                    continue;
                 // rounded by where each ends, so they come to the whole
                 int to = given + column.Share, after = before + column.Least;
                 // in a page narrower than they are, each gives up some of its least
@@ -164,6 +168,8 @@ namespace MissionPlanner.Controls
                     continue;
                 for (int j = 0; j < Math.Min(_columns.Count, row.Cells.Length); j++)
                 {
+                    if (_columns[j].Width == 0)
+                        continue;
                     foreach (var place in InColumn(row.Cells[j], _columns[j], y, i))
                         yield return place;
                 }
@@ -259,9 +265,13 @@ namespace MissionPlanner.Controls
             using (var fill = new SolidBrush(back))
                 g.FillRectangle(fill, 0, HeadTop, Width, Look.HeaderHeight);
             foreach (var column in _columns.Where(a => a.Width > 0))
+            {
+                // over numbers it ends where they do, before their arrows
+                bool right = column.Side == TextFormatFlags.Right;
                 Look.DrawText(g, column.Name, Look.Strong, Look.Blend(back, Look.Ink, 0.72),
-                    new Rectangle(column.Left, HeadTop, column.Width, Look.HeaderHeight), column.Side,
-                    column.Side == TextFormatFlags.Right ? NumberCell.StepperWidth : Look.CellPad);
+                    new Rectangle(column.Left, HeadTop, column.Width - (right ? NumberCell.StepperWidth : 0), Look.HeaderHeight),
+                    column.Side, right ? 0 : Look.CellPad);
+            }
         }
     }
 }

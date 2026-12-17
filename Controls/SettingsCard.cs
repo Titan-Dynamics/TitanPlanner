@@ -65,6 +65,9 @@ namespace MissionPlanner.Controls
         /// <summary>Its name is in the titles' font, for a row that is all of its card.</summary>
         public bool Titled { get; set; }
 
+        // without a name, its cells from side to side
+        internal bool IsAcross;
+
         internal bool Visible => (VisibleWhen == null || VisibleWhen()) && (Cells.Length == 0 || Cells.Any(a => a.Visible));
 
         /// <summary>Sets <see cref="Hint"/>, for a row as it is added.</summary>
@@ -81,7 +84,7 @@ namespace MissionPlanner.Controls
     /// </summary>
     public sealed class SettingsCard : CellSurface, ICardRow
     {
-        private const int Pad = 16, CellGap = 8, RowPad = 5, StepPad = 10, Indent = 22, StepRoom = Look.StepSize + 14;
+        private const int CellGap = 8, StepPad = 10, Indent = 22, StepRoom = Look.StepSize + 14;
 
         private readonly List<SettingsRow> _rows = new List<SettingsRow>();
         private string _title, _about;
@@ -93,6 +96,18 @@ namespace MissionPlanner.Controls
             _title = title;
             _about = about;
         }
+
+        /// <summary>For a pane beside others, not a page: its title as a table's headings, and less space around all of it.</summary>
+        public bool Tight { get; set; }
+
+        /// <summary>Its fields' and buttons' height: more for ones to be hit in a hurry.</summary>
+        public int CellHeight { get; set; } = Look.FieldHeight;
+
+        private int Pad => Tight ? 10 : 16;
+
+        private int RowPad => Tight ? 3 : 5;
+
+        private Font TitleFont => Tight ? Look.Strong : Look.Title;
 
         public string Title
         {
@@ -137,6 +152,17 @@ namespace MissionPlanner.Controls
             return row.WithHint(what);
         }
 
+        /// <summary>
+        /// A row without a name, its cells from side to side: fields in what the buttons beside them leave, and buttons alone
+        /// in all of it.
+        /// </summary>
+        public SettingsRow AddAcross(params Cell[] cells)
+        {
+            var row = Add(() => "", cells);
+            row.IsAcross = true;
+            return row;
+        }
+
         /// <summary>A row whose name can change.</summary>
         public SettingsRow Add(Func<string> name, params Cell[] cells)
         {
@@ -164,10 +190,10 @@ namespace MissionPlanner.Controls
         {
             int high = 0;
             if (!string.IsNullOrEmpty(_title))
-                high += Look.Title.Height + 3;
+                high += TitleFont.Height + 3;
             if (!string.IsNullOrEmpty(_about))
                 high += CardText.Measure(_about, Look.Text, width - Pad * 2) + 3;
-            return high == 0 ? RowPad : Pad + high + 4;
+            return high == 0 ? RowPad : Pad + high + (Tight ? 2 : 4);
         }
 
         private static int WidthOf(Cell cell)
@@ -183,6 +209,25 @@ namespace MissionPlanner.Controls
         private static Font NameFont(SettingsRow row) => row.Titled ? Look.Title : row.Step ? Look.Strong : Look.Text;
 
         private static Font HintFont(SettingsRow row) => row.Step ? Look.Text : Look.Small;
+
+        // where each starts and ends from one side to the other: fields share what the buttons leave; buttons alone share all of
+        // it, and are of one width unless a text needs more
+        private static IEnumerable<(int Left, int Right)> Across(List<Cell> cells, int left, int right)
+        {
+            double room = right - left - CellGap * (cells.Count - 1);
+            var own = cells.Select(a => a is ButtonCell || a is TickCell || a.Width > 0 ? WidthOf(a) : 0).ToArray();
+            bool alone = own.All(a => a > 0);
+            if (alone && own.Max() - 14 <= room / cells.Count)
+                own = new int[cells.Count];
+
+            double share = (room - own.Sum()) / (alone ? cells.Count : own.Count(a => a == 0)), x = left;
+            foreach (int wide in own)
+            {
+                double to = x + Math.Max(22, wide + (alone || wide == 0 ? share : 0));
+                yield return ((int) Math.Round(x), (int) Math.Round(to));
+                x = to + CellGap;
+            }
+        }
 
         // the rows' tops and heights, and their cells from the right edge
         private IEnumerable<Place> Arrange(int width)
@@ -200,13 +245,23 @@ namespace MissionPlanner.Controls
                 row.Number = row.Step ? ++step : 0;
                 int right = width - Pad, left = LeftOf(row);
                 var shown = row.Cells.Where(a => a.Visible).Reverse().ToList();
+                if (row.IsAcross)
+                {
+                    shown.Reverse();
+                    places.AddRange(Across(shown, left, right).Select((a, j) => new Place
+                        {Cell = shown[j], At = new Rectangle(a.Left, y + RowPad, a.Right - a.Left, CellHeight), Row = i}));
+                    row.Height = CellHeight + RowPad * 2;
+                    y += row.Height;
+                    continue;
+                }
+
                 // no wider than leaves half the row to its name
                 int wide = shown.Sum(a => WidthOf(a) + CellGap), most = Math.Max(120, (width - Pad * 2) * 2 / 3);
                 double fit = wide > most ? most / (double) wide : 1;
                 foreach (var cell in shown)
                 {
                     int cellWide = Math.Max(22, (int) (WidthOf(cell) * fit));
-                    places.Add(new Place {Cell = cell, At = new Rectangle(right - cellWide, 0, cellWide, Look.FieldHeight), Row = i});
+                    places.Add(new Place {Cell = cell, At = new Rectangle(right - cellWide, 0, cellWide, CellHeight), Row = i});
                     right -= cellWide + CellGap;
                 }
 
@@ -215,11 +270,11 @@ namespace MissionPlanner.Controls
                 if (!string.IsNullOrEmpty(row.Hint))
                     text += CardText.Measure(row.Hint, HintFont(row), row.NameWidth) + 2;
                 row.TextHeight = text;
-                row.Height = Math.Max(shown.Count > 0 ? Look.FieldHeight : 0, text) + (row.Step ? StepPad : RowPad) * 2;
+                row.Height = Math.Max(shown.Count > 0 ? CellHeight : 0, text) + (row.Step ? StepPad : RowPad) * 2;
                 for (int j = places.Count - shown.Count; j < places.Count; j++)
                 {
                     var place = places[j];
-                    place.At.Y = y + (row.Height - Look.FieldHeight) / 2;
+                    place.At.Y = y + (row.Height - CellHeight) / 2;
                     places[j] = place;
                 }
 
@@ -261,8 +316,9 @@ namespace MissionPlanner.Controls
             int y = Pad, wide = Width - Pad * 2;
             if (!string.IsNullOrEmpty(_title))
             {
-                TextRenderer.DrawText(g, _title, Look.Title, new Rectangle(Pad, y, wide, Look.Title.Height), Look.Ink, CardText.Wrapped);
-                y += Look.Title.Height + 3;
+                TextRenderer.DrawText(g, _title, TitleFont, new Rectangle(Pad, y, wide, TitleFont.Height),
+                    Tight ? Look.Blend(back, Look.Ink, 0.72) : Look.Ink, CardText.Wrapped);
+                y += TitleFont.Height + 3;
             }
 
             if (!string.IsNullOrEmpty(_about))
@@ -273,7 +329,7 @@ namespace MissionPlanner.Controls
             foreach (var row in _rows.Where(a => a.Height > 0))
             {
                 int left = LeftOf(row);
-                if (!first && !row.Indented)
+                if (!first && !row.Indented && !row.IsAcross)
                 {
                     using (var line = new Pen(Look.Line(back)))
                         g.DrawLine(line, Pad, row.Top, Width - Pad, row.Top);

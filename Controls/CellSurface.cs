@@ -374,7 +374,19 @@ namespace MissionPlanner.Controls
             _repeat.Stop();
             if (cell != null && !dragged && CellAt(e.Location) == cell && cell.CanUse)
                 cell.Activate(Find(cell).At);
+            if (e.Button == MouseButtons.Right)
+                OpenMenu(CellAt(e.Location)?.Control, e.Location);
             Invalidate();
+        }
+
+        // the menu of a cell's control, opened as that one's: what it does can go by it (SourceControl)
+        private void OpenMenu(Control control, Point at)
+        {
+            var menu = control?.ContextMenuStrip;
+            if (menu == null)
+                return;
+            ThemedMenuRenderer.Apply(menu);
+            menu.Show(control, control.PointToClient(PointToScreen(at)));
         }
 
         #endregion
