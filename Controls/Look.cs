@@ -459,9 +459,10 @@ namespace MissionPlanner.Controls
         }
 
         /// <summary>A bar of how far something is, from none (0) to all (1) of it, with its text over it.</summary>
-        public static void DrawBar(Graphics g, Rectangle r, double part, string text, Color back, bool live = true)
+        /// <param name="tint">What it is filled in, such as a warning's color; null for the accent.</param>
+        public static void DrawBar(Graphics g, Rectangle r, double part, string text, Color back, bool live = true, Color? tint = null)
         {
-            Flat.DrawBar(g, r, 0, live ? part : 0, BarTrack(back), BarFill(back));
+            Flat.DrawBar(g, r, 0, live ? part : 0, BarTrack(back), tint == null ? BarFill(back) : Blend(back, tint.Value, 0.75));
             if (!string.IsNullOrEmpty(text))
                 TextRenderer.DrawText(g, text, Text, r, live ? Ink : Off(back), OneLine | TextFormatFlags.HorizontalCenter);
         }

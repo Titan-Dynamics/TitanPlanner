@@ -51,12 +51,24 @@ namespace MissionPlanner.Controls
 
         /// <summary>How wide its rows are at most: as is easy to read, or as wide as the pane for a tight one.</summary>
         public int MostWidth { get; set; }
+        /// <summary>Whether its last row reaches down to its end where there is room, as a log or a long table does.</summary>
+        public bool FillsDown { get; set; }
 
         private int Edge => Tight ? 8 : 24;
 
         /// <summary>From where to where its rows go across it.</summary>
-        internal (int Left, int Right) Across => (Edge, Edge + Math.Max(300,
-            Math.Min(MostWidth > 0 ? MostWidth : Tight ? int.MaxValue : MaxWidth, ClientSize.Width - Edge * 2)));
+        internal (int Left, int Right) Across => (Edge, Edge + RowWidth(ClientSize.Width));
+
+        private int RowWidth(int width)
+        {
+            return Math.Max(300, Math.Min(MostWidth > 0 ? MostWidth : Tight ? int.MaxValue : MaxWidth, width - Edge * 2));
+        }
+
+        /// <summary>How high it is with all of its rows, at a width, for a window that is as high as its page.</summary>
+        public int HeightFor(int width)
+        {
+            return Places(RowWidth(width)).Select(a => a.Bounds.Bottom).DefaultIfEmpty(Edge).Max() + Edge;
+        }
 
         /// <summary>A section's name, over its rows.</summary>
         public void AddHeading(string text)
@@ -106,9 +118,9 @@ namespace MissionPlanner.Controls
             }
         }
 
-        private void PlaceRows()
+        // where each row that shows goes, before the page is scrolled
+        private IEnumerable<(Control Row, Rectangle Bounds)> Places(int width)
         {
-            int width = Across.Right - Across.Left;
             int y = Edge;
             for (int i = 0; i < _rows.Count; i++)
             {
@@ -121,14 +133,28 @@ namespace MissionPlanner.Controls
                 int high = ((ICardRow) control).HeightFor(wide);
                 // one with nothing to say takes no room
                 y += high > 0 ? _rows[i].Gap : 0;
-                control.SetBounds(Edge + AutoScrollPosition.X, y + AutoScrollPosition.Y, wide, high);
+                yield return (control, new Rectangle(Edge, y, wide, high));
                 y += high;
+            }
+        }
+
+        private void PlaceRows()
+        {
+            int width = Across.Right - Across.Left;
+            var places = Places(width).ToList();
+            int end = places.Select(a => a.Bounds.Bottom).DefaultIfEmpty(Edge).Max();
+            for (int i = 0; i < places.Count; i++)
+            {
+                var (control, at) = places[i];
+                if (FillsDown && i == places.Count - 1)
+                    at.Height = Math.Max(at.Height, ClientSize.Height - Edge - at.Y);
+                control.SetBounds(at.X + AutoScrollPosition.X, at.Y + AutoScrollPosition.Y, at.Width, at.Height);
             }
 
             if (_corner != null)
                 _corner.Location = new Point(Edge + width - _corner.Width + AutoScrollPosition.X, Edge - 4 + AutoScrollPosition.Y);
 
-            var room = new Size(0, y + Edge);
+            var room = new Size(0, end + Edge);
             if (AutoScrollMinSize != room)
                 AutoScrollMinSize = room;
         }
@@ -216,6 +242,7 @@ namespace MissionPlanner.Controls
 
         private List<Control> _placed = new List<Control>();
 
+        // and lays them out again as one is hidden, which leaves no gap, or shown
         private void Take(Control[] cards)
         {
             _cards = cards;
@@ -223,13 +250,18 @@ namespace MissionPlanner.Controls
             foreach (var card in cards)
                 card.VisibleChanged += (s, e) =>
                 {
-                    if (Visible && !Shown.SequenceEqual(_placed))
+                    if (Visible && card.Parent == this && !Shown.SequenceEqual(_placed))
                         CardPage.LayOutAround(card);
                 };
         }
 
         // while the grid itself is hidden they all say they are
         private List<Control> Shown => _cards.Where(a => !Visible || a.Visible).ToList();
+
+        /// <summary>
+        /// For cards hidden by a search: the rest stay as wide as they were, where otherwise they share the room of the hidden.
+        /// </summary>
+        public bool KeepsColumns { get; set; }
 
         /// <summary>For tiles: as many across as fit, however many there are, and what is over in a short last row.</summary>
         public bool Tiled { get; set; }
@@ -261,13 +293,13 @@ namespace MissionPlanner.Controls
             CardPage.LayOutAround(this);
         }
 
-        private int ColumnsIn(int width, int cards)
+        private int ColumnsIn(int width, int shown)
         {
             int columns = Math.Max(1, (width + Gap) / (_least + Gap));
             if (Tiled)
                 return columns;
-            columns = Math.Max(1, Math.Min(cards, columns));
-            while (!Packed && cards % columns != 0)
+            columns = Math.Max(1, Math.Min(KeepsColumns ? _cards.Length : shown, columns));
+            while (!Packed && shown % columns != 0)
                 columns--;
             return columns;
         }
@@ -388,6 +420,19 @@ namespace MissionPlanner.Controls
             TextRenderer.DrawText(e.Graphics, _title, Look.Title, new Rectangle(Pad, Pad, Width - Pad * 2, Look.Title.Height), Look.Ink,
                 CardText.Wrapped);
         }
+    /// <summary>A control of the page's as a row of it, of a height of its own: a table that is edited, a log.</summary>
+    public sealed class ControlRow : Panel, ICardRow
+    {
+        private readonly int _high;
+
+        public ControlRow(Control control, int high)
+        {
+            _high = high;
+            control.Dock = DockStyle.Fill;
+            Controls.Add(control);
+        }
+
+        public int HeightFor(int width) => _high;
     }
 
     /// <summary>Text on a page of cards, wrapped to its width.</summary>

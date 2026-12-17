@@ -737,6 +737,9 @@ namespace MissionPlanner.Controls
         /// <summary>What to show a combo box's item as, where that isn't its text: a unit by its symbol, a file by its name.</summary>
         public Func<object, string> TextOf { get; set; }
 
+        /// <summary>Dim text while nothing is chosen, as where there is nothing to choose from.</summary>
+        public string Placeholder { get; set; }
+
         /// <summary>In the strong font, for a table's main column.</summary>
         public bool Strong { get; set; }
 
@@ -780,9 +783,11 @@ namespace MissionPlanner.Controls
         protected internal override void Paint(Graphics g, Rectangle r, CellLook look)
         {
             var back = PaintField(g, r, look);
-            var ink = FaintWhen?.Invoke() == true ? Look.Blend(back, Look.Ink, 0.4) : InkOn(back);
+            var text = Text;
+            bool none = Placeholder != null && text.Length == 0;
+            var ink = none || FaintWhen?.Invoke() == true ? Look.Blend(back, Look.Ink, 0.4) : InkOn(back);
             if (!look.Editing)
-                TextRenderer.DrawText(g, Text, Strong ? Look.Strong : Look.Text,
+                TextRenderer.DrawText(g, none ? Placeholder : text, Strong ? Look.Strong : Look.Text,
                     new Rectangle(r.X + Look.CellPad, r.Y, Math.Max(0, r.Width - Look.CellPad - Look.ArrowRoom), r.Height), ink, Look.OneLine);
             if (Enabled)
                 Look.DrawListArrow(g, r, back, look.Hover || look.Focused || look.RowLit && !look.Boxed);
@@ -1228,6 +1233,9 @@ namespace MissionPlanner.Controls
         /// <summary>Filled from its end, for a reversed one.</summary>
         public Func<bool> Reversed { get; set; }
 
+        /// <summary>What it is filled in, such as a warning's color past a limit; null for the accent.</summary>
+        public Func<Color?> Tint { get; set; }
+
         protected internal override string Shows => _get().ToString("F2") + (Text?.Invoke() ?? "") +
                                                    (Marks == null ? "" : string.Join(" ", Marks().Select(a => a.ToString("F1"))));
 
@@ -1259,7 +1267,7 @@ namespace MissionPlanner.Controls
             if (reversed)
                 TextRenderer.DrawText(g, text, Look.Text, bar, value > least ? Look.Ink : Look.Off(look.Back), Look.OneLine | TextFormatFlags.HorizontalCenter);
             else
-                Look.DrawBar(g, bar, Part(value), text, look.Back, value > least || least < 0);
+                Look.DrawBar(g, bar, Part(value), text, look.Back, value > least || least < 0, Tint?.Invoke());
 
             if (Marks == null)
                 return;
