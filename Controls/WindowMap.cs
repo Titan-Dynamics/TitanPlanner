@@ -19,8 +19,8 @@ namespace MissionPlanner.Controls
         /// what the window had.
         /// </summary>
         /// <param name="foot">A bar that stays under the pane, with what the window is for, or null.</param>
-        /// <param name="numbers">A card under the map, with what the settings come to, or null.</param>
-        public static void LayOut(Control window, myGMAP map, Control pane, CellBar foot = null, SettingsCard numbers = null)
+        /// <param name="under">A row under the map, such as a card with what the settings come to, or null.</param>
+        public static void LayOut(Control window, myGMAP map, Control pane, CellBar foot = null, ICardRow under = null)
         {
             Dress(map);
             window.SuspendLayout();
@@ -30,7 +30,7 @@ namespace MissionPlanner.Controls
             side.Controls.Add(pane);
             if (foot != null)
                 side.Controls.Add(foot);
-            window.Controls.Add(new MapColumn(map, numbers) {Dock = DockStyle.Fill});
+            window.Controls.Add(new MapColumn(map, under) {Dock = DockStyle.Fill});
             window.Controls.Add(side);
             window.ResumeLayout(true);
         }
@@ -73,21 +73,21 @@ namespace MissionPlanner.Controls
             };
         }
 
-        // the map, and the numbers under it as high as they are. As a row of a page is, it is laid out again as they change
+        // the map, and the row under it as high as that is. As a row itself, it is laid out again as that one changes
         private sealed class MapColumn : Panel, ICardRow
         {
             private readonly Control _map;
-            private readonly SettingsCard _numbers;
+            private readonly ICardRow _under;
 
-            public MapColumn(Control map, SettingsCard numbers)
+            public MapColumn(Control map, ICardRow under)
             {
                 _map = map;
-                _numbers = numbers;
+                _under = under;
                 map.Dock = DockStyle.None;
                 map.Anchor = AnchorStyles.Top | AnchorStyles.Left;
                 Controls.Add(map);
-                if (numbers != null)
-                    Controls.Add(numbers);
+                if (under != null)
+                    Controls.Add((Control) under);
             }
 
             public int HeightFor(int width) => Height;
@@ -96,10 +96,10 @@ namespace MissionPlanner.Controls
             {
                 base.OnLayout(e);
                 int wide = ClientSize.Width, high = ClientSize.Height;
-                if (_numbers != null)
+                if (_under != null)
                 {
-                    int room = _numbers.HeightFor(wide - Edge * 2);
-                    _numbers.SetBounds(Edge, high - Edge - room, wide - Edge * 2, room);
+                    int room = _under.HeightFor(wide - Edge * 2);
+                    ((Control) _under).SetBounds(Edge, high - Edge - room, wide - Edge * 2, room);
                     high -= room + Edge * 2;
                 }
 

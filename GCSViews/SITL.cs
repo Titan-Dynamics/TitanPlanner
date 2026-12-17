@@ -114,8 +114,7 @@ namespace MissionPlanner.GCSViews
         public SITL()
         {
             InitializeComponent();
-            AddPlaneSwarmChainButton();
-            LayOutBoxes();
+            BuildPage();
 
             if (!Directory.Exists(sitldirectory))
                 Directory.CreateDirectory(sitldirectory);
@@ -126,7 +125,7 @@ namespace MissionPlanner.GCSViews
                 { "Latest (Dev)", APFirmware.RELEASE_TYPES.DEV },
                 { "Beta", APFirmware.RELEASE_TYPES.BETA },
                 { "Stable", APFirmware.RELEASE_TYPES.OFFICIAL },
-                { "Skip Download", null }
+                { "As downloaded", null }
             };
             cmb_version.DataSource = new BindingSource(versionSelect, null);
             cmb_version.DisplayMember = "Key";
@@ -141,49 +140,6 @@ namespace MissionPlanner.GCSViews
         /// <summary>
         /// Loads saved locations from Settings
         /// </summary>
-        /// <summary>
-        /// The boxes in a table: the map takes the height, Options keeps its width beside Advanced, and the firmware runs
-        /// along the bottom, each with a gap around it. Anchored to both sides as the designer has them, Options and
-        /// Advanced each lost all of what the screen was narrower than the designer's, so Options could shrink to
-        /// nothing, and on a wider screen grew into Advanced.
-        /// </summary>
-        private void LayOutBoxes()
-        {
-            const int gap = 6;
-            SuspendLayout();
-
-            var table = new TableLayoutPanel
-            {
-                Dock = DockStyle.Fill,
-                ColumnCount = 2,
-                RowCount = 3,
-                Padding = new Padding(gap),
-                Margin = new Padding(0)
-            };
-            table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, groupBox3.Width + gap * 2));
-            table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            table.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            table.RowStyles.Add(new RowStyle(SizeType.Absolute, Math.Max(groupBox3.Height, groupBox4.Height) + gap * 2));
-            table.RowStyles.Add(new RowStyle(SizeType.Absolute, groupBox2.Height + gap * 2));
-
-            foreach (var box in new[] {groupBox1, groupBox2, groupBox3, groupBox4})
-            {
-                Controls.Remove(box);
-                box.Dock = DockStyle.Fill;
-                box.Margin = new Padding(gap);
-            }
-
-            table.Controls.Add(groupBox1, 0, 0);
-            table.SetColumnSpan(groupBox1, 2);
-            table.Controls.Add(groupBox3, 0, 1);
-            table.Controls.Add(groupBox4, 1, 1);
-            table.Controls.Add(groupBox2, 0, 2);
-            table.SetColumnSpan(groupBox2, 2);
-            Controls.Add(table);
-
-            ResumeLayout(true);
-        }
-
         private void LoadSavedLocations()
         {
             _savedLocations.Clear();
@@ -468,10 +424,14 @@ namespace MissionPlanner.GCSViews
             myGMAP1.Position = pos;
             myGMAP1.DisableFocusOnMouseEnter = true;
 
-            markeroverlay = new GMapOverlay("markers");
-            myGMAP1.Overlays.Add(markeroverlay);
+            // the screen is kept as it is left
+            if (markeroverlay == null)
+            {
+                markeroverlay = new GMapOverlay("markers");
+                myGMAP1.Overlays.Add(markeroverlay);
 
-            markeroverlay.Markers.Add(homemarker);
+                markeroverlay.Markers.Add(homemarker);
+            }
 
             myGMAP1.Invalidate();
 
@@ -1213,7 +1173,7 @@ namespace MissionPlanner.GCSViews
         {
             var max = 10;
 
-            if (InputBox.Show("how many?", "how many?", ref max) != DialogResult.OK)
+            if (InputBox.Show("Swarm", "How many vehicles?", ref max) != DialogResult.OK)
                 return;
 
             // kill old session
@@ -1248,6 +1208,10 @@ namespace MissionPlanner.GCSViews
                 exepath = CheckandGetSITLImage("ArduCopter.elf");
                 model = "+";
             }
+
+            // the download was canceled
+            if (await exepath == null)
+                return;
 
             var config = await GetDefaultConfig(model);
 
@@ -1381,7 +1345,7 @@ SIM_DRIFT_TIME=0
         {
             var max = 10;
 
-            if (InputBox.Show("how many?", "how many?", ref max) != DialogResult.OK)
+            if (InputBox.Show("Swarm", "How many vehicles?", ref max) != DialogResult.OK)
                 return;
 
             // kill old session
@@ -1402,6 +1366,18 @@ SIM_DRIFT_TIME=0
 
             var exepath = CheckandGetSITLImage(firmware == Firmwares.ArduPlane ? "ArduPlane.elf" : "ArduCopter.elf");
             var model = firmware == Firmwares.ArduPlane ? "plane" : "+";
+
+            try
+            {
+                // the download was canceled
+                if (await exepath == null)
+                    return;
+            }
+            catch (Exception ex)
+            {
+                CustomMessageBox.Show("Failed to download and start sitl\n" + ex.ToString());
+                return;
+            }
 
             var config= await GetDefaultConfig(model);
             max--;
@@ -1474,7 +1450,7 @@ SIM_DRIFT_TIME=0
                 simulator.Add(System.Diagnostics.Process.Start(exestart));
             }
 
-            System.Threading.Thread.Sleep(2000);
+            await Task.Delay(2000);
 
             MainV2.View.ShowScreen(MainV2.View.screens[0].Name);
 
@@ -1520,23 +1496,6 @@ SIM_DRIFT_TIME=0
         private void but_swarmseq_Click(object sender, EventArgs e)
         {
              StartSwarmChain();
-        }
-
-        // beside the designer's swarm buttons
-        private void AddPlaneSwarmChainButton()
-        {
-            var button = new MyButton
-            {
-                Name = "but_swarmplaneseq",
-                Text = "Plane Swarm - Single link",
-                Location = new System.Drawing.Point(but_swarmrover.Right + 6, but_swarmrover.Top),
-                Size = new System.Drawing.Size(165, but_swarmrover.Height),
-                Anchor = but_swarmrover.Anchor,
-                Font = but_swarmrover.Font,
-                TabIndex = but_swarmrover.TabIndex + 1
-            };
-            button.Click += (s, e) => StartSwarmChain(Firmwares.ArduPlane);
-            but_swarmrover.Parent.Controls.Add(button);
         }
 
         private void but_swarmlink_Click(object sender, EventArgs e)
