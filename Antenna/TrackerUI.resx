@@ -162,7 +162,7 @@
     <value>99</value>
   </data>
   <data name="label1.Text" xml:space="preserve">
-    <value>Interface</value>
+    <value>Type</value>
   </data>
   <data name="&gt;&gt;label1.Name" xml:space="preserve">
     <value>label1</value>
@@ -327,7 +327,7 @@
     <value>99</value>
   </data>
   <data name="label4.Text" xml:space="preserve">
-    <value>Range</value>
+    <value>Range of movement</value>
   </data>
   <data name="&gt;&gt;label4.Name" xml:space="preserve">
     <value>label4</value>
@@ -354,7 +354,7 @@
     <value>99</value>
   </data>
   <data name="label5.Text" xml:space="preserve">
-    <value>Range</value>
+    <value>Range of movement</value>
   </data>
   <data name="&gt;&gt;label5.Name" xml:space="preserve">
     <value>label5</value>
@@ -507,7 +507,7 @@
     <value>16</value>
   </data>
   <data name="CHK_revpan.Text" xml:space="preserve">
-    <value>Rev</value>
+    <value>Reverse</value>
   </data>
   <data name="&gt;&gt;CHK_revpan.Name" xml:space="preserve">
     <value>CHK_revpan</value>
@@ -534,7 +534,7 @@
     <value>26</value>
   </data>
   <data name="CHK_revtilt.Text" xml:space="preserve">
-    <value>Rev</value>
+    <value>Reverse</value>
   </data>
   <data name="&gt;&gt;CHK_revtilt.Name" xml:space="preserve">
     <value>CHK_revtilt</value>
@@ -609,7 +609,7 @@
     <value>99</value>
   </data>
   <data name="label8.Text" xml:space="preserve">
-    <value>PWM Range</value>
+    <value>Pulse range</value>
   </data>
   <data name="&gt;&gt;label8.Name" xml:space="preserve">
     <value>label8</value>
@@ -636,7 +636,7 @@
     <value>99</value>
   </data>
   <data name="label9.Text" xml:space="preserve">
-    <value>PWM Range</value>
+    <value>Pulse range</value>
   </data>
   <data name="&gt;&gt;label9.Name" xml:space="preserve">
     <value>label9</value>
@@ -720,7 +720,7 @@
     <value>99</value>
   </data>
   <data name="label12.Text" xml:space="preserve">
-    <value>Misusing this interface can cause servo damage, use with caution!!!</value>
+    <value>Settings that are wrong for the servos can damage them. Start with a small pulse range, and watch them as you connect.</value>
   </data>
   <data name="&gt;&gt;label12.Name" xml:space="preserve">
     <value>label12</value>
@@ -904,7 +904,7 @@
     <value>99</value>
   </data>
   <data name="label13.Text" xml:space="preserve">
-    <value>Center PWM</value>
+    <value>Pulse at the center</value>
   </data>
   <data name="&gt;&gt;label13.Name" xml:space="preserve">
     <value>label13</value>
@@ -934,7 +934,7 @@
     <value>99</value>
   </data>
   <data name="label14.Text" xml:space="preserve">
-    <value>Center PWM</value>
+    <value>Pulse at the center</value>
   </data>
   <data name="&gt;&gt;label14.Name" xml:space="preserve">
     <value>label14</value>
