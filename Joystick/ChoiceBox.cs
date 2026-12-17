@@ -144,7 +144,7 @@ namespace MissionPlanner.Joystick
             }
         }
 
-        private void Open()
+        protected virtual void Open()
         {
             if (items.Length > 0 && Enabled)
                 DropList.Open(this, ClientRectangle, items.Select(a => new DropItem(a?.ToString(), a)), selectedItem,

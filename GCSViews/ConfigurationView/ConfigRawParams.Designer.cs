@@ -32,22 +32,20 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         {
             this.components = new System.ComponentModel.Container();
             System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(ConfigRawParams));
-            System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle5 = new System.Windows.Forms.DataGridViewCellStyle();
             System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle7 = new System.Windows.Forms.DataGridViewCellStyle();
-            System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle8 = new System.Windows.Forms.DataGridViewCellStyle();
             System.Windows.Forms.DataGridViewCellStyle dataGridViewCellStyle6 = new System.Windows.Forms.DataGridViewCellStyle();
-            this.BUT_compare = new MissionPlanner.Controls.MyButton();
-            this.BUT_rerequestparams = new MissionPlanner.Controls.MyButton();
+            this.BUT_compare = new MissionPlanner.Controls.SecondaryButton();
+            this.BUT_rerequestparams = new MissionPlanner.Controls.SecondaryButton();
             this.BUT_writePIDS = new MissionPlanner.Controls.MyButton();
-            this.BUT_reboot = new MissionPlanner.Controls.MyButton();
-            this.BUT_save = new MissionPlanner.Controls.MyButton();
-            this.BUT_load = new MissionPlanner.Controls.MyButton();
+            this.BUT_reboot = new MissionPlanner.Controls.SecondaryButton();
+            this.BUT_save = new MissionPlanner.Controls.SecondaryButton();
+            this.BUT_load = new MissionPlanner.Controls.SecondaryButton();
             this.toolTip1 = new System.Windows.Forms.ToolTip(this.components);
-            this.BUT_reset_params = new MissionPlanner.Controls.MyButton();
+            this.BUT_reset_params = new MissionPlanner.Controls.SecondaryButton();
             this.label2 = new System.Windows.Forms.Label();
-            this.BUT_commitToFlash = new MissionPlanner.Controls.MyButton();
+            this.BUT_commitToFlash = new MissionPlanner.Controls.SecondaryButton();
             this.chk_modified = new System.Windows.Forms.CheckBox();
-            this.BUT_refreshTable = new MissionPlanner.Controls.MyButton();
+            this.BUT_refreshTable = new MissionPlanner.Controls.SecondaryButton();
             this.chk_none_default = new System.Windows.Forms.CheckBox();
             this.splitContainer1 = new System.Windows.Forms.SplitContainer();
             this.treeView1 = new System.Windows.Forms.TreeView();
@@ -59,7 +57,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             this.Options = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.Desc = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.Fav = new System.Windows.Forms.DataGridViewCheckBoxColumn();
-            this.but_collapse = new MissionPlanner.Controls.MyButton();
+            this.but_collapse = new MissionPlanner.Controls.SecondaryButton();
             this.tableLayoutPanel1 = new System.Windows.Forms.FlowLayoutPanel();
             this.txt_search = new MissionPlanner.Controls.PlaceholderTextBox();
             ((System.ComponentModel.ISupportInitialize)(this.splitContainer1)).BeginInit();
@@ -146,14 +144,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             // BUT_commitToFlash
             // 
             resources.ApplyResources(this.BUT_commitToFlash, "BUT_commitToFlash");
-            this.BUT_commitToFlash.BGGradBot = System.Drawing.Color.FromArgb(((int)(((byte)(90)))), ((int)(((byte)(130)))), ((int)(((byte)(220)))));
-            this.BUT_commitToFlash.BGGradTop = System.Drawing.Color.FromArgb(((int)(((byte)(45)))), ((int)(((byte)(85)))), ((int)(((byte)(170)))));
-            this.BUT_commitToFlash.ForeColor = System.Drawing.Color.White;
-            this.BUT_commitToFlash.IgnoreTheme = true;
             this.BUT_commitToFlash.Name = "BUT_commitToFlash";
-            this.BUT_commitToFlash.Outline = System.Drawing.Color.FromArgb(((int)(((byte)(30)))), ((int)(((byte)(60)))), ((int)(((byte)(140)))));
-            this.BUT_commitToFlash.TextColor = System.Drawing.Color.White;
-            this.BUT_commitToFlash.TextColorNotEnabled = System.Drawing.Color.FromArgb(((int)(((byte)(180)))), ((int)(((byte)(180)))), ((int)(((byte)(180)))));
             this.BUT_commitToFlash.UseVisualStyleBackColor = true;
             this.BUT_commitToFlash.Click += new System.EventHandler(this.BUT_commitToFlash_Click);
             // 
@@ -197,6 +188,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             // 
             // treeView1
             // 
+            this.treeView1.BorderStyle = System.Windows.Forms.BorderStyle.None;
             resources.ApplyResources(this.treeView1, "treeView1");
             this.treeView1.Name = "treeView1";
             this.treeView1.AfterSelect += new System.Windows.Forms.TreeViewEventHandler(this.treeView1_AfterSelect);
@@ -205,14 +197,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             // 
             this.Params.AllowUserToAddRows = false;
             this.Params.AllowUserToDeleteRows = false;
-            dataGridViewCellStyle5.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleLeft;
-            dataGridViewCellStyle5.BackColor = System.Drawing.Color.Maroon;
-            dataGridViewCellStyle5.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            dataGridViewCellStyle5.ForeColor = System.Drawing.Color.White;
-            dataGridViewCellStyle5.SelectionBackColor = System.Drawing.SystemColors.Highlight;
-            dataGridViewCellStyle5.SelectionForeColor = System.Drawing.SystemColors.HighlightText;
-            dataGridViewCellStyle5.WrapMode = System.Windows.Forms.DataGridViewTriState.True;
-            this.Params.ColumnHeadersDefaultCellStyle = dataGridViewCellStyle5;
             resources.ApplyResources(this.Params, "Params");
             this.Params.Columns.AddRange(new System.Windows.Forms.DataGridViewColumn[] {
             this.Command,
@@ -223,24 +207,10 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             this.Desc,
             this.Fav});
             dataGridViewCellStyle7.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleLeft;
-            dataGridViewCellStyle7.BackColor = System.Drawing.SystemColors.Window;
-            dataGridViewCellStyle7.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            dataGridViewCellStyle7.ForeColor = System.Drawing.SystemColors.ControlText;
-            dataGridViewCellStyle7.SelectionBackColor = System.Drawing.SystemColors.Highlight;
-            dataGridViewCellStyle7.SelectionForeColor = System.Drawing.SystemColors.HighlightText;
             dataGridViewCellStyle7.WrapMode = System.Windows.Forms.DataGridViewTriState.True;
             this.Params.DefaultCellStyle = dataGridViewCellStyle7;
             this.Params.Name = "Params";
-            dataGridViewCellStyle8.Alignment = System.Windows.Forms.DataGridViewContentAlignment.MiddleLeft;
-            dataGridViewCellStyle8.BackColor = System.Drawing.SystemColors.ActiveCaption;
-            dataGridViewCellStyle8.Font = new System.Drawing.Font("Microsoft Sans Serif", 8.25F, System.Drawing.FontStyle.Regular, System.Drawing.GraphicsUnit.Point, ((byte)(0)));
-            dataGridViewCellStyle8.ForeColor = System.Drawing.SystemColors.WindowText;
-            dataGridViewCellStyle8.SelectionBackColor = System.Drawing.SystemColors.Highlight;
-            dataGridViewCellStyle8.SelectionForeColor = System.Drawing.SystemColors.HighlightText;
-            dataGridViewCellStyle8.WrapMode = System.Windows.Forms.DataGridViewTriState.True;
-            this.Params.RowHeadersDefaultCellStyle = dataGridViewCellStyle8;
             this.Params.RowHeadersVisible = false;
-            this.Params.RowHeadersWidthSizeMode = System.Windows.Forms.DataGridViewRowHeadersWidthSizeMode.AutoSizeToDisplayedHeaders;
             this.Params.CellBeginEdit += new System.Windows.Forms.DataGridViewCellCancelEventHandler(this.Params_CellBeginEdit);
             this.Params.CellContentClick += new System.Windows.Forms.DataGridViewCellEventHandler(this.Params_CellContentClick);
             this.Params.CellValueChanged += new System.Windows.Forms.DataGridViewCellEventHandler(this.Params_CellValueChanged);
@@ -329,10 +299,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             // txt_search
             // 
             resources.ApplyResources(this.txt_search, "txt_search");
-            this.txt_search.BackColor = System.Drawing.Color.FromArgb(((int)(((byte)(67)))), ((int)(((byte)(68)))), ((int)(((byte)(69)))));
-            this.txt_search.ForeColor = System.Drawing.Color.White;
             this.txt_search.Name = "txt_search";
-            this.txt_search.PlaceholderColor = System.Drawing.Color.Gray;
             this.txt_search.PlaceholderText = "Search";
             this.txt_search.TextChanged += new System.EventHandler(this.txt_search_TextChanged);
             // 
