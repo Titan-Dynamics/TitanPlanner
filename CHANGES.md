@@ -520,7 +520,7 @@ Settings, logs, map tiles, offline maps, elevation data and caches live in `Prog
 - "Don't show again" option on the param-missing dialog, info dialogs, the failsafe-mode-change warning, and the ground-station-log dialog
 - Param write toast notifications
 - The mouse wheel scrolls the page past a dropdown or a parameter's spin box instead of changing it; an open dropdown's list still scrolls
-- **Actions** tab as cards: flight (Arm or Disarm, Auto, Loiter, RTL and any other mode), the mission, speed and altitude, and the rest, over tables of the servos, relays and aux functions in place of upstream's Servo/Relay and Aux Function tabs, in as many columns as fit. The mode the vehicle is in and where each servo, relay and aux function is are lit; relays, the gimbal, the loiter radius and Abort Landing show for vehicles that have them; a right-click renames a servo, a relay or its Low, Mid and High
+- **Actions** tab as cards: the mission, speed and altitude, and the rest (arming and the modes are on the main bar), over tables of the servos, relays and aux functions in place of upstream's Servo/Relay and Aux Function tabs, in as many columns as fit. Where each servo, relay and aux function is is lit; relays, the gimbal, the loiter radius and Abort Landing show for vehicles that have them; a right-click renames a servo, a relay or its Low, Mid and High
 - Revamped Telemetry Log tab
 - Logs tab combining Dataflash + Telemetry views
 - The loading window (scanning and opening logs, graphing) looks like the parameter and update downloads', with how far it has got and the time left where that is known. Its X or Escape closes it for good, and stops a Log Index scan with the logs read so far listed

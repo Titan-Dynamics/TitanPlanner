@@ -21,7 +21,6 @@ namespace MissionPlanner.Controls
 
         private readonly List<CellSurface> _surfaces = new List<CellSurface>();
         private readonly Timer _timer = new Timer {Interval = 200};
-        private readonly ButtonCell _arm;
         private readonly NumberCell _altitude, _loiterRadius;
 
         private readonly SettingsTable _servoTable, _relayTable, _auxTable;
@@ -33,13 +32,7 @@ namespace MissionPlanner.Controls
             Name = "FlightDataActions";
             AutoScaleMode = AutoScaleMode.None;
 
-            var flight = Card("Flight");
-            _arm = Press(BUT_ARM, "Arm the vehicle, or disarm it");
-            _arm.Live = true;
-            flight.AddAcross(_arm, Mode(BUT_quickauto, "Fly the mission"), Mode(BUT_quickmanual, "Stay here; a plane circles"),
-                Mode(BUT_quickrtl, "Return to launch"));
-            flight.AddAcross(Cell.Of(CMB_modes), Set(BUT_setmode, "Change to the mode beside it"));
-
+            // arming and the modes aren't here: the main bar has them. Their controls stay, for FlightData's handlers
             var mission = Card("Mission");
             mission.AddAcross(Cell.Of(CMB_setwp), Set(BUT_setwp, "Fly the mission from the waypoint beside it"));
             var abort = Press(BUT_abortland, "Break off the landing and go around");
@@ -78,7 +71,7 @@ namespace MissionPlanner.Controls
             _auxTable = Table("Aux Function").AddColumn("", 3 * PositionWidth + 4);
 
             var page = new CardPage {Tight = true};
-            page.Add(new CardGrid(280, flight, mission, changes, more) {Tight = true}, 0);
+            page.Add(new CardGrid(280, mission, changes, more) {Tight = true}, 0);
             page.Add(new CardGrid(358, _servoTable, _relayTable, _auxTable) {Tight = true, Packed = true}, 8);
             Controls.Add(page);
 
@@ -173,15 +166,6 @@ namespace MissionPlanner.Controls
         private ButtonCell Set(MyButton button, string toolTip)
         {
             return Press(button, toolTip, true, SetWidth);
-        }
-
-        // the button of the mode the vehicle is in is lit
-        private ButtonCell Mode(MyButton button, string toolTip)
-        {
-            var cell = Press(button, toolTip);
-            cell.Live = true;
-            cell.On = () => _connected && string.Equals(MainV2.comPort.MAV.cs.mode, button.Text, StringComparison.OrdinalIgnoreCase);
-            return cell;
         }
 
         // a number, and the button that has the vehicle take it
@@ -350,9 +334,7 @@ namespace MissionPlanner.Controls
         private void ShowState()
         {
             ReadVehicle();
-            bool armed = MainV2.comPort.MAV.cs.armed;
-            _arm.Tone = armed ? ButtonTone.Danger : ButtonTone.Quiet;
-            BUT_ARM.Text = armed ? "Disarm" : "Arm";
+            BUT_ARM.Text = MainV2.comPort.MAV.cs.armed ? "Disarm" : "Arm";
             foreach (var surface in _surfaces)
                 surface.RefreshLive();
         }

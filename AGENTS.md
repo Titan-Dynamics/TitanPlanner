@@ -457,7 +457,8 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   aren't shown or loaded.
 - **Actions tab.** `Controls/FlightDataActions` has the controls FlightData puts its handlers on (`BUT_ARM`,
   `CMB_action`...) off the page, shown as cells on tight cards: a new action is a property there, a cell in its
-  constructor and a handler wired in FlightData's. Its servo and relay rows are upstream's `ServoOptions` and
+  constructor and a handler wired in FlightData's. Arming and the modes (`BUT_ARM` to `BUT_setmode`) have no cells, as
+  the main bar has them. Its servo and relay rows are upstream's `ServoOptions` and
   `RelayOptions`, made as the tab is first opened; they number themselves in the order made. A servo's lit button is
   what the vehicle reports; a relay's and an aux function's is what was last sent from here.
 - **Joystick.** `JoystickBase.mainloop` reads the joystick at `JoystickBase.RateHz` (25 to 100 Hz, the Send Rate on the
