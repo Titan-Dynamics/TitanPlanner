@@ -200,7 +200,12 @@ namespace MissionPlanner.Controls
             var firmware = MainV2.comPort.MAV.cs.firmware.ToString();
             var name = names.FirstOrDefault(MainV2.comPort.MAV.param.ContainsKey) ?? names[0];
             Cell cell;
-            if (ParameterMetaDataRepository.GetParameterOptionsInt(name, firmware).Count > 0)
+            var examples = ExamplesOf(name, firmware);
+            if (examples != null)
+            {
+                cell = OfExamples(name, examples, firmware);
+            }
+            else if (ParameterMetaDataRepository.GetParameterOptionsInt(name, firmware).Count > 0)
             {
                 var choice = new MavlinkComboBox();
                 cell = Of(choice);
@@ -227,6 +232,61 @@ namespace MissionPlanner.Controls
             cell._param = name;
             cell.ToolTip = Description(name, firmware);
             cell.Read();
+            return cell;
+        }
+
+        // the options of a parameter that can be other numbers too, as it has a range they are only some of, or they aren't all
+        // whole, as an expo's; null for any other
+        private static List<DropItem> ExamplesOf(string name, string firmware)
+        {
+            var listed = ParameterMetaDataRepository.GetParameterMetaData(name, ParameterMetaDataConstants.Values, firmware);
+            var units = ParameterMetaDataRepository.GetParameterMetaData(name, ParameterMetaDataConstants.Units, firmware);
+            var options = new List<DropItem>();
+            bool whole = true;
+            foreach (var option in listed.Split(new[] {','}, StringSplitOptions.RemoveEmptyEntries).Select(a => a.Split(new[] {':'}, 2)))
+            {
+                if (option.Length < 2 || !double.TryParse(option[0], NumberStyles.Float, CultureInfo.InvariantCulture, out double value))
+                    continue;
+                options.Add(new DropItem(option[1].Trim() + " (" + (value + " " + units).Trim() + ")", value));
+                whole &= int.TryParse(option[0], out _);
+            }
+
+            double least = 0, most = 0;
+            bool some = ParameterMetaDataRepository.GetParameterRange(name, ref least, ref most, firmware) && most - least >= options.Count;
+            return options.Count > 0 && (some || !whole) ? options : null;
+        }
+
+        // one of those options, or another number typed in its place
+        private static Cell OfExamples(string name, List<DropItem> options, string firmware)
+        {
+            double now = 0, least = double.MinValue, most = double.MaxValue;
+            ParameterMetaDataRepository.GetParameterRange(name, ref least, ref most, firmware);
+            ChoiceCell cell = null;
+
+            void Set(double value)
+            {
+                now = value;
+                ParamWriteQueue.Write(name, value, ok =>
+                {
+                    if (!ok)
+                        cell.Read();
+                    cell.Surface?.Redraw(cell);
+                }, 400);
+            }
+
+            cell = new ChoiceCell(() => options, () => now, a => Set((double) a))
+            {
+                Typed = a =>
+                {
+                    if (!double.TryParse(a.Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out var typed))
+                        return;
+                    // in its range, but for an option that is out of it, such as -1 for none
+                    if (!options.Any(b => Equals(b.Value, typed)))
+                        typed = Math.Max(least, Math.Min(most, typed));
+                    Set(MainV2.comPort.MAV.param[name]?.TypeAP == MAVLink.MAV_PARAM_TYPE.REAL32 ? typed : Math.Round(typed));
+                },
+                Read = () => now = Math.Round(MainV2.comPort.MAV.param[name]?.Value ?? 0, 6)
+            };
             return cell;
         }
 

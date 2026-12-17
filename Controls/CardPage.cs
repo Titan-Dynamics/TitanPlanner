@@ -236,7 +236,7 @@ namespace MissionPlanner.Controls
 
         /// <summary>
         /// For cards of settings, which come and go, and tables: each as high as it is and under the shortest column so far.
-        /// Ones side by side that end near each other still end together, so the next line up.
+        /// Ones side by side that end near each other still end together, so the next line up. A hidden one takes no room.
         /// </summary>
         public bool Packed { get; set; }
 
@@ -424,7 +424,7 @@ namespace MissionPlanner.Controls
         private static readonly Dictionary<(string, Font, int), int> Measured = new Dictionary<(string, Font, int), int>();
 
         // measured for something to draw on, as they are drawn: without it they are given room at their sides
-        private static readonly Graphics Ruler = Graphics.FromImage(new Bitmap(1, 1));
+        internal static readonly Graphics Ruler = Graphics.FromImage(new Bitmap(1, 1));
 
         internal static int Measure(string text, Font font, int width)
         {
