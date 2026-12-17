@@ -956,11 +956,16 @@ namespace MissionPlanner.Controls
             Live = true;
         }
 
+        /// <summary>In the text's own size, for what is looked up rather than watched.</summary>
+        public bool Small { get; set; }
+
+        private Font Font => Small ? Look.Strong : Look.Large;
+
         protected internal override string Shows => _text();
 
-        protected internal override int Wanted => Math.Max(Look.WidthOf(_text(), Look.Large), Look.WidthOf(_name, Look.Small)) + 8;
+        protected internal override int Wanted => Math.Max(Look.WidthOf(_text(), Font), Look.WidthOf(_name, Look.Small)) + 8;
 
-        protected internal override int High => Look.Large.Height + Look.Small.Height + 2;
+        protected internal override int High => Font.Height + Look.Small.Height + 2;
 
         protected internal override bool CanUse => false;
 
@@ -968,8 +973,8 @@ namespace MissionPlanner.Controls
 
         protected internal override void Paint(Graphics g, Rectangle r, CellLook look)
         {
-            TextRenderer.DrawText(g, _text(), Look.Large, new Rectangle(r.X, r.Y, r.Width, Look.Large.Height), InkOn(look.Back), Look.OneLine);
-            TextRenderer.DrawText(g, _name, Look.Small, new Rectangle(r.X, r.Y + Look.Large.Height, r.Width, Look.Small.Height + 2),
+            TextRenderer.DrawText(g, _text(), Font, new Rectangle(r.X, r.Y, r.Width, Font.Height), InkOn(look.Back), Look.OneLine);
+            TextRenderer.DrawText(g, _name, Look.Small, new Rectangle(r.X, r.Y + Font.Height, r.Width, Look.Small.Height + 2),
                 Look.Dim(look.Back), Look.OneLine);
         }
     }
