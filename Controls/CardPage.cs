@@ -93,6 +93,17 @@ namespace MissionPlanner.Controls
                 return;
             }
 
+            // again where that has a scroll bar come or go, which leaves another width
+            for (int i = 0, wide = -1; i < 3 && wide != ClientSize.Width; i++)
+            {
+                wide = ClientSize.Width;
+                PlaceRows();
+                base.OnLayout(e);
+            }
+        }
+
+        private void PlaceRows()
+        {
             int width = Across.Right - Across.Left;
             int y = Edge;
             for (int i = 0; i < _rows.Count; i++)
@@ -116,7 +127,6 @@ namespace MissionPlanner.Controls
             var room = new Size(0, y + Edge);
             if (AutoScrollMinSize != room)
                 AutoScrollMinSize = room;
-            base.OnLayout(e);
         }
 
         /// <summary>Has what a row is in lay itself out again, up to the page: it can be another height now.</summary>
