@@ -137,36 +137,11 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             foreach (var channel in _channels)
             {
                 double Setting(string name) => Param["RC" + channel.Number + "_" + name]?.Value ?? 0;
-                channel.Function = FunctionOf(channel.Number);
+                channel.Function = RcFunction.Of(channel.Number, MainV2.comPort.MAV.cs.firmware);
                 channel.Min = Setting("MIN");
                 channel.Trim = Setting("TRIM");
                 channel.Max = Setting("MAX");
             }
-        }
-
-        /// <summary>The stick a channel is, or what else it does; empty for nothing.</summary>
-        private string FunctionOf(int channel)
-        {
-            if (channel == chroll)
-                return MainV2.comPort.MAV.cs.firmware == Firmwares.ArduRover ? "Steering" : "Roll";
-            if (channel == chpitch)
-                return "Pitch";
-            if (channel == chthro)
-                return "Throttle";
-            if (channel == chyaw)
-                return "Yaw";
-
-            var mode = Param["FLTMODE_CH"] ?? Param["MODE_CH"];
-            if (mode != null && (int) mode.Value == channel)
-                return "Flight mode";
-
-            var name = new[] {"RC" + channel + "_OPTION", "CH" + channel + "_OPTION", "CH" + channel + "_OPT"}.FirstOrDefault(Param.ContainsKey);
-            int option = name == null ? 0 : (int) Param[name].Value;
-            if (option == 0)
-                return "";
-            var known = ParameterMetaDataRepository.GetParameterOptionsInt(name, MainV2.comPort.MAV.cs.firmware.ToString())
-                .FirstOrDefault(a => a.Key == option).Value;
-            return string.IsNullOrEmpty(known) ? "Function " + option : known;
         }
 
         private static void RequestRCDataStream(MAVState vehicle, int rate)

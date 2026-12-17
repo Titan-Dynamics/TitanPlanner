@@ -366,6 +366,9 @@ namespace MissionPlanner.Controls
         /// <summary>How high it is in a row of a card that is its cells' alone (<see cref="SettingsCard.AddAcross"/>).</summary>
         protected internal virtual int High => Look.FieldHeight;
 
+        /// <summary>The same at a width, for one that goes on over more lines where it is narrow.</summary>
+        protected internal virtual int HighFor(int width) => High;
+
         protected internal virtual bool Fills => false;
 
         /// <summary>Whether it is one to press or type in, so the keyboard goes to it.</summary>
@@ -1094,6 +1097,52 @@ namespace MissionPlanner.Controls
                     Look.DrawKey(g, at, part.Text, look.Back);
                 else
                     TextRenderer.DrawText(g, part.Text, Look.Small, at, Look.Dim(look.Back), Look.OneLine | TextFormatFlags.HorizontalCenter);
+            }
+        }
+    }
+
+    /// <summary>
+    /// Small numbered lamps, each lit while what it is for is on, as a joystick's buttons are; over as many lines as they need,
+    /// in a card's row of their own (<see cref="SettingsCard.AddAcross"/>).
+    /// </summary>
+    public sealed class LampsCell : Cell
+    {
+        private const int Wide = 26, Tall = 20, Gap = 3;
+
+        private readonly Func<bool[]> _lit;
+
+        public LampsCell(Func<bool[]> lit)
+        {
+            _lit = lit;
+            Live = true;
+        }
+
+        protected internal override string Shows => string.Concat(_lit().Select(a => a ? '1' : '0'));
+
+        private static int Across(int width) => Math.Max(1, (width + Gap) / (Wide + Gap));
+
+        protected internal override int Wanted => _lit().Length * (Wide + Gap) - Gap;
+
+        protected internal override int HighFor(int width)
+        {
+            int across = Across(width);
+            return Math.Max(1, (_lit().Length + across - 1) / across) * (Tall + Gap) - Gap;
+        }
+
+        protected internal override bool CanUse => false;
+
+        protected internal override Cursor CursorAt(Rectangle r, Point at) => Cursors.Default;
+
+        protected internal override void Paint(Graphics g, Rectangle r, CellLook look)
+        {
+            var lit = _lit();
+            int across = Across(r.Width);
+            for (int i = 0; i < lit.Length; i++)
+            {
+                var lamp = new Rectangle(r.X + i % across * (Wide + Gap), r.Y + i / across * (Tall + Gap), Wide, Tall);
+                Look.DrawChip(g, lamp, lit[i] ? Look.Accent : Look.Blend(look.Back, Look.Ink, 0.08));
+                TextRenderer.DrawText(g, i.ToString(), Look.Small, lamp, lit[i] ? Look.OnAccent : Look.Dim(look.Back),
+                    Look.OneLine | TextFormatFlags.HorizontalCenter);
             }
         }
     }

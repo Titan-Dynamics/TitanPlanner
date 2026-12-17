@@ -46,7 +46,7 @@ namespace MissionPlanner.Controls
             public string Name;
             public int Least, Share, Left, Width;
             public TextFormatFlags Side;
-            public bool Spare;
+            public bool Spare, Kept;
         }
 
         private readonly List<Column> _columns = new List<Column>();
@@ -66,9 +66,11 @@ namespace MissionPlanner.Controls
         /// <param name="share">Its share of the width left over, or 0 for one that stays as wide as that.</param>
         /// <param name="side">Where its heading is; what is under it is there by itself.</param>
         /// <param name="spare">Whether it goes where the table is too narrow for all of them.</param>
-        public SettingsTable AddColumn(string name, int least, int share = 0, TextFormatFlags side = TextFormatFlags.Left, bool spare = false)
+        /// <param name="kept">Whether it stays while no row has anything in it, as one that is filled in here does.</param>
+        public SettingsTable AddColumn(string name, int least, int share = 0, TextFormatFlags side = TextFormatFlags.Left, bool spare = false,
+            bool kept = false)
         {
-            _columns.Add(new Column {Name = name, Least = least, Share = share, Side = side, Spare = spare});
+            _columns.Add(new Column {Name = name, Least = least, Share = share, Side = side, Spare = spare, Kept = kept});
             return this;
         }
 
@@ -132,7 +134,7 @@ namespace MissionPlanner.Controls
         {
             int index = _columns.IndexOf(column);
             var rows = _rows.Where(a => a.Visible).ToList();
-            return rows.Count == 0 || rows.Any(a => index < a.Cells.Length && a.Cells[index].Any(b => b.Visible));
+            return column.Kept || rows.Count == 0 || rows.Any(a => index < a.Cells.Length && a.Cells[index].Any(b => b.Visible));
         }
 
         /// <summary>The narrowest it can be, and how high its rows are.</summary>

@@ -2,15 +2,14 @@
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
-using MissionPlanner.Controls;
 using MissionPlanner.Utilities;
 
-namespace MissionPlanner.Joystick
+namespace MissionPlanner.Controls
 {
     /// <summary>
     /// A field that holds one of some items and opens the app's drop-down list of them, as a themed combo box does
-    /// (<see cref="ComboLook"/>), without a combo box: the joystick page has dozens, and a ComboBox each (native windows holding
-    /// every item) took seconds to make.
+    /// (<see cref="ComboLook"/>), without a combo box's native windows: the Parameters page puts one over its table's row. On a
+    /// card or a table of settings it is a <see cref="ChoiceCell"/>.
     /// </summary>
     public class ChoiceBox : Control
     {

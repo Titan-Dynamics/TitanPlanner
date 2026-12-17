@@ -351,9 +351,6 @@
     <Compile Update="GCSViews\ConfigurationView\ConfigDroneCAN.cs">
       <SubType>UserControl</SubType>
     </Compile>
-    <Compile Update="Joystick\JoystickAxis.cs">
-      <SubType>UserControl</SubType>
-    </Compile>
     <None Update="Drivers\amd64\WdfCoInstaller01009.dll">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>

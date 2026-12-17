@@ -257,8 +257,10 @@ namespace MissionPlanner.Controls
                 {
                     // readings stay where they are, whether the others show or not
                     var across = row.Cells.Where(a => a.Visible || a is ReadingCell).ToList();
-                    int high = across.Max(a => a.High > Look.FieldHeight ? a.High : CellHeight);
-                    places.AddRange(Across(across, left, right).Select((a, j) => new Place
+                    var spans = Across(across, left, right).ToList();
+                    int high = across.Select((a, j) => a.HighFor(spans[j].Right - spans[j].Left))
+                        .Max(a => a > Look.FieldHeight ? a : CellHeight);
+                    places.AddRange(spans.Select((a, j) => new Place
                         {Cell = across[j], At = new Rectangle(a.Left, y + RowPad, a.Right - a.Left, high), Row = i}).Where(a => a.Cell.Visible));
                     row.NameWidth = row.TextHeight = 0;
                     row.Height = high + RowPad * 2;

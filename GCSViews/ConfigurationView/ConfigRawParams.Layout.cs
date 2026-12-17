@@ -6,7 +6,6 @@ using System.Linq;
 using System.Windows.Forms;
 using MissionPlanner.Controls;
 using MissionPlanner.Controls.Logs;
-using MissionPlanner.Joystick;
 using MissionPlanner.Utilities;
 
 namespace MissionPlanner.GCSViews.ConfigurationView
