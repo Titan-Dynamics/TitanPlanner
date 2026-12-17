@@ -28,6 +28,9 @@ namespace MissionPlanner.Controls
 
         Timer timer = new Timer();
 
+        // the decimals it had before it was first set up, which that changes: whether its step is the description's goes by them
+        private int? _designedDecimals;
+
         [System.ComponentModel.Browsable(true)]
         public event EventHandler ValueUpdated;
 
@@ -92,10 +95,11 @@ namespace MissionPlanner.Controls
             if (Min == Max)
                 log.InfoFormat("{0} {1} = {2}", ParamName, Min, Max);
 
+            _designedDecimals = _designedDecimals ?? this.DecimalPlaces;
             double Inc = 0;
             if (ParameterMetaDataRepository.GetParameterIncrement(ParamName, ref Inc,
                 MainV2.comPort.MAV.cs.firmware.ToString()))
-                if (Inc > 0)
+                if (Inc > _designedDecimals)
                     Increment = (float) Inc;
 
             _scale = Scale;
