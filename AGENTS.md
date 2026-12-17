@@ -225,7 +225,8 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   `Common.MessageShowAgain`). Under the map is a second `ThemedTabStrip` (`_mapTabStrip`): its tabs, a `Closable`
   `Controls/FlatTabs`, are in the designer's `panel1`, whose `tableMap` row grows with the rows they wrap onto
   (`FlatTabs.PreferredHeight`; there is no overflow menu), and its pages in `splitContainer1`'s lower pane, open while a
-  tab is (`FlightData.UpdateSplitContainerLayout`). Both strips hold the screen's tabs (`TabListOriginal`, Live Data
+  tab is (`FlightData.UpdateSplitContainerLayout`); FlightData takes the designer's outlines off `MainH`, `SubMainLeft` and
+  `tableMap`'s cells, so the maps meet the screen's edges. Both strips hold the screen's tabs (`TabListOriginal`, Live Data
   and the 3D map tabs built in code as Swarm is), each on one side or removed: dragged between them (`DragGroup`,
   `FlatTabs.TabDropped`), Remove on a tab's right-click, the + (`ShowAdd`) adding a removed one back.
   `Utilities/TabArrangement` (tested in `MissionPlannerTests/Utilities/TabArrangementTests.cs`) reads the sides
@@ -302,10 +303,47 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   The layout goes in the page's `.Layout.cs` (`ConfigESCCalibration` is a short one), the designer's file staying as it is.
   Fill a card or page before giving it a parent: they lay out only once they have one. A row for a parameter behind an enable
   stays hidden until the vehicle has it: ask for the names with `ParamWriteByName.ReadBatch`, then call `ReadParams`
-  (`ConfigADSB`). `CardGrid` has the ways cards go side by side (`Packed` for ones whose rows come and go, `Tiled`, `Shares`),
-  `CardStack` one under another, `CellBar` a bar at a page's foot, `PictureTile` a thing to pick by its picture. Where a
-  page's designer file is gone, take upstream's logic for it, not its layout; its English .resx keeps the texts under
-  upstream's names, so the translations still apply.
+  (`ConfigADSB`), or use `Controls/PageParams` (`Cells(on, names)`, `Open`/`Close` in Activate/Deactivate, its `Reboot`
+  card), which does that for the settings behind a sensor's type. `CardGrid` has the ways cards go side by side (`Packed`
+  for ones whose rows come and go, `Tiled`, `Shares`; a hidden card gives its room to the others, or with `KeepsColumns`
+  leaves them as wide, as for a search), `CardStack` one under another, `CellBar` a bar at a page's foot, `PictureTile` a
+  thing to pick by its picture, and `CardFrame` a control of another kind among cards (a map, graph, table or log; in a card
+  of its own given a title). A small window is a `CardWindow` (fill `Page`, then `SetUp` with the bar's buttons; `LinkWindow`
+  adds a link's port, speed and rate). Where a page's designer file is gone, take upstream's logic for it, not its layout;
+  its English .resx keeps the texts under upstream's names, so the translations still apply.
+- **Hardware pages of cards.** Airspeed, Range Finder, Optical Flow, Parachute and GeoFence show only what the type chosen
+  uses (`PageParams`); they, PX4Flow, OSD, CAN GPS Order and Compass/Motor have no designer file. `ConfigMount` (Camera
+  Gimbal) reads and writes each setting by whichever name the vehicle has (MNT1_/CAM1_, or the older MNT_/CAM_ with limits in
+  hundredths of a degree): give a new one both, and list it in `GimbalSettings` or `CameraSettings`, which are asked for by
+  name as the vehicle hides them while the type is None. `TrackerGeneric` works on `TrackerUI.Fields`, not `Controls`, and
+  `ConfigAntennaTracker` takes the outputs set to functions 71 and 72. `ConfigTradHeli4` (Heli Setup) shows its cards by
+  `H_RSC_MODE`, `H_TAIL_TYPE` and `H_SW_TYPE`; an `H_` or `IM_` parameter without a row of its own comes under Other.
+- **Sik Radio and RTK/GPS Inject.** `Radio/Sikradio.Layout.cs` is reached through partial methods (`BuildPage`,
+  `ShowSettings`, `ShowProgress`), as `SikRadio.csproj` links `Sikradio.cs` but not the layout or the kit, and the designer's
+  controls are found by name through `_controlsOf`. `ConfigSerialInjectGPS.Layout.cs` shows what upstream drew in `panel1`
+  and its status labels from `Heard`, `Satellites` and `msgseen`, on the page's timer (`ShowLive`).
+- **DroneCAN pages.** `ConfigDroneCAN.Layout.cs` and `DroneCANParams.Layout.cs` lay out upstream's logic; the node
+  parameters share the Parameters page's tree (`ConfigRawParams.BuildTree`) and its menu button. The Inspector keys messages
+  by ID and kind (`KeyOf`), as one ID can be a message, a request and an answer, and graphs a field through
+  `MAVLinkFieldGraph.Follow` and `Add`. SITL has no CAN nodes: feed a fake SLCAN bus through `CommsInjection` to see them.
+- **Small windows and the Tools window.** The link outputs, Follow Me, Moving Base, Connect Another Vehicle, the status
+  windows (EKF, Vibration, Link Stats), signing keys and a joystick button's settings are `CardWindow`s. The Warning Manager
+  and the preflight checklist editor are `SettingsTable`s over `WarningEngine.warnings` and `CheckListControl.CheckListItems`
+  (upstream's `WarningControl`, `CheckListInput` and their designers are gone: their changes go into the tables). The Tools
+  window (`temp`) has its catalog in `temp.Layout.cs`: each designer button becomes its row's, keeping its handler, and one
+  not in `Catalog()` is listed under Other.
+- **Windows round a map.** `Controls/WindowMap.LayOut` gives Survey, Simple Grid, Face Map, SIMULATION and Geotag Photos
+  their map edge to edge beside a pane of cards, with FLY's imagery (`FollowDataMap`), zoom and scale; the three surveys share
+  `Grid/SurveyCards`. A survey's trigger radio buttons stay in the designer's `groupBox3`, off the window, which keeps only
+  one on (Geotag's are in a panel of their own). Face Map is `plugins/FaceMap` in git but `Plugins/FaceMap` on disk: add a
+  file there by the lowercase path.
+- **Graphs and long lists.** `Controls/GraphLook` is every graph's look (`Style`, `Lines`); `ThemedGraph` is a
+  ZedGraphControl in it, which the theme pass leaves alone, and `GraphBar` the tools over a window's graphs (FFT,
+  Spectrogram). A second scale copies the first's font family, size and color, not its FontSpec, whose angle differs.
+  `Controls/SettingsList` (Standard and Advanced Params) makes a setting's cells only near the view and drops them once
+  scrolled away, so what a row has to remember, such as its Undo, belongs to the page. `Cell.Param` gives a
+  `MavlinkComboBox` only where the options are all a parameter can be; one with a wider range, or options such as 0.1, is a
+  `ChoiceCell` that can be typed in.
 - **Messages and prompts.** `CustomMessageBox`, `InputBox`, `AltInputBox` and `Common.MessageShowAgain` are all an
   `ExtLibs/Controls/DialogForm`: fill it (`AddContent`, `AddButton`, `AddAtLeft`), theme it, then `LayOut`. The main window themes a
   form again as it activates (`MainV2.WndProc`, WM_NCACTIVATE), so the dialog's foot keeps what is on it in its own color
@@ -417,9 +455,10 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
 - **Joystick.** `JoystickBase.mainloop` reads the joystick at `JoystickBase.RateHz` (25 to 100 Hz, the Send Rate on the
   joystick page) and signals each reading; `MainV2.joysticksend` waits on `WaitForReading` and sends it straight away
   (RC_CHANNELS_OVERRIDE, or MANUAL_CONTROL). `JoystickBase.FineTimer` holds Windows' timer at 1 ms while the joystick or
-  its page runs, as at the default 15.6 ms no wait is short enough for more than about 64 Hz. `Joystick/JoystickSetup`
-  builds the whole page in Load (its timer only shows live values) and its rows choose with `ChoiceBox`, a
-  field with no ComboBox behind it: one per row (a native window holding every item) took seconds to create.
+  its page runs, as at the default 15.6 ms no wait is short enough for more than about 64 Hz. `Joystick/JoystickSetup.Layout.cs`
+  is its cards and `SettingsTable`s, whose cells read `MainV2.joystick`'s configuration as they are drawn (`ShowAll` for
+  another); `OpenPage`/`ClosePage` run as Setup shows or leaves it, `ButtonFunctions` names the buttons' functions, and one
+  with settings opens a `JoyButtonDialog`, a `CardWindow`.
   A configuration belongs to a vehicle type and a joystick (`JoystickBase.LoadConfig`, files `joystickaxis<type>-<joystick>.xml` and `joystickbuttons...`, `ConfigFileName`); upstream's one per type (`joystickaxisArduPlane.xml`, no joystick) is read for a joystick without its own and never written, so a Mission Planner data folder still works. A vehicle reads as the type of the last one (`APMFirmware`) until its heartbeat, so the type is the connected vehicle's (`VehicleConfigType`), else the one last saved for (`joystick_config_type`). `JoystickSetup.Open` keeps one window, and the page edits the same `MainV2.joystick` through Enable and Disable (`start` loads only for another joystick). The naming has tests in `MissionPlannerTests/ArduPilot/JoystickConfigFileTests.cs`. `Joystick/JoystickDevices` lists the joysticks after MainV2's `DeviceChanged` notifications (or `/dev/input` changing on Linux) on a worker thread, never by polling, for the window and the toolbar's `Controls/ToolStripJoystickButton` (after `toolStripVehicleState`, which `Refit`s around it; a picture box hosted on the bar, since a ToolStrip spends the first click on one of its own items activating the window while another is active; its menu and the GPS's are both `Controls/ToolbarIconMenu`, so the two icons open, close and look alike), which follows `JoystickBase.EnabledChanged` (raised by `start` and `clearRCOverride`) and enables through `JoystickSetup.ToggleEnabled`.
 - **Answers on a shared link.** Several requests and the telemetry read a link at once, and a packet goes to whichever reads
   it, so a request must not wait for its answer in what `readPacketAsync` returns: take it from a subscription, which hears
@@ -453,11 +492,14 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   ground clearance and home-height checks, the send order, the retry check), tested in
   `MissionPlannerTests/Utilities/StackedOrbitTests.cs`; `Controls/SwarmControl`, the FLY screen's Swarm tab, sends it.
 - **Tuning pages.** `ConfigArduplane`, `ConfigArducopter` and `ConfigArdurover` (the FLY screen's Tuning tab and the Config
-  tuning pages) are still built in the designer as group boxes at fixed places; `TuningLayout.Apply`, called after
-  `InitializeComponent`, puts their actions in a bar under the groups (at the bottom while they scroll) and rebuilds each group as name and value rows, paired by where
-  the designer put them, in `GroupColumnsPanel` columns. Add a parameter in the designer (a label and its input on one
-  line in a group) and it is laid out with the rest; controls outside the groups go in `TuningLayout.Extra` groups or
-  under Other. `ShowPresent` at the end of `Activate` hides the parameters the vehicle doesn't have.
+  tuning pages) are built in the designer as group boxes; `TuningLayout.Apply`, after `InitializeComponent`, makes a tight
+  `SettingsCard` of each group in a packed `CardGrid`, pairing labels and inputs by where the designer put them (units in a
+  label's brackets go in its field), with the actions in a `CellBar` at the foot. Add a parameter in the designer (a label and
+  its input on one line in a group) and it is laid out with the rest; inputs outside the groups go in `TuningLayout.Extra`
+  cards or under Other. The inputs hold the values off the page, so find one with `tuning.Find`, not `Controls.Find`: every
+  input's `ValueUpdated` goes to the page's handler, which puts it in `changes` (a number box's own scale is `ParamScale`),
+  and `tuning.Write` sends them in the background. `tuning.ShowPresent` at the end of `Activate` shows what the vehicle has.
+  The copter's Basic Tuning sliders come from `acsimplepids.xml`: a parameter ArduPilot renames needs its new name there.
 - **Parameters page.** `ConfigRawParams.Layout.cs` is the fork's layout over upstream's logic: the designer's buttons
   are moved into a `ToolBarRow` (`tableLayoutPanel1` stays hidden; the groups are shown and hidden by a menu button of
   its own, which runs upstream's `but_collapse_Click`, as `but_collapse` is pointed by upstream's code and stays off the page), the Options column is drawn from the
