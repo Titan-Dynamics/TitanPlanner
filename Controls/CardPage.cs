@@ -435,21 +435,6 @@ namespace MissionPlanner.Controls
         }
     }
 
-    /// <summary>A control of the page's as a row of it, of a height of its own: a table that is edited, a log.</summary>
-    public sealed class ControlRow : Panel, ICardRow
-    {
-        private readonly int _high;
-
-        public ControlRow(Control control, int high)
-        {
-            _high = high;
-            control.Dock = DockStyle.Fill;
-            Controls.Add(control);
-        }
-
-        public int HeightFor(int width) => _high;
-    }
-
     /// <summary>Text on a page of cards, wrapped to its width.</summary>
     public sealed class CardText : Control, ICardRow
     {

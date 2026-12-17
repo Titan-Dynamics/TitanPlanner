@@ -99,7 +99,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             var page = new CardPage("RTK/GPS Inject",
                 "Sends corrections to the vehicle's GPS, for it to know where it is to within a few centimeters (RTK). They come from a " +
                 "base station of your own, or from a service on the internet (NTRIP).");
-            page.Add(new CardGrid(400, new CardStack(from, _setup), new CardHost(myGMAP1, 280)), 20);
+            page.Add(new CardGrid(400, new CardStack(from, _setup), new CardFrame(myGMAP1, 280)), 20);
             page.Add(_live);
             page.Add(_heard);
             page.Add(_add);

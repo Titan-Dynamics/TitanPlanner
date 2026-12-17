@@ -42,7 +42,7 @@ namespace MissionPlanner.Controls
             };
 
             Page.Add(new CardText(label1.Text, 9.5F, dim: true), 0);
-            Page.Add(new ControlRow(myDataGridView1, 300), 10);
+            Page.Add(new CardFrame(myDataGridView1, 300), 10);
             Page.FillsDown = true;
             var save = (ButtonCell) Cell.Of(btn_Save, 110);
             save.Tone = ButtonTone.Main;

@@ -75,9 +75,9 @@ namespace MissionPlanner.Controls
             TableLook.Of(dgvConnections).EmptyText = () => "No links yet";
             Page.Add(card, 0);
             Page.Add(new CardText("Links", 10.5F, FontStyle.Bold), 14);
-            Page.Add(new ControlRow(dgvConnections, 124), 8);
+            Page.Add(new CardFrame(dgvConnections, 124), 8);
             Page.Add(new CardText("Log", 10.5F, FontStyle.Bold), 14);
-            Page.Add(new ControlRow(txtLog, 90), 8);
+            Page.Add(new CardFrame(txtLog, 90), 8);
             Page.FillsDown = true;
             SetUp(620, Cell.Of(btnClear));
             KeepShowing(ShowStatus);

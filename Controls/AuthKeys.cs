@@ -64,7 +64,7 @@ namespace MissionPlanner.Controls
             Page.Add(link, 0);
             Page.Add(key, 8);
             Page.Add(new CardText("Keys", 10.5F, FontStyle.Bold), 14);
-            Page.Add(new ControlRow(dataGridView1, 148), 8);
+            Page.Add(new CardFrame(dataGridView1, 148), 8);
             Page.FillsDown = true;
             SetUp(620);
             timer1.Tick += (s, e) => link.RefreshLive();

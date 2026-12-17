@@ -70,7 +70,7 @@ namespace MissionPlanner.Controls
             var page = new CardPage {Tight = true, FillsDown = true};
             page.Add(new CardGrid(240, received, sent) {Tight = true, Shares = new[] {4, 3}}, 0);
             page.Add(new CardText("Bytes a second", 10.5F, FontStyle.Bold), 14);
-            page.Add(new ControlRow(zedGraphBytesPerSec, 200), 6);
+            page.Add(new CardFrame(zedGraphBytesPerSec, 200), 6);
             Controls.Clear();
             Controls.Add(page);
             Size = new Size(560, page.HeightFor(560));

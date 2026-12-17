@@ -116,9 +116,9 @@ namespace MissionPlanner.Controls
             Page.Add(new CardText("Vehicles", 10.5F, FontStyle.Bold), 14);
             Page.Add(new CardText("What each is called, by its system ID. One that isn't here is called NOsysid and its ID. Select a row and " +
                                   "press Delete to take it out.", 9F, dim: true), 2);
-            Page.Add(new ControlRow(myDataGridView1, 124), 8);
+            Page.Add(new CardFrame(myDataGridView1, 124), 8);
             Page.Add(new CardText("Last sent", 10.5F, FontStyle.Bold), 14);
-            Page.Add(new ControlRow(TB_output, 130), 8);
+            Page.Add(new CardFrame(TB_output, 130), 8);
             Page.FillsDown = true;
             SetUp(780, Cell.Of(BTN_clear_TB), ConnectCell(BUT_connect));
             LBL_status.TextChanged += (s, e) => Say(LBL_status.Text);

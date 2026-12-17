@@ -32,7 +32,7 @@ namespace MissionPlanner.Controls
             Params.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
             TableLook.Of(Params).EmptyText = () => "Nothing differs";
             Page.Add(new CardText("The parameters whose values differ. Those ticked are set to the new one.", 9.5F, dim: true), 0);
-            Page.Add(new ControlRow(Params, 440), 10);
+            Page.Add(new CardFrame(Params, 440), 10);
             Page.FillsDown = true;
             var all = (TickCell) Cell.Of(CHK_toggleall);
             all.Text = CHK_toggleall.Text;
