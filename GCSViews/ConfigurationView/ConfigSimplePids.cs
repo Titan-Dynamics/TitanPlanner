@@ -3,8 +3,8 @@ using MissionPlanner.Controls;
 using MissionPlanner.Utilities;
 using System;
 using System.Collections.Generic;
-using System.Drawing;
 using System.Globalization;
+using System.Linq;
 using System.Reflection;
 using System.Windows.Forms;
 using System.Xml;
@@ -15,24 +15,20 @@ namespace MissionPlanner.GCSViews.ConfigurationView
     {
         internal static readonly ILog log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);
         private List<configitem> piditems = new List<configitem>();
-        private int y = 10;
 
         public ConfigSimplePids()
         {
             InitializeComponent();
+            BuildPage();
         }
 
         public void Activate()
         {
-            // prevent memory leak
-            foreach (Control ctl in panel1.Controls)
-            {
-                ctl.Dispose();
-            }
-
-            y = 10;
+            piditems.Clear();
 
             LoadXML(Settings.GetRunningDirectory() + "acsimplepids.xml");
+
+            ShowItems();
         }
 
         private void ConfigSimplePids_Load(object sender, EventArgs e)
@@ -126,12 +122,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 if (!MainV2.comPort.MAV.param.ContainsKey(item.paramname))
                     return;
 
-                var value = (float)MainV2.comPort.MAV.param[item.paramname];
-
-                if (value < item.min)
-                    item.min = value;
-                if (value > item.max)
-                    item.max = value;
+                item.paramvalue = (float)MainV2.comPort.MAV.param[item.paramname];
+                item.least = Math.Min(item.min, item.paramvalue);
+                item.most = Math.Max(item.max, item.paramvalue);
 
                 var range = ParameterMetaDataRepository.GetParameterMetaData(item.paramname,
                     ParameterMetaDataConstants.Range, MainV2.comPort.MAV.cs.firmware.ToString());
@@ -142,29 +135,14 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
                 if (rangeopt.Length > 1)
                 {
-                    item.min = float.Parse(rangeopt[0], CultureInfo.InvariantCulture);
-                    item.max = float.Parse(rangeopt[1], CultureInfo.InvariantCulture);
+                    item.least = float.Parse(rangeopt[0], CultureInfo.InvariantCulture);
+                    item.most = float.Parse(rangeopt[1], CultureInfo.InvariantCulture);
                 }
 
-                var incrementf = 0.01f;
-                if (increment.Length > 0)
-                    float.TryParse(increment, NumberStyles.Float, CultureInfo.InvariantCulture, out incrementf);
+                if (decimal.TryParse(increment, NumberStyles.Float, CultureInfo.InvariantCulture, out var step) && step > 0)
+                    item.increment = step;
 
-                var RNG = new RangeControl(item.paramname, item.desc, item.title, incrementf, 1, item.min, item.max,
-                    value.ToString());
-                RNG.Tag = item;
-
-                RNG.Location = new Point(10, y);
-
-                RNG.AttachEvents();
-
-                RNG.ValueChanged += RNG_ValueChanged;
-
-                ThemeManager.ApplyThemeTo(RNG);
-
-                panel1.Controls.Add(RNG);
-
-                y += RNG.Height;
+                piditems.Add(item);
             }
             catch (Exception ex)
             {
@@ -172,62 +150,43 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             }
         }
 
-        private void RNG_ValueChanged(object sender, string Name, string Value)
+        // writes it, and those that go by it, once it has rested a moment: a slider gives many on its way
+        private void Write(configitem item, float value)
         {
-            TXT_info.Clear();
+            item.paramvalue = value;
 
-            var value = DecimalInput.Parse(Value);
-
-            var rc = ((RangeControl)sender);
-            log.Info(rc.Name + " " + rc.Value);
-
-            var relitems = ((configitem)rc.Tag).relations;
-
-            try
+            var all = new[] {(name: item.paramname, value)}
+                .Concat(item.relations.Select(a => (name: a.paramaname, value: value * a.multiplier)))
+                .Where(a => MainV2.comPort.MAV.param.ContainsKey(a.name)).ToList();
+            foreach (var (name, to) in all)
             {
-                MainV2.comPort.setParam(rc.Name, value);
-            }
-            catch (Exception ex)
-            {
-                CustomMessageBox.Show("Failed to change setting " + ex.Message);
-                return;
-            }
-            TXT_info.AppendText("set " + rc.Name + " " + rc.Value + "\r\n");
-
-            foreach (var item in relitems)
-            {
-                try
+                ParamWriteQueue.Write(name, to, ok =>
                 {
-                    MainV2.comPort.setParam(item.paramaname, value * item.multiplier);
-                    TXT_info.AppendText("set " + item.paramaname + " " + value * item.multiplier + "\r\n");
-                }
-                catch (Exception ex)
-                {
-                    CustomMessageBox.Show("Failed to change setting " + ex.Message);
-                    return;
-                }
+                    if (IsDisposed)
+                        return;
+
+                    if (!ok)
+                        ShowRefused(item);
+                    else if (name == all.Last().name)
+                        ShowWritten(string.Join(", ", all.Select(a => a.name + " " + a.value)));
+                }, 400);
             }
         }
 
-        private class configitem : IDisposable
+        private class configitem
         {
-            public readonly Label lbl_max = new Label();
-            public readonly Label lbl_min = new Label();
             public readonly List<relationitem> relations = new List<relationitem>();
             public string desc;
-            public float max;
-            public float min;
             public string paramname;
             public float paramvalue;
             public string title;
-            // use increments
 
-
-            public void Dispose()
-            {
-                lbl_max.Dispose();
-                lbl_min.Dispose();
-            }
+            // where it usually is, of what it can be
+            public float max;
+            public float min;
+            public float least;
+            public float most;
+            public decimal increment = 0.01m;
         }
 
         private class relationitem
