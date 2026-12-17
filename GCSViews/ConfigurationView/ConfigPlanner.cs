@@ -322,6 +322,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             string scope = null;
             int row = 0;
+            table.SuspendLayout();
             foreach (var shortcut in KeyboardShortcuts.All)
             {
                 if (shortcut.Scope != scope)
@@ -349,6 +350,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 row++;
             }
 
+            table.ResumeLayout(false);
             group.Controls.Add(table);
             return group;
         }

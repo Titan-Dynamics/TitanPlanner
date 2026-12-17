@@ -174,7 +174,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             // Reset search box and filter when activating
             txt_search.Text = "";
-            Params.Focus();
+            // once it shows: a page is built out of sight (BackstageView), where nothing takes the focus
+            BeginInvoke((Action) (() => Params.Focus()));
         }
 
         public void Deactivate()

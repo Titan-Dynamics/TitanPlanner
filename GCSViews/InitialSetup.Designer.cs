@@ -68,7 +68,7 @@ namespace MissionPlanner.GCSViews
             this.backstageView.HighlightColor1 = System.Drawing.SystemColors.Highlight;
             this.backstageView.HighlightColor2 = System.Drawing.SystemColors.MenuHighlight;
             this.backstageView.Name = "backstageView";
-            this.backstageView.WidthMenu = 176;
+            this.backstageView.WidthMenu = 236;
             //
             // backstageViewPageaccel
             // 

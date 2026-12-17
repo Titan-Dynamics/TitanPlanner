@@ -143,7 +143,7 @@ namespace MissionPlanner.Controls
                 var badge = new Rectangle(Pad, Pad - 3, Badge, Badge);
                 using (var fill = new SolidBrush(Enabled ? MapButton.Accent : LogStyle.Blend(back, ink, 0.3)))
                     g.FillEllipse(fill, badge);
-                TextRenderer.DrawText(g, _step.ToString(), TitleFont, badge, Enabled ? Color.White : back,
+                TextRenderer.DrawText(g, _step.ToString(), TitleFont, badge, Enabled ? LogStyle.OnAccent : back,
                     TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
             }
 
@@ -157,7 +157,7 @@ namespace MissionPlanner.Controls
 
             y += high + 8;
             TextRenderer.DrawText(g, _result, TextFont, new Rectangle(x, y, wide, Height - y),
-                _tone == StatusTone.Error ? LogStyle.Error : _tone == StatusTone.Warning ? LogStyle.Warning : MapButton.Accent,
+                _tone == StatusTone.Error ? LogStyle.Error : _tone == StatusTone.Warning ? LogStyle.Warning : LogStyle.AccentOn(back),
                 CardText.Wrapped);
         }
     }

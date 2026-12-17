@@ -353,6 +353,8 @@ namespace MissionPlanner.GCSViews
             if (MainV2.DisplayConfiguration.isAdvancedMode)
             {
                 var adv = AddBackstageViewPage(typeof(ConfigAdvanced), "Advanced");
+                // a section has no page of its own, and this one's has tools on it
+                AddBackstageViewPage(typeof(ConfigAdvanced), "Tools", true, adv);
 
                 if (MainV2.DisplayConfiguration.displayTerminal)
                 {

@@ -19,19 +19,8 @@ namespace MissionPlanner.Controls.BackstageView
     {
         private static readonly ILog log = LogManager.GetLogger(System.Reflection.MethodBase.GetCurrentMethod().DeclaringType);
 
-        private Color _buttonsAreaBgColor = Color.White;
-        private Color _buttonsAreaPencilColor = Color.DarkGray;
-        private Color _selectedTextColor = Color.White;
-        private Color _unSelectedTextColor = Color.Gray;
-        private Color _highlightColor1 = SystemColors.Highlight;
-        private Color _highlightColor2 = SystemColors.MenuHighlight;
-
         private readonly BackstageViewCollection _items = new BackstageViewCollection();
         private BackstageViewPage _activePage;
-
-        private const int ButtonHeight = 30;
-
-        private List<BackstageViewPage> expanded = new List<BackstageViewPage>();
 
         public BackstageViewPage SelectedPage { get { return _activePage; } }
 
@@ -63,8 +52,6 @@ namespace MissionPlanner.Controls.BackstageView
 
         private BackstageViewPage popoutPage = null;
 
-        private int ButtonTopPos = 0;
-
         public BackstageView()
         {
             InitializeComponent();
@@ -72,306 +59,60 @@ namespace MissionPlanner.Controls.BackstageView
             this.pnlMenu.Height = this.Height;
             this.pnlPages.Height = this.Height;
 
-            pnlMenu.BackColor = _buttonsAreaBgColor;
-            pnlMenu.PencilBorderColor = _buttonsAreaPencilColor;
-            pnlMenu.GradColor = this.BackColor;
-
-            
+            pnlMenu.Picked += ActivatePage;
+            pnlMenu.DoubleClicked += PopOut;
         }
 
-        public void UpdateDisplay()
-        {
-            foreach (BackstageViewPage itemType in _items)
-            {
-                if (!itemType.Show)
-                    continue;
+        // the colors the theme gives it: the list's own, its text and the mark on the page shown. The rest of the old
+        // list's are taken and left, for the theme and the designers that set them
 
-
-                if (itemType.Page != null)
-                {
-                    itemType.Page.Location = new Point(0, 0);
-                    itemType.Page.Dock = DockStyle.Fill;
-                    itemType.Page.Visible = false;
-
-                    this.pnlPages.Controls.Add(itemType.Page);
-                }
-            }
-        }
-
-        public override Color BackColor
-        {
-            get
-            {
-                return base.BackColor;
-            }
-            set
-            {
-                base.BackColor = value;
-                UpdateButtonAppearance();
-                pnlMenu.GradColor = this.BackColor;
-            }
-        }
-
-        [Description("Background pencil line color for the content region"), Category("Appearance")]
-        [DefaultValue(typeof(Color), "DarkGray")]
-        public Color ButtonsAreaPencilColor
-        {
-            get { return _buttonsAreaPencilColor; }
-            set
-            {
-                _buttonsAreaPencilColor = value;
-                pnlMenu.PencilBorderColor = _buttonsAreaPencilColor;
-                pnlMenu.Invalidate();
-                UpdateButtonAppearance();
-                Invalidate();
-            }
-        }
-
-
-        [Description("Background color for the buttons region"), Category("Appearance")]
-        [DefaultValue(typeof(Color), "White")]
+        [Category("Appearance")]
         public Color ButtonsAreaBgColor
         {
-            get { return _buttonsAreaBgColor; }
-            set
-            {
-                _buttonsAreaBgColor = value;
-                this.pnlMenu.BackColor = _buttonsAreaBgColor;
-                pnlMenu.Invalidate();
-                Invalidate();
-            }
+            get { return pnlMenu.BackColor; }
+            set { pnlMenu.BackColor = value; }
         }
 
-        [Description("Color for the selector buttons text"), Category("Appearance")]
-        [DefaultValue(typeof(Color), "White")]
+        [Category("Appearance")]
         public Color SelectedTextColor
         {
-            get { return _selectedTextColor; }
-            set
-            {
-                _selectedTextColor = value;
-                UpdateButtonAppearance();
-            }
+            get { return pnlMenu.TextColor; }
+            set { pnlMenu.TextColor = value; }
         }
 
-        [Description("Color for the un selected selector buttons text"), Category("Appearance")]
-        [DefaultValue(typeof(Color), "Gray")]
-        public Color UnSelectedTextColor
-        {
-            get { return _unSelectedTextColor; }
-            set
-            {
-                _unSelectedTextColor = value;
-                UpdateButtonAppearance();
-                Invalidate();
-            }
-        }
-
-        [Description("Color selected button background 1"), Category("Appearance")]
-        [DefaultValue(typeof(Color), "DarkBlue")]
-        public Color HighlightColor1
-        {
-            get { return _highlightColor1; }
-            set
-            {
-                _highlightColor1 = value;
-                UpdateButtonAppearance();
-                Invalidate();
-            }
-        }
-
-        [Description("Color selected button background 2"), Category("Appearance")]
-        [DefaultValue(typeof(Color), "Blue")]
+        [Category("Appearance")]
         public Color HighlightColor2
         {
-            get { return _highlightColor2; }
-            set
-            {
-                _highlightColor2 = value;
-                UpdateButtonAppearance();
-                Invalidate();
-            }
+            get { return pnlMenu.Accent; }
+            set { pnlMenu.Accent = value; }
         }
 
+        [Category("Appearance")]
+        public Color HighlightColor1 { get; set; }
+
+        [Category("Appearance")]
+        public Color UnSelectedTextColor { get; set; }
+
+        [Category("Appearance")]
+        public Color ButtonsAreaPencilColor { get; set; }
+
         /// <summary>
-        /// Add a page (tab) to this backstage view. Will be added at the end/bottom
+        /// Add a page (tab) to this backstage view. Will be added at the end/bottom. One that others are added under is a
+        /// section: it opens and folds them away, and isn't shown itself
         /// </summary>
         public BackstageViewPage AddPage(Type userControl, string headerText, BackstageViewPage Parent, bool advanced)
         {
             var page = new BackstageViewPage(userControl, headerText, Parent, advanced);
 
             _items.Add(page);
+            pnlMenu.Fill(_items.Cast<BackstageViewPage>());
 
             return page;
         }
 
-        /// <summary>
-        /// Add a spacer to this backstage view. Will be added at the end/bottom
-        /// </summary>
-        /// <param name="spacerheight">the amount to space by</param>
-        public void AddSpacer(int spacerheight)
+        private bool IsSection(BackstageViewPage page)
         {
-            ButtonTopPos += spacerheight;
-        }
-
-        private void CreateLinkButton(BackstageViewPage page, bool haschild = false, bool child = false, bool isExpanded = false)
-        {
-            if (!page.Show)
-                return;
-
-            string label = page.LinkText;
-            int heightextra = 0;
-
-            if (child)
-            {
-                int count = label.Split('\n').Count();
-                label = "      " + label.Replace("\n", "\n      ");
-                heightextra = 15 * (count - 1);
-            }
-
-            var lnkButton = new BackstageViewButton
-                                {
-                                    Text = label,
-                                    Tag = page,
-                                    Top = ButtonTopPos,
-                                    // Top = _items.TakeWhile(i => i != page).Sum(i => i.Spacing),
-                                    Width = this.pnlMenu.Width,
-                                    Height = ButtonHeight + heightextra,
-                                    ContentPageColor = this.BackColor,
-                                    PencilBorderColor = _buttonsAreaPencilColor,
-                                    SelectedTextColor = _selectedTextColor,
-                                    UnSelectedTextColor = _unSelectedTextColor,
-                                    HighlightColor1 = _highlightColor1,
-                                    HighlightColor2 = _highlightColor2,
-                                    HasChildren = haschild,
-                                    IsExpanded = isExpanded,
-                                    //Dock = DockStyle.Bottom
-                                };
-
-            pnlMenu.Controls.Add(lnkButton);
-            lnkButton.Click += this.ButtonClick;
-            lnkButton.DoubleClick += lnkButton_DoubleClick;
-
-            ButtonTopPos += lnkButton.Height;
-            pnlMenu.Invalidate();
-        }
-
-        public void DrawMenu(BackstageViewPage CurrentPage, bool force = false)
-        {
-            if (!force)
-            {
-                if (_activePage == CurrentPage || CurrentPage == null)
-                {
-                    bool children = PageHasChildren(CurrentPage);
-                    if (!children)
-                    {
-                        return;
-                    }
-                }
-            }
-
-            pnlMenu.SuspendLayout();
-            pnlMenu.Controls.Clear();
-
-            // reset back to 0
-            ButtonTopPos = 0;
-
-            foreach (BackstageViewPage page in _items)
-            {
-                if (page.GetType() == typeof(BackstageViewPage))
-                {
-                    // skip advanced pages if we are not advanced
-                    if (page.Advanced && !Advanced)
-                    {
-                        continue;
-                    }
-
-                    // its a base item. we want it
-                    if (((BackstageViewPage)page).Parent == null)
-                    {
-                        bool children = PageHasChildren(page);
-
-                        // toggle expanded state before creating button so arrow shows correct state
-                        if (CurrentPage == page && children)
-                        {
-                            if (expanded.Contains((BackstageViewPage)page))
-                            {
-                                expanded.Remove((BackstageViewPage)page);
-                            }
-                            else
-                            {
-                                expanded.Add((BackstageViewPage)page);
-                            }
-                        }
-
-                        bool isExpanded = expanded.Contains((BackstageViewPage)page);
-                        CreateLinkButton((BackstageViewPage)page, children, false, isExpanded);
-
-                        // check for children
-                        foreach (BackstageViewPage childrenpage in _items)
-                        {
-                            if (childrenpage.GetType() == typeof(BackstageViewPage))
-                            {
-                                if (((BackstageViewPage)childrenpage).Parent == ((BackstageViewPage)page))
-                                {
-                                    // check if current page has a parent thats not expanded
-                                    if (CurrentPage == childrenpage && !expanded.Contains((BackstageViewPage)page))
-                                    {
-                                        expanded.Add((BackstageViewPage)page);
-                                        DrawMenu(CurrentPage, true);
-                                        return;
-                                    }
-                                    // draw all the siblings
-                                    if (expanded.Contains((BackstageViewPage)page) || this.DesignMode)
-                                    {
-                                        CreateLinkButton((BackstageViewPage)childrenpage, false, true);
-                                    }
-                                }
-                            }
-                        }
-                        continue;
-                    }
-
-                }
-                else
-                {
-                    ButtonTopPos += page.Spacing;
-                }
-            }
-
-            pnlMenu.ResumeLayout(true);
-        }
-
-        private bool PageHasChildren(BackstageViewPage parent)
-        {
-            // check for children
-            foreach (BackstageViewPage child in _items)
-            {
-                if (child.GetType() == typeof(BackstageViewPage))
-                {
-                    if (((BackstageViewPage)child).Parent == parent)
-                    {
-                        return true;
-                    }
-                }
-            }
-
-            return false;
-        }
-
-        private void UpdateButtonAppearance()
-        {
-            foreach (var backstageViewButton in pnlMenu.Controls.OfType<BackstageViewButton>())
-            {
-                backstageViewButton.HighlightColor2 = _highlightColor2;
-                backstageViewButton.HighlightColor1 = _highlightColor1;
-                backstageViewButton.UnSelectedTextColor = _unSelectedTextColor;
-                backstageViewButton.SelectedTextColor = _selectedTextColor;
-                backstageViewButton.ContentPageColor = this.BackColor;
-                backstageViewButton.PencilBorderColor = _buttonsAreaPencilColor;
-
-                backstageViewButton.Invalidate();
-            }
+            return _items.Cast<BackstageViewPage>().Any(a => a.Parent == page && a.Show);
         }
 
         /*
@@ -379,11 +120,8 @@ namespace MissionPlanner.Controls.BackstageView
          * Care must be given to lifecycle here - two pages can now be interacted with 
          * 'simultaneously'
          */
-        private void lnkButton_DoubleClick(object sender, EventArgs e)
+        private void PopOut(BackstageViewPage associatedPage)
         {
-            var backstageViewButton = ((BackstageViewButton)sender);
-            var associatedPage = backstageViewButton.Tag as BackstageViewPage;
-
             var popoutForm = new Form();
             popoutForm.FormClosing += popoutForm_FormClosing;
 
@@ -419,27 +157,25 @@ namespace MissionPlanner.Controls.BackstageView
 
             // add back to where it belongs
             this.pnlPages.Controls.Add(temp.Page);
+            temp.Page.Visible = temp == _activePage;
 
             // clear the controls, so we dont dispose the good control when it closes
             ((Form)sender).Controls.Clear();
             popoutPage = null;
         }
 
-        private void ButtonClick(object sender, EventArgs e)
-        {
-            var backstageViewButton = ((BackstageViewButton)sender);
-            var associatedPage = backstageViewButton.Tag as BackstageViewPage;
-            this.ActivatePage(associatedPage);
-        }
-
         public void ActivatePage(BackstageViewPage associatedPage)
         {
             if (associatedPage == null)
+                return;
+
+            if (IsSection(associatedPage))
             {
-                if (_activePage == null)
-                    DrawMenu(null, true);
+                pnlMenu.Open(associatedPage);
                 return;
             }
+
+            pnlMenu.Select(associatedPage);
 
             Tracking?.Invoke(associatedPage.Page.GetType().ToString(), associatedPage.LinkText);
 
@@ -447,8 +183,6 @@ namespace MissionPlanner.Controls.BackstageView
 
             this.SuspendLayout();
             associatedPage.Page.SuspendLayout();
-
-            DrawMenu(associatedPage, false);
 
             // Deactivate old page
             if (_activePage != null && _activePage.Page is IDeactivate)
@@ -463,32 +197,36 @@ namespace MissionPlanner.Controls.BackstageView
                 }
             }
 
-            // deactivate the old page - obsolete way of notifying activation
-            //_activePage.Page.Close();
-
-            if (_activePage != null && _activePage.Page != null)
-                _activePage.Page.Visible = false;
-
-            try
-            { // if the button was on an expanded tab. when we leave it no longer exits
-                if (_activePage != null)
-                {
-                    var oldButton = this.pnlMenu.Controls.OfType<BackstageViewButton>().Single(b => b.Tag == _activePage);
-                    oldButton.IsSelected = false;
-                }
-            }
-            catch (Exception ex)
-            {
-                log.Error(ex);
-            }
-
             associatedPage.Page.ResumeLayout(false);
             this.ResumeLayout(false);
-            // show it
-            associatedPage.Page.Visible = true;
 
+            // built out of sight and shown whole, with the old page seen until then: Windows takes several times as long to
+            // make each control in sight, and they would come one by one
+            SuspendUpdate.Suspend(pnlPages);
+            try
+            {
+                ShowPage(associatedPage);
+            }
+            finally
+            {
+                SuspendUpdate.Resume(pnlPages);
+            }
+
+            var end = DateTime.Now;
+
+            log.DebugFormat("{0} {1} {2}", associatedPage.Page.GetType().ToString(), associatedPage.LinkText,
+                (end - start).TotalMilliseconds);
+
+            _activePage = associatedPage;
+        }
+
+        private void ShowPage(BackstageViewPage associatedPage)
+        {
             if (!pnlPages.Controls.Contains(associatedPage.Page))
                 this.pnlPages.Controls.Add(associatedPage.Page);
+
+            associatedPage.Page.BringToFront();
+            associatedPage.Page.Visible = true;
 
             // new way of notifying activation. Goal is to get rid of BackStageViewContentPanel
             // so plain old user controls can be added
@@ -504,30 +242,8 @@ namespace MissionPlanner.Controls.BackstageView
                 }
             }
 
-            try
-            {
-                var newButton = this.pnlMenu.Controls.OfType<BackstageViewButton>().Single(b => b.Tag == associatedPage);
-                newButton.IsSelected = true;
-            }
-            catch (Exception ex)
-            {
-                log.Error(ex);
-            }
-
-            var end = DateTime.Now;
-
-            log.DebugFormat("{0} {1} {2}", associatedPage.Page.GetType().ToString(), associatedPage.LinkText,
-                (end - start).TotalMilliseconds);
-
-            _activePage = associatedPage;
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            if (pnlMenu.Controls.Count == 0)
-                DrawMenu(null, false);
-
-            base.OnPaint(e);
+            if (_activePage != null && _activePage != associatedPage && _activePage != popoutPage)
+                _activePage.Page.Visible = false;
         }
 
         public new void Close()
@@ -572,12 +288,6 @@ namespace MissionPlanner.Controls.BackstageView
                     }
                 }
             }
-        }
-
-        private void BackstageView_Load(object sender, EventArgs e)
-        {
-            UpdateDisplay();
-            DrawMenu(_activePage, false);
         }
     }
 }

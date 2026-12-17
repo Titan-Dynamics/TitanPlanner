@@ -44,6 +44,9 @@ namespace MissionPlanner.Controls
         {
             this.Enabled = false;
             this.DropDownStyle = ComboBoxStyle.DropDownList;
+            // fills several times as fast (ThemeManager.SpeedUpDropDowns), for those made as a page shows
+            this.IntegralHeight = false;
+            this.MaxDropDownItems = 30;
         }
 
         public void setup(string[] paramnames, MAVLink.MAVLinkParamList paramlist)

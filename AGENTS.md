@@ -353,6 +353,22 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   answer to that request (the mission, fence and rally points number their items alike: `mission_type`). Tested in
   `MissionPlannerTests/ArduPilot/MissionAnswersTests.cs`. `doCommandAsync` still waits the old way. Nothing that waits for
   the vehicle belongs on the window's thread (`MainV2.ReadRallyAndFence`).
+- **Setup and Config navigation.** `ExtLibs/Controls/BackstageView` keeps upstream's `AddPage` / `ActivatePage` / `Pages`, so
+  the lists in `InitialSetup` and `SoftwareConfig` merge as they are, but its buttons are the fork's `BackstageViewMenu`,
+  which draws the whole list and moves toward where things go on a timer (`Advance`). A page that others are added under is
+  a section: it only opens, and its own page is never shown, so one with something on it is added under itself too
+  (Advanced's Tools). Open sections are kept as `MenuOpen_<page type>`. `SelectedPage` is what `MainV2` goes by. A page
+  picked is opened once the mark is on it (`OpenPicked`), as nothing moves while one opens, and with the page area's
+  drawing held (`SuspendUpdate`), which makes its windows several times cheaper; nothing in it can take the focus until
+  that is over, so `BeginInvoke` a `Focus()` in `Activate`. What makes a page slow to open is its windows (about 1 ms
+  each, a drop-down list 5 ms and more) and its drop-down lists' items: `ThemeManager.SpeedUpDropDowns` has the lists it
+  themes fill fast, and one made later needs `IntegralHeight` off too, before its handle (as `MavlinkComboBox` has it).
+  Nothing that waits for the vehicle belongs in `Activate`.
+- **Servo Output.** `Controls/ServoTable` draws the whole table itself, in the look of PLAN's: as controls it was some 400
+  windows, two seconds to open. It has a text box only for the number being typed and a list only while one is open, puts
+  what the user changes in the `ServoRow` (pure, tested in `MissionPlannerTests/Controls/ServoRowTests.cs`) and tells the
+  page (`Edited`), which writes it through `ParamWriteQueue` and reads the rows back from the vehicle's parameters, but for
+  those being written.
 - **Setup pages of cards.** `ConfigFirmwareManifest` (its layout in `ConfigFirmwareManifest.Layout.cs`), `ConfigFirmwareDisabled`
   (the same page while connected) and `ConfigSecureAP` (Security) are a `Controls/CardPage`: a title, what the page is for,
   and rows it gives a width and asks the height of (`ICardRow`: `ActionCard`, `FirmwareTile`, `StatusCard`, `CardWarning`, `CardGrid`),

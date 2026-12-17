@@ -78,7 +78,7 @@ namespace MissionPlanner.Controls
             int y = Pad + Picture + 10;
             Line(g, Text, NameFont, ink, ref y, 2);
             Line(g, _covers, TextFont, LogStyle.Blend(back, ink, 0.6), ref y, 6);
-            Line(g, _version, TextFont, Enabled ? MapButton.Accent : LogStyle.Blend(back, ink, 0.8), ref y, 0);
+            Line(g, _version, TextFont, Enabled ? LogStyle.AccentOn(back) : LogStyle.Blend(back, ink, 0.8), ref y, 0);
         }
 
         private void Line(Graphics g, string text, Font font, Color color, ref int y, int after)

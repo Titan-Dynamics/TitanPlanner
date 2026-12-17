@@ -96,7 +96,7 @@ namespace MissionPlanner.Utilities
             colors.Add("Graph Pane Fill", Color.FromArgb(0x37, 0x37, 0x38), "ZedGraphPaneFill");
             colors.Add("Graph Legend Fill", Color.FromArgb(0x85, 0x84, 0x83), "ZedGraphLegendFill");
             colors.Add("Rich Text Box text", Color.WhiteSmoke, "RTBForeColor");							// This changes the colour of text in rich text boxes
-            colors.Add("BackStageView Button Area", Color.Black, "BSVButtonAreaBGColor");					// This changes the colour of a backstageview button area
+            colors.Add("BackStageView Button Area", Color.FromArgb(0x14, 0x15, 0x16), "BSVButtonAreaBGColor");					// This changes the colour of a backstageview button area
             colors.Add("BSV Unselected Text", Color.WhiteSmoke, "UnselectedTextColour");			// This changes the colour of unselected text in a BSV button
             colors.Add("Horizontal ProgressBar", Color.FromArgb(148, 193, 31), "HorizontalPBValueColor"); // This changes the colour of the horizontal progressbar
             colors.Add("HUD text and drawings", Color.LightGray, "HudText");                       
@@ -648,6 +648,7 @@ namespace MissionPlanner.Utilities
             ApplyTheme(control, 0);
             ApplyScrollBarTheme(control);
             ThemeMenus(control);
+            SpeedUpDropDowns(control);
 
             // Apply Windows dark mode and icon to title bar if this is a form
             if (control is Form form)
@@ -669,6 +670,21 @@ namespace MissionPlanner.Utilities
 
             foreach (Control child in control.Controls)
                 ThemeMenus(child);
+        }
+
+        // Windows works out a drop-down list's height again for each item it is given, which took a page of long ones seconds
+        // to show. Off, they fill several times as fast, and ComboBox sees to the height as they open: their items', up to the
+        // 30 Windows has it at, whatever the box says. Before they are made, as turning it off makes one again
+        private static void SpeedUpDropDowns(Control control)
+        {
+            if (control is ComboBox box && !box.IsHandleCreated)
+            {
+                box.IntegralHeight = false;
+                box.MaxDropDownItems = 30;
+            }
+
+            foreach (Control child in control.Controls)
+                SpeedUpDropDowns(child);
         }
 
         public static Color getQvNumberColor()
