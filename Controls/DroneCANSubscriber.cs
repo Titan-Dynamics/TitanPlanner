@@ -1,4 +1,6 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
+using System.Drawing;
 using System.Windows.Forms;
 using DroneCAN;
 using MissionPlanner.Utilities;
@@ -15,12 +17,68 @@ namespace MissionPlanner.Controls
         private string selectedmsgid;
         private DroneCAN.DroneCAN can;
         private string targettype;
+        private readonly Timer _timer = new Timer {Interval = 1000};
 
-        public DroneCANSubscriber(DroneCAN.DroneCAN can, string selectedmsgid)
+        /// <param name="selectedmsgid">The inspector's selection: node/message/field.</param>
+        /// <param name="message">The kind of message written out at first, by its name.</param>
+        public DroneCANSubscriber(DroneCAN.DroneCAN can, string selectedmsgid, string message = null)
         {
             this.selectedmsgid = selectedmsgid;
             this.can=can;
+            targettype = message;
             InitializeComponent();
+            LayOut();
+            _timer.Tick += (sender, e) => AddSeen();
+        }
+
+        // the kind of message and how many lines are kept in a bar over the messages
+        private void LayOut()
+        {
+            Text = "DroneCAN messages";
+            Size = new Size(620, 560);
+            MinimumSize = new Size(380, 260);
+
+            var message = FieldBox.Of("Message", cmb_msg);
+            message.Width = 320;
+            num_lines.Minimum = 10;
+            num_lines.Increment = 100;
+            num_lines.Font = MapButton.TextFont;
+            num_lines.Width = 80;
+            num_lines.Margin = new Padding(0, (FieldBox.FieldHeight - num_lines.Height) / 2, 0, 0);
+            var lines = new Label
+            {
+                Text = "Lines kept", AutoSize = false, Font = MapButton.TextFont, TextAlign = ContentAlignment.MiddleLeft,
+                Margin = new Padding(12, 0, 6, 0)
+            };
+            lines.Size = new Size(TextRenderer.MeasureText(lines.Text, lines.Font).Width, FieldBox.FieldHeight);
+            var bar = new ToolBarRow {Dock = DockStyle.Top};
+            bar.AddSettings(message, lines, num_lines);
+
+            txt_packet.Dock = DockStyle.Fill;
+            txt_packet.ReadOnly = true;
+            txt_packet.WordWrap = false;
+            txt_packet.BorderStyle = BorderStyle.None;
+            txt_packet.Font = new Font("Consolas", 9F);
+
+            Controls.Clear();
+            Controls.Add(txt_packet);
+            Controls.Add(bar);
+        }
+
+        // the kinds of message heard, in name order, to pick from
+        private void AddSeen()
+        {
+            List<string> seen;
+            lock (msgtypes)
+                seen = msgtypes.OrderBy(a => a, StringComparer.Ordinal).ToList();
+            if (seen.SequenceEqual(cmb_msg.Items.Cast<string>()))
+                return;
+
+            var picked = targettype;
+            cmb_msg.Items.Clear();
+            cmb_msg.Items.AddRange(seen.ToArray());
+            cmb_msg.SelectedItem = picked;
+            targettype = picked;
         }
 
 
@@ -95,53 +153,48 @@ namespace MissionPlanner.Controls
         public void Activate()
         {
             cmb_msg.Items.Clear();
+            // the kind picked shows before it is heard
+            if (!string.IsNullOrEmpty(targettype))
+                lock (msgtypes)
+                    if (!msgtypes.Contains(targettype))
+                        msgtypes.Add(targettype);
+            AddSeen();
 
             can.MessageReceived += Can_MessageReceived;
-
-            var tim = new Timer() { Interval = 1000, Enabled = true };
-   
-            tim.Tick += (sender, e)=> 
-            {          
-                foreach (var item in msgtypes)
-                if (!cmb_msg.Items.Contains(item))
-                {
-                    cmb_msg.Items.Add(item);
-                }
-            };
+            _timer.Start();
         }
 
         List<string> msgtypes = new List<string>();
 
+        // on the bus's thread
         private void Can_MessageReceived(CANFrame frame, object msg, byte transferID)
         {
-            if(msg.GetType().Name == targettype)
+            var name = msg.GetType().Name;
+            if (name == targettype)
             {
+                // the node that sent it and when, over what it says
+                var item = "Node " + frame.SourceNode + ", " + DateTime.Now.ToString("HH:mm:ss.fff") + "\n" +
+                           msg.ToJSON(Newtonsoft.Json.Formatting.Indented);
                 this.BeginInvokeIfRequired(()=>{
-                    var item = msg.ToJSON(Newtonsoft.Json.Formatting.Indented);
-
                     var lines = item.Split(new char[] {'\n' ,'\r'}, System.StringSplitOptions.RemoveEmptyEntries);
 
                     var newlines = txt_packet.Lines.OfType<string>().ToList();
                     newlines.AddRange(lines);
-
-                    if(newlines.Count > num_lines.Value)
-                    {
-                        txt_packet.Lines = newlines.Skip(txt_packet.Lines.Length - (int)num_lines.Value).ToArray();
-                    } else
-                    {
-                        txt_packet.Lines = newlines.ToArray();
-                    }
+                    // the newest, as many as are kept, and in view
+                    txt_packet.Lines = newlines.Skip(Math.Max(0, newlines.Count - (int) num_lines.Value)).ToArray();
+                    txt_packet.SelectionStart = txt_packet.TextLength;
+                    txt_packet.ScrollToCaret();
                 });
             }
 
-            if (!msgtypes.Contains(msg.GetType().Name))
-            {
-                msgtypes.Add(msg.GetType().Name);
-            }
+            lock (msgtypes)
+                if (!msgtypes.Contains(name))
+                    msgtypes.Add(name);
         }
 
         public void Deactivate()
-        {           
+        {
+            _timer.Stop();
             can.MessageReceived -= Can_MessageReceived;
         }
     }

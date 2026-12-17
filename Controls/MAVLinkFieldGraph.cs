@@ -181,6 +181,8 @@ namespace MissionPlanner.Controls
 
         private MAVLinkInterface _mav;
         private volatile MAVLinkFieldKey _key;
+        // or readings it is given (Add)
+        private volatile bool _given;
         // or the Status values it samples, on _sampler, a line each
         private volatile string[] _statuses;
         private readonly Timer _sampler;
@@ -574,6 +576,43 @@ namespace MissionPlanner.Controls
         }
 
         /// <summary>
+        /// Follows the readings it is given (<see cref="Add"/>), of something other than a MAVLink field, such as a DroneCAN
+        /// message's, starting from those in <paramref name="seed"/>.
+        /// </summary>
+        /// <param name="name">What its lines are called.</param>
+        /// <param name="fileName">What its data is saved as.</param>
+        public void Follow(string name, string fileName, string units, IEnumerable<Sample> seed)
+        {
+            Stop();
+
+            _name = name;
+            _fileName = fileName;
+            _units = units ?? "";
+            foreach (var sample in seed)
+                _samples.Enqueue(sample);
+            while (_samples.Count > _capacity)
+                _samples.Dequeue();
+            Redraw();
+
+            _given = true;
+            _timer.Start();
+        }
+
+        /// <summary>A reading of what it follows, from any thread; none while it follows something else.</summary>
+        public void Add(Sample sample)
+        {
+            if (!_given)
+                return;
+
+            lock (_lock)
+            {
+                _pending.Add(sample);
+                if (_pending.Count > _capacity * 2)
+                    _pending.RemoveRange(0, _pending.Count - _capacity);
+            }
+        }
+
+        /// <summary>
         /// Follows a Status value (<see cref="StatusValues"/>) of the vehicle selected, read 20 times a second, starting
         /// with no readings.
         /// </summary>
@@ -662,6 +701,7 @@ namespace MissionPlanner.Controls
             }
 
             _key = null;
+            _given = false;
             _statuses = null;
             _lineNames = null;
             _yHeld = false;
