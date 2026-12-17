@@ -163,7 +163,7 @@
     <value>72</value>
   </data>
   <data name="label3.Text" xml:space="preserve">
-    <value>Optical Flow  </value>
+    <value>Optical Flow</value>
   </data>
   <data name="&gt;&gt;label3.Name" xml:space="preserve">
     <value>label3</value>
@@ -247,7 +247,7 @@
     <value>75</value>
   </data>
   <data name="label2.Text" xml:space="preserve">
-    <value>Yaw Orientation</value>
+    <value>Turned to the right by</value>
   </data>
   <data name="&gt;&gt;label2.Name" xml:space="preserve">
     <value>label2</value>
@@ -277,7 +277,7 @@
     <value>76</value>
   </data>
   <data name="label4.Text" xml:space="preserve">
-    <value>FX Scale</value>
+    <value>X scale</value>
   </data>
   <data name="&gt;&gt;label4.Name" xml:space="preserve">
     <value>label4</value>
@@ -307,7 +307,7 @@
     <value>77</value>
   </data>
   <data name="label5.Text" xml:space="preserve">
-    <value>FY Scale</value>
+    <value>Y scale</value>
   </data>
   <data name="&gt;&gt;label5.Name" xml:space="preserve">
     <value>label5</value>
@@ -427,7 +427,7 @@
     <value>82</value>
   </data>
   <data name="label9.Text" xml:space="preserve">
-    <value>degrees, relative to vehicle</value>
+    <value>Seen from above, from the vehicle's nose.</value>
   </data>
   <data name="&gt;&gt;label9.Name" xml:space="preserve">
     <value>label9</value>
@@ -457,7 +457,7 @@
     <value>88</value>
   </data>
   <data name="label10.Text" xml:space="preserve">
-    <value>metres foward</value>
+    <value>m ahead</value>
   </data>
   <data name="&gt;&gt;label10.Name" xml:space="preserve">
     <value>label10</value>
@@ -487,7 +487,7 @@
     <value>89</value>
   </data>
   <data name="label11.Text" xml:space="preserve">
-    <value>metres right</value>
+    <value>m right</value>
   </data>
   <data name="&gt;&gt;label11.Name" xml:space="preserve">
     <value>label11</value>
@@ -517,7 +517,7 @@
     <value>90</value>
   </data>
   <data name="label12.Text" xml:space="preserve">
-    <value>metres down</value>
+    <value>m down</value>
   </data>
   <data name="&gt;&gt;label12.Name" xml:space="preserve">
     <value>label12</value>
@@ -547,7 +547,7 @@
     <value>91</value>
   </data>
   <data name="label13.Text" xml:space="preserve">
-    <value>Position of Sensor, relative to IMU</value>
+    <value>Position from the flight controller</value>
   </data>
   <data name="&gt;&gt;label13.Name" xml:space="preserve">
     <value>label13</value>
@@ -607,7 +607,7 @@
     <value>93</value>
   </data>
   <data name="label15.Text" xml:space="preserve">
-    <value>Height Override</value>
+    <value>Fixed height</value>
   </data>
   <data name="&gt;&gt;label15.Name" xml:space="preserve">
     <value>label15</value>
@@ -637,7 +637,7 @@
     <value>95</value>
   </data>
   <data name="label16.Text" xml:space="preserve">
-    <value>metres from ground</value>
+    <value>m</value>
   </data>
   <data name="&gt;&gt;label16.Name" xml:space="preserve">
     <value>label16</value>
