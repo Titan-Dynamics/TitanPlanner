@@ -1,4 +1,5 @@
-﻿using MissionPlanner.ArduPilot;
+﻿using log4net;
+using MissionPlanner.ArduPilot;
 using MissionPlanner.ArduPilot.Mavlink;
 using MissionPlanner.Controls;
 using MissionPlanner.Utilities;
@@ -10,13 +11,17 @@ using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace MissionPlanner.GCSViews.ConfigurationView
 {
     public partial class ConfigSerial : MyUserControl, IActivate, IDeactivate
     {
+
+        private static readonly ILog log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);
 
         private bool _gotUARTNames = false;
         private bool _gotOptionRules = false;
@@ -78,86 +83,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             if (!_gotUARTNames)
             {
                 _gotUARTNames = true;
-
-                var filename = @"@SYS/uarts.txt";
-                MAVFtp _mavftp = new MAVFtp(MainV2.comPort, MainV2.comPort.MAV.sysid, MainV2.comPort.MAV.compid);
-                ProgressReporterDialogue prd = new ProgressReporterDialogue();
-                CancellationTokenSource cancel = new CancellationTokenSource();
-                MemoryStream ms = new MemoryStream();
-
-                prd.doWorkArgs.CancelRequestChanged += (o, args) =>
-                {
-                    prd.doWorkArgs.ErrorMessage = "User Cancel";
-                    cancel.Cancel();
-                    _mavftp.kCmdResetSessions();
-                };
-                prd.doWorkArgs.ForceExit = false;
-                Action<string, int> progress = delegate (string message, int i)
-                {
-                    prd.UpdateProgressAndStatus(i, "Trying to download uarts.txt\r\nFrom FC");
-                };
-                _mavftp.Progress += progress;
-
-                prd.DoWork += (iprd) =>
-                {
-                    try
-                    {
-                        ms = _mavftp.GetFile(filename, cancel, false);
-                    }
-                    catch (Exception ex)
-                    {
-                        //prd.doWorkArgs.ErrorMessage = ex.Message;
-                        //fail silently
-                    }
-                    if (cancel.IsCancellationRequested)
-                    {
-                        iprd.doWorkArgs.CancelAcknowledged = true;
-                        iprd.doWorkArgs.CancelRequested = true;
-                        return;
-                    }
-                };
-
-                prd.RunBackgroundOperationAsync();
-                _mavftp.Progress -= progress;
-
-                if (ms.Length > 0)
-                {
-                    if (_uartNames.Count > 0)
-                    {
-                        _uartNames.Clear();
-                    }
-
-                    //catch any errors that happens when parsing the file
-                    try
-                    {
-
-                        using (System.IO.StreamReader reader = new System.IO.StreamReader(ms))
-                        {
-                            string line;
-                            while ((line = reader.ReadLine()) != null)
-                            {
-                                var s = line.Split(' ');
-                                if (s.Length >= 2)
-                                {
-                                    //get the trailing number from the first string
-                                    if (s[0].Length >= 7 && s[0].Substring(0, 6) == "SERIAL")
-                                    {
-                                        var n = 0;
-                                        var success = Int32.TryParse(s[0].Substring(6), out n);
-                                        if (success)
-                                        {
-                                            if (n > 0)
-                                            {
-                                                _uartNames.Add(n, s[1]);
-                                            }
-                                        }
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    catch { } //fail silently
-                }
+                _ = ReadUartNames();
             }
 
             //find the largest numbered serialx_baud param
@@ -186,30 +112,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             for (int i = 1; i <= serialPorts; i++)
             {
                 string portName = "SERIAL" + i.ToString();
-                string uartName = "";
-
-                if (_uartNames.ContainsKey(i))
-                {
-                    uartName = _uartNames[i];
-                }
-
-                //Get the RTS/CTS options if there is any
-                string ctsrtsParamName = "BRD_SER" +i.ToString() + "_RTSCTS";
-                if (MainV2.comPort.MAV.param.ContainsKey(ctsrtsParamName))
-                {
-                    var ctsValue = MainV2.comPort.MAV.param[ctsrtsParamName].Value;
-                    if (ctsValue == 1)
-                    {
-                        uartName = uartName + " (RTS/CTS)";
-                    }
-                    if (ctsValue == 2)
-                    {
-                        uartName = uartName + " (RTS/CTS Auto)";
-                    }
-                }
                 //Port Name Label
                 Label label = new Label();
-                label.Text = "SERIAL PORT " + i.ToString() + "\n" + uartName;
+                label.Text = PortText(i);
                 label.Location = new Point(0, 0);
                 label.Size = new Size(100, 40);
                 label.Anchor = AnchorStyles.None;
@@ -233,9 +138,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 {
                     ComboBox cmb = new ComboBox() { Dock = DockStyle.Fill };
                     cmb.DropDownStyle = ComboBoxStyle.DropDownList;
-                    cmb.DataSource = baudOptions;
                     cmb.DisplayMember = "Value";
                     cmb.ValueMember = "Key";
+                    cmb.DataSource = baudOptions;
                     cmb.Anchor = AnchorStyles.None;
                     cmb.Name = baudParamName;
                     widenComboBox(cmb);
@@ -266,9 +171,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                     {
                         Dock = DockStyle.Fill,
                         DropDownStyle = ComboBoxStyle.DropDownList,
-                        DataSource = protOptions,
                         DisplayMember = "Value",
                         ValueMember = "Key",
+                        DataSource = protOptions,
                         Anchor = AnchorStyles.None,
                         Name = protParamName
                     };
@@ -386,6 +291,70 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             tableLayoutPanel1.ResumeLayout();
 
+        }
+
+        //A port's name: its number, the UART it is once that has been read, and its RTS/CTS options if there are any
+        private string PortText(int i)
+        {
+            string uartName = "";
+
+            if (_uartNames.ContainsKey(i))
+            {
+                uartName = _uartNames[i];
+            }
+
+            string ctsrtsParamName = "BRD_SER" + i.ToString() + "_RTSCTS";
+            if (MainV2.comPort.MAV.param.ContainsKey(ctsrtsParamName))
+            {
+                var ctsValue = MainV2.comPort.MAV.param[ctsrtsParamName].Value;
+                if (ctsValue == 1)
+                {
+                    uartName = uartName + " (RTS/CTS)";
+                }
+                if (ctsValue == 2)
+                {
+                    uartName = uartName + " (RTS/CTS Auto)";
+                }
+            }
+
+            return "SERIAL PORT " + i.ToString() + "\n" + uartName;
+        }
+
+        //Reads the UART names from the vehicle while the page is used, and puts them in its rows
+        private async Task ReadUartNames()
+        {
+            var mavftp = new MAVFtp(MainV2.comPort, MainV2.comPort.MAV.sysid, MainV2.comPort.MAV.compid);
+            var cancel = new CancellationTokenSource();
+            Disposed += (s, e) => cancel.Cancel();
+            try
+            {
+                using (var file = await Task.Run(() => mavftp.GetFile("@SYS/uarts.txt", cancel, false)))
+                {
+                    //none if the vehicle didn't answer: asked for again the next time the page opens
+                    _gotUARTNames = file != null;
+                    if (file == null || IsDisposed)
+                        return;
+
+                    //a line for each port, such as SERIAL1 USART2 TX*= ...
+                    foreach (var line in new StreamReader(file).ReadToEnd().Split('\n'))
+                    {
+                        var s = line.Split(' ');
+                        if (s.Length >= 2 && s[0].StartsWith("SERIAL") && int.TryParse(s[0].Substring(6), out var n) && n > 0)
+                            _uartNames[n] = s[1].Trim();
+                    }
+                }
+
+                for (int i = 1; i <= serialPorts; i++)
+                {
+                    if (tableLayoutPanel1.GetControlFromPosition(0, i) is Label label)
+                        label.Text = PortText(i);
+                }
+            }
+            catch (Exception ex)
+            {
+                //not every vehicle has them
+                log.Info("UART names: " + ex.Message);
+            }
         }
 
         //Apply baud rate and options rules based on protocol
