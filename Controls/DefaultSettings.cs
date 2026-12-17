@@ -8,7 +8,8 @@ using System.Windows.Forms;
 
 namespace MissionPlanner.Controls
 {
-    public partial class DefaultSettings : UserControl, IActivate
+    /// <summary>The parameters ArduPilot has for some ready-made frames, to load one's: a card on a <see cref="CardPage"/>.</summary>
+    public partial class DefaultSettings : UserControl, IActivate, ICardRow
     {
         private static readonly ILog log =
             LogManager.GetLogger(System.Reflection.MethodBase.GetCurrentMethod().DeclaringType);
@@ -17,9 +18,28 @@ namespace MissionPlanner.Controls
 
         public event EventHandler OnChange;
 
+        private readonly SettingsCard _card;
+
         public DefaultSettings()
         {
             InitializeComponent();
+
+            // its fields are cells of the card
+            _card = new SettingsCard(null, textBox1.Text) {Dock = DockStyle.Fill};
+            _card.Add("Frame", Cell.Of(CMB_paramfiles), Cell.Of(BUT_paramfileload));
+            Controls.Clear();
+            Controls.Add(_card);
+        }
+
+        public string Title
+        {
+            get { return _card.Title; }
+            set { _card.Title = value; }
+        }
+
+        public int HeightFor(int width)
+        {
+            return _card.HeightFor(width);
         }
 
         public void Activate()

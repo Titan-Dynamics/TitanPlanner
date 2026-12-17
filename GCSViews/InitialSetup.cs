@@ -187,7 +187,8 @@ namespace MissionPlanner.GCSViews
                 AddBackstageViewPage(typeof(ConfigTradHeli4), rm.GetString("backstageViewPagetradheli.Text"), isHeli && gotAllParams, mand);
                 AddBackstageViewPage(typeof(ConfigFrameType), rm.GetString("backstageViewPageframetype.Text"), isCopter && gotAllParams && !isCopter35plus, mand);
                 AddBackstageViewPage(typeof(ConfigFrameClassType), rm.GetString("backstageViewPageframetype.Text"),
-                    MainV2.comPort.MAV.param.ContainsKey("FRAME_CLASS") || isCopter && gotAllParams && isCopter35plus,
+                    MainV2.comPort.MAV.param.ContainsKey("FRAME_CLASS") || MainV2.comPort.MAV.param.ContainsKey("Q_FRAME_CLASS") ||
+                    isCopter && gotAllParams && isCopter35plus,
                     mand);
             }
 
