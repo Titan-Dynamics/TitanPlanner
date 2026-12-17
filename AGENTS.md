@@ -340,10 +340,12 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   window (`temp`) has its catalog in `temp.Layout.cs`: each designer button becomes its row's, keeping its handler, and one
   not in `Catalog()` is listed under Other.
 - **Windows round a map.** `Controls/WindowMap.LayOut` gives Survey, Simple Grid, Face Map, SIMULATION and Geotag Photos
-  their map edge to edge beside a pane of cards, with FLY's imagery (`FollowDataMap`), zoom and scale; the three surveys share
-  `Grid/SurveyCards`. A survey's trigger radio buttons stay in the designer's `groupBox3`, off the window, which keeps only
-  one on (Geotag's are in a panel of their own). Face Map is `plugins/FaceMap` in git but `Plugins/FaceMap` on disk: add a
-  file there by the lowercase path.
+  their map edge to edge beside a pane of cards, with FLY's imagery (`FollowDataMap`), zoom and scale; the three surveys
+  share `Grid/SurveyCards`. SIMULATION's pane is at the map's left, and what the simulators print takes the map's place
+  while one runs (`WindowMap.LayOutLeft`): every simulator starts through `SITL.Launch`, which reads its output in place
+  of a window of its own, and `KillSimulators` stops them as the app exits. A survey's trigger radio buttons stay in the
+  designer's `groupBox3`, off the window, which keeps only one on (Geotag's are in a panel of their own). Face Map is
+  `plugins/FaceMap` in git but `Plugins/FaceMap` on disk: add a file there by the lowercase path.
 - **Graphs and long lists.** `Controls/GraphLook` is every graph's look (`Style`, `Lines`); `ThemedGraph` is a
   ZedGraphControl in it, which the theme pass leaves alone, and `GraphBar` the tools over a window's graphs (FFT,
   Spectrogram). A second scale copies the first's font family, size and color, not its FontSpec, whose angle differs.

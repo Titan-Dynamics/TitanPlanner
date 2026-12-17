@@ -174,6 +174,13 @@ namespace MissionPlanner.Controls
                 Invalidate();
         }
 
+        // what is on it dims with it, as it, or what it is in, is turned off
+        protected override void OnEnabledChanged(EventArgs e)
+        {
+            base.OnEnabledChanged(e);
+            Invalidate();
+        }
+
         /// <summary>Draws the live values that have changed. For the page's timer.</summary>
         public void RefreshLive()
         {

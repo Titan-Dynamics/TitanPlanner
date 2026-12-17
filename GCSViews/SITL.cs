@@ -1013,48 +1013,15 @@ namespace MissionPlanner.GCSViews
             exestart.WindowStyle = ProcessWindowStyle.Minimized;
             Console.WriteLine("sitl: {0} {1} {2}", exestart.WorkingDirectory, exestart.FileName,
                 exestart.Arguments);
-            if (RuntimeInformation.OSArchitecture == Architecture.X64 ||
-                RuntimeInformation.OSArchitecture == Architecture.X86)
+            // what it prints shown under the map, in place of a window of its own
+            try
             {
-                exestart.UseShellExecute = true;
-
-                try
-                {
-                    simulator.Add(System.Diagnostics.Process.Start(exestart));
-                }
-                catch (Exception ex)
-                {
-                    CustomMessageBox.Show("Failed to start the simulator\n" + ex.ToString(), Strings.ERROR);
-                    return;
-                }
+                Launch(exestart);
             }
-            else
+            catch (Exception ex)
             {
-
-                exestart.UseShellExecute = false;
-                exestart.RedirectStandardOutput = true;
-                exestart.RedirectStandardError = true;
-
-                try
-                {
-                    var proc = System.Diagnostics.Process.Start(exestart);
-                    simulator.Add(proc);
-
-                    proc.ErrorDataReceived += (sender, args) => { Console.WriteLine("SITL ERR: " + args.Data); };
-
-                    proc.OutputDataReceived += (sender, args) => { Console.WriteLine("SITL: " + args.Data); };
-
-                    proc.Exited += (sender, args) => { Console.WriteLine("SITL EXIT!"); };
-
-                    proc.BeginOutputReadLine();
-                    proc.BeginErrorReadLine();
-
-                }
-                catch (Exception ex)
-                {
-                    CustomMessageBox.Show("Failed to start the simulator\n" + ex.ToString(), Strings.ERROR);
-                    return;
-                }
+                CustomMessageBox.Show("Failed to start the simulator\n" + ex.ToString(), Strings.ERROR);
+                return;
             }
 
             await Task.Delay(2000);
@@ -1171,10 +1138,8 @@ namespace MissionPlanner.GCSViews
 
         public async Task StartSwarmSeperate(Firmwares firmware)
         {
-            var max = 10;
-
-            if (InputBox.Show("Swarm", "How many vehicles?", ref max) != DialogResult.OK)
-                return;
+            // as many as the Swarm card has
+            var max = SwarmCount;
 
             // kill old session
             try
@@ -1226,7 +1191,7 @@ namespace MissionPlanner.GCSViews
                 else
                     extra += @" --defaults ""identity.parm"" ";
 
-                var home = new PointLatLngAlt(markeroverlay.Markers[0].Position).newpos((double)NUM_heading.Value, a * 4);
+                var home = new PointLatLngAlt(markeroverlay.Markers[0].Position).newpos((double)NUM_heading.Value, a * Spacing);
 
                 if (max == a)
                 {
@@ -1275,7 +1240,7 @@ SIM_DRIFT_TIME=0
                 log.InfoFormat("sitl: {0} {1} {2}", exestart.WorkingDirectory, exestart.FileName,
                                        exestart.Arguments);
 
-                simulator.Add(System.Diagnostics.Process.Start(exestart));
+                Launch(exestart, "[" + (a + 1) + "] ");
 
                 await Task.Delay(100);
             }
@@ -1343,10 +1308,8 @@ SIM_DRIFT_TIME=0
         /// </summary>
         public async void StartSwarmChain(Firmwares firmware = Firmwares.ArduCopter2)
         {
-            var max = 10;
-
-            if (InputBox.Show("Swarm", "How many vehicles?", ref max) != DialogResult.OK)
-                return;
+            // as many as the Swarm card has
+            var max = SwarmCount;
 
             // kill old session
             try
@@ -1391,7 +1354,7 @@ SIM_DRIFT_TIME=0
                 else
                     extra += @" --defaults ""identity.parm"" ";
 
-                var home = new PointLatLngAlt(markeroverlay.Markers[0].Position).newpos((double)NUM_heading.Value, a * 4);
+                var home = new PointLatLngAlt(markeroverlay.Markers[0].Position).newpos((double)NUM_heading.Value, a * Spacing);
 
                 if (max == a)
                 {
@@ -1447,7 +1410,7 @@ SIM_DRIFT_TIME=0
 
                 log.InfoFormat("sitl: {0} {1} {2}", exestart.WorkingDirectory, exestart.FileName, exestart.Arguments);
 
-                simulator.Add(System.Diagnostics.Process.Start(exestart));
+                Launch(exestart, "[" + (a + 1) + "] ");
             }
 
             await Task.Delay(2000);

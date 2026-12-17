@@ -57,7 +57,7 @@ namespace MissionPlanner.Controls
 
         private Color _firstBack, _firstInk;
 
-        public bool Enabled => (Control == null || Control.Enabled) && (EnabledWhen == null || EnabledWhen());
+        public bool Enabled => (Control == null || Control.Enabled) && (EnabledWhen == null || EnabledWhen()) && (Surface == null || Surface.Enabled);
 
         public bool Visible => (Control == null || Control.Visible) && (_param == null || MainV2.comPort.MAV.param.ContainsKey(_param)) &&
                                (VisibleWhen == null || VisibleWhen());
@@ -886,6 +886,9 @@ namespace MissionPlanner.Controls
         /// <summary>What it shows in place of text, at the end of a table's row; null for its text.</summary>
         public RowIcon? Icon { get; set; }
 
+        /// <summary>Its text's font; null for the one its tone has.</summary>
+        public Font Font { get; set; }
+
         protected internal override string Shows => _text() + (On?.Invoke() == true ? "1" : "");
 
         protected internal override int Wanted => Look.ButtonWidth(_text().Replace("&", ""));
@@ -900,7 +903,7 @@ namespace MissionPlanner.Controls
                 // one in colors of its own, as what writes to the vehicle is
                 own.DrawAt(g, at, look.Hover, look.Pressed, look.Back);
             else
-                Look.DrawButton(g, at, _text().Replace("&", ""), look.Back, on ? ButtonTone.Main : Tone, look.Hover, look.Pressed, Enabled);
+                Look.DrawButton(g, at, _text().Replace("&", ""), look.Back, on ? ButtonTone.Main : Tone, look.Hover, look.Pressed, Enabled, Font);
             if (!look.Focused)
                 return;
             using (var ring = new Pen(Look.AccentOn(look.Back)))

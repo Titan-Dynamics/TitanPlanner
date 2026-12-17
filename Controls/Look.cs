@@ -29,7 +29,10 @@ namespace MissionPlanner.Controls
         Danger,
 
         /// <summary>What stops something that moves: filled in red, to be found at once.</summary>
-        Stop
+        Stop,
+
+        /// <summary>What starts something that Stop then stops: filled in green.</summary>
+        Go
     }
 
     /// <summary>What a small button at the end of a table's row does, which is what it shows.</summary>
@@ -97,6 +100,9 @@ namespace MissionPlanner.Controls
         public static Color Warning => LogStyle.Warning;
 
         public static Color Error => LogStyle.Error;
+
+        /// <summary>The green of what starts something, as the red of Stop stops it.</summary>
+        public static readonly Color Go = Color.FromArgb(46, 160, 87);
 
         public static Color Blend(Color from, Color to, double amount)
         {
@@ -394,10 +400,10 @@ namespace MissionPlanner.Controls
             bool hover = false, bool pressed = false, bool enabled = true, Font font = null)
         {
             // as every MyButton is, in the theme's own colors for them
-            bool stop = tone == ButtonTone.Stop;
-            if (tone == ButtonTone.Main || stop || !enabled)
-                return Flat.DrawButton(g, r, text, font ?? (stop ? Title : Text), stop ? Error : Accent,
-                    stop ? Color.White : ThemeManager.ButtonTextColor, back, hover, pressed, enabled);
+            bool stop = tone == ButtonTone.Stop, go = tone == ButtonTone.Go;
+            if (tone == ButtonTone.Main || stop || go || !enabled)
+                return Flat.DrawButton(g, r, text, font ?? (stop || go ? Title : Text), stop ? Error : go ? Go : Accent,
+                    stop || go ? Color.White : ThemeManager.ButtonTextColor, back, hover, pressed, enabled);
 
             var color = tone == ButtonTone.Danger ? Error : Accent;
             var fill = pressed ? color : hover ? Blend(back, color, 0.22) : Blend(back, Ink, 0.09);

@@ -578,8 +578,6 @@ namespace MissionPlanner.Controls
         /// </summary>
         private class StartStopButton : Control
         {
-            private static readonly Color StartColor = Color.FromArgb(46, 160, 87);
-
             private readonly string _startText;
             private readonly string _stopText;
             private bool _running;
@@ -656,7 +654,7 @@ namespace MissionPlanner.Controls
                 var back = Parent?.BackColor ?? BackColor;
                 e.Graphics.Clear(back);
                 Flat.DrawButton(e.Graphics, ClientRectangle, _running ? _stopText : _startText, ButtonFont,
-                    _running ? Look.Error : StartColor, Color.White, back, _hover, _pressed, Enabled);
+                    _running ? Look.Error : Look.Go, Color.White, back, _hover, _pressed, Enabled);
             }
         }
 

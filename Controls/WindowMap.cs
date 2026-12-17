@@ -35,6 +35,28 @@ namespace MissionPlanner.Controls
             window.ResumeLayout(true);
         }
 
+        /// <summary>
+        /// The map at the right of a pane of cards, its room shared with another control (the SITL screen's terminal), hidden at
+        /// first: one or the other shows. Returns the map's column, to hide while the other shows.
+        /// </summary>
+        public static Control LayOutLeft(Control window, myGMAP map, Control pane, Control instead)
+        {
+            Dress(map);
+            window.SuspendLayout();
+            window.Controls.Clear();
+            var side = new Panel {Dock = DockStyle.Left, Width = PaneWidth};
+            pane.Dock = DockStyle.Fill;
+            side.Controls.Add(pane);
+            var column = new MapColumn(map, null) {Dock = DockStyle.Fill};
+            instead.Dock = DockStyle.Fill;
+            instead.Visible = false;
+            window.Controls.Add(column);
+            window.Controls.Add(instead);
+            window.Controls.Add(side);
+            window.ResumeLayout(true);
+            return column;
+        }
+
         /// <summary>Opens a window at a size, or at what the screen has room for, over the one it is opened from.</summary>
         public static void Fit(Form window, int width, int height)
         {
