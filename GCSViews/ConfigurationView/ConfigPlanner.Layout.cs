@@ -20,7 +20,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         {
             Controls.Clear();
 
-            var page = new CardPage(Strings.Planner, "TitanPlanner's own settings, kept on this computer.");
+            var page = new CardPage("TitanPlanner", "The app's own settings, kept on this computer.");
             page.Add(ProfileCard(), 20);
             // two side by side on all but a narrow page
             page.Add(new CardGrid(420, UnitsCard(), AppearanceCard(), ConnectionCard(), RatesCard(), MessagesCard(), GeneralCard(),
