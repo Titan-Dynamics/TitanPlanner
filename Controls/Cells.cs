@@ -4,6 +4,7 @@ using System.Drawing;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
 using MissionPlanner.Utilities;
 
@@ -818,7 +819,7 @@ namespace MissionPlanner.Controls
         }
     }
 
-    /// <summary>Text that is only shown: a reading, what something is.</summary>
+    /// <summary>Text that is only shown, or copied: a reading, what something is.</summary>
     public sealed class ValueCell : Cell
     {
         private readonly Func<string> _text;
@@ -841,22 +842,60 @@ namespace MissionPlanner.Controls
         /// <summary>In the middle of its column, as a row's number is.</summary>
         public bool Middle { get; set; }
 
+        /// <summary>Whether a press on it copies it, as an ID is; it says so under the pointer.</summary>
+        public bool Copies { get; set; }
+
+        private bool _copied;
+
+        private Font Font => Strong ? Look.Strong : Look.Text;
+
         protected internal override string Shows => _text();
 
-        protected internal override int Wanted => Math.Max(60, Look.WidthOf(_text(), Strong ? Look.Strong : Look.Text) + 4);
+        protected internal override int Wanted => Math.Max(60, Look.WidthOf(_text(), Font) + 4) + (Copies ? Look.WidthOf("Copied", Look.Small) + 8 : 0);
 
         protected internal override bool Fills => true;
 
-        protected internal override bool CanUse => false;
+        protected internal override bool CanUse => Copies && Enabled;
 
-        protected internal override Cursor CursorAt(Rectangle r, Point at) => Cursors.Default;
+        protected internal override Cursor CursorAt(Rectangle r, Point at) => Copies ? Cursors.Hand : Cursors.Default;
+
+        protected internal override void Activate(Rectangle r)
+        {
+            try
+            {
+                Clipboard.SetText(_text());
+                _copied = true;
+            }
+            catch (ExternalException)
+            {
+                // another program has the clipboard
+            }
+
+            Surface?.Redraw(this);
+        }
 
         protected internal override void Paint(Graphics g, Rectangle r, CellLook look)
         {
+            bool lit = Copies && (look.Hover || look.Focused);
             var ink = Ink?.Invoke() ?? InkOn(look.Back);
-            TextRenderer.DrawText(g, _text(), Strong ? Look.Strong : Look.Text, look.Boxed ? r : Rectangle.Inflate(r, -Look.CellPad, 0),
-                Dim ? Look.Blend(look.Back, ink, 0.66) : ink,
-                Look.OneLine | (Middle ? TextFormatFlags.HorizontalCenter : look.Boxed || Right ? TextFormatFlags.Right : TextFormatFlags.Left));
+            var room = look.Boxed ? r : Rectangle.Inflate(r, -Look.CellPad, 0);
+            var side = Middle ? TextFormatFlags.HorizontalCenter : look.Boxed || Right ? TextFormatFlags.Right : TextFormatFlags.Left;
+            TextRenderer.DrawText(g, _text(), Font, room, Dim && !lit ? Look.Blend(look.Back, ink, 0.66) : ink, Look.OneLine | side);
+            if (!lit)
+            {
+                _copied = false;
+                return;
+            }
+
+            // beside it, on its free side
+            int wide = Look.WidthOf(_text(), Font) + 8;
+            TextRenderer.DrawText(g, _copied ? "Copied" : "Copy", Look.Small,
+                new Rectangle(side == TextFormatFlags.Left ? room.X + wide : room.X, room.Y, Math.Max(0, room.Width - wide), room.Height),
+                Look.AccentOn(look.Back), Look.OneLine | side);
+            if (!look.Focused)
+                return;
+            using (var ring = new Pen(Look.Blend(look.Back, Look.Accent, 0.8)))
+                g.DrawRectangle(ring, r.X, r.Y, r.Width - 1, r.Height - 1);
         }
     }
 

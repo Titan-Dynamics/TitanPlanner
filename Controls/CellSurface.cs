@@ -483,6 +483,7 @@ namespace MissionPlanner.Controls
                 case Keys.F4:
                 case Keys.Space:
                 case Keys.Enter:
+                case Keys.C when e.Control && _at is ValueCell:
                     e.Handled = e.SuppressKeyPress = true;
                     if (_held)
                         break;
@@ -546,7 +547,7 @@ namespace MissionPlanner.Controls
         // a button that was clicked needs no ring; one the keyboard got to does
         private bool ShowsRing(Cell cell)
         {
-            return ShowFocusCues || !(cell is ButtonCell || cell is TickCell || cell is SliderCell);
+            return ShowFocusCues || !(cell is ButtonCell || cell is TickCell || cell is SliderCell || cell is ValueCell);
         }
 
         protected override void Dispose(bool disposing)
