@@ -507,6 +507,28 @@ namespace MissionPlanner.Controls
             });
         }
 
+        /// <summary>A key of the keyboard, for a shortcut.</summary>
+        public static void DrawKey(Graphics g, Rectangle r, string text, Color back)
+        {
+            Smoothly(g, () =>
+            {
+                using (var path = LogStyle.Rounded(new RectangleF(r.X + 0.5f, r.Y + 0.5f, r.Width - 1, r.Height - 1), 3))
+                using (var brush = new SolidBrush(Blend(back, Ink, 0.07)))
+                using (var pen = new Pen(Blend(back, Ink, 0.25)))
+                {
+                    g.FillPath(brush, path);
+                    g.DrawPath(pen, path);
+                }
+            });
+            TextRenderer.DrawText(g, text, Small, r, Blend(back, Ink, 0.9), OneLine | TextFormatFlags.HorizontalCenter);
+        }
+
+        /// <summary>How wide a key is for what is on it.</summary>
+        public static int KeyWidth(string text)
+        {
+            return Math.Max(20, WidthOf(text, Small) + 6);
+        }
+
         /// <summary>A card: rounded, in the controls' color, with a faint edge, unless given others.</summary>
         public static void DrawCard(Graphics g, Rectangle r, Color? fill = null, Color? edge = null)
         {

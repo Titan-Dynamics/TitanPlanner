@@ -12,7 +12,6 @@ using System.IO;
 using System.Linq;
 using System.Runtime.InteropServices;
 using System.Threading;
-using System.Threading.Tasks;
 using System.Windows.Forms;
 using WebCamService;
 
@@ -23,44 +22,11 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         private List<CultureInfo> _languages;
         private bool startup;
         static temp temp;
-        private GroupColumnsPanel layoutRoot;
-        private readonly CheckBox CHK_startFullscreen;
-        private readonly CheckBox CHK_paramsOthers;
-        private readonly CheckBox CHK_flightSummary;
 
         public ConfigPlanner()
         {
             startup = true;
-
-            CHK_startFullscreen = new CheckBox
-            {
-                Name = "CHK_startFullscreen",
-                AutoSize = true,
-                Text = "Always start full screen"
-            };
-            CHK_startFullscreen.CheckedChanged += CHK_startFullscreen_CheckedChanged;
-
-            // the parameters of a link's other aircraft, downloaded after the connect
-            CHK_paramsOthers = new CheckBox
-            {
-                Name = "CHK_paramsOthers",
-                AutoSize = true,
-                Text = "Download other aircraft's parameters in the background",
-                Checked = VehicleParamLoader.Enabled
-            };
-            CHK_paramsOthers.CheckedChanged += (sender, e) =>
-                Settings.Instance[VehicleParamLoader.EnabledSetting] = CHK_paramsOthers.Checked.ToString();
-
-            // the summary after a flight, the same setting as the summary's own Show me again
-            CHK_flightSummary = new CheckBox
-            {
-                Name = "CHK_flightSummary",
-                AutoSize = true,
-                Text = "Show a flight summary on disarm",
-                Checked = FlightTracking.ShowSummary
-            };
-            CHK_flightSummary.CheckedChanged += (sender, e) =>
-                FlightTracking.ShowSummary = CHK_flightSummary.Checked;
+            SuspendLayout();
 
             InitializeComponent();
             CMB_Layout.Items.Add(DisplayNames.Basic);
@@ -68,6 +34,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             CMB_Layout.Items.Add(DisplayNames.Custom);
 
             txt_log_dir.TextChanged += OnLogDirTextChanged;
+            // one that isn't there isn't taken
+            txt_log_dir.Leave += (s, e) => txt_log_dir.Text = Settings.Instance.LogDir;
 
             CMB_severity.Items.Add(SeverityLevel.Emergency);
             CMB_severity.Items.Add(SeverityLevel.Alert);
@@ -78,218 +46,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             CMB_severity.Items.Add(SeverityLevel.Info);
             CMB_severity.Items.Add(SeverityLevel.Debug);
 
-            BuildLayout();
-        }
-
-        private void BuildLayout()
-        {
-            SuspendLayout();
-
-            layoutRoot = new GroupColumnsPanel
-            {
-                Name = "layoutRoot",
-                Dock = DockStyle.Fill,
-                AutoScroll = true,
-                Padding = new Padding(10),
-                Margin = new Padding(0)
-            };
-
-            layoutRoot.Controls.Add(CreateConfigurationGroup());
-            layoutRoot.Controls.Add(CreateConnectivityGroup());
-            layoutRoot.Controls.Add(CreateLayoutAndAppearanceGroup());
-            layoutRoot.Controls.Add(CreateTelemetryGroup());
-            layoutRoot.Controls.Add(CreateUnitsGroup());
-            layoutRoot.Controls.Add(CreateSpeechAndAudioGroup());
-            layoutRoot.Controls.Add(CreateUpdatesGroup());
-            layoutRoot.Controls.Add(CreateKeyboardShortcutsGroup());
-
-            Controls.Clear();
-            Controls.Add(layoutRoot);
-
-            ResumeLayout(true);
-        }
-
-        private GroupBox CreateGroupBox(string title)
-        {
-            return new GroupBox
-            {
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                Padding = new Padding(10),
-                Text = title,
-                Margin = new Padding(5)
-            };
-        }
-
-        private TableLayoutPanel CreateTableLayout(int columns)
-        {
-            var table = new TableLayoutPanel
-            {
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                Dock = DockStyle.Fill,
-                ColumnCount = columns
-            };
-
-            if (columns > 0)
-            {
-                table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            }
-            if (columns > 1)
-            {
-                table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            }
-            if (columns > 2)
-            {
-                table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            }
-
-            return table;
-        }
-
-        private FlowLayoutPanel CreateWrapFlow(FlowDirection direction = FlowDirection.LeftToRight)
-        {
-            return new FlowLayoutPanel
-            {
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                FlowDirection = direction,
-                WrapContents = true,
-                Dock = DockStyle.Top
-            };
-        }
-
-        // check boxes in columns, filled across then down, so they line up rather than wrap ragged
-        private TableLayoutPanel CreateCheckGrid(int columns, params Control[] checks)
-        {
-            var grid = new TableLayoutPanel
-            {
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                ColumnCount = columns,
-                Margin = new Padding(0)
-            };
-            for (int i = 0; i < columns; i++)
-                grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            for (int i = 0; i < checks.Length; i++)
-            {
-                // as wide as their texts, which not all were laid out to be
-                checks[i].AutoSize = true;
-                checks[i].Margin = new Padding(3, 3, 16, 3);
-                grid.Controls.Add(checks[i], i % columns, i / columns);
-            }
-
-            return grid;
-        }
-
-        private Control CreateLayoutAndAppearanceGroup()
-        {
-            var group = CreateGroupBox($"{label5.Text} / {label4.Text}");
-            var table = CreateTableLayout(3);
-
-            table.Controls.Add(label5, 0, 0);
-            table.Controls.Add(CMB_Layout, 1, 0);
-            table.SetColumnSpan(CMB_Layout, 2);
-
-            table.Controls.Add(label4, 0, 1);
-            table.Controls.Add(CMB_theme, 1, 1);
-            table.Controls.Add(BUT_themecustom, 2, 1);
-
-            table.Controls.Add(label93, 0, 2);
-            table.Controls.Add(CMB_language, 1, 2);
-            table.SetColumnSpan(CMB_language, 2);
-
-            table.Controls.Add(label94, 0, 3);
-            table.Controls.Add(CMB_osdcolor, 1, 3);
-            table.SetColumnSpan(CMB_osdcolor, 2);
-
-            var options = CreateCheckGrid(1, CHK_beta, CHK_startFullscreen, CHK_Password, CHK_AutoParamCommit,
-                chk_slowMachine, CHK_flightSummary, chk_analytics);
-            options.Margin = new Padding(0, 6, 0, 0);
-            table.Controls.Add(options, 0, 4);
-            table.SetColumnSpan(options, 3);
-
-            // the maps' settings: the same windows their gears open
-            var mapsFlow = CreateWrapFlow();
-            var map2D = new MyButton {Text = "2D Map Settings", Width = 140, Height = 26};
-            map2D.Click += (s, e) =>
-            {
-                if (FlightData.instance != null)
-                    FlightData.instance.ShowMap2DSettings();
-                else
-                    Map2DSettingsDialog.Show(this);
-            };
-            var map3D = new MyButton {Text = "3D Map Settings", Width = 140, Height = 26};
-            map3D.Click += (s, e) =>
-            {
-                if (FlightData.instance != null)
-                    FlightData.instance.ShowMap3DSettings();
-                else
-                    Map3DSettingsDialog.Show(this, Map3DSettings.Load());
-            };
-            mapsFlow.Controls.Add(map2D);
-            mapsFlow.Controls.Add(map3D);
-            table.Controls.Add(mapsFlow, 0, 5);
-            table.SetColumnSpan(mapsFlow, 3);
-
-            group.Controls.Add(table);
-            return group;
-        }
-
-        private const int ConfigRowHeight = 26;
-
-        /// <summary>
-        /// Configuration, first on the page, on one row: the profile in use, its box taking the room the buttons leave,
-        /// then Save, which asks for the name to keep the settings under (BUT_saveconfig_Click), and Reset in red.
-        /// </summary>
-        private Control CreateConfigurationGroup()
-        {
-            var group = CreateGroupBox("Configuration");
-            var table = new TableLayoutPanel
-            {
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                Dock = DockStyle.Fill,
-                ColumnCount = 4,
-                RowCount = 1
-            };
-            table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-
-            // as tall as the buttons
-            ComboLook.SetHeight(CMB_configprofile, ConfigRowHeight);
-            CMB_configprofile.MinimumSize = new Size(120, 0);
-            CMB_configprofile.Margin = new Padding(3);
-            CMB_configprofile.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-
-            label_configprofile.AutoSize = true;
-            label_configprofile.Anchor = AnchorStyles.Left;
-            label_configprofile.Margin = new Padding(3, 3, 12, 3);
-
-            BUT_saveconfig.Size = new Size(70, ConfigRowHeight);
-            BUT_saveconfig.Margin = new Padding(8, 3, 3, 3);
-            BUT_saveconfig.Anchor = AnchorStyles.None;
-
-            // every setting back to its default, in red as the parameter list's Write Params: it can't be undone
-            var reset = new MyButton
-            {
-                Text = "Reset",
-                Size = new Size(70, ConfigRowHeight),
-                Margin = new Padding(3),
-                Anchor = AnchorStyles.None
-            };
-            TuningLayout.StyleWrite(reset);
-            reset.Click += (s, e) => ResetAllSettings();
-
-            table.Controls.Add(label_configprofile, 0, 0);
-            table.Controls.Add(CMB_configprofile, 1, 0);
-            table.Controls.Add(BUT_saveconfig, 2, 0);
-            table.Controls.Add(reset, 3, 0);
-
-            group.Controls.Add(table);
-            return group;
+            BuildPage();
+            ResumeLayout(false);
         }
 
         /// <summary>
@@ -308,140 +66,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             Program.RestartResettingSettings();
         }
 
-        /// <summary>
-        /// The keyboard shortcuts, by where they work, read from their [KeyboardShortcut] declarations: a shortcut
-        /// added or changed in the code shows here as it is.
-        /// </summary>
-        private Control CreateKeyboardShortcutsGroup()
-        {
-            var group = CreateGroupBox("Keyboard Shortcuts");
-            group.Tag = GroupColumnsPanel.FullWidth;
-            var table = CreateTableLayout(2);
-
-            string scope = null;
-            int row = 0;
-            table.SuspendLayout();
-            foreach (var shortcut in KeyboardShortcuts.All)
-            {
-                if (shortcut.Scope != scope)
-                {
-                    scope = shortcut.Scope;
-                    var header = new Label
-                    {
-                        AutoSize = true,
-                        Text = scope,
-                        Margin = new Padding(3, row == 0 ? 3 : 12, 3, 3)
-                    };
-                    header.Font = new Font(header.Font, FontStyle.Bold);
-                    table.Controls.Add(header, 0, row);
-                    table.SetColumnSpan(header, 2);
-                    row++;
-                }
-
-                table.Controls.Add(new Label
-                {
-                    AutoSize = true,
-                    Text = shortcut.KeysText,
-                    Margin = new Padding(15, 3, 20, 3)
-                }, 0, row);
-                table.Controls.Add(new Label { AutoSize = true, Text = shortcut.Description }, 1, row);
-                row++;
-            }
-
-            table.ResumeLayout(false);
-            group.Controls.Add(table);
-            return group;
-        }
-
-        private Control CreateSpeechAndAudioGroup()
-        {
-            var group = CreateGroupBox(label95.Text);
-            var table = CreateTableLayout(2);
-
-            table.Controls.Add(CHK_enablespeech, 0, 0);
-            table.SetColumnSpan(CHK_enablespeech, 2);
-
-            // what is spoken, in two even columns under Enable speech
-            var speech = CreateCheckGrid(2, CHK_speechArmedOnly, CHK_speechwaypoint, CHK_speechmode, CHK_speechbattery,
-                CHK_speechaltwarning, CHK_speechlowspeed, CHK_speecharmdisarm, CHK_speechadsb, CHK_speechcustom);
-            speech.Margin = new Padding(16, 0, 0, 6);
-            table.Controls.Add(speech, 0, 1);
-            table.SetColumnSpan(speech, 2);
-
-            // the autopilot's messages spoken, by severity
-            var severityLabel = new Label
-            {
-                AutoSize = true, Text = "Lowest severity", Anchor = AnchorStyles.Left, Margin = new Padding(3, 7, 10, 3)
-            };
-            table.Controls.Add(severityLabel, 0, 2);
-            CMB_severity.Anchor = AnchorStyles.Left;
-            table.Controls.Add(CMB_severity, 1, 2);
-            label8.Margin = new Padding(3, 2, 3, 8);
-            table.Controls.Add(label8, 0, 3);
-            table.SetColumnSpan(label8, 2);
-
-            table.Controls.Add(BUT_Vario, 0, 4);
-            table.SetColumnSpan(BUT_Vario, 2);
-
-            group.Controls.Add(table);
-            return group;
-        }
-
-        private Control CreateUpdatesGroup()
-        {
-            var group = CreateGroupBox("Updates");
-            var table = CreateTableLayout(1);
-
-            // the running build and how many releases behind it is, filled in once GitHub answers
-            var lblBuild = new Label
-            {
-                Text = "Comparing this build with the releases...",
-                AutoSize = true,
-                Margin = new Padding(3, 3, 3, 6)
-            };
-            table.Controls.Add(lblBuild, 0, 0);
-            Task.Run(() => Utilities.Update.DescribeRunningBuild()).ContinueWith(t =>
-            {
-                if (!lblBuild.IsDisposed)
-                    lblBuild.Text = t.Status == TaskStatus.RanToCompletion
-                        ? t.Result
-                        : "Couldn't compare this build with the releases.";
-            }, TaskScheduler.FromCurrentSynchronizationContext());
-
-            var btnCheckUpdate = new MyButton
-            {
-                Text = "Check for Updates",
-                AutoSize = true
-            };
-            btnCheckUpdate.Click += BtnCheckUpdate_Click;
-            table.Controls.Add(btnCheckUpdate, 0, 1);
-
-            var btnBetaUpdate = new MyButton
-            {
-                Text = "Update to Dev",
-                AutoSize = true
-            };
-            btnBetaUpdate.Click += BtnBetaUpdate_Click;
-            table.Controls.Add(btnBetaUpdate, 0, 2);
-
-            var lnkReleases = new LinkLabel
-            {
-                Text = "Manual downloads (GitHub releases)",
-                AutoSize = true,
-                Margin = new Padding(3, 6, 3, 3)
-            };
-            lnkReleases.LinkClicked += LnkReleases_LinkClicked;
-            table.Controls.Add(lnkReleases, 0, 3);
-
-            // wrap the text to the group's width, as the speech options do
-            group.SizeChanged += (s, e) => lblBuild.MaximumSize = new Size(
-                Math.Max(1, group.DisplayRectangle.Width - table.Padding.Horizontal - lblBuild.Margin.Horizontal), 0);
-
-            group.Controls.Add(table);
-            return group;
-        }
-
-        private void LnkReleases_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
+        private void OpenReleases()
         {
             try
             {
@@ -456,7 +81,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             }
         }
 
-        private void BtnCheckUpdate_Click(object sender, EventArgs e)
+        private void CheckForUpdates()
         {
             try
             {
@@ -472,7 +97,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             }
         }
 
-        private void BtnBetaUpdate_Click(object sender, EventArgs e)
+        private void UpdateToDev()
         {
             try
             {
@@ -489,53 +114,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             {
                 CustomMessageBox.Show(ex.ToString(), Strings.ERROR);
             }
-        }
-
-        private Control CreateTelemetryGroup()
-        {
-            var group = CreateGroupBox(label101.Text);
-            var table = CreateTableLayout(2);
-
-            table.Controls.Add(label102, 0, 0);
-            table.Controls.Add(CMB_rateattitude, 1, 0);
-
-            table.Controls.Add(label103, 0, 1);
-            table.Controls.Add(CMB_rateposition, 1, 1);
-
-            table.Controls.Add(label104, 0, 2);
-            table.Controls.Add(CMB_ratestatus, 1, 2);
-
-            table.Controls.Add(label107, 0, 3);
-            table.Controls.Add(CMB_raterc, 1, 3);
-
-            table.Controls.Add(label33, 0, 4);
-            table.Controls.Add(CMB_ratesensors, 1, 4);
-
-            // presets, in Hz for attitude, position, mode/status, RC and sensors
-            var presets = new FlowLayoutPanel
-            {
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                FlowDirection = FlowDirection.LeftToRight,
-                WrapContents = false,
-                Margin = new Padding(0, 6, 0, 0)
-            };
-            presets.Controls.Add(RatePresetButton("Fast", 4, 4, 4, 4, 4));
-            // CurrentState's defaults
-            presets.Controls.Add(RatePresetButton("Medium", 4, 2, 2, 2, 2));
-            presets.Controls.Add(RatePresetButton("Slow", 2, 1, 1, 0, 1));
-            table.Controls.Add(presets, 0, 5);
-            table.SetColumnSpan(presets, 2);
-
-            group.Controls.Add(table);
-            return group;
-        }
-
-        private MyButton RatePresetButton(string text, int attitude, int position, int status, int rc, int sensors)
-        {
-            var button = new MyButton {Text = text, AutoSize = true};
-            button.Click += (s, e) => SetRates(attitude, position, status, rc, sensors);
-            return button;
         }
 
         // sets the rate boxes, then applies each as choosing it in its box does: saved, and requested of the vehicle
@@ -569,61 +147,25 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             }
         }
 
-        private Control CreateUnitsGroup()
-        {
-            var group = CreateGroupBox("Units");
-            var table = CreateTableLayout(2);
-
-            table.Controls.Add(label97, 0, 0);
-            table.Controls.Add(CMB_distunits, 1, 0);
-
-            table.Controls.Add(label98, 0, 1);
-            table.Controls.Add(CMB_speedunits, 1, 1);
-
-            table.Controls.Add(label6, 0, 2);
-            table.Controls.Add(CMB_altunits, 1, 2);
-
-            table.Controls.Add(label99, 0, 3);
-            table.SetColumnSpan(label99, 2);
-
-            group.Controls.Add(table);
-            return group;
-        }
-
-        private Control CreateConnectivityGroup()
-        {
-            var group = CreateGroupBox("Connection && Data");
-            var table = CreateTableLayout(3);
-
-            table.Controls.Add(label7, 0, 0);
-            table.Controls.Add(num_gcsid, 1, 0);
-            table.SetColumnSpan(num_gcsid, 2);
-
-            var checks = CreateCheckGrid(1, CHK_loadwponconnect, CHK_resetapmonconnect, CHK_autoconnectusb,
-                chk_norcreceiver, CHK_params_bg, CHK_paramsOthers, CHK_mavdebug);
-            checks.Margin = new Padding(0, 4, 0, 4);
-            table.Controls.Add(checks, 0, 1);
-            table.SetColumnSpan(checks, 3);
-
-            txt_log_dir.Width = 260;
-            txt_log_dir.MaximumSize = new Size(500, txt_log_dir.Height);
-            // stretch with the column rather than run into the Browse button when the group is narrower
-            txt_log_dir.Anchor = AnchorStyles.Left | AnchorStyles.Right;
-            table.Controls.Add(label3, 0, 2);
-            table.Controls.Add(txt_log_dir, 1, 2);
-            table.Controls.Add(BUT_logdirbrowse, 2, 2);
-
-            table.Controls.Add(BUT_Joystick, 0, 3);
-            table.SetColumnSpan(BUT_Joystick, 3);
-
-            group.Controls.Add(table);
-            return group;
-        }
-
         // Called every time that this control is made current in the backstage view
         public void Activate()
         {
             startup = true; // flag to ignore changes while we programatically populate controls
+            try
+            {
+                LoadSettings();
+            }
+            finally
+            {
+                startup = false;
+            }
+
+            // the settings without a control are read as they are drawn
+            Invalidate(true);
+        }
+
+        private void LoadSettings()
+        {
             if (MainV2.DisplayConfiguration.displayName == DisplayNames.Advanced)
             {
                 CMB_Layout.SelectedIndex = 1;
@@ -647,16 +189,12 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 CMB_Layout.Visible = false;
             }
 
-            CMB_osdcolor.DataSource = Enum.GetNames(typeof(KnownColor));
-
             // set distance/speed unit states
             CMB_distunits.DataSource = Enum.GetNames(typeof(distances));
             CMB_speedunits.DataSource = Enum.GetNames(typeof(speeds));
             CMB_altunits.DataSource = Enum.GetNames(typeof(altitudes));
 
-            CMB_theme.DataSource = ThemeManager.ThemeNames;
-
-            CMB_theme.Text = ThemeManager.thmColor.strThemeName;
+            ShowThemes();
 
             num_gcsid.Maximum = uint.MaxValue;
             num_gcsid.Value = MAVLinkInterface.gcssysid;
@@ -703,19 +241,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 }
             }
 
-            // setup up camera button states
-            if (MainV2.cam != null)
-            {
-                BUT_videostart.Enabled = false;
-            }
-            else
-            {
-                BUT_videostart.Enabled = true;
-            }
-
-            // Sync HUD overlay checkbox with saved setting
-            CHK_hudshow.Checked = Settings.Instance.GetBoolean("CHK_hudshow", FlightData.myhud.hudon);
-
             // setup speech states
             SetCheckboxFromConfig("speechenable", CHK_enablespeech);
             SetCheckboxFromConfig("speechwaypointenabled", CHK_speechwaypoint);
@@ -733,14 +258,13 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             SetCheckboxFromConfig("Params_BG", CHK_params_bg);
             SetCheckboxFromConfig("SlowMachine", chk_slowMachine);
             SetCheckboxFromConfig("speech_armed_only", CHK_speechArmedOnly);
-            // what is spoken shown as speech is on or off, ADS-B alerts too (the designer showed it alone, unticked)
-            ShowSpeechOptions(CHK_enablespeech.Checked);
 
             // get wps on connect
             SetCheckboxFromConfig("loadwpsonconnect", CHK_loadwponconnect);
 
             // setup other config state
             SetCheckboxFromConfig("CHK_resetapmonconnect", CHK_resetapmonconnect);
+            CHK_mavdebug.Checked = MainV2.comPort.debugmavlink;
 
             CMB_rateattitude.Text = MainV2.comPort.MAV.cs.rateattitude.ToString();
             CMB_rateposition.Text = MainV2.comPort.MAV.cs.rateposition.ToString();
@@ -750,26 +274,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             SetCheckboxFromConfig("analyticsoptout", chk_analytics);
 
-            SetCheckboxFromConfig("CHK_GDIPlus", CHK_GDIPlus);
-
             CHK_AutoParamCommit.Visible = MainV2.DisplayConfiguration.displayParamCommitButton;
-
-            CHK_startFullscreen.Checked = Settings.Instance.GetBoolean("always_fullscreen", true);
-
-            //set hud color state
-            var hudcolor = Settings.Instance["hudcolor"];
-            if (hudcolor != null)
-            {
-                var index = CMB_osdcolor.Items.IndexOf(hudcolor ?? "White");
-                try
-                {
-                    CMB_osdcolor.SelectedIndex = index;
-                }
-                catch
-                {
-                }
-            }
-
 
             if (Settings.Instance["distunits"] != null)
                 CMB_distunits.Text = Settings.Instance["distunits"].ToString();
@@ -778,67 +283,22 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             if (Settings.Instance["altunits"] != null)
                 CMB_altunits.Text = Settings.Instance["altunits"].ToString();
 
-            try
-            {
-                if (Settings.Instance["video_device"] != null)
-                {
-                    CMB_videosources_Click(this, null);
-                    var device = Settings.Instance.GetInt32("video_device");
-                    if(CMB_videosources.Items.Count > device)
-                        CMB_videosources.SelectedIndex = device;
-
-                    if (Settings.Instance["video_options"] != "" && CMB_videosources.Text != "")
-                    {
-                        CMB_videoresolutions.SelectedIndex = Settings.Instance.GetInt32("video_options");
-                    }
-                }
-            }
-            catch
-            {
-            }
-
-
             txt_log_dir.Text = Settings.Instance.LogDir;
 
-            // the map's settings (the Map & Display group these controls were in) are the 2D map's settings window's
-            // now (Map2DSettingsDialog): their controls here aren't shown, or loaded, so they write nothing
+            // the map's settings are in the 2D map's settings window (Map2DSettingsDialog), the video's on the Video tab
+            // (FlightPlannerVideoOptions), and the HUD's color in the theme: their controls here aren't shown, or loaded,
+            // so they write nothing
 
             CHK_autoconnectusb.Checked = Settings.Instance.GetBoolean("auto_connect_usb", true);
 
-            EnsureVideoSourcesLoaded();
-
             LoadConfigProfiles();
-
-            startup = false;
         }
 
-        private void EnsureVideoSourcesLoaded()
+        private void ShowThemes()
         {
-            if (MainV2.MONO)
-                return;
-
-            try
-            {
-                if (CMB_videosources.Items.Count == 0)
-                {
-                    CMB_videosources_Click(this, null);
-                }
-
-                if (Settings.Instance["video_device"] != null)
-                {
-                    var device = Settings.Instance.GetInt32("video_device");
-                    if (CMB_videosources.Items.Count > device)
-                        CMB_videosources.SelectedIndex = device;
-                }
-
-                if (Settings.Instance["video_options"] != null && CMB_videosources.Text != "" && CMB_videoresolutions.Items.Count > 0)
-                {
-                    CMB_videoresolutions.SelectedIndex = Math.Min(Settings.Instance.GetInt32("video_options"), CMB_videoresolutions.Items.Count - 1);
-                }
-            }
-            catch
-            {
-            }
+            // another list each time, as the box doesn't see what is added to the one it has
+            CMB_theme.DataSource = ThemeManager.ThemeNames.ToList();
+            CMB_theme.Text = ThemeManager.thmColor.strThemeName;
         }
 
         private void BUT_videostart_Click(object sender, EventArgs e)
@@ -969,19 +429,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             Settings.Instance["speechenable"] = CHK_enablespeech.Checked.ToString();
             if (MainV2.speechEngine != null)
                 MainV2.speechEngine.SpeakAsyncCancelAll();
-
-            ShowSpeechOptions(CHK_enablespeech.Checked);
-        }
-
-        // what is spoken, shown only while speech is on
-        private void ShowSpeechOptions(bool shown)
-        {
-            foreach (var check in new Control[]
-                     {
-                         CHK_speechArmedOnly, CHK_speechwaypoint, CHK_speechaltwarning, CHK_speechbattery,
-                         CHK_speechcustom, CHK_speechmode, CHK_speecharmdisarm, CHK_speechlowspeed, CHK_speechadsb
-                     })
-                check.Visible = shown;
         }
 
         private void CMB_severity_SelectedIndexChanged(object sender, EventArgs e)
@@ -995,7 +442,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 return;
             MainV2.instance.changelanguage((CultureInfo)CMB_language.SelectedItem);
 
-            MessageBox.Show("Please Restart the Planner");
+            CustomMessageBox.Show("TitanPlanner closes now. Start it again for the new language.", "Language");
 
             MainV2.instance.Close();
             //Application.Exit();
@@ -1335,10 +782,14 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             FlightData.instance.gMapControl1.Bearing = 0;
         }
 
-        private static void SetCheckboxFromConfig(string configKey, CheckBox chk)
+        // the boxes as the designer has them: what a setting is until it is first changed
+        private readonly Dictionary<CheckBox, bool> _unset = new Dictionary<CheckBox, bool>();
+
+        private void SetCheckboxFromConfig(string configKey, CheckBox chk)
         {
-            if (Settings.Instance[configKey] != null)
-                chk.Checked = Settings.Instance.GetBoolean(configKey);
+            if (!_unset.TryGetValue(chk, out var unset))
+                _unset[chk] = unset = chk.Checked;
+            chk.Checked = Settings.Instance.GetBoolean(configKey, unset);
         }
 
         private void CHK_disttohomeflightdata_CheckedChanged(object sender, EventArgs e)
@@ -1348,7 +799,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         private void BUT_logdirbrowse_Click(object sender, EventArgs e)
         {
-            var ofd = new FolderBrowserDialog();
+            var ofd = new FolderBrowserDialog {SelectedPath = txt_log_dir.Text};
             if (ofd.ShowDialog() == DialogResult.OK)
             {
                 txt_log_dir.Text = ofd.SelectedPath;
@@ -1377,6 +828,11 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         private void BUT_themecustom_Click(object sender, EventArgs e)
         {
             ThemeManager.StartThemeEditor();
+
+            // one that was made there is in use
+            startup = true;
+            ShowThemes();
+            startup = false;
         }
 
         private void CHK_speecharmdisarm_CheckedChanged(object sender, EventArgs e)
@@ -1436,7 +892,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             // turned on by the user (not loaded from settings): offer the development build now
             if (!startup && CHK_beta.Checked)
-                BtnCheckUpdate_Click(sender, e);
+                CheckForUpdates();
         }
 
         private void CHK_Password_CheckedChanged(object sender, EventArgs e)
@@ -1597,6 +1053,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         private void CMB_Layout_SelectedIndexChanged(object sender, EventArgs e)
         {
+            // only as one is chosen, which puts all that the layout has back to its own
+            if (startup)
+                return;
             if ((DisplayNames)CMB_Layout.SelectedItem == DisplayNames.Advanced)
             {
                 MainV2.DisplayConfiguration = MainV2.DisplayConfiguration.Advanced();
@@ -1779,13 +1238,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             MainV2.instance?.SetAutoConnectUSB(CHK_autoconnectusb.Checked);
         }
 
-        private void CHK_startFullscreen_CheckedChanged(object sender, EventArgs e)
-        {
-            if (startup)
-                return;
-            Settings.Instance["always_fullscreen"] = CHK_startFullscreen.Checked.ToString();
-        }
-
         private void BUT_customicon_Click(object sender, EventArgs e)
         {
             var customIconPath = Settings.Instance["custom_aircraft_icon"];
@@ -1891,16 +1343,12 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                         ThemeManager.ApplyThemeTo(MainV2.instance);
                     }
 
-                    // Reload ConfigPlanner to reflect new settings
-                    startup = true;
-                    Visible = false;
-                    SuspendLayout();
-                    BuildLayout();
-                    ResumeLayout(true);
-                    // Apply theme to the newly created controls
-                    ThemeManager.ApplyThemeTo(this);
-                    Visible = true;
-                    startup = false;
+                    // the rest that isn't read each time it is needed, then show what it has
+                    MainV2.instance.ChangeUnits();
+                    MainV2.instance.SetAutoConnectUSB(Settings.Instance.GetBoolean("auto_connect_usb", true));
+                    if (uint.TryParse(Settings.Instance["gcsid"], out var id))
+                        MAVLinkInterface.gcssysid = id;
+                    Activate();
                 }
             }
         }

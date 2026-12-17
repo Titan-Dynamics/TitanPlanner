@@ -64,7 +64,8 @@ namespace MissionPlanner.Controls
         /// <summary>Puts everything in its place again: something came, went or changed size.</summary>
         public void LayOut()
         {
-            if (_laying)
+            // not while it is being filled, before it is on a page
+            if (_laying || Parent == null)
                 return;
 
             _laying = true;
@@ -72,10 +73,12 @@ namespace MissionPlanner.Controls
             {
                 foreach (var cell in AllCells)
                     cell.Surface = this;
-                _places = PlacesFor(Width).ToList();
+                int was = _high;
+                PutInPlace();
                 _shape = Shape();
-                // it can be another height now
-                CardPage.LayOutAround(this);
+                // what it is on makes room where it needs another height now
+                if (_high != was || _high > Height)
+                    CardPage.LayOutAround(this);
             }
             finally
             {
@@ -87,10 +90,19 @@ namespace MissionPlanner.Controls
             Invalidate();
         }
 
+        // the height it needs
+        private int _high;
+
+        private void PutInPlace()
+        {
+            _places = PlacesFor(Width).ToList();
+            _high = (this as ICardRow)?.HeightFor(Width) ?? 0;
+        }
+
         protected override void OnSizeChanged(EventArgs e)
         {
             base.OnSizeChanged(e);
-            _places = PlacesFor(Width).ToList();
+            PutInPlace();
             if (_editing != null)
                 PlaceEdit();
         }

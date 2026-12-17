@@ -589,13 +589,15 @@ namespace MissionPlanner.Controls
         {
             // its items come of its data source only where it has this, which a page gives it
             combo.BindingContext = new BindingContext();
-            var cell = new ChoiceCell(
+            ChoiceCell cell = null;
+            string Written(object item) => cell.TextOf?.Invoke(item) ?? combo.GetItemText(item);
+            cell = new ChoiceCell(
                 () =>
                 {
                     // what fills it as it opens
                     Raise(combo, "OnDropDown", EventArgs.Empty);
                     Raise(combo, "OnClick", EventArgs.Empty);
-                    return Enumerable.Range(0, combo.Items.Count).Select(i => new DropItem(combo.GetItemText(combo.Items[i]), i)).ToList();
+                    return Enumerable.Range(0, combo.Items.Count).Select(i => new DropItem(Written(combo.Items[i]), i)).ToList();
                 },
                 () => combo.SelectedIndex,
                 a =>
@@ -604,7 +606,7 @@ namespace MissionPlanner.Controls
                         return;
                     combo.SelectedIndex = (int) a;
                     Raise(combo, "OnSelectionChangeCommitted", EventArgs.Empty);
-                }) {_text = () => combo.SelectedIndex >= 0 ? combo.GetItemText(combo.SelectedItem) : Unlisted(combo), _combo = combo};
+                }) {_text = () => combo.SelectedIndex >= 0 ? Written(combo.SelectedItem) : Unlisted(combo), _combo = combo};
             combo.SelectedIndexChanged += cell.Changed;
             combo.DataSourceChanged += cell.Changed;
             return cell;
@@ -618,6 +620,9 @@ namespace MissionPlanner.Controls
             var param = combo is MavlinkComboBox own && own.ParamName != null ? MainV2.comPort.MAV.param[own.ParamName] : null;
             return combo.Text.Length > 0 || param == null ? combo.Text : param.Value.ToString(CultureInfo.CurrentCulture);
         }
+
+        /// <summary>What to show a combo box's item as, where that isn't its text: a unit by its symbol, a file by its name.</summary>
+        public Func<object, string> TextOf { get; set; }
 
         /// <summary>In the strong font, for a table's main column.</summary>
         public bool Strong { get; set; }
@@ -817,6 +822,9 @@ namespace MissionPlanner.Controls
         /// <summary>Dim text while it is empty.</summary>
         public string Placeholder { get; set; }
 
+        /// <summary>Whether it is a file or folder, cut short in its middle rather than at its end, which says which one it is.</summary>
+        public bool IsPath { get; set; }
+
         private bool ReadOnly => _box != null && _box.ReadOnly;
 
         private bool Hidden => _box is TextBox box && (box.UseSystemPasswordChar || box.PasswordChar != 0);
@@ -849,7 +857,8 @@ namespace MissionPlanner.Controls
             var text = _get() ?? "";
             bool empty = text.Length == 0;
             TextRenderer.DrawText(g, empty ? Placeholder ?? "" : Hidden ? new string('●', text.Length) : text, Look.Text,
-                Rectangle.Inflate(r, -Look.CellPad, 0), empty ? Look.Blend(back, Look.Ink, 0.45) : InkOn(back), Look.OneLine);
+                Rectangle.Inflate(r, -Look.CellPad, 0), empty ? Look.Blend(back, Look.Ink, 0.45) : InkOn(back),
+                IsPath ? Look.OneLine & ~TextFormatFlags.EndEllipsis | TextFormatFlags.PathEllipsis : Look.OneLine);
         }
     }
 
@@ -964,6 +973,68 @@ namespace MissionPlanner.Controls
             TextRenderer.DrawText(g, _text(), Look.Large, new Rectangle(r.X, r.Y, r.Width, Look.Large.Height), InkOn(look.Back), Look.OneLine);
             TextRenderer.DrawText(g, _name, Look.Small, new Rectangle(r.X, r.Y + Look.Large.Height, r.Width, Look.Small.Height + 2),
                 Look.Dim(look.Back), Look.OneLine);
+        }
+    }
+
+    /// <summary>A keyboard shortcut, each key of it drawn as one.</summary>
+    public sealed class KeysCell : Cell
+    {
+        private const int High = 20, Gap = 3, WordGap = 7;
+
+        private readonly string _between;
+        private readonly string[][] _keys;
+
+        /// <param name="between">The word between one shortcut and the next that does the same, such as "or".</param>
+        /// <param name="keys">For each shortcut, the keys pressed at once.</param>
+        public KeysCell(string between, params string[][] keys)
+        {
+            _between = between;
+            _keys = keys;
+        }
+
+        // the keys and the words between them, from the left
+        private IEnumerable<(string Text, int Left, int Width, bool Key)> Parts()
+        {
+            int left = 0;
+            for (int i = 0; i < _keys.Length; i++)
+            {
+                if (i > 0)
+                {
+                    int word = Look.WidthOf(_between, Look.Small);
+                    yield return (_between, left + WordGap - Gap, word, false);
+                    left += word + WordGap * 2 - Gap;
+                }
+
+                foreach (var key in _keys[i])
+                {
+                    int wide = Look.KeyWidth(key);
+                    yield return (key, left, wide, true);
+                    left += wide + Gap;
+                }
+            }
+        }
+
+        protected internal override string Shows => string.Join(" ", _keys.Select(a => string.Join("-", a)));
+
+        protected internal override int Wanted => Parts().Max(a => a.Left + a.Width);
+
+        protected internal override bool Fills => true;
+
+        protected internal override bool CanUse => false;
+
+        protected internal override Cursor CursorAt(Rectangle r, Point at) => Cursors.Default;
+
+        protected internal override void Paint(Graphics g, Rectangle r, CellLook look)
+        {
+            int x = r.X + (look.Boxed ? 0 : Look.CellPad), y = r.Y + (r.Height - High) / 2;
+            foreach (var part in Parts())
+            {
+                var at = new Rectangle(x + part.Left, y, part.Width, High);
+                if (part.Key)
+                    Look.DrawKey(g, at, part.Text, look.Back);
+                else
+                    TextRenderer.DrawText(g, part.Text, Look.Small, at, Look.Dim(look.Back), Look.OneLine | TextFormatFlags.HorizontalCenter);
+            }
         }
     }
 
