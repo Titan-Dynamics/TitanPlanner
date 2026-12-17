@@ -275,12 +275,20 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
 - **Clicks that close a menu.** Windows Forms passes the press that closes a menu on to what is under it. `myGMAP` drops it
   (`ExtLibs/Controls/MenuDismissal`), for any ToolStripDropDown open, before the screen's mouse handlers or the
   `OverlayPanel` hear of it.
-- **One look.** What the app draws itself it draws with `Controls/Look` (fonts, measures, colors, and the parts: a field, its
-  arrow, a tick, a button, a bar, a card): use those, and add a part there rather than draw another of your own. There is one
-  drop-down list, `Controls/DropList` (sections, ticks, small buttons at a row's right, search in long ones): open it for
-  anything chosen from a list. `ComboLook` gives it to every combo box the theme pass comes to, drawn as a field, by
-  subclassing its window; the combo box's items, events and `DroppedDown` are as they were, so its code merges as it is.
-  One made later needs theming or `ComboLook.Apply`.
+- **One look.** What the app draws itself it draws with `Controls/Look` (fonts, measures, colors, and the parts: a
+  field, its arrow, a tick, a button, a slider, a bar, a card): use those, and add a part there rather than draw
+  another of your own. There is one drop-down list, `Controls/DropList` (sections, ticks, small buttons at a row's
+  right, search in long ones): open it for anything chosen from a list. `MyButton` and the progress bars are in
+  ExtLibs, which can't see `Look`: they draw with `ExtLibs/Controls/Flat`, which `Look` uses too.
+- **Looks from the theme pass.** `ThemeManager.ThemeParts` has Windows' own controls drawn in the look, each kind by
+  its class, once however often the theme is applied, and leaves them the controls they were (items, events, names,
+  size), so upstream's code merges as it is: `ComboLook` (a field that opens the `DropList`), `TableLook` (every plain
+  grid), `TreeLook`, `ListLook`, `TabLook` (the app's `FlatTabs` in a TabControl) and `ControlLook` (group boxes as
+  cards, tick boxes, text and number boxes, bars, sliders, lists). Don't style or paint one of these yourself: say
+  more of it through what the class returns (`TableLook.Of(grid).Column(c)`: `Dim`, `Icon`, `Draw`;
+  `TreeLook.Apply(tree)`: `TextOf`, `DrawAfter`). A control with a Paint handler or an OnPaint of its own, or the Tag
+  "custom", is left alone. One made later needs theming, or its class's `Apply`. `TableLook`'s paint must not touch
+  `Rows[i]`, which unshares the rows of virtual grids.
 - **Settings pages.** A page is a `CardPage` of `ActionCard`s, `SettingsCard`s (a row for each setting, its name and its
   cells) and `SettingsTable`s (PLAN's table, for a few dozen rows). A `Controls/Cells.cs` `Cell` has no window: the
   `CellSurface` draws it, gives it the mouse and keys, and makes a text box only for the one being typed in, so a page of
@@ -290,6 +298,12 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   its data source until then. Data bindings don't run on one (it has no window): show a live value with a function
   (`Cell.Value`, `Cell.Bar`) and call `RefreshLive` from the page's timer. `Cell.Param` is a cell for a parameter by its name.
   The layout goes in the page's `.Layout.cs` (`ConfigESCCalibration` is a short one), the designer's file staying as it is.
+  Fill a card or page before giving it a parent: they lay out only once they have one. A row for a parameter behind an enable
+  stays hidden until the vehicle has it: ask for the names with `ParamWriteByName.ReadBatch`, then call `ReadParams`
+  (`ConfigADSB`). `CardGrid` has the ways cards go side by side (`Packed` for ones whose rows come and go, `Tiled`, `Shares`),
+  `CardStack` one under another, `CellBar` a bar at a page's foot, `PictureTile` a thing to pick by its picture. Where a
+  page's designer file is gone, take upstream's logic for it, not its layout; its English .resx keeps the texts under
+  upstream's names, so the translations still apply.
 - **Right-click menus.** `ThemeManager.ApplyThemeTo` gives every `ContextMenuStrip` on what it themes, or given to it, the
   `DropList`'s look (`Controls/ThemedMenuRenderer`), which also fits the room for ticks and pictures to what is in it: a menu made
   later, or shown from code, needs theming or `ThemedMenuRenderer.Apply`. The DATA map's is put in order by
@@ -355,6 +369,44 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   `MissionPlannerTests/Utilities/FixedWingMotorsTests.cs`). ArduPlane's MAV_CMD_DO_MOTOR_TEST is the quadplane's only, so a
   spin borrows the output: SERVOn_FUNCTION to 0, DO_SET_SERVO for the test, then the function back. The borrowed outputs
   are kept in the settings (`FixedWingMotorTest_Borrowed`) until set back, and the page sets back any left over on open.
+- **Motor Setup.** `ConfigMotorTest` (its look in `ConfigMotorTest.Layout.cs`) and `ConfigFixedWingMotorTest` are a
+  `CardPage` over a `CellBar` with the Stop. The autopilot doesn't report how a DO_MOTOR_TEST goes, so what shows as
+  spinning is `Utilities/MotorTestRun`, which repeats what ArduPilot does with the commands it accepted; commands go
+  through `Tell`, one after another, and a Stop drops the spins still waiting. The frame is drawn by
+  `Controls/MotorFrameCard` from `Utilities/MotorFrame`, which reads ArduPilot's SVG diagram by the names of its
+  groups; both are tested in `MissionPlannerTests/Utilities/MotorFrameTests.cs`. Motor output functions aren't one
+  range: 1 to 8 are 33 to 40, 9 to 12 are 82 to 85 (`ConfigMotorTest.MotorOf`).
+- **Compass pages.** `ConfigHWCompass2` and `ConfigHWCompass` (no COMPASS_PRIO1_ID) share `CompassCalibration`, which
+  shows only what the vehicle says (MAG_CAL_PROGRESS, MAG_CAL_REPORT): upstream's changes to the calibration in either
+  page go there. What the vehicle keeps of a compass (orientation, offsets) goes by its place when it last started
+  (`COMPASS_DEV_ID`s), not by `COMPASS_PRIO`, so `ReadIfMoved` asks for the places again before an orientation is
+  written. ArduPilot refuses to calibrate after a `COMPASS_PRIO` change until it is rebooted, and doesn't arm once a
+  calibration has been started until then.
+- **Accel and Radio Calibration.** Both show their steps with `ActionCard` (`SetStep`, `Say`). The vehicle asks for
+  each accelerometer position every second and goes on repeating how the last calibration ended, so an end counts only
+  once a position has been asked for. `ConfigRadioInput` runs its calibration from the page's timer (`Step`), in place
+  of upstream's `DoEvents` loop and dialogs; `RCStickControl` shows where the vehicle takes a stick to be: pitch has
+  more at the bottom, and a reversed channel is the other way round.
+- **Battery Monitor.** `ConfigBatteryMonitoring` is a page of `BatteryCard`s, one class for any battery by its
+  parameters' prefix. Upstream has the same logic twice (`ConfigBatteryMonitoring`, and `ConfigBatteryMonitoring2`,
+  unused here): take its changes to `BatteryCard`, whose `Modules` and `Autopilots` tables are in the order of the
+  names in `ConfigBatteryMonitoring.resx`. A monitor's own settings are only on the vehicle while it is the one the
+  autopilot started with, so the page reads the parameters again after the reboot it offers.
+- **Serial Ports, Flight Modes, Failsafe, Frame Type.** `ConfigSerial.cs` keeps upstream's logic and
+  `ConfigSerial.Layout.cs` builds the rows; every change goes through `setParam`, which brings the reboot card. In
+  `ConfigFlightModes`, what shows or hides many at once belongs between `HoldLayout` and `ShowPresent`. Frame Type's
+  tiles are the frames named in `MotorFrameImages`, drawn by `Controls/FrameDiagram` from the shipped
+  `MotorFrames/*.svg`: a frame ArduPilot adds needs its file and name there. `Utilities/DeviceIdText` puts device IDs
+  in words for HW ID (tested in `MissionPlannerTests/Utilities/DeviceIdTextTests.cs`).
+- **Planner settings.** `ConfigPlanner.Layout.cs` builds the page's cards around the designer's controls. A control
+  upstream adds shows only once it has a row there, and is loaded in `LoadSettings` (upstream's `Activate` body, run
+  with `startup` set so handlers act only for the user). The map's, video's and HUD color controls in the designer
+  aren't shown or loaded.
+- **Actions tab.** `Controls/FlightDataActions` has the controls FlightData puts its handlers on (`BUT_ARM`,
+  `CMB_action`...) off the page, shown as cells on tight cards: a new action is a property there, a cell in its
+  constructor and a handler wired in FlightData's. Its servo and relay rows are upstream's `ServoOptions` and
+  `RelayOptions`, made as the tab is first opened; they number themselves in the order made. A servo's lit button is
+  what the vehicle reports; a relay's and an aux function's is what was last sent from here.
 - **Joystick.** `JoystickBase.mainloop` reads the joystick at `JoystickBase.RateHz` (25 to 100 Hz, the Send Rate on the
   joystick page) and signals each reading; `MainV2.joysticksend` waits on `WaitForReading` and sends it straight away
   (RC_CHANNELS_OVERRIDE, or MANUAL_CONTROL). `JoystickBase.FineTimer` holds Windows' timer at 1 ms while the joystick or
@@ -376,7 +428,7 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   picked is opened once the mark is on it (`OpenPicked`), as nothing moves while one opens, and with the page area's
   drawing held (`SuspendUpdate`), which makes its windows several times cheaper; nothing in it can take the focus until
   that is over, so `BeginInvoke` a `Focus()` in `Activate`. What makes a page slow to open is its windows (about 1 ms
-  each, a drop-down list 5 ms and more) and its drop-down lists' items: `ThemeManager.ThemeDropDowns` has the lists it
+  each, a drop-down list 5 ms and more) and its drop-down lists' items: `ThemeManager.ThemeParts` has the lists it
   themes fill fast, and one made later needs `IntegralHeight` off too, before its handle (as `MavlinkComboBox` has it).
   Nothing that waits for the vehicle belongs in `Activate`.
 - **Servo Output.** A `SettingsTable` whose cells change a `ServoRow` each (pure, tested in
@@ -384,7 +436,7 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   back from the vehicle's parameters, but for those being written.
 - **Setup pages of cards.** `ConfigFirmwareManifest` (its layout in `ConfigFirmwareManifest.Layout.cs`), `ConfigFirmwareDisabled`
   (the same page while connected) and `ConfigSecureAP` (Security) are a `Controls/CardPage`: a title, what the page is for,
-  and rows it gives a width and asks the height of (`ICardRow`: `ActionCard`, `FirmwareTile`, `StatusCard`, `CardWarning`, `CardGrid`),
+  and rows it gives a width and asks the height of (`ICardRow`: `ActionCard`, `PictureTile`, `StatusCard`, `CardWarning`, `CardGrid`),
   built in code and drawing themselves. Upstream's designer files of the first and the last are gone: take its logic, not
   its layout. Its older page (`ConfigFirmware`) isn't in `InitialSetup`'s list.
 - **Multiple aircraft.** `Utilities/VehicleParamLoader` downloads the parameters of a link's other autopilots over
@@ -399,6 +451,11 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   the designer put them, in `GroupColumnsPanel` columns. Add a parameter in the designer (a label and its input on one
   line in a group) and it is laid out with the rest; controls outside the groups go in `TuningLayout.Extra` groups or
   under Other. `ShowPresent` at the end of `Activate` hides the parameters the vehicle doesn't have.
+- **Parameters page.** `ConfigRawParams.Layout.cs` is the fork's layout over upstream's logic: the designer's buttons
+  are moved into a `ToolBarRow` (`tableLayoutPanel1` stays hidden), the Options column is drawn from the
+  `Utilities/ParamChoices` in each cell's Tag (tested in `ParamChoicesTests`), and the current row's control goes in
+  with `ShowOptions` and sets its value through `SetFromOptions`. It loads the documentation of the rows in view first
+  and then the rest in batches, which the search needs.
 - **Parameter files.** `ConfigRawParams` Load sorts the file against the table with `Utilities/ParamFileLoad` and
   reports the calibration, out-of-range and missing ones once, a `ParamReportSection` table each (the file's value and
   the vehicle's, with the section's choice) in `Controls/ParamReportDialog`, not through the cell's per-value prompts;
@@ -413,6 +470,10 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   backend chosen at startup, such as `BATT2_`'s after `BATT2_MONITOR`). So Write Params writes the table's changes,
   enables first, then sends the missing ones by name (`Utilities/ParamWriteByName`) in passes, enables first, while a
   pass writes something, and lists what is left as needing a reboot. Both have tests in `MissionPlannerTests/Utilities/`.
+- **File pages and Onboard OSD.** `Controls/FileBrowser` is the layout `MavFTPUI` and `DroneCANFileUI` share.
+  `Controls/Osd` builds the Onboard OSD page on the models, `LayoutControl` and `Visualizer` of
+  `ExtLibs/OSDConfigurator`; that project's `OSDUserControl`, `ScreenControl`, item and option controls aren't used
+  here, so upstream's changes to them belong in `Controls/Osd`.
 - **Startup.** `Program.Main` starts multicore JIT (`ProfileOptimization`, the profile in local app data) and builds the
   theme's `XmlSerializer` on another core; GDAL's setup runs on another core from when logging is up until the map
   providers are added. A form that starts maximized is put on screen before its `OnLoad` runs, so `MainV2` cloaks its

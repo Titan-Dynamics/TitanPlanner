@@ -10,13 +10,15 @@ What this fork adds on top of upstream [ArduPilot/MissionPlanner](https://github
 A new bundled theme (`titandynamics.mpsystheme`) is set as the default for new installs. Theming also covers controls upstream leaves unthemed — `ListBox`, `PropertyGrid`, `MessagesList`, status tab, menu-bar icons, the Splash form, and toast notifications. The main menu's buttons (FLY, PLAN, SETUP, CONFIG, SITL and the rest) light up under the pointer in the theme's accent at half strength, not Windows' blue.
 
 ## One Set of Controls
-Every drop-down list in the app is the same one, whatever opens it: the mode picker, the lists on the settings pages, PLAN's table and its tool bar, the connect corner, the Logs tab's Tools. A long one is searched by typing, the item in use is marked, and the right-click menus match it.
+Every part of the screen is of one kind wherever it is, on every page, window and plugin, in the theme's colors: fields, tick boxes, buttons, sliders, bars, tables like PLAN's, trees like the MAVLink Inspector's, lists, flat tabs, and group boxes as filled cards. Settings are in cards, a row for each, with a line on what one does where its name doesn't say it.
+
+There is one drop-down list, whatever opens it: the mode picker, the lists on the settings pages, PLAN's table and its tool bar, the connect corner, the Logs tab's Tools. A long one is searched by typing, the item in use is marked, and the right-click menus match it.
 
 ## Dark Windows Title Bars and Scroll Bars
 Native Windows title bars now follow the application theme rather than always being light, and scroll bars (pages, lists, grids, text boxes, dropdown lists) take Windows' dark style wherever they sit on a dark background, switching with the theme. The main window's title bar meets the menu bar without the light line Windows drew between them at display scaling over 100%.
 
 ## New Application Icon, Splash, and Tab Icons
-A new app icon (Titan Dynamics branding), redesigned splash screen, and a fresh icon set for the main top-level tabs in both dark and light variants. The Connect and Disconnect plugs are redrawn in a cleaner, flat style. The port, baud and vehicle boxes beside them are flat in the theme: a thin border, in the accent while focused, a chevron for the drop-down button, a dark field even while disabled, and list rows picked out in the accent; the baud box shows only for a link with a baud rate (not UDP, TCP, the web socket or AUTO), and Link Stats is "Stats", leaving the vehicle box the rest of its row.
+A new app icon (Titan Dynamics branding), redesigned splash screen, and a fresh icon set for the main top-level tabs in both dark and light variants. The Connect and Disconnect plugs are redrawn in a cleaner, flat style. Beside them the baud box shows only for a link with a baud rate (not UDP, TCP, the web socket or AUTO), and Link Stats is "Stats", leaving the vehicle box the rest of its row.
 
 ## Plane & Copter Default Icons
 Tornado and Proton aircraft are the default rendered icons for plane and copter vehicle classes. Users can also drop in a custom aircraft icon image to override per-vehicle defaults entirely.
@@ -139,6 +141,9 @@ Parameter documentation and ranges (~6000 entries) load asynchronously, eliminat
 ## Download Window
 The window over a parameter download shows the vehicle's firmware, board and frame, how far it has got, how many parameters are in of how many, whether the list is coming as a MAVFTP file or streamed, the link quality and the time taken. A failed download stays on screen with what went wrong. The connect's window matches it, in the theme. Both stay above the main window, so neither can be lost behind it while the main window waits on it.
 
+## The Table
+One bar is over the groups and the table, and each row says what its value stands for (the option it is, or the bits set in a bitmask) over all it can be. The current row's options open in the app's drop-down list, a bitmask's bits are ticked in that list, and a number is stepped or typed beside its range. Changed values are marked in green, ones the vehicle didn't take in red, and favorites are stars. The search looks in every parameter's description and options, and a refresh keeps the parameter you were on.
+
 ## Search & Autocomplete
 Themed search bar with suggest-only autocomplete; search resets when navigating away. No warning dialog or obsolete presets on the param page.
 
@@ -151,28 +156,49 @@ Themed search bar with suggest-only autocomplete; search resets when navigating 
 - Tree collapsed by default in tab embeddings to save space, with a drawn arrow on its show/hide button
 - Param lists that are showing, including the one docked under the DATA map, reload once the full list has arrived after connecting
 - **Reset** (to defaults) sits apart at the toolbar's right edge as a plain button
-- User params can be set on the Flight Modes page
 
 ---
 
 # Setup & Configuration Pages
 
-## Betaflight-Style Motor Setup
-**Motor Setup** (upstream's "Motor Test") is a Betaflight-style page in the Mandatory Hardware section, shown only for copter/quadplane vehicles, with live frame and class type images. The frame diagrams ship with the app, so they show on air-gapped setups, and are refreshed from ardupilot.org when online.
+## Motor Setup
+**Motor Setup** (upstream's "Motor Test") lists each motor of a multirotor or quadplane in a table: where it is on the frame, which way it turns, its output (the list shows what each output is already set to) and a **Spin** button. A drawing of the frame beside it lights the motors that spin and turns them the right way. **Spin All** and **One by One** test them all at the throttle and time set at the top, and **Identify** spins one and asks which motor turned, in the table or on the drawing, then sets the outputs to match. A big **Stop** (or Esc) is always in reach at the foot of the page, beside what is spinning or why the autopilot refused a test.
 
-A fixed-wing plane gets its own Motor Setup: one row per output set to Throttle, Throttle Left or Throttle Right, each with its output to choose and a Spin button. With two or more motors, Test All, Test Sequence and a **?** button spin a motor and ask which one turned, then set the outputs to match; for a twin it sets the left and right motors. ArduPlane has no motor test for a plane's motors, so a spin sets the output to no function, drives it, and sets it back. Choosing an output that already has another function asks before swapping the two.
+A fixed-wing plane has the same for its motors, which are the outputs set to Throttle, Throttle Left or Throttle Right; with two, Identify asks whether the left or the right one turned. ArduPlane has no motor test for a plane's motors, so a spin sets the output to no function, drives it, and sets it back.
 
 ## Servo Output Tab
 The outputs are a table in the look of the PLAN screen's, which opens at once. Trim is a slider to click or drag, over the range from min to max, and Equidistant centers that range on trim and keeps both ends as far from it, with the distance in a box of its own. Min, trim and max accept 500–2500 µs and step by 10, typed, with the arrows beside them or with the keys (Tab goes through the settings). Edits are written in the background as you make them, so the page never waits on the vehicle. Each non-motor output has Min, Trim, Max and Sweep buttons: Min, Trim and Max hold the output there for 3 seconds (following the box as you edit it), and Sweep moves it once through max and min and back to trim; the same button stops it. The output's function is set to none for the test and set back after (or the next time the page opens, if the link drops mid-test).
 
-## Radio & Calibration
-Visual-stick-controls Radio Calibration UI with upstream's reversing logic; polished accel calibration.
+## Calibration
+- **Accel Calibration** shows which of the six positions to put the vehicle in, with its picture and what to press, and says how it ended; Level and the simple calibration run while the page stays usable
+- **Compass** lists the vehicle's compasses in the order it uses them, each with whether it is used, calibrated, external or missing, its orientation, and buttons to move it up or down. The calibration is a card of steps with a bar for each compass, why a try failed, and the result. Reboot is offered when the vehicle needs it: after a new order, and after a calibration, as it doesn't arm until then. The page for older firmware has the same calibration
+- **Radio Calibration** goes step by step on a card that says what to do next and which channels haven't gone from end to end yet, beside the two sticks, whose dots go the way the sticks do; every channel is in a table with what it does, its live bar with the marks of its range, its values and Reverse. It can be canceled, and doesn't start or save while the vehicle is armed
+- **ESC Calibration** says how to calibrate and what each motor setting is, for quadplanes too
 
 ## Other Setup Pages
-GUI cleanups across Accelerometer Calibration, Compass, Failsafe, Flight Modes, Initial Setup Serial; Battery Monitor pages merged into one unified screen; voltage/current calibration enabled regardless of selected sensor. Flight Modes shows its modes and RC Options in side-by-side boxes and writes each change as it is made, with no Save button. The Planner settings page packs its boxes into equal-width columns across the whole window, with a Keyboard Shortcuts box across the bottom listing every shortcut by where it works; its telemetry rates box has **Fast** (4 Hz each), **Medium** (the defaults) and **Slow** (attitude 2 Hz, the rest 1 Hz, RC off) presets. Its options are in plain sentence case and line up in columns: the speech callouts in two under Enable speech, with the severity spoken beside them; the background parameter downloads (this aircraft's and the others') under Connection & Data. A **Web Tools** section under Optional Hardware gathers the hardware websites: **AM32** (the AM32 configurator), **TitanLRS** (the TitanLRS web flasher), **Backpack** (the radio backpack's web page at 10.0.0.1, or, while it doesn't answer, that the page needs MAVLink telemetry through an ExpressLRS or TitanLRS radio, with a Retry) and **EdgeTX Buddy** (EdgeTX Buddy's radio flasher).
+- **Battery Monitor**, under Mandatory Hardware, has a card for each battery, two in use side by side: its voltage, current and what remains in large type, its monitor with only the settings that one uses, its capacity, and calibration that says what to measure and takes the measured value (a DroneCAN monitor's current too, where the firmware can scale it, [#27](https://github.com/Titan-Dynamics/TitanPlanner/issues/27)). Batteries 3 to 9 are turned on there too, a new monitor offers the reboot it needs and then shows its settings, and the low battery alert's levels and words are fields on the page
+- **Serial Ports** is a table of the ports, each with its speed, protocol, RTS/CTS and options set in its row and the flight controller's own name for it beside its number, filled in as the vehicle sends it. Ports not in use are faint. Under it are what a protocol changed with it, how many MAVLink ports there can be, and, once something was changed, the reboot it needs
+- **Flight Modes** shows the mode switch's six positions in a table, with the one the switch is in lit up and the switch's channel and live value over them. Beside it are the RC options: each channel's function, with its value and whether that is low, middle or high, in a list that can have any parameter
+- **Failsafe** says what the vehicle does in plain sentences, in a card each for the battery (low, then critical), the radio and the ground station: when it acts, after how long, and what it does then, with every action the firmware has. The radio and servo values are in a table with the channels and outputs named and the throttle's failsafe marked
+- **Frame Type** has a tile for each class of multirotor and for each type the class can have, drawn from above with the motors' numbers and which way they turn, with Betaflight's, DJI's and the clockwise order among them. It is there for quadplanes too, and says when no frame is set or the type doesn't fit the class
+- **Initial Tune Parameters** asks for the props and the battery in cards, with units and what each option sets
+- **HW ID** lists the vehicle's sensors by name, with the part, bus and address of each; a press on an ID copies it
+- **ADSB** has the receiver, the aircraft around, avoidance and the aircraft's own identity in cards; turning ADS-B or avoidance on brings up its settings at once, and a uAvionix transponder's flight ID and registration can be set
+- Each change on these pages is written as it is made, and the page stays usable meanwhile
+
+A **Web Tools** section under Optional Hardware gathers the hardware websites: **AM32** (the AM32 configurator), **TitanLRS** (the TitanLRS web flasher), **Backpack** (the radio backpack's web page at 10.0.0.1, or, while it doesn't answer, that the page needs MAVLink telemetry through an ExpressLRS or TitanLRS radio, with a Retry) and **EdgeTX Buddy** (EdgeTX Buddy's radio flasher).
+
+## Planner Settings
+Config, Planner is cards: the settings profile with **Save** and **Reset** at the top, then units, appearance, connection and telemetry rates, with a hint where a name doesn't say what a setting does. The speech options show under **Enable speech** while it is on, the rate preset in use (**Fast**, **Medium** or **Slow**) is lit, and the keyboard shortcuts are a table at the end with each key drawn as one. Choosing another profile puts its theme, units, ground station ID and USB auto-connect in use straight away.
+
+## Onboard OSD
+The settings are a table with plain names and what each does, and each screen is shown beside a list of its items, turned on with a tick and dragged into place. Screens 5 and 6 name the parameters they change in flight.
+
+## MAVFtp
+The open folder is a path, and its files a table that sorts by name, type, size or date, with buttons for Download, Upload, New Folder, Rename, Delete and Mount as Drive, keys for the same (F2, Del, F5, Enter, Backspace), and a line on what is happening and how far it is.
 
 ## Setup and Config Navigation
-The pages are in a new list at the left of both screens, in the app's look: sections (Mandatory Hardware, Optional Hardware, Web Tools, Advanced) open and fold with a click, and stay as they were left. A mark slides to the page opened, the list scrolls smoothly where it is long, and the arrow keys and Enter go through it. What was on Advanced itself is **Tools** in it. Pages open faster, those with many settings or long drop-down lists most of all, and each is shown once it is laid out. Serial Ports opens at once, with the ports' UART names filled in as the vehicle sends them.
+The pages are in a new list at the left of both screens, in the app's look: sections (Mandatory Hardware, Optional Hardware, Web Tools, Advanced) open and fold with a click, and stay as they were left. A mark slides to the page opened, the list scrolls smoothly where it is long, and the arrow keys and Enter go through it. What was on Advanced itself is **Tools** in it. Pages open at once, each shown as it is laid out.
 
 ## Install Firmware
 A tile for each firmware with the version there is, one for every copter frame, and **Official**, **Beta** or **Dev** picked over them, with a warning on the page while it is Dev. Under them are a board as it is plugged in and how the installation is going, then the other ways, each with what it does: every firmware there is, a file, and the bootloader's restart and update. While a vehicle is connected the page has the bootloader's update only. The older page (Install Firmware Legacy) is hidden.
@@ -184,7 +210,7 @@ Under Advanced, for secure boot, where a flight controller runs only firmware si
 The Joystick configuration window (`Ctrl+J` from anywhere) opens quickly and lays out the joystick's inputs, the RC channels and the button assignments in side-by-side boxes, under a top row with the joystick, its buttons and the Elevons, Manual Control and Send Rate options. The inputs box shows every axis, slider and hat the joystick has, by the joystick's own names and the axis to choose for each, with live values, and every button lit while it is pressed, enabled or not. Each Detect button reads "Detecting..." while it listens, with no prompts: a channel takes the axis that moved most in 3 seconds, a button row the next button pressed. The send rate (25 to 100 Hz, 50 by default) sets how often the joystick is read and sent to the vehicle, each reading going out as soon as it is taken, and how often the window shows it. A joystick icon on the main toolbar, beside the GPS, shows while a joystick is plugged in: white, orange while it is enabled; clicked or right-clicked, it offers **Enable** (or **Disable**) and **Settings**, which opens the window. The map has no Disable Joystick button: the toolbar's icon disables it. Only one window opens at a time; opening it again brings it to the front. A joystick plugged in or unplugged while it is open shows at once, and the one being edited is opened again when it is plugged back in. Each joystick has a configuration for each vehicle type (Plane, Copter, Rover and other vehicles), chosen beside **Loaded Config for**: the connected vehicle's type while one is connected, and any type, saved or new, while none is. The window shows the configuration the joystick uses, which Enable and Disable keep, and asks to save changes before it closes or moves to another configuration. Mission Planner's joystick configurations, one per vehicle type, are read for any joystick without its own and are left unchanged, and Import applies them to the joystick chosen.
 
 ## Configuration Profile Management
-Save and load named configuration profiles for the Mission Planner application itself, in the Configuration box at the top of Config > Planner: the profile in use, **Save**, which asks for the new profile's name (and before replacing one), and a red **Reset**, which asks first, then closes TitanPlanner and starts it again with the settings in use (the current profile's) back to their defaults, as at a first launch; the old ones are kept beside them as a `.bak` file.
+Save and load named configuration profiles for the Mission Planner application itself, at the top of Config > Planner: the profile in use, **Save**, which asks for the new profile's name (and before replacing one), and a red **Reset**, which asks first, then closes TitanPlanner and starts it again with the settings in use (the current profile's) back to their defaults, as at a first launch; the old ones are kept beside them as a `.bak` file.
 
 ---
 
@@ -393,7 +419,11 @@ Behaviour that differs from upstream because the fork fixed it:
 - SITL starts with home at the ground height of the chosen point, so terrain readings match ([#28](https://github.com/Titan-Dynamics/TitanPlanner/issues/28))
 - The SIMULATION screen keeps its boxes apart at any window size: Options holds its width beside Advanced instead of shrinking to nothing or running into it
 - The Messages tab keeps updating on long flights, keeps your place when scrolled up, and has a right-click **Clear Messages** ([#23](https://github.com/Titan-Dynamics/TitanPlanner/issues/23))
-- Battery monitor calibration handles DroneCAN and other digital monitors: voltage Calc explains they are calibrated on the device, and current Calc scales `BATTx_CURR_MULT` ([#27](https://github.com/Titan-Dynamics/TitanPlanner/issues/27))
+- Battery 2's pins, readings and calibration work, and its amps per volt is written where current firmware has it
+- Opening a Setup page writes nothing to the vehicle
+- Motor Setup puts motors 9 to 12 on their own output functions (82 to 85) and finds motors on outputs 17 to 32
+- The Actions tab's speed starts at the vehicle's cruise speed, and a command the vehicle refuses says so
+- ADSB shows every setting of the receiver and of avoidance, and its flight ID and registration are sent
 - Telemetry shows the latest reading: battery 1 and 2 voltages (as batteries 3 to 9), vertical speed, the HUD's target altitude and airspeed, and the SiK radio SNR, on the Dashboard, the HUD, the gauges and the Battery Monitor page; upstream blends each reading with the ones before
 - The app's own logs are kept to 100 MB of each kind, where they grew without end, and the zips of downloaded elevation data and GStreamer go once they are unpacked
 - Connecting reads the rally points and the fence in the background, so a slow link doesn't freeze the window
@@ -457,7 +487,7 @@ Settings, logs, map tiles, offline maps, elevation data and caches live in `Prog
 - "Don't show again" option on the param-missing dialog, info dialogs, the failsafe-mode-change warning, and the ground-station-log dialog
 - Param write toast notifications
 - The mouse wheel scrolls the page past a dropdown or a parameter's spin box instead of changing it; an open dropdown's list still scrolls
-- Actions tab laid out as a flow layout with the payload controls alongside, an **Aux Functions** box (four rows that each run a chosen aux function Low / Mid / High) and **Servos** and **Relays** boxes side by side below them, in place of upstream's Aux Function and Servo/Relay tabs
+- **Actions** tab as cards: flight (Arm or Disarm, Auto, Loiter, RTL and any other mode), the mission, speed and altitude, and the rest, over tables of the servos, relays and aux functions in place of upstream's Servo/Relay and Aux Function tabs, in as many columns as fit. The mode the vehicle is in and where each servo, relay and aux function is are lit; relays, the gimbal, the loiter radius and Abort Landing show for vehicles that have them; a right-click renames a servo, a relay or its Low, Mid and High
 - Revamped Telemetry Log tab
 - Logs tab combining Dataflash + Telemetry views
 - The loading window (scanning and opening logs, graphing) looks like the parameter and update downloads', with how far it has got and the time left where that is known. Its X or Escape closes it for good, and stops a Log Index scan with the logs read so far listed
