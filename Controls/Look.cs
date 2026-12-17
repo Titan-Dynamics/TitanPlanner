@@ -1,6 +1,9 @@
 using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
+using System.Drawing.Imaging;
+using System.Runtime.CompilerServices;
 using System.Windows.Forms;
 using MissionPlanner.Controls.Logs;
 using MissionPlanner.Utilities;
@@ -632,11 +635,79 @@ namespace MissionPlanner.Controls
         {
             float scale = Math.Min(box.Width / (float) picture.Width, box.Height / (float) picture.Height);
             int wide = (int) (picture.Width * scale), high = (int) (picture.Height * scale);
+            if (wide <= 0 || high <= 0)
+                return;
+
+            // pixel for pixel: it is that size already
             var was = g.Save();
-            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-            g.DrawImage(picture, new Rectangle(box.X + (box.Width - wide) / 2, box.Y + (box.Height - high) / 2, wide, high));
+            g.InterpolationMode = InterpolationMode.NearestNeighbor;
+            g.PixelOffsetMode = PixelOffsetMode.Half;
+            g.DrawImage(SizedOf(picture, new Size(wide, high)),
+                new Rectangle(box.X + (box.Width - wide) / 2, box.Y + (box.Height - high) / 2, wide, high), 0, 0, wide, high, GraphicsUnit.Pixel);
             g.Restore(was);
+        }
+
+        // a picture at the sizes it is drawn at, made once: shrunk in one step from far larger, its edges would be jagged
+        private static readonly ConditionalWeakTable<Image, Dictionary<Size, Bitmap>> Sized =
+            new ConditionalWeakTable<Image, Dictionary<Size, Bitmap>>();
+
+        private static Bitmap SizedOf(Image picture, Size size)
+        {
+            var sizes = Sized.GetOrCreateValue(picture);
+            lock (sizes)
+            {
+                if (sizes.TryGetValue(size, out var made))
+                    return made;
+                // only a few kept, as a window being resized goes through many
+                if (sizes.Count >= 8)
+                {
+                    foreach (var old in sizes.Values)
+                        old.Dispose();
+                    sizes.Clear();
+                }
+
+                return sizes[size] = Resample(picture, size);
+            }
+        }
+
+        // halved while it is twice the size or more, then to the size
+        private static Bitmap Resample(Image picture, Size size)
+        {
+            var from = picture;
+            try
+            {
+                while (from.Width >= size.Width * 2 && from.Height >= size.Height * 2)
+                {
+                    var half = ResampleOnce(from, new Size(from.Width / 2, from.Height / 2));
+                    if (from != picture)
+                        from.Dispose();
+                    from = half;
+                }
+
+                return ResampleOnce(from, size);
+            }
+            finally
+            {
+                if (from != picture)
+                    from.Dispose();
+            }
+        }
+
+        private static Bitmap ResampleOnce(Image from, Size size)
+        {
+            var to = new Bitmap(size.Width, size.Height, PixelFormat.Format32bppPArgb);
+            using (var g = Graphics.FromImage(to))
+            using (var attributes = new ImageAttributes())
+            {
+                g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                g.CompositingQuality = CompositingQuality.HighQuality;
+                // its edges from inside it, not faded into what is round it, which cut a pixel off the right and the foot
+                attributes.SetWrapMode(WrapMode.TileFlipXY);
+                g.DrawImage(from, new Rectangle(Point.Empty, size), 0, 0, from.Width, from.Height, GraphicsUnit.Pixel, attributes);
+            }
+
+            return to;
         }
 
         // without the offset, an edge on a line of pixels is drawn over two, half as strong
