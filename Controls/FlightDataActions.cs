@@ -35,11 +35,12 @@ namespace MissionPlanner.Controls
             // arming and the modes aren't here: the main bar has them. Their controls stay, for FlightData's handlers
             var mission = Card("Mission");
             mission.AddAcross(Cell.Of(CMB_setwp), Set(BUT_setwp, "Fly the mission from the waypoint beside it"));
-            var abort = Press(BUT_abortland, "Break off the landing and go around");
-            abort.VisibleWhen = () => _lands;
             mission.AddAcross(Press(BUTrestartmission, "Fly the mission from its beginning"),
                 Press(BUT_resumemis, "Fly on from where the mission was broken off. The rest of it is written to the vehicle,\n" +
-                                     "and a copter arms and takes off."), abort);
+                                     "and a copter arms and takes off."));
+            var abort = Press(BUT_abortland, "Break off the landing and go around");
+            abort.VisibleWhen = () => _lands;
+            mission.AddAcross(abort).VisibleWhen = () => _lands;
 
             var changes = Card("Speed and Altitude");
             Change(changes, modifyandSetSpeed, "Fly at this speed, until the mission or another mode changes it").Units = "m/s";
@@ -54,15 +55,17 @@ namespace MissionPlanner.Controls
             var setMount = Set(BUT_mountmode, "Change to the gimbal mode beside it");
             mount.VisibleWhen = setMount.VisibleWhen = () => _hasMount;
             more.AddAcross(mount, setMount);
+            // two to a row, for three cards side by side in a narrow tab
             more.AddAcross(Press(BUT_RAWSensor, "What the gyros, accelerometers and radio read", false),
-                Press(BUT_joystick, "Set up a joystick, and fly with it", false),
-                Press(BUT_SendMSG, "Send a message to be kept in the vehicle's log"));
+                Press(BUT_joystick, "Set up a joystick, and fly with it", false));
             var seaLevel = Press(BUT_Homealt, "Show the height above sea level in place of above home", false);
             seaLevel.Live = true;
             seaLevel.On = () => MainV2.comPort.MAV.cs.altoffsethome != 0;
             var reboot = Press(BUT_Reboot, "Restart the autopilot");
             reboot.Tone = ButtonTone.Danger;
-            more.AddAcross(Press(BUT_clear_track, "Clear the path flown from the map", false), seaLevel, reboot);
+            more.AddAcross(Press(BUT_SendMSG, "Send a message to be kept in the vehicle's log"),
+                Press(BUT_clear_track, "Clear the path flown from the map", false));
+            more.AddAcross(seaLevel, reboot);
 
             _servoTable = Table("Servo").AddColumn("Low", 48, 0, TextFormatFlags.Right, true)
                 .AddColumn("High", 48, 0, TextFormatFlags.Right, true).AddColumn("", 4 * PositionWidth + 4);
@@ -71,7 +74,7 @@ namespace MissionPlanner.Controls
             _auxTable = Table("Aux Function").AddColumn("", 3 * PositionWidth + 4);
 
             var page = new CardPage {Tight = true};
-            page.Add(new CardGrid(280, mission, changes, more) {Tight = true}, 0);
+            page.Add(new CardGrid(210, mission, changes, more) {Tight = true, Packed = true}, 0);
             page.Add(new CardGrid(358, _servoTable, _relayTable, _auxTable) {Tight = true, Packed = true}, 8);
             Controls.Add(page);
 
