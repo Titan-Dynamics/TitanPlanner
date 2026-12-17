@@ -281,6 +281,15 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   anything chosen from a list. `ComboLook` gives it to every combo box the theme pass comes to, drawn as a field, by
   subclassing its window; the combo box's items, events and `DroppedDown` are as they were, so its code merges as it is.
   One made later needs theming or `ComboLook.Apply`.
+- **Settings pages.** A page is a `CardPage` of `ActionCard`s, `SettingsCard`s (a row for each setting, its name and its
+  cells) and `SettingsTable`s (PLAN's table, for a few dozen rows). A `Controls/Cells.cs` `Cell` has no window: the
+  `CellSurface` draws it, gives it the mouse and keys, and makes a text box only for the one being typed in, so a page of
+  hundreds opens at once. `Cell.Of(control)` takes a page's own control off the page and shows it as a cell: the control goes
+  on holding the value with its events, so upstream's code for it merges and works as it is, and what it does to its
+  Enabled, Visible, Text or colors shows. Take it right after `InitializeComponent`: a combo box off a page has no items of
+  its data source until then. Data bindings don't run on one (it has no window): show a live value with a function
+  (`Cell.Value`, `Cell.Bar`) and call `RefreshLive` from the page's timer. `Cell.Param` is a cell for a parameter by its name.
+  The layout goes in the page's `.Layout.cs` (`ConfigESCCalibration` is a short one), the designer's file staying as it is.
 - **Right-click menus.** `ThemeManager.ApplyThemeTo` gives every `ContextMenuStrip` on what it themes, or given to it, the
   `DropList`'s look (`Controls/ThemedMenuRenderer`), which also fits the room for ticks and pictures to what is in it: a menu made
   later, or shown from code, needs theming or `ThemedMenuRenderer.Apply`. The DATA map's is put in order by
@@ -370,11 +379,9 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   each, a drop-down list 5 ms and more) and its drop-down lists' items: `ThemeManager.ThemeDropDowns` has the lists it
   themes fill fast, and one made later needs `IntegralHeight` off too, before its handle (as `MavlinkComboBox` has it).
   Nothing that waits for the vehicle belongs in `Activate`.
-- **Servo Output.** `Controls/ServoTable` draws the whole table itself, in the look of PLAN's: as controls it was some 400
-  windows, two seconds to open. It has a text box only for the number being typed and a list only while one is open, puts
-  what the user changes in the `ServoRow` (pure, tested in `MissionPlannerTests/Controls/ServoRowTests.cs`) and tells the
-  page (`Edited`), which writes it through `ParamWriteQueue` and reads the rows back from the vehicle's parameters, but for
-  those being written.
+- **Servo Output.** A `SettingsTable` whose cells change a `ServoRow` each (pure, tested in
+  `MissionPlannerTests/Controls/ServoRowTests.cs`). What changes is written through `ParamWriteQueue`, and the rows are read
+  back from the vehicle's parameters, but for those being written.
 - **Setup pages of cards.** `ConfigFirmwareManifest` (its layout in `ConfigFirmwareManifest.Layout.cs`), `ConfigFirmwareDisabled`
   (the same page while connected) and `ConfigSecureAP` (Security) are a `Controls/CardPage`: a title, what the page is for,
   and rows it gives a width and asks the height of (`ICardRow`: `ActionCard`, `FirmwareTile`, `StatusCard`, `CardWarning`, `CardGrid`),

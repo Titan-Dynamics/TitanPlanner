@@ -52,6 +52,17 @@ namespace MissionPlanner.Controls
         {
             _rows.Add((row, gap));
             Controls.Add(row);
+            row.VisibleChanged += (s, e) =>
+            {
+                if (Visible)
+                    PerformLayout();
+            };
+        }
+
+        protected override void OnVisibleChanged(EventArgs e)
+        {
+            base.OnVisibleChanged(e);
+            PerformLayout();
         }
 
         // to a button only as Tab gets to it: a window opened or resized isn't to scroll to the one that has the keyboard
@@ -67,6 +78,9 @@ namespace MissionPlanner.Controls
             for (int i = 0; i < _rows.Count; i++)
             {
                 var control = _rows[i].Control;
+                // one the page has hidden; while the page itself is, they all say they are
+                if (Visible && !control.Visible)
+                    continue;
                 // the title and what it is for, clear of the corner's
                 int wide = i < 2 && _corner != null ? width - _corner.Width - Edge : width;
                 int high = ((ICardRow) control).HeightFor(wide);

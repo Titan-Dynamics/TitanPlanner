@@ -12,15 +12,18 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 {
     /// <summary>
     /// Setup's Servo Output page: each output's position now, whether it is reversed, its function and range, and buttons to
-    /// test it, in a table (<see cref="ServoTable"/>). What is changed is written to the vehicle in the background.
+    /// test it, in a table. What is changed is written to the vehicle in the background.
     /// </summary>
     public class ConfigRadioOutput : MyUserControl, IActivate, IDeactivate
     {
         // a number is written once it has been left alone for this long, as while its slider is dragged
         private const int EditDelayMs = 250;
+        private const int TestWidth = 54;
 
-        private readonly ServoTable _table = new ServoTable();
+        private readonly SettingsTable _table = new SettingsTable();
+        private readonly List<ServoRow> _rows = new List<ServoRow>();
         private readonly Timer _timer = new Timer {Interval = 100};
+        private List<DropItem> _functions = new List<DropItem>();
         // the parameters being written: what their rows have is on its way to the vehicle
         private readonly Dictionary<string, int> _writing = new Dictionary<string, int>();
 
@@ -30,20 +33,14 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             Size = new System.Drawing.Size(1076, 537);
 
             // the table is as wide as the page, and scrolls where it is higher, or the page is too narrow for it
+            _table.AddColumn("#", 48, 0, TextFormatFlags.HorizontalCenter).AddColumn("Position", 120, 22)
+                .AddColumn("Reverse", 72, 0, TextFormatFlags.HorizontalCenter).AddColumn("Function", 150, 26)
+                .AddColumn("Min", 84, 0, TextFormatFlags.Right).AddColumn("", 150, 52).AddColumn("Trim", 84, 0, TextFormatFlags.Right)
+                .AddColumn("Max", 92, 0, TextFormatFlags.Right).AddColumn("Equidistant", 118).AddColumn("Test", 4 * TestWidth + 8);
             var host = new Panel {Dock = DockStyle.Fill, AutoScroll = true};
             host.Controls.Add(_table);
-            host.ClientSizeChanged += (sender, e) => _table.Width = Math.Max(ServoTable.LeastWidth, host.ClientSize.Width);
+            host.ClientSizeChanged += (sender, e) => _table.Width = Math.Max(_table.LeastWidth, host.ClientSize.Width);
             Controls.Add(host);
-
-            _table.Edited += Table_Edited;
-            // the running mode's button stops the test
-            _table.TestPressed += async (row, mode) =>
-            {
-                if (_testRow == row && _testMode == mode)
-                    await StopTest();
-                else
-                    StartTest(row, mode);
-            };
             _timer.Tick += timer1_Tick;
 
             // the output is set back after the page is gone
@@ -60,20 +57,104 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         private void ReadRows()
         {
             int count = Param.ContainsKey("SERVO_32_ENABLE") && Param["SERVO_32_ENABLE"].Value > 0 ? 32 : 16;
-            if (_table.Rows.Count != count)
+            if (_rows.Count != count)
             {
-                _table.Rows = Enumerable.Range(1, count).Select(a => new ServoRow {Servo = a}).ToList();
+                _functions = ParameterMetaDataRepository.GetParameterOptionsInt("SERVO1_FUNCTION", MainV2.comPort.MAV.cs.firmware.ToString())
+                    .Select(a => new DropItem(a.Value, a.Key)).ToList();
+                _rows.Clear();
+                _rows.AddRange(Enumerable.Range(1, count).Select(a => new ServoRow {Servo = a}));
+                _table.ClearRows();
+                foreach (var row in _rows)
+                    AddRow(row);
                 _table.Height = _table.FullHeight;
             }
 
-            foreach (var row in _table.Rows)
+            foreach (var row in _rows)
                 Read(row);
-
-            // the same for every output
-            if (_table.Functions.Count == 0)
-                _table.Functions = ParameterMetaDataRepository.GetParameterOptionsInt("SERVO1_FUNCTION",
-                    MainV2.comPort.MAV.cs.firmware.ToString());
             UpdateTestButtons();
+        }
+
+        private void AddRow(ServoRow row)
+        {
+            const int step = 10;
+            NumberCell Pulse(Func<int> get, Action<int> set, Func<bool> when)
+            {
+                return new NumberCell(() => get(), a => set((int) a), () => ServoRow.Least, () => ServoRow.Most, step) {EnabledWhen = when};
+            }
+
+            // moved on its own, trim is no longer in the middle
+            void SetTrim(double to)
+            {
+                row.Trim = (int) to;
+                row.Offset = null;
+                Write(row, "TRIM", row.Trim, EditDelayMs);
+            }
+
+            void WriteRange()
+            {
+                Write(row, "MIN", row.Min, EditDelayMs);
+                Write(row, "MAX", row.Max, EditDelayMs);
+            }
+
+            // the running one's button stops it
+            var test = new[] {ServoTest.Min, ServoTest.Trim, ServoTest.Max, ServoTest.Sweep}.Select(a => (Cell) new ButtonCell(
+                () => row.Testing == a ? "Stop" : a.ToString(), () => Test(row, a))
+            {
+                Width = TestWidth, EnabledWhen = () => row.CanTest, On = () => row.Testing == a,
+                ToolTipWhen = () => IsMotorFunction(row.Function) ? "Motors are tested on Motor Setup" : null
+            }).ToArray();
+
+            _table.AddRow(
+                new ValueCell(() => row.Servo.ToString()) {Dim = true, Middle = true},
+                Cell.Bar(() => row.Position, ServoRow.Least, ServoRow.Most, () => row.Position.ToString()),
+                new TickCell(() => row.Reversed, a =>
+                {
+                    row.Reversed = a;
+                    Write(row, "REVERSED", a ? 1 : 0);
+                }) {EnabledWhen = () => row.HasReversed},
+                new ChoiceCell(() => _functions, () => row.Function, a =>
+                {
+                    row.Function = (int) a;
+                    Write(row, "FUNCTION", row.Function);
+                    UpdateTestButtons();
+                }) {Strong = true, FaintWhen = () => row.Function == 0, EnabledWhen = () => row.HasFunction && !row.FunctionHeld},
+                Pulse(() => row.Min, a => Write(row, "MIN", row.Min = a, EditDelayMs), () => row.HasMin && row.Offset == null),
+                new SliderCell(() => row.Trim, SetTrim, () => ServoRow.Least, () => ServoRow.Most)
+                    {Grain = step, Ticks = 5, Range = () => (row.Min, row.Max), EnabledWhen = () => row.HasTrim},
+                Pulse(() => row.Trim, a => SetTrim(a), () => row.HasTrim),
+                Pulse(() => row.Max, a => Write(row, "MAX", row.Max = a, EditDelayMs), () => row.HasMax && row.Offset == null),
+                new Cell[]
+                {
+                    new TickCell(() => row.Offset != null, a =>
+                    {
+                        if (a)
+                            row.Center();
+                        else
+                            row.Offset = null;
+                        // let go of, min and max stay where they are
+                        if (a)
+                            WriteRange();
+                    })
+                    {
+                        ToolTip = "Keep Min and Max the same distance from Trim",
+                        // with trim at an end there is no room on one side of it
+                        EnabledWhen = () => row.HasMin && row.HasTrim && row.HasMax && (row.Offset != null || row.MostOffset > 0)
+                    },
+                    new NumberCell(() => row.Offset ?? 0, a =>
+                    {
+                        row.Spread((int) a);
+                        WriteRange();
+                    }, () => 0, () => row.MostOffset, step) {VisibleWhen = () => row.Offset != null}
+                },
+                test);
+        }
+
+        private async void Test(ServoRow row, ServoTest mode)
+        {
+            if (_testRow == row && _testMode == mode)
+                await StopTest();
+            else
+                StartTest(row, mode);
         }
 
         private static string NameOf(ServoRow row, string setting)
@@ -112,37 +193,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             row.Offset = null;
             if (row.HasMin && row.HasTrim && row.HasMax)
                 row.FindOffset();
-        }
-
-        private void Table_Edited(ServoRow row, ServoPart part)
-        {
-            switch (part)
-            {
-                case ServoPart.Reversed:
-                    Write(row, "REVERSED", row.Reversed ? 1 : 0);
-                    break;
-                case ServoPart.Function:
-                    Write(row, "FUNCTION", row.Function);
-                    UpdateTestButtons();
-                    break;
-                case ServoPart.Min:
-                    Write(row, "MIN", row.Min, EditDelayMs);
-                    break;
-                case ServoPart.Trim:
-                    Write(row, "TRIM", row.Trim, EditDelayMs);
-                    break;
-                case ServoPart.Max:
-                    Write(row, "MAX", row.Max, EditDelayMs);
-                    break;
-                case ServoPart.Even:
-                case ServoPart.Offset:
-                    // let go of, min and max stay where they are
-                    if (row.Offset == null)
-                        break;
-                    Write(row, "MIN", row.Min, EditDelayMs);
-                    Write(row, "MAX", row.Max, EditDelayMs);
-                    break;
-            }
         }
 
         private void Write(ServoRow row, string setting, int value, int delayMs = 0)
@@ -210,7 +260,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         private void UpdateTestButtons()
         {
-            foreach (var row in _table.Rows)
+            foreach (var row in _rows)
             {
                 bool testing = _testRow == row;
                 row.CanTest = !_testBusy && row.HasFunction && (testing || !IsMotorFunction(row.Function));
@@ -219,7 +269,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 row.FunctionHeld = testing;
             }
 
-            _table.Invalidate();
+            _table.LayOut();
         }
 
         private async void StartTest(ServoRow row, ServoTest mode)
@@ -449,7 +499,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                     continue;
                 }
 
-                var row = _table.Rows.FirstOrDefault(r => r.Servo == function.Key);
+                var row = _rows.FirstOrDefault(r => r.Servo == function.Key);
                 if (row == null)
                     continue;
 
@@ -519,14 +569,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         {
             var cs = MainV2.comPort.MAV.cs;
             cs.UpdateCurrentSettings(null);
-            foreach (var row in _table.Rows)
-            {
-                int position = (int) (StatusValues.Read(cs, "ch" + row.Servo + "out") ?? 0);
-                if (position == row.Position)
-                    continue;
-                row.Position = position;
-                _table.InvalidatePosition(row);
-            }
+            foreach (var row in _rows)
+                row.Position = (int) (StatusValues.Read(cs, "ch" + row.Servo + "out") ?? 0);
+            _table.RefreshLive();
         }
     }
 }

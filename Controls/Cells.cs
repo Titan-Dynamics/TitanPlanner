@@ -1,0 +1,1062 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Globalization;
+using System.Linq;
+using System.Reflection;
+using System.Windows.Forms;
+using MissionPlanner.Utilities;
+
+namespace MissionPlanner.Controls
+{
+    /// <summary>How a cell is at the moment, for it to draw itself.</summary>
+    public struct CellLook
+    {
+        /// <summary>The color it is on.</summary>
+        public Color Back;
+
+        /// <summary>In a card a field has its box; in a table only its value shows.</summary>
+        public bool Boxed;
+
+        public bool Hover, Focused, Pressed, Editing, RowLit;
+
+        /// <summary>Where the pointer is on it, in the surface's space.</summary>
+        public Point Mouse;
+    }
+
+    /// <summary>
+    /// A setting, value or button on a <see cref="SettingsCard"/> or <see cref="SettingsTable"/>, which draws it and has it
+    /// changed: no window of its own, so a page of hundreds opens at once. <see cref="Of"/> makes one of a control a page
+    /// already has: the control leaves the page but goes on holding the value, with its events and the code that works on it;
+    /// what that code does to its Enabled, Visible, Text or colors shows. The others are made of a function that gets the value
+    /// and one that sets it, or of a parameter by its name (<see cref="Param"/>).
+    /// </summary>
+    public abstract class Cell
+    {
+        internal CellSurface Surface;
+
+        /// <summary>The control it is of, or null.</summary>
+        public Control Control { get; private set; }
+
+        /// <summary>How wide it is, or 0 for as wide as its kind is.</summary>
+        public int Width { get; set; }
+
+        public string ToolTip { get; set; }
+
+        /// <summary>Its tooltip where that changes, in place of <see cref="ToolTip"/>.</summary>
+        public Func<string> ToolTipWhen { get; set; }
+
+        internal string Tip => ToolTipWhen != null ? ToolTipWhen() : ToolTip;
+
+        /// <summary>Whether it can be used, besides what its control says; null for always.</summary>
+        public Func<bool> EnabledWhen { get; set; }
+
+        /// <summary>Whether it is there, besides what its control says; null for always.</summary>
+        public Func<bool> VisibleWhen { get; set; }
+
+        private Color _firstBack, _firstInk;
+
+        public bool Enabled => (Control == null || Control.Enabled) && (EnabledWhen == null || EnabledWhen());
+
+        public bool Visible => (Control == null || Control.Visible) && (VisibleWhen == null || VisibleWhen());
+
+        #region Making one
+
+        /// <summary>
+        /// A cell of a control the page has: a check box, radio button, combo box, number box, text box, button, label, track
+        /// bar or progress bar. It is taken off the page. Do it before the control is given its value, right after
+        /// InitializeComponent: a combo box not on a page has no items of its data source until then.
+        /// </summary>
+        public static Cell Of(Control control, int width = 0, string toolTip = null)
+        {
+            Cell cell;
+            switch (control)
+            {
+                case CheckBox box:
+                    cell = new TickCell(() => box.CheckState == CheckState.Indeterminate ? (bool?) null : box.Checked, a => Click(box));
+                    box.CheckStateChanged += cell.Changed;
+                    break;
+                case RadioButton radio:
+                    cell = new TickCell(() => radio.Checked, a => Click(radio)) {Radio = true};
+                    radio.CheckedChanged += cell.Changed;
+                    break;
+                case ComboBox combo:
+                    cell = ChoiceCell.Of(combo);
+                    break;
+                case NumericUpDown number:
+                    cell = NumberCell.Of(number);
+                    break;
+                case TextBoxBase text:
+                    cell = TextCell.Of(text);
+                    break;
+                case TrackBar slider:
+                    cell = new SliderCell(() => slider.Value, a => slider.Value = (int) Math.Round(a), () => slider.Minimum, () => slider.Maximum)
+                        {Grain = Math.Max(1, slider.SmallChange)};
+                    slider.ValueChanged += cell.Changed;
+                    break;
+                case ButtonBase button:
+                    cell = new ButtonCell(() => button.Text, () => Click(button));
+                    break;
+                case ProgressBar bar:
+                    cell = new BarCell(() => bar.Value, () => bar.Minimum, () => bar.Maximum);
+                    break;
+                default:
+                    cell = new ValueCell(() => control.Text);
+                    break;
+            }
+
+            cell.Width = width;
+            cell.ToolTip = toolTip;
+            cell.Take(control);
+            return cell;
+        }
+
+        // off the page, so what its code does to Visible and Enabled is its own, not its parent's
+        private void Take(Control control)
+        {
+            Control = control;
+            control.Parent = null;
+            _firstBack = control.BackColor;
+            _firstInk = control.ForeColor;
+            control.EnabledChanged += Changed;
+            control.VisibleChanged += Laid;
+            control.TextChanged += Changed;
+            control.BackColorChanged += Changed;
+            control.ForeColorChanged += Changed;
+
+            // a parameter is written while the page goes on
+            if (control is MavlinkNumericUpDown number)
+                number.WriteInBackground = true;
+            else if (control is MavlinkComboBox choice)
+                choice.WriteInBackground = true;
+            else if (control is MavlinkCheckBox tick)
+                tick.WriteInBackground = true;
+        }
+
+        protected void Changed(object sender, EventArgs e)
+        {
+            Surface?.Redraw(this);
+        }
+
+        protected void Laid(object sender, EventArgs e)
+        {
+            Surface?.LayOut();
+        }
+
+        // as Windows Forms raises an event of a control for what the user does
+        protected static void Raise(Control control, string what, EventArgs e)
+        {
+            control.GetType().GetMethod(what, BindingFlags.Instance | BindingFlags.NonPublic)?.Invoke(control, new object[] {e});
+        }
+
+        // as a press on it does: a check box turns over, a radio button turns the others of its group off
+        private static void Click(Control control)
+        {
+            if (control is RadioButton radio && radio.Parent == null)
+            {
+                // off its page there is no group for it to see to
+                foreach (var other in Group(radio))
+                    other.Checked = other == radio;
+            }
+
+            Raise(control, "OnClick", EventArgs.Empty);
+        }
+
+        private static IEnumerable<RadioButton> Group(RadioButton radio)
+        {
+            return Groups.FirstOrDefault(a => a.Contains(radio)) ?? new[] {radio};
+        }
+
+        private static readonly List<RadioButton[]> Groups = new List<RadioButton[]>();
+
+        /// <summary>Radio buttons of which one can be on, as cells.</summary>
+        public static Cell[] OfGroup(params RadioButton[] radios)
+        {
+            Groups.Add(radios);
+            radios[0].Disposed += (s, e) => Groups.Remove(radios);
+            return radios.Select(a => Of(a)).ToArray();
+        }
+
+        /// <summary>
+        /// A cell for a parameter: one of its options, a set of them, or a number in its range, as its description has it. Of
+        /// several names it is the first the vehicle has; with none of them it doesn't show. It is written as it is changed,
+        /// while the page goes on, and read again by <see cref="CellSurface.ReadParams"/>.
+        /// </summary>
+        public static Cell Param(params string[] names)
+        {
+            var list = MainV2.comPort.MAV.param;
+            var firmware = MainV2.comPort.MAV.cs.firmware.ToString();
+            var name = names.FirstOrDefault(list.ContainsKey);
+            Cell cell;
+            if (name == null)
+            {
+                cell = new ValueCell(() => "") {VisibleWhen = () => false};
+                return cell;
+            }
+
+            if (ParameterMetaDataRepository.GetParameterOptionsInt(name, firmware).Count > 0)
+            {
+                var choice = new MavlinkComboBox();
+                cell = Of(choice);
+                cell.Read = () => choice.setup(new[] {name}, MainV2.comPort.MAV.param);
+            }
+            else if (ParameterMetaDataRepository.GetParameterBitMaskInt(name, firmware).Count > 0)
+            {
+                cell = new BitsCell(name);
+            }
+            else
+            {
+                var number = new MavlinkNumericUpDown();
+                bool whole = list[name].TypeAP != MAVLink.MAV_PARAM_TYPE.REAL32;
+                double least = whole ? -2e9 : -1e6, most = whole ? 2e9 : 1e6;
+                cell = Of(number);
+                ((NumberCell) cell).Units =
+                    ParameterMetaDataRepository.GetParameterMetaData(name, ParameterMetaDataConstants.Units, firmware);
+                cell.Read = () => number.setup((float) least, (float) most, 1, whole ? 1 : 0.1f, name, MainV2.comPort.MAV.param);
+            }
+
+            cell.ToolTip = Description(name, firmware);
+            cell.Read();
+            return cell;
+        }
+
+        /// <summary>A tick for a parameter that is one value when ticked and another when not.</summary>
+        public static Cell ParamTick(double on, double off, params string[] names)
+        {
+            var box = new MavlinkCheckBox();
+            var cell = Of(box);
+            var name = names.FirstOrDefault(MainV2.comPort.MAV.param.ContainsKey);
+            if (name == null)
+            {
+                cell.VisibleWhen = () => false;
+                return cell;
+            }
+
+            cell.ToolTip = Description(name, MainV2.comPort.MAV.cs.firmware.ToString());
+            cell.Read = () => box.setup(on, off, name, MainV2.comPort.MAV.param);
+            cell.Read();
+            return cell;
+        }
+
+        /// <summary>A parameter's name and what it does, for a tooltip.</summary>
+        public static string Description(string name, string firmware)
+        {
+            var text = ParameterMetaDataRepository.GetParameterMetaData(name, ParameterMetaDataConstants.Description, firmware);
+            return string.IsNullOrEmpty(text) ? name : name + "\n" + Wrap(text, 80);
+        }
+
+        // Windows' tooltips only break where told to
+        internal static string Wrap(string text, int wide)
+        {
+            var lines = new List<string>();
+            var line = "";
+            foreach (var word in text.Replace("\r", "").Replace("\n", " ").Split(' '))
+            {
+                if (line.Length > 0 && line.Length + word.Length >= wide)
+                {
+                    lines.Add(line);
+                    line = "";
+                }
+
+                line += (line.Length > 0 ? " " : "") + word;
+            }
+
+            lines.Add(line);
+            return string.Join("\n", lines);
+        }
+
+        public static NumberCell Number(Func<double> get, Action<double> set, double least, double most, double step = 1, int decimals = 0,
+            string units = null)
+        {
+            return new NumberCell(get, set, () => least, () => most, step, decimals) {Units = units};
+        }
+
+        public static ChoiceCell Choice(Func<IEnumerable<DropItem>> items, Func<object> get, Action<object> set)
+        {
+            return new ChoiceCell(items, get, set);
+        }
+
+        public static TickCell Tick(Func<bool> get, Action<bool> set, string text = null)
+        {
+            return new TickCell(() => get(), set) {Text = text};
+        }
+
+        public static ButtonCell Button(string text, Action press, ButtonTone tone = ButtonTone.Quiet)
+        {
+            return new ButtonCell(() => text, press) {Tone = tone};
+        }
+
+        /// <summary>Text that can change while the page shows (<see cref="CellSurface.RefreshLive"/>).</summary>
+        public static ValueCell Value(Func<string> text)
+        {
+            return new ValueCell(text) {Live = true};
+        }
+
+        /// <summary>A bar of a live value.</summary>
+        public static BarCell Bar(Func<double> get, double least, double most, Func<string> text = null)
+        {
+            return new BarCell(get, () => least, () => most) {Text = text, Live = true};
+        }
+
+        #endregion
+
+        /// <summary>Reads its parameter again, or null where it has none.</summary>
+        public Action Read { get; set; }
+
+        /// <summary>Whether its value changes by itself, so it is looked at again by <see cref="CellSurface.RefreshLive"/>.</summary>
+        public bool Live { get; set; }
+
+        /// <summary>What it shows, to know whether a live one has changed.</summary>
+        protected internal virtual string Shows => "";
+
+        /// <summary>How wide it wants to be, and whether it takes what room is left over in a table's column.</summary>
+        protected internal abstract int Wanted { get; }
+
+        protected internal virtual bool Fills => false;
+
+        /// <summary>Whether it is one to press or type in, so the keyboard goes to it.</summary>
+        protected internal virtual bool CanUse => Enabled;
+
+        protected internal abstract void Paint(Graphics g, Rectangle r, CellLook look);
+
+        protected internal virtual Cursor CursorAt(Rectangle r, Point at) => Cursors.Hand;
+
+        /// <summary>Pressed at a point; whether it goes on while the button is down (a slider, a held arrow).</summary>
+        protected internal virtual bool Press(Rectangle r, Point at) => false;
+
+        /// <summary>The pointer moved with the button down, after a press that goes on.</summary>
+        protected internal virtual void Drag(Rectangle r, Point at)
+        {
+        }
+
+        /// <summary>Let go of on it, or Enter or Space pressed with the keyboard on it.</summary>
+        protected internal virtual void Activate(Rectangle r)
+        {
+        }
+
+        /// <summary>An arrow key: up or right (1), down or left (-1). Whether it was for it.</summary>
+        protected internal virtual bool Step(int by, bool across) => false;
+
+        /// <summary>The text to edit, or null for one that isn't typed in.</summary>
+        protected internal virtual string EditText => null;
+
+        protected internal virtual bool EditOnRight => false;
+
+        protected internal virtual void Commit(string text)
+        {
+        }
+
+        // a color the page's code has given the control to point something out, such as the mode in use
+        protected Color Marked(Color fill, double how = 0.5)
+        {
+            return Control != null && Control.BackColor != _firstBack && Control.BackColor.A == 255
+                ? Look.Blend(fill, Control.BackColor, how)
+                : fill;
+        }
+
+        protected Color InkOn(Color back)
+        {
+            return !Enabled ? Look.Off(back)
+                : Control != null && Control.ForeColor != _firstInk ? Control.ForeColor
+                : Look.Ink;
+        }
+
+        // a field's box in a card, a ring where the keyboard is in a table
+        protected Color PaintField(Graphics g, Rectangle r, CellLook look)
+        {
+            if (look.Boxed)
+            {
+                var fill = Marked(Enabled ? ThemeManager.BGColorTextBox : Look.Blend(look.Back, ThemeManager.BGColorTextBox, 0.5));
+                // a card can be in the fields' color
+                if (fill == look.Back)
+                    fill = Look.Blend(look.Back, Look.Page, 0.45);
+                Look.DrawField(g, r, fill, look.Hover, look.Focused || look.Editing, Enabled);
+                return fill;
+            }
+
+            var back = Marked(look.Editing ? Look.Blend(Look.Page, Look.Ink, 0.1) : look.Back, 0.35);
+            if (back != look.Back)
+            {
+                using (var fill = new SolidBrush(back))
+                    g.FillRectangle(fill, r);
+            }
+
+            if (look.Focused || look.Editing)
+            {
+                using (var ring = new Pen(Look.Blend(look.Back, Look.Accent, 0.8)))
+                    g.DrawRectangle(ring, r.X, r.Y, r.Width - 1, r.Height - 1);
+            }
+
+            return back;
+        }
+    }
+
+    /// <summary>A number, typed or stepped by the arrows that show beside it.</summary>
+    public sealed class NumberCell : Cell
+    {
+        internal const int StepperWidth = 18;
+
+        private readonly Func<double> _get, _least, _most;
+        private readonly Action<double> _set;
+        private readonly double _step;
+        private readonly int _decimals;
+        private NumericUpDown _number;
+
+        public NumberCell(Func<double> get, Action<double> set, Func<double> least, Func<double> most, double step, int decimals = 0)
+        {
+            _get = get;
+            _set = set;
+            _least = least;
+            _most = most;
+            _step = step;
+            _decimals = decimals;
+        }
+
+        internal static NumberCell Of(NumericUpDown number)
+        {
+            var cell = new NumberCell(() => (double) number.Value, null, null, null, 0) {_number = number};
+            number.ValueChanged += cell.Changed;
+            return cell;
+        }
+
+        public string Units { get; set; }
+
+        private string Text => _number != null
+            ? _number.Value.ToString((_number.ThousandsSeparator ? "N" : "F") + _number.DecimalPlaces, CultureInfo.CurrentCulture)
+            : _get().ToString("F" + _decimals, CultureInfo.CurrentCulture);
+
+        protected internal override string Shows => Text;
+
+        // one width for all, so they line up one under another
+        protected internal override int Wanted => Math.Max(120, 74 + (string.IsNullOrEmpty(Units) ? 0 : Look.WidthOf(Units, Look.Small)));
+
+        protected internal override string EditText => Text;
+
+        protected internal override bool EditOnRight => true;
+
+        private static Rectangle Steppers(Rectangle r)
+        {
+            return new Rectangle(r.Right - StepperWidth - 1, r.Y, StepperWidth, r.Height);
+        }
+
+        protected internal override void Paint(Graphics g, Rectangle r, CellLook look)
+        {
+            var back = PaintField(g, r, look);
+            bool lit = Enabled && (look.Hover || look.Focused || look.Editing);
+            if (lit)
+            {
+                var room = Steppers(r);
+                bool over = look.Hover && room.Contains(look.Mouse);
+                Look.DrawSteppers(g, room, back, over && look.Mouse.Y < r.Y + r.Height / 2, over && look.Mouse.Y >= r.Y + r.Height / 2);
+            }
+
+            int right = r.Right - StepperWidth;
+            if (!string.IsNullOrEmpty(Units))
+            {
+                int wide = Look.WidthOf(Units, Look.Small);
+                TextRenderer.DrawText(g, Units, Look.Small, new Rectangle(right - wide, r.Y, wide, r.Height), Look.Blend(back, InkOn(back), 0.6),
+                    Look.OneLine | TextFormatFlags.Right);
+                right -= wide + 4;
+            }
+
+            if (!look.Editing)
+                TextRenderer.DrawText(g, Text, Look.Text, Rectangle.FromLTRB(r.X + 4, r.Y, right, r.Bottom), InkOn(back),
+                    Look.OneLine | TextFormatFlags.Right);
+        }
+
+        /// <summary>Where it is typed in, leaving its units and arrows.</summary>
+        internal Rectangle EditRoom(Rectangle r)
+        {
+            int right = r.Right - StepperWidth - (string.IsNullOrEmpty(Units) ? 0 : Look.WidthOf(Units, Look.Small) + 4);
+            return Rectangle.FromLTRB(r.X + 4, r.Y, right, r.Bottom);
+        }
+
+        protected internal override Cursor CursorAt(Rectangle r, Point at)
+        {
+            return Steppers(r).Contains(at) ? Cursors.Hand : Cursors.IBeam;
+        }
+
+        private int _held;
+
+        protected internal override bool Press(Rectangle r, Point at)
+        {
+            if (!Steppers(r).Contains(at))
+                return false;
+            _held = at.Y < r.Y + r.Height / 2 ? 1 : -1;
+            Step(_held, false);
+            return true;
+        }
+
+        /// <summary>An arrow held down steps on.</summary>
+        internal void Repeat()
+        {
+            Step(_held, false);
+        }
+
+        protected internal override bool Step(int by, bool across)
+        {
+            if (across)
+                return false;
+            if (_number != null)
+            {
+                if (by > 0)
+                    _number.UpButton();
+                else
+                    _number.DownButton();
+            }
+            else
+            {
+                Set(_get() + by * _step);
+            }
+
+            return true;
+        }
+
+        private void Set(double value)
+        {
+            double now = _get();
+            // one outside its range, from elsewhere, stays until it is changed
+            value = Math.Max(Math.Min(_least(), now), Math.Min(Math.Max(_most(), now), Math.Round(value, _decimals)));
+            if (value != now)
+                _set(value);
+            Surface?.Redraw(this);
+        }
+
+        protected internal override void Commit(string text)
+        {
+            if (_number != null)
+            {
+                // as typed in its own box: it sees to its range, or asks about one over it
+                if (text != Text && decimal.TryParse(text, NumberStyles.Number, CultureInfo.CurrentCulture, out _))
+                    _number.Text = text;
+            }
+            else if (double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out var value))
+            {
+                Set(value);
+            }
+        }
+    }
+
+    /// <summary>One of a list, which opens in the app's drop-down list.</summary>
+    public sealed class ChoiceCell : Cell
+    {
+        private readonly Func<IEnumerable<DropItem>> _items;
+        private readonly Func<object> _get;
+        private readonly Action<object> _set;
+        private Func<string> _text;
+
+        public ChoiceCell(Func<IEnumerable<DropItem>> items, Func<object> get, Action<object> set)
+        {
+            _items = items;
+            _get = get;
+            _set = set;
+        }
+
+        internal static ChoiceCell Of(ComboBox combo)
+        {
+            // its items come of its data source only where it has this, which a page gives it
+            combo.BindingContext = new BindingContext();
+            var cell = new ChoiceCell(
+                () =>
+                {
+                    // what fills it as it opens
+                    Raise(combo, "OnDropDown", EventArgs.Empty);
+                    Raise(combo, "OnClick", EventArgs.Empty);
+                    return Enumerable.Range(0, combo.Items.Count).Select(i => new DropItem(combo.GetItemText(combo.Items[i]), i)).ToList();
+                },
+                () => combo.SelectedIndex,
+                a =>
+                {
+                    if ((int) a >= combo.Items.Count)
+                        return;
+                    combo.SelectedIndex = (int) a;
+                    Raise(combo, "OnSelectionChangeCommitted", EventArgs.Empty);
+                }) {_text = () => combo.SelectedIndex >= 0 ? combo.GetItemText(combo.SelectedItem) : combo.Text, _combo = combo};
+            combo.SelectedIndexChanged += cell.Changed;
+            combo.DataSourceChanged += cell.Changed;
+            return cell;
+        }
+
+        private ComboBox _combo;
+
+        /// <summary>In the strong font, for a table's main column.</summary>
+        public bool Strong { get; set; }
+
+        /// <summary>Faint, for a choice that is none (Disabled).</summary>
+        public Func<bool> FaintWhen { get; set; }
+
+        private string Text
+        {
+            get
+            {
+                if (_text != null)
+                    return _text();
+                var now = _get();
+                return _items().FirstOrDefault(a => Equals(a.Value, now))?.Text ?? now?.ToString() ?? "";
+            }
+        }
+
+        protected internal override string Shows => Text;
+
+        protected internal override int Wanted => 220;
+
+        protected internal override bool Fills => true;
+
+        // one that can be typed in too, as a speed
+        protected internal override string EditText => _combo != null && _combo.DropDownStyle == ComboBoxStyle.DropDown ? _combo.Text : null;
+
+        protected internal override void Commit(string text)
+        {
+            if (_combo != null && text != _combo.Text)
+                _combo.Text = text;
+        }
+
+        protected internal override void Paint(Graphics g, Rectangle r, CellLook look)
+        {
+            var back = PaintField(g, r, look);
+            var ink = FaintWhen?.Invoke() == true ? Look.Blend(back, Look.Ink, 0.4) : InkOn(back);
+            if (!look.Editing)
+                TextRenderer.DrawText(g, Text, Strong ? Look.Strong : Look.Text,
+                    new Rectangle(r.X + Look.CellPad, r.Y, Math.Max(0, r.Width - Look.CellPad - Look.ArrowRoom), r.Height), ink, Look.OneLine);
+            if (Enabled)
+                Look.DrawListArrow(g, r, back, look.Hover || look.Focused || look.RowLit && !look.Boxed);
+        }
+
+        protected internal override void Activate(Rectangle r)
+        {
+            var items = _items().ToList();
+            if (items.Count > 0)
+                DropList.Open(Surface, r, items, _get(), a =>
+                {
+                    _set(a.Value);
+                    Surface?.Redraw(this);
+                });
+        }
+
+        protected internal override bool Step(int by, bool across)
+        {
+            if (across)
+                return false;
+            var items = _items().Where(a => !a.Heading && a.Enabled).ToList();
+            var now = _get();
+            int next = items.FindIndex(a => Equals(a.Value, now)) - by;
+            if (next >= 0 && next < items.Count)
+                _set(items[next].Value);
+            Surface?.Redraw(this);
+            return true;
+        }
+    }
+
+    /// <summary>A tick box, with text of its own or that of its row; or one of a group, as a radio button.</summary>
+    public sealed class TickCell : Cell
+    {
+        private const int Box = 22;
+
+        private readonly Func<bool?> _get;
+        private readonly Action<bool> _set;
+
+        public TickCell(Func<bool?> get, Action<bool> set)
+        {
+            _get = get;
+            _set = set;
+        }
+
+        /// <summary>Text beside it, where its row's name isn't what it is.</summary>
+        public string Text { get; set; }
+
+        public bool Radio { get; set; }
+
+        protected internal override string Shows => _get().ToString();
+
+        protected internal override int Wanted => Box + (string.IsNullOrEmpty(Text) ? 0 : Look.WidthOf(Text, Look.Text) + 10);
+
+        protected internal override void Paint(Graphics g, Rectangle r, CellLook look)
+        {
+            var box = string.IsNullOrEmpty(Text) && !look.Boxed ? r : new Rectangle(r.X, r.Y, Box, r.Height);
+            if (Radio)
+                Look.DrawRadio(g, box, _get() == true, look.Back, Enabled);
+            else
+                Look.DrawTick(g, box, _get(), look.Back, Enabled);
+
+            if (!string.IsNullOrEmpty(Text))
+                TextRenderer.DrawText(g, Text, Look.Text, Rectangle.FromLTRB(box.Right + 2, r.Y, r.Right, r.Bottom), InkOn(look.Back), Look.OneLine);
+            if (!look.Focused)
+                return;
+            using (var ring = new Pen(Look.Blend(look.Back, Look.Accent, 0.8)))
+                g.DrawRectangle(ring, r.X, r.Y + 1, r.Width - 1, r.Height - 3);
+        }
+
+        protected internal override void Activate(Rectangle r)
+        {
+            _set(_get() != true);
+            Surface?.Redraw(this);
+        }
+    }
+
+    /// <summary>A button.</summary>
+    public sealed class ButtonCell : Cell
+    {
+        private readonly Func<string> _text;
+        private readonly Action _press;
+
+        public ButtonCell(Func<string> text, Action press)
+        {
+            _text = text;
+            _press = press;
+        }
+
+        public ButtonTone Tone { get; set; }
+
+        /// <summary>Whether what it does is going on, so it is filled in the accent; null for never.</summary>
+        public Func<bool> On { get; set; }
+
+        protected internal override string Shows => _text() + (On?.Invoke() == true ? "1" : "");
+
+        protected internal override int Wanted => Look.ButtonWidth(_text().Replace("&", ""));
+
+        protected internal override void Paint(Graphics g, Rectangle r, CellLook look)
+        {
+            var at = look.Boxed ? r : new Rectangle(r.X + 2, r.Y + 2, r.Width - 4, r.Height - 5);
+            bool on = On?.Invoke() == true;
+            Look.DrawButton(g, at, _text().Replace("&", ""), look.Back, on ? ButtonTone.Main : Tone, look.Hover, look.Pressed, Enabled);
+            if (!look.Focused)
+                return;
+            using (var ring = new Pen(Look.AccentOn(look.Back)))
+                g.DrawRectangle(ring, at.X - 2, at.Y - 2, at.Width + 3, at.Height + 3);
+        }
+
+        protected internal override void Activate(Rectangle r)
+        {
+            _press();
+            Surface?.Redraw(this);
+        }
+    }
+
+    /// <summary>Text typed in a box.</summary>
+    public sealed class TextCell : Cell
+    {
+        private readonly Func<string> _get;
+        private readonly Action<string> _set;
+
+        public TextCell(Func<string> get, Action<string> set)
+        {
+            _get = get;
+            _set = set;
+        }
+
+        internal static TextCell Of(TextBoxBase box)
+        {
+            return new TextCell(() => box.Text, a =>
+            {
+                // as it is typed in and left
+                box.Text = a;
+                Raise(box, "OnLeave", EventArgs.Empty);
+                var check = new System.ComponentModel.CancelEventArgs();
+                Raise(box, "OnValidating", check);
+                if (!check.Cancel)
+                    Raise(box, "OnValidated", EventArgs.Empty);
+            }) {_box = box};
+        }
+
+        private TextBoxBase _box;
+
+        /// <summary>Dim text while it is empty.</summary>
+        public string Placeholder { get; set; }
+
+        private bool ReadOnly => _box != null && _box.ReadOnly;
+
+        private bool Hidden => _box is TextBox box && (box.UseSystemPasswordChar || box.PasswordChar != 0);
+
+        protected internal override string Shows => _get();
+
+        protected internal override int Wanted => 220;
+
+        protected internal override bool Fills => true;
+
+        protected internal override bool CanUse => Enabled && !ReadOnly;
+
+        protected internal override string EditText => ReadOnly ? null : _get();
+
+        internal bool Secret => Hidden;
+
+        protected internal override Cursor CursorAt(Rectangle r, Point at) => Cursors.IBeam;
+
+        protected internal override void Commit(string text)
+        {
+            if (text != _get())
+                _set(text);
+        }
+
+        protected internal override void Paint(Graphics g, Rectangle r, CellLook look)
+        {
+            var back = PaintField(g, r, look);
+            if (look.Editing)
+                return;
+            var text = _get() ?? "";
+            bool empty = text.Length == 0;
+            TextRenderer.DrawText(g, empty ? Placeholder ?? "" : Hidden ? new string('●', text.Length) : text, Look.Text,
+                Rectangle.Inflate(r, -Look.CellPad, 0), empty ? Look.Blend(back, Look.Ink, 0.45) : InkOn(back), Look.OneLine);
+        }
+    }
+
+    /// <summary>Text that is only shown: a reading, what something is.</summary>
+    public sealed class ValueCell : Cell
+    {
+        private readonly Func<string> _text;
+
+        public ValueCell(Func<string> text)
+        {
+            _text = text;
+        }
+
+        public bool Strong { get; set; }
+
+        public bool Dim { get; set; }
+
+        /// <summary>The color of its text, or null for the text's own.</summary>
+        public Func<Color> Ink { get; set; }
+
+        /// <summary>On the right of its column, as numbers are; a card has it there anyway.</summary>
+        public bool Right { get; set; }
+
+        /// <summary>In the middle of its column, as a row's number is.</summary>
+        public bool Middle { get; set; }
+
+        protected internal override string Shows => _text();
+
+        protected internal override int Wanted => Math.Max(60, Look.WidthOf(_text(), Strong ? Look.Strong : Look.Text) + 4);
+
+        protected internal override bool Fills => true;
+
+        protected internal override bool CanUse => false;
+
+        protected internal override Cursor CursorAt(Rectangle r, Point at) => Cursors.Default;
+
+        protected internal override void Paint(Graphics g, Rectangle r, CellLook look)
+        {
+            var ink = Ink?.Invoke() ?? InkOn(look.Back);
+            TextRenderer.DrawText(g, _text(), Strong ? Look.Strong : Look.Text, look.Boxed ? r : Rectangle.Inflate(r, -Look.CellPad, 0),
+                Dim ? Look.Blend(look.Back, ink, 0.66) : ink,
+                Look.OneLine | (Middle ? TextFormatFlags.HorizontalCenter : look.Boxed || Right ? TextFormatFlags.Right : TextFormatFlags.Left));
+        }
+    }
+
+    /// <summary>A bar of how far a value is, with marks on it.</summary>
+    public sealed class BarCell : Cell
+    {
+        private readonly Func<double> _get, _least, _most;
+
+        public BarCell(Func<double> get, Func<double> least, Func<double> most)
+        {
+            _get = get;
+            _least = least;
+            _most = most;
+        }
+
+        /// <summary>What is written on it; the value by default.</summary>
+        public Func<string> Text { get; set; }
+
+        /// <summary>Values marked across it, such as a channel's least and most.</summary>
+        public Func<double[]> Marks { get; set; }
+
+        /// <summary>Filled from its end, for a reversed one.</summary>
+        public Func<bool> Reversed { get; set; }
+
+        protected internal override string Shows => _get().ToString("F2") + (Text?.Invoke() ?? "") +
+                                                   (Marks == null ? "" : string.Join(" ", Marks().Select(a => a.ToString("F1"))));
+
+        protected internal override int Wanted => 220;
+
+        protected internal override bool Fills => true;
+
+        protected internal override bool CanUse => false;
+
+        protected internal override Cursor CursorAt(Rectangle r, Point at) => Cursors.Default;
+
+        protected internal override void Paint(Graphics g, Rectangle r, CellLook look)
+        {
+            var bar = new Rectangle(r.X + (look.Boxed ? 0 : Look.CellPad), r.Y + Math.Max(3, (r.Height - 19) / 2), r.Width - (look.Boxed ? 0 : Look.CellPad * 2),
+                Math.Min(19, r.Height - 6));
+            double least = _least(), most = _most(), value = _get();
+            double Part(double a) => most > least ? Math.Max(0, Math.Min(1, (a - least) / (most - least))) : 0;
+
+            bool reversed = Reversed?.Invoke() == true;
+            if (reversed)
+            {
+                Look.DrawBar(g, bar, 0, null, look.Back);
+                int wide = (int) Math.Round(bar.Width * Part(value));
+                using (var fill = new SolidBrush(Look.Blend(look.Back, Look.Accent, 0.75)))
+                    g.FillRectangle(fill, bar.Right - wide, bar.Y, wide, bar.Height);
+            }
+
+            var text = Text?.Invoke() ?? value.ToString("0.##");
+            if (reversed)
+                TextRenderer.DrawText(g, text, Look.Text, bar, value > least ? Look.Ink : Look.Off(look.Back), Look.OneLine | TextFormatFlags.HorizontalCenter);
+            else
+                Look.DrawBar(g, bar, Part(value), text, look.Back, value > least || least < 0);
+
+            if (Marks == null)
+                return;
+            using (var mark = new SolidBrush(Look.Blend(look.Back, Look.Ink, 0.75)))
+            {
+                foreach (var at in Marks())
+                {
+                    if (at > least && at < most)
+                        g.FillRectangle(mark, bar.X + (int) Math.Round(bar.Width * (reversed ? 1 - Part(at) : Part(at))) - 1, bar.Y - 2, 2, bar.Height + 4);
+                }
+            }
+        }
+    }
+
+    /// <summary>A number set by sliding it, with the range it is for marked on its track.</summary>
+    public sealed class SliderCell : Cell
+    {
+        private readonly Func<double> _get, _least, _most;
+        private readonly Action<double> _set;
+
+        public SliderCell(Func<double> get, Action<double> set, Func<double> least, Func<double> most)
+        {
+            _get = get;
+            _set = set;
+            _least = least;
+            _most = most;
+        }
+
+        /// <summary>What its values are multiples of.</summary>
+        public double Grain { get; set; } = 1;
+
+        /// <summary>The range marked on the track, or null.</summary>
+        public Func<(double From, double To)> Range { get; set; }
+
+        /// <summary>How many marks there are along it.</summary>
+        public int Ticks { get; set; }
+
+        protected internal override string Shows => _get().ToString("F2");
+
+        protected internal override int Wanted => 220;
+
+        protected internal override bool Fills => true;
+
+        private double Part(double value)
+        {
+            double least = _least(), most = _most();
+            return most > least ? (value - least) / (most - least) : 0;
+        }
+
+        protected internal override void Paint(Graphics g, Rectangle r, CellLook look)
+        {
+            var range = Range?.Invoke();
+            Look.DrawSlider(g, r, Part(_get()), look.Back, look.Hover || look.Pressed || look.Focused, Enabled,
+                range == null ? double.NaN : Part(range.Value.From), range == null ? double.NaN : Part(range.Value.To), Ticks);
+        }
+
+        private void SlideTo(Rectangle r, Point at)
+        {
+            var track = Look.SliderTrack(r);
+            double part = (at.X - track.X) / (double) Math.Max(1, track.Width);
+            Set(_least() + part * (_most() - _least()));
+        }
+
+        private void Set(double value)
+        {
+            value = Math.Max(_least(), Math.Min(_most(), Math.Round(value / Grain) * Grain));
+            if (value != _get())
+                _set(value);
+            Surface?.Redraw(this);
+        }
+
+        protected internal override bool Press(Rectangle r, Point at)
+        {
+            SlideTo(r, at);
+            return true;
+        }
+
+        protected internal override void Drag(Rectangle r, Point at)
+        {
+            SlideTo(r, at);
+        }
+
+        protected internal override bool Step(int by, bool across)
+        {
+            Set(_get() + by * Grain);
+            return true;
+        }
+    }
+
+    /// <summary>The options of a parameter that can have several: those it has, and a list of ticks to change them.</summary>
+    public sealed class BitsCell : Cell
+    {
+        private readonly string _name;
+        private readonly List<KeyValuePair<int, string>> _options;
+
+        public BitsCell(string name)
+        {
+            _name = name;
+            _options = ParameterMetaDataRepository.GetParameterBitMaskInt(name, MainV2.comPort.MAV.cs.firmware.ToString());
+            Read = () =>
+            {
+                var param = MainV2.comPort.MAV.param[_name];
+                if (param != null)
+                    _value = (long) Math.Round(param.Value);
+            };
+            Read();
+        }
+
+        private long _value;
+
+        /// <summary>What is said of none of them.</summary>
+        public string None { get; set; } = "None";
+
+        private string Text
+        {
+            get
+            {
+                var on = _options.Where(a => (_value & (1L << a.Key)) != 0).Select(a => a.Value).ToList();
+                return on.Count == 0 ? None : string.Join(", ", on);
+            }
+        }
+
+        protected internal override string Shows => Text;
+
+        protected internal override int Wanted => 220;
+
+        protected internal override bool Fills => true;
+
+        protected internal override void Paint(Graphics g, Rectangle r, CellLook look)
+        {
+            var back = PaintField(g, r, look);
+            TextRenderer.DrawText(g, Text, Look.Text, new Rectangle(r.X + Look.CellPad, r.Y, Math.Max(0, r.Width - Look.CellPad - Look.ArrowRoom), r.Height),
+                Look.Blend(back, InkOn(back), _value == 0 ? 0.5 : 1), Look.OneLine);
+            if (Enabled)
+                Look.DrawListArrow(g, r, back, look.Hover || look.Focused || look.RowLit && !look.Boxed);
+        }
+
+        protected internal override void Activate(Rectangle r)
+        {
+            DropList.Open(Surface, r, _options.Select(a => new DropItem(a.Value, a.Key) {Ticked = (_value & (1L << a.Key)) != 0}), null, a =>
+            {
+                long bit = 1L << (int) a.Value;
+                _value = a.Ticked == true ? _value | bit : _value & ~bit;
+                ParamWriteQueue.Write(_name, Signed(_value), ok =>
+                {
+                    if (!ok)
+                        Read();
+                    Surface?.Redraw(this);
+                }, 400);
+                Surface?.Redraw(this);
+            });
+        }
+
+        // as the vehicle has it: an 8-bit one with its top bit on is negative
+        private static double Signed(long value, MAVLink.MAV_PARAM_TYPE type)
+        {
+            return type == MAVLink.MAV_PARAM_TYPE.INT8 ? (sbyte) value : type == MAVLink.MAV_PARAM_TYPE.INT16 ? (short) value
+                : type == MAVLink.MAV_PARAM_TYPE.INT32 ? (int) value : value;
+        }
+
+        private double Signed(long value)
+        {
+            return Signed(value, MainV2.comPort.MAV.param[_name]?.TypeAP ?? MAVLink.MAV_PARAM_TYPE.INT32);
+        }
+    }
+}

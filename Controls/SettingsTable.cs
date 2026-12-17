@@ -1,0 +1,233 @@
+using System;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Linq;
+using System.Windows.Forms;
+
+namespace MissionPlanner.Controls
+{
+    /// <summary>A row of a <see cref="SettingsTable"/>.</summary>
+    public sealed class TableRow
+    {
+        internal int Top;
+        internal readonly Cell[][] Cells;
+
+        internal TableRow(Cell[][] cells)
+        {
+            Cells = cells;
+        }
+
+        /// <summary>Whether it is there; null for always.</summary>
+        public Func<bool> VisibleWhen { get; set; }
+
+        /// <summary>Tinted in a color to point it out, such as the mode in use; null for not.</summary>
+        public Func<Color?> Mark { get; set; }
+
+        public object Tag { get; set; }
+
+        internal bool Visible => VisibleWhen == null || VisibleWhen();
+    }
+
+    /// <summary>
+    /// Settings in rows and columns, in the look of the PLAN screen's table: a heading bar, thin lines between the rows, and the
+    /// current row tinted in the accent. It is a page of its own, as wide as that, or a row on a <see cref="CardPage"/>. For a
+    /// few dozen rows; a longer list is a DataGridView, which has the same look (TableLook).
+    /// </summary>
+    public sealed class SettingsTable : CellSurface, ICardRow
+    {
+        private sealed class Column
+        {
+            public string Name;
+            public int Least, Share, Left, Width;
+            public TextFormatFlags Side;
+        }
+
+        private readonly List<Column> _columns = new List<Column>();
+        private readonly List<TableRow> _rows = new List<TableRow>();
+
+        /// <summary>Each row's height.</summary>
+        public int RowHeight { get; set; } = 34;
+
+        /// <summary>What is said in place of rows while there are none.</summary>
+        public string EmptyText { get; set; }
+
+        /// <summary>
+        /// Adds a column, from the left.
+        /// </summary>
+        /// <param name="name">Its heading; empty for none.</param>
+        /// <param name="least">Its least width.</param>
+        /// <param name="share">Its share of the width left over, or 0 for one that stays as wide as that.</param>
+        /// <param name="side">Where its heading is; what is under it is there by itself.</param>
+        public SettingsTable AddColumn(string name, int least, int share = 0, TextFormatFlags side = TextFormatFlags.Left)
+        {
+            _columns.Add(new Column {Name = name, Least = least, Share = share, Side = side});
+            return this;
+        }
+
+        /// <summary>
+        /// Adds a row: for each column a <see cref="Cell"/>, several in an array, a text, a function for a text that changes
+        /// (<see cref="CellSurface.RefreshLive"/>), or null for nothing.
+        /// </summary>
+        public TableRow AddRow(params object[] cells)
+        {
+            var row = new TableRow(cells.Select((a, i) => CellsOf(a, i)).ToArray());
+            foreach (var cell in row.Cells.SelectMany(a => a))
+                cell.Surface = this;
+            _rows.Add(row);
+            return row;
+        }
+
+        private Cell[] CellsOf(object what, int column)
+        {
+            bool right = column < _columns.Count && _columns[column].Side == TextFormatFlags.Right;
+            switch (what)
+            {
+                case null:
+                    return new Cell[0];
+                case Cell cell:
+                    return new[] {cell};
+                case IEnumerable<Cell> cells:
+                    return cells.ToArray();
+                case Func<string> text:
+                    return new Cell[] {new ValueCell(text) {Live = true, Right = right}};
+                default:
+                    var fixedText = what.ToString();
+                    return new Cell[] {new ValueCell(() => fixedText) {Right = right}};
+            }
+        }
+
+        public IReadOnlyList<TableRow> Rows => _rows;
+
+        public void ClearRows()
+        {
+            _rows.Clear();
+            LayOut();
+        }
+
+        /// <summary>The narrowest it can be, and how high its rows are.</summary>
+        public int LeastWidth => _columns.Sum(a => a.Least);
+
+        public int FullHeight => Look.HeaderHeight + Math.Max(1, _rows.Count(a => a.Visible)) * RowHeight + 1;
+
+        public int HeightFor(int width) => FullHeight;
+
+        protected override IEnumerable<Cell> AllCells => _rows.SelectMany(a => a.Cells).SelectMany(a => a);
+
+        protected override bool Boxed => false;
+
+        protected override IEnumerable<Place> PlacesFor(int width)
+        {
+            int room = Math.Max(0, width - LeastWidth), shares = Math.Max(1, _columns.Sum(a => a.Share));
+            int x = 0, given = 0;
+            foreach (var column in _columns)
+            {
+                column.Left = x;
+                // rounded by where each ends, so they come to the whole
+                int to = given + column.Share;
+                column.Width = column.Least + room * to / shares - room * given / shares;
+                given = to;
+                x += column.Width;
+            }
+
+            int y = Look.HeaderHeight;
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                var row = _rows[i];
+                row.Top = row.Visible ? y : -1;
+                if (!row.Visible)
+                    continue;
+                for (int j = 0; j < Math.Min(_columns.Count, row.Cells.Length); j++)
+                {
+                    foreach (var place in InColumn(row.Cells[j], _columns[j], y, i))
+                        yield return place;
+                }
+
+                y += RowHeight;
+            }
+        }
+
+        // one cell has all of it; of several, those with a width have that and the rest share what is left
+        private IEnumerable<Place> InColumn(Cell[] all, Column column, int y, int row)
+        {
+            int WidthOf(Cell cell) => cell.Width > 0 ? cell.Width : cell is TickCell ? cell.Wanted + 8 : cell is ButtonCell ? cell.Wanted : 0;
+
+            // one whose others are hidden stays in its place
+            bool alone = all.Length == 1;
+            var cells = all.Where(a => a.Visible).ToList();
+            int left = column.Left, rest = column.Width - cells.Sum(WidthOf), sharing = Math.Max(1, cells.Count(a => WidthOf(a) == 0));
+            foreach (var cell in cells)
+            {
+                int wide = alone && cell.Width == 0 && !(cell is ButtonCell) ? column.Width : WidthOf(cell) > 0 ? WidthOf(cell) : rest / sharing;
+                yield return new Place {Cell = cell, At = new Rectangle(left, y, wide, RowHeight - 1), Row = row};
+                left += wide;
+            }
+        }
+
+        protected override int Shape()
+        {
+            return _rows.Aggregate(base.Shape(), (a, b) => a * 31 + (b.Visible ? 1 : 0));
+        }
+
+        protected override int RowAt(int y)
+        {
+            return _rows.FindIndex(a => a.Visible && y >= a.Top && y < a.Top + RowHeight);
+        }
+
+        // the headings stay at the top as the rows scroll under them
+        private int HeadTop => Parent is ScrollableControl ? Math.Max(0, Math.Min(-Top, Height - Look.HeaderHeight - RowHeight)) : 0;
+
+        protected override bool Reaches(Point point) => point.Y >= HeadTop + Look.HeaderHeight;
+
+        protected override void OnLocationChanged(EventArgs e)
+        {
+            base.OnLocationChanged(e);
+            Invalidate();
+        }
+
+        private Color BackOf(int index)
+        {
+            var mark = _rows[index].Mark?.Invoke();
+            var back = Look.Row(Look.Page, index == HoverRow, index == CurrentRow);
+            return mark == null ? back : Look.Blend(back, mark.Value, 0.3);
+        }
+
+        protected override Color BackOf(Place place) => BackOf(place.Row);
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            g.Clear(Look.Page);
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                var row = _rows[i];
+                if (!row.Visible || row.Top > e.ClipRectangle.Bottom || row.Top + RowHeight < e.ClipRectangle.Top)
+                    continue;
+                using (var fill = new SolidBrush(BackOf(i)))
+                    g.FillRectangle(fill, 0, row.Top, Width, RowHeight);
+                using (var line = new Pen(Look.Line(Look.Page)))
+                    g.DrawLine(line, 0, row.Top + RowHeight - 1, Width, row.Top + RowHeight - 1);
+                if (i != CurrentRow)
+                    continue;
+                using (var bar = new SolidBrush(Look.Accent))
+                    g.FillRectangle(bar, 0, row.Top, 3, RowHeight - 1);
+            }
+
+            PaintCells(g, e.ClipRectangle);
+            if (!string.IsNullOrEmpty(EmptyText) && !_rows.Any(a => a.Visible))
+                Look.DrawText(g, EmptyText, Look.Text, Look.Dim(Look.Page), new Rectangle(0, Look.HeaderHeight, Width, RowHeight), pad: 12);
+            if (e.ClipRectangle.Top < HeadTop + Look.HeaderHeight)
+                DrawHead(g);
+        }
+
+        private void DrawHead(Graphics g)
+        {
+            var back = Look.Surface;
+            using (var fill = new SolidBrush(back))
+                g.FillRectangle(fill, 0, HeadTop, Width, Look.HeaderHeight);
+            foreach (var column in _columns)
+                Look.DrawText(g, column.Name, Look.Strong, Look.Blend(back, Look.Ink, 0.72),
+                    new Rectangle(column.Left, HeadTop, column.Width, Look.HeaderHeight), column.Side,
+                    column.Side == TextFormatFlags.Right ? NumberCell.StepperWidth : Look.CellPad);
+        }
+    }
+}
