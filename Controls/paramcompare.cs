@@ -5,7 +5,7 @@ using System.Windows.Forms;
 
 namespace MissionPlanner.Controls
 {
-    public partial class ParamCompare : Form
+    public partial class ParamCompare : CardWindow
     {
         public delegate void dtlvcallbackHandler(string param, double value);
 
@@ -18,11 +18,27 @@ namespace MissionPlanner.Controls
         public ParamCompare(DataGridView dgv, Dictionary<string, double> param, Dictionary<string, double> param2)
         {
             InitializeComponent();
+            BuildWindow();
             this.param = param;
             this.param2 = param2;
             this.dgv = dgv;
 			this.DialogResult = DialogResult.Cancel;
             processToScreen();
+            Say(Params.RowCount == 1 ? "1 parameter differs" : Params.RowCount + " parameters differ");
+        }
+
+        private void BuildWindow()
+        {
+            Params.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+            TableLook.Of(Params).EmptyText = () => "Nothing differs";
+            Page.Add(new CardText("The parameters whose values differ. Those ticked are set to the new one.", 9.5F, dim: true), 0);
+            Page.Add(new ControlRow(Params, 440), 10);
+            Page.FillsDown = true;
+            var all = (TickCell) Cell.Of(CHK_toggleall);
+            all.Text = CHK_toggleall.Text;
+            var go = (ButtonCell) Cell.Of(BUT_save, 110);
+            go.Tone = ButtonTone.Main;
+            SetUp(520, all, go);
         }
 
         void processToScreen()

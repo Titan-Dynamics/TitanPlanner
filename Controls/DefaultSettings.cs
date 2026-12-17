@@ -103,7 +103,7 @@ namespace MissionPlanner.Controls
                 ThemeManager.ApplyThemeTo(paramCompareForm);
                 if (paramCompareForm.ShowDialog() == DialogResult.OK)
                 {
-                    CustomMessageBox.Show("Loaded parameters!", "Loaded");
+                    CustomMessageBox.Show("The parameters are loaded.", "Loaded");
                 }
 
                 if (OnChange != null)
@@ -116,7 +116,8 @@ namespace MissionPlanner.Controls
             }
             catch (Exception ex)
             {
-                CustomMessageBox.Show("Failed to load file.\n" + ex);
+                log.Error(ex);
+                CustomMessageBox.Show("The frame's parameters couldn't be loaded: " + ex.Message, Strings.ERROR);
             }
         }
 

@@ -15,12 +15,38 @@ using MissionPlanner.GCSViews;
 
 namespace MissionPlanner.Controls
 {
-    public partial class MavCommandSelection : Form
+    public partial class MavCommandSelection : CardWindow
     {
         public MavCommandSelection()
         {
             InitializeComponent();
+            BuildWindow();
             loadFromSettings();
+        }
+
+        private void BuildWindow()
+        {
+            var delete = new DataGridViewTextBoxColumn {Width = 36, ReadOnly = true, AutoSizeMode = DataGridViewAutoSizeColumnMode.None};
+            myDataGridView1.Columns.Add(delete);
+            myDataGridView1.RowHeadersVisible = false;
+            myDataGridView1.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+            foreach (var column in new[] {param1, param2, param3, param4, param5, param6, param7})
+                column.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
+            var look = TableLook.Of(myDataGridView1);
+            look.EmptyText = () => "None added yet";
+            look.Column(delete).Icon = CellIcon.Delete;
+            myDataGridView1.CellClick += (s, e) =>
+            {
+                if (e.RowIndex >= 0 && e.ColumnIndex == delete.Index)
+                    myDataGridView1.Rows.RemoveAt(e.RowIndex);
+            };
+
+            Page.Add(new CardText(label1.Text, 9.5F, dim: true), 0);
+            Page.Add(new ControlRow(myDataGridView1, 300), 10);
+            Page.FillsDown = true;
+            var save = (ButtonCell) Cell.Of(btn_Save, 110);
+            save.Tone = ButtonTone.Main;
+            SetUp(940, Cell.Of(btn_AddLine), save);
         }
 
         //All commands that added (not including ID)
@@ -34,6 +60,9 @@ namespace MissionPlanner.Controls
 
             commands.Clear();
             extraCommands.Clear();
+            // none added yet
+            if (Settings.Instance["PlannerExtraCommand"] == null)
+                return;
 
             try
             {
@@ -104,8 +133,14 @@ namespace MissionPlanner.Controls
 
         private void btn_AddLine_Click(object sender, EventArgs e)
         {
-            var cmdid = "-1";
-            InputBox.Show("Enter command ID","ID number of the command", ref cmdid);
+            var cmdid = "";
+            if (InputBox.Show("Add a Command", "The command's ID, such as 183", ref cmdid) != DialogResult.OK)
+                return;
+            if (!ushort.TryParse(cmdid, out _))
+            {
+                CustomMessageBox.Show("A command's ID is a number from 0 to 65535.", Strings.ERROR);
+                return;
+            }
 
             try
             {
@@ -117,19 +152,19 @@ namespace MissionPlanner.Controls
 
                     if (checkIDandName(i, a))
                     {
-                        CustomMessageBox.Show("Name or ID exists");
+                        CustomMessageBox.Show(a + " is in the list already.");
                         return;
                     }
 
                     if (a == i.ToString())
                     {
                         string cmdName = "NEW_COMMAND";
-                        InputBox.Show("What is the name", "Name", ref cmdName);
-                        if (cmdName.Length > 0)
+                        if (InputBox.Show("Add a Command", "MAVLink has none of this ID. What is it called?", ref cmdName) == DialogResult.OK &&
+                            cmdName.Length > 0)
                         {
                             if (checkIDandName(i, cmdName))
                             {
-                                MessageBox.Show("Name or ID exists");
+                                CustomMessageBox.Show(cmdName + " is in the list already.");
                                 return;
                             }
                             var selectedrow = myDataGridView1.Rows.Add();

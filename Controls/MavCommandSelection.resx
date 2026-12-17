@@ -118,11 +118,7 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="label1.Text" xml:space="preserve">
-    <value>You can add MAVLink commands to the command selection of Planner View's Mission Grid. 
-To add a command, you have to know the ID. The name will automatically be filled out if the
-ID is already defined in the MAVLink libraries. You can also add an ID that is not yet defined.
-In this case, you have to give the name as well. Adding a command here does not mean that the
-autopilot will accept or execute it. So you have to know what you are doing.</value>
+    <value>Adds MAVLink commands to those a mission can have on the PLAN screen. Give a command's ID: one MAVLink knows is named by itself, and any other is named by you. The seven values can each have a heading. Whether the vehicle takes the command is up to its firmware.</value>
   </data>
   <metadata name="msgid.UserAddedColumn" type="System.Boolean, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089">
     <value>True</value>
