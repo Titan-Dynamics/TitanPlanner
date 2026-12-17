@@ -458,7 +458,8 @@ namespace MissionPlanner.Controls
             Invalidate();
         }
 
-        private void ScrollTo(Rectangle at)
+        /// <summary>Scrolls what it is on, where a cell the keyboard has got to is out of view.</summary>
+        protected virtual void ScrollTo(Rectangle at)
         {
             for (var parent = Parent; parent != null; parent = parent.Parent)
             {
