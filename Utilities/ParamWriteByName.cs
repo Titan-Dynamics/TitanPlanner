@@ -110,7 +110,29 @@ namespace MissionPlanner.Utilities
             if (pass > 1)
                 Thread.Sleep(PassPauseMs);
 
-            var wanted = new HashSet<string>(values.Select(a => a.Key), StringComparer.Ordinal);
+            return Exchange(port, sysid, compid, values, a => a.Key, a => Send(port, sysid, compid, a.Key, a.Value), canceled);
+        }
+
+        /// <summary>
+        /// Asks for parameters the vehicle doesn't list, as those behind an enable that has just been turned on: the same way,
+        /// and each it answers is added to the vehicle's list. Blocks; run it off the UI thread.
+        /// </summary>
+        public static BatchResult ReadBatch(MAVLinkInterface port, uint sysid, byte compid, IList<string> names, Func<bool> canceled)
+        {
+            return Exchange(port, sysid, compid, names, a => a, a => port.generatePacket(MAVLink.MAVLINK_MSG_ID.PARAM_REQUEST_READ,
+                new MAVLink.mavlink_param_request_read_t
+                {
+                    target_system = (byte)sysid,
+                    target_component = compid,
+                    param_id = Id(a),
+                    param_index = -1
+                }, sysid, compid), canceled);
+        }
+
+        private static BatchResult Exchange<T>(MAVLinkInterface port, uint sysid, byte compid, IList<T> items, Func<T, string> nameOf,
+            Action<T> send, Func<bool> canceled)
+        {
+            var wanted = new HashSet<string>(items.Select(nameOf), StringComparer.Ordinal);
             var answered = new ConcurrentDictionary<string, bool>(StringComparer.Ordinal);
             var errors = new ConcurrentDictionary<string, MAVLink.MAV_PARAM_ERROR>(StringComparer.Ordinal);
 
@@ -136,22 +158,22 @@ namespace MissionPlanner.Utilities
 
             try
             {
-                var pending = values.ToList();
+                var pending = items.ToList();
                 for (var attempt = 0; attempt < Attempts && pending.Count > 0; attempt++)
                 {
                     foreach (var item in pending)
                     {
                         if (canceled())
                             break;
-                        Send(port, sysid, compid, item.Key, item.Value);
+                        send(item);
                         Thread.Sleep(SendGapMs);
                     }
 
                     var waitUntil = DateTime.UtcNow.AddMilliseconds(AnswerWaitMs);
-                    while (DateTime.UtcNow < waitUntil && !canceled() && pending.Any(a => !answered.ContainsKey(a.Key)))
+                    while (DateTime.UtcNow < waitUntil && !canceled() && pending.Any(a => !answered.ContainsKey(nameOf(a))))
                         Thread.Sleep(50);
 
-                    pending = pending.Where(a => !answered.ContainsKey(a.Key)).ToList();
+                    pending = pending.Where(a => !answered.ContainsKey(nameOf(a))).ToList();
                     if (canceled())
                         break;
                 }
@@ -175,17 +197,21 @@ namespace MissionPlanner.Utilities
             return result;
         }
 
-        private static void Send(MAVLinkInterface port, uint sysid, byte compid, string name, double value)
+        private static byte[] Id(string name)
         {
             var id = new byte[16];
             Encoding.ASCII.GetBytes(name, 0, Math.Min(name.Length, id.Length), id, 0);
+            return id;
+        }
 
+        private static void Send(MAVLinkInterface port, uint sysid, byte compid, string name, double value)
+        {
             // ArduPilot reads every value as a float and stores it in the parameter's own type
             var req = new MAVLink.mavlink_param_set_t
             {
                 target_system = (byte)sysid,
                 target_component = compid,
-                param_id = id,
+                param_id = Id(name),
                 param_value = (float)value,
                 param_type = (byte)MAVLink.MAV_PARAM_TYPE.REAL32
             };

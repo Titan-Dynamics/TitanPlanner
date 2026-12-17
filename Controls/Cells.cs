@@ -59,7 +59,11 @@ namespace MissionPlanner.Controls
 
         public bool Enabled => (Control == null || Control.Enabled) && (EnabledWhen == null || EnabledWhen());
 
-        public bool Visible => (Control == null || Control.Visible) && (VisibleWhen == null || VisibleWhen());
+        public bool Visible => (Control == null || Control.Visible) && (_param == null || MainV2.comPort.MAV.param.ContainsKey(_param)) &&
+                               (VisibleWhen == null || VisibleWhen());
+
+        // the parameter it is for, without which it isn't there
+        private string _param;
 
         #region Making one
 
@@ -180,21 +184,15 @@ namespace MissionPlanner.Controls
 
         /// <summary>
         /// A cell for a parameter: one of its options, a set of them, or a number in its range, as its description has it. Of
-        /// several names it is the first the vehicle has; with none of them it doesn't show. It is written as it is changed,
-        /// while the page goes on, and read again by <see cref="CellSurface.ReadParams"/>.
+        /// several names it is the first the vehicle has; with none of them it doesn't show until it has the first one, as
+        /// those behind an enable come once that is on. It is written as it is changed, while the page goes on, and read
+        /// again by <see cref="CellSurface.ReadParams"/>.
         /// </summary>
         public static Cell Param(params string[] names)
         {
-            var list = MainV2.comPort.MAV.param;
             var firmware = MainV2.comPort.MAV.cs.firmware.ToString();
-            var name = names.FirstOrDefault(list.ContainsKey);
+            var name = names.FirstOrDefault(MainV2.comPort.MAV.param.ContainsKey) ?? names[0];
             Cell cell;
-            if (name == null)
-            {
-                cell = new ValueCell(() => "") {VisibleWhen = () => false};
-                return cell;
-            }
-
             if (ParameterMetaDataRepository.GetParameterOptionsInt(name, firmware).Count > 0)
             {
                 var choice = new MavlinkComboBox();
@@ -208,14 +206,18 @@ namespace MissionPlanner.Controls
             else
             {
                 var number = new MavlinkNumericUpDown();
-                bool whole = list[name].TypeAP != MAVLink.MAV_PARAM_TYPE.REAL32;
-                double least = whole ? -2e9 : -1e6, most = whole ? 2e9 : 1e6;
                 cell = Of(number);
                 ((NumberCell) cell).Units =
                     ParameterMetaDataRepository.GetParameterMetaData(name, ParameterMetaDataConstants.Units, firmware);
-                cell.Read = () => number.setup((float) least, (float) most, 1, whole ? 1 : 0.1f, name, MainV2.comPort.MAV.param);
+                cell.Read = () =>
+                {
+                    bool whole = MainV2.comPort.MAV.param[name]?.TypeAP != MAVLink.MAV_PARAM_TYPE.REAL32;
+                    double least = whole ? -2e9 : -1e6, most = whole ? 2e9 : 1e6;
+                    number.setup((float) least, (float) most, 1, whole ? 1 : 0.1f, name, MainV2.comPort.MAV.param);
+                };
             }
 
+            cell._param = name;
             cell.ToolTip = Description(name, firmware);
             cell.Read();
             return cell;
@@ -226,13 +228,8 @@ namespace MissionPlanner.Controls
         {
             var box = new MavlinkCheckBox();
             var cell = Of(box);
-            var name = names.FirstOrDefault(MainV2.comPort.MAV.param.ContainsKey);
-            if (name == null)
-            {
-                cell.VisibleWhen = () => false;
-                return cell;
-            }
-
+            var name = names.FirstOrDefault(MainV2.comPort.MAV.param.ContainsKey) ?? names[0];
+            cell._param = name;
             cell.ToolTip = Description(name, MainV2.comPort.MAV.cs.firmware.ToString());
             cell.Read = () => box.setup(on, off, name, MainV2.comPort.MAV.param);
             cell.Read();
