@@ -19,6 +19,9 @@ namespace MissionPlanner.Controls
         List<KeyValuePair<int, string>> _source2;
         string paramname2 = "";
 
+        // how many writes are on their way
+        private int _writing;
+
         public Control SubControl
         {
             get { return _control; }
@@ -155,6 +158,20 @@ namespace MissionPlanner.Controls
                 _control.Enabled = enable;
         }
 
+        // back to what the vehicle has, as it didn't take another
+        private void ShowParam()
+        {
+            var param = MainV2.comPort.MAV.param[ParamName];
+            if (param == null)
+                return;
+            base.SelectedIndexChanged -= MavlinkComboBox_SelectedIndexChanged;
+            if (_source != null)
+                this.Text = Enum.GetName(_source, (Int32)Math.Round(param.Value));
+            else
+                this.SelectedValue = (int)Math.Round(param.Value);
+            base.SelectedIndexChanged += MavlinkComboBox_SelectedIndexChanged;
+        }
+
         void MavlinkComboBox_SelectedIndexChanged(object sender, EventArgs e)
         {
             if (this.SelectedIndexChanged != null)
@@ -175,7 +192,13 @@ namespace MissionPlanner.Controls
                     return;
                 }
 
-                ParamWriteQueue.Write(ParamName, value, null, BackgroundWriteDelay);
+                _writing++;
+                ParamWriteQueue.Write(ParamName, value, ok =>
+                {
+                    _writing--;
+                    if (!ok && _writing == 0 && !IsDisposed)
+                        ShowParam();
+                }, BackgroundWriteDelay);
                 if (paramname2 != "")
                     ParamWriteQueue.Write(paramname2, value > 0 ? 1 : 0, null, BackgroundWriteDelay);
                 return;

@@ -31,6 +31,9 @@ namespace MissionPlanner.Controls
         // the decimals it had before it was first set up, which that changes: whether its step is the description's goes by them
         private int? _designedDecimals;
 
+        // how many writes are on their way
+        private int _writing;
+
         [System.ComponentModel.Browsable(true)]
         public event EventHandler ValueUpdated;
 
@@ -179,12 +182,29 @@ namespace MissionPlanner.Controls
             }
         }
 
+        // back to what the vehicle has, as it didn't take another
+        private void ShowParam()
+        {
+            var param = MainV2.comPort.MAV.param[ParamName];
+            if (param == null)
+                return;
+            this.ValueChanged -= MavlinkNumericUpDown_ValueChanged;
+            base.Value = Math.Max(Minimum, Math.Min(Maximum, (decimal)((float)param / _scale)));
+            this.ValueChanged += MavlinkNumericUpDown_ValueChanged;
+        }
+
         private void Timer_Tick(object sender, EventArgs e)
         {
             if (WriteInBackground)
             {
                 timer.Stop();
-                ParamWriteQueue.Write(ParamName, (float)base.Value * (float)_scale, null, BackgroundWriteDelay);
+                _writing++;
+                ParamWriteQueue.Write(ParamName, (float)base.Value * (float)_scale, ok =>
+                {
+                    _writing--;
+                    if (!ok && _writing == 0 && !timer.Enabled && !IsDisposed)
+                        ShowParam();
+                }, BackgroundWriteDelay);
                 return;
             }
 
