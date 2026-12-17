@@ -36,9 +36,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             BUT_level = Second(BUT_level, BUT_level_Click);
             BUT_simpleAccelCal = Second(BUT_simpleAccelCal, BUT_simpleAccelCal_Click);
 
-            _full = new ActionCard(groupBoxAccelCal.Text, "", 0, BUT_calib_accell);
-            _level = new ActionCard(groupBoxLevel.Text, "", 0, BUT_level);
-            _simple = new ActionCard(groupBoxSimple.Text, "", 0, BUT_simpleAccelCal);
+            _full = new ActionCard(groupBoxAccelCal.Text, "Hold the vehicle in six positions", 0, BUT_calib_accell);
+            _level = new ActionCard(groupBoxLevel.Text, "Set the vehicle's level attitude", 0, BUT_level);
+            _simple = new ActionCard(groupBoxSimple.Text, "For a vehicle too large to turn over", 0, BUT_simpleAccelCal);
 
             var page = new CardPage(label5.Text, "Calibrate the accelerometers and level");
             page.Add(_full, 20);
