@@ -81,6 +81,10 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         public ConfigHWCompass2()
         {
             InitializeComponent();
+
+            var table = TableLook.Of(myDataGridView1);
+            table.Column(Up).Icon = CellIcon.Up;
+            table.Column(Down).Icon = CellIcon.Down;
         }
 
         public void Activate()
@@ -183,6 +187,10 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         private async void myDataGridView1_CellContentClick(object sender, DataGridViewCellEventArgs e)
         {
+            // a heading
+            if (e.RowIndex < 0)
+                return;
+
             if (e.ColumnIndex == Up.Index && e.RowIndex != 0)
             {
                 var item = list[e.RowIndex];

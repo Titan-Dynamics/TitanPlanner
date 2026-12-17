@@ -388,15 +388,14 @@ namespace MissionPlanner.Controls
             var g = e.Graphics;
             var r = e.CellBounds;
             int row = e.RowIndex;
-            bool chosen = IsChosen(row);
-            var fill = Look.Row(Look.Page, IsLit(row), chosen);
+            var fill = FillOf(row);
             Fill(g, r, fill);
             DrawLine(g, r);
 
             if (_grid.ShowRowErrors && !string.IsNullOrEmpty(e.ErrorText))
                 Look.DrawText(g, "!", Look.RowName, Look.Error, r, TextFormatFlags.HorizontalCenter, 0);
-            else if (Numbered || e.Value is string)
-                Look.DrawText(g, Numbered ? (row + 1).ToString() : (string) e.Value, Look.Text, chosen ? Look.Ink : Look.Dim(Look.Page), r,
+            else if (Numbered || e.Value != null)
+                Look.DrawText(g, Numbered ? (row + 1).ToString() : e.Value.ToString(), Look.Text, IsChosen(row) ? Look.Ink : Look.Dim(fill), r,
                     TextFormatFlags.HorizontalCenter, 2);
             else if (row == _grid.NewRowIndex)
                 DrawPlus(g, r, Look.Dim(fill));
@@ -413,6 +412,16 @@ namespace MissionPlanner.Controls
         private bool IsLit(int row)
         {
             return row == _hoverRow && !Plain;
+        }
+
+        // a row's color where it has no cells, marked as the page has marked all of it
+        private Color FillOf(int row)
+        {
+            var fill = Look.Row(Look.Page, IsLit(row), IsChosen(row));
+            var shared = _grid.Rows.SharedRow(row);
+            return shared.HasDefaultCellStyle && IsMark(shared.DefaultCellStyle.BackColor)
+                ? Look.Blend(fill, shared.DefaultCellStyle.BackColor, 0.6)
+                : fill;
         }
 
         private void PaintCell(DataGridViewCellPaintingEventArgs e)
@@ -586,16 +595,15 @@ namespace MissionPlanner.Controls
         private void PaintRow(object sender, DataGridViewRowPostPaintEventArgs e)
         {
             var r = e.RowBounds;
-            bool chosen = IsChosen(e.RowIndex);
             int end = ColumnsEnd;
             if (end < r.Right)
             {
                 var rest = Rectangle.FromLTRB(end, r.Top, r.Right, r.Bottom);
-                Fill(e.Graphics, rest, Look.Row(Look.Page, IsLit(e.RowIndex), chosen));
+                Fill(e.Graphics, rest, FillOf(e.RowIndex));
                 DrawLine(e.Graphics, rest);
             }
 
-            if (chosen)
+            if (IsChosen(e.RowIndex))
                 Fill(e.Graphics, new Rectangle(r.X, r.Y, 3, r.Height - 1), Look.Accent);
         }
 

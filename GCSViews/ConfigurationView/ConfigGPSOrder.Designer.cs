@@ -129,6 +129,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             this.GPS1.Name = "GPS1";
             this.GPS1.ReadOnly = true;
             this.GPS1.Text = "Override 1";
+            this.GPS1.UseColumnTextForButtonValue = true;
             // 
             // GPS2
             // 
@@ -136,6 +137,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             this.GPS2.Name = "GPS2";
             this.GPS2.ReadOnly = true;
             this.GPS2.Text = "Override 2";
+            this.GPS2.UseColumnTextForButtonValue = true;
             // 
             // ConfigGPSOrder
             // 

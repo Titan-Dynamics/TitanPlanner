@@ -59,6 +59,7 @@
             // 
             // Command
             // 
+            this.Command.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.Fill;
             this.Command.HeaderText = "Command";
             this.Command.Name = "Command";
             this.Command.ReadOnly = true;
@@ -68,12 +69,14 @@
             this.Value.HeaderText = "Value";
             this.Value.Name = "Value";
             this.Value.ReadOnly = true;
+            this.Value.Width = 85;
             // 
             // newvalue
             // 
             this.newvalue.HeaderText = "New Value";
             this.newvalue.Name = "newvalue";
             this.newvalue.ReadOnly = true;
+            this.newvalue.Width = 85;
             // 
             // Use
             // 

@@ -66,6 +66,10 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         private void myDataGridView1_CellContentClick(object sender, DataGridViewCellEventArgs e)
         {
+            // a heading
+            if (e.RowIndex < 0)
+                return;
+
             try
             {
                 if (e.ColumnIndex == GPS1.Index)
