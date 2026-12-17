@@ -124,6 +124,37 @@ namespace MissionPlanner.Controls
             }
         }
 
+        /// <summary>
+        /// Its parts as the cells of a table's row: its name, and its buttons. The button for what it was last set to from here
+        /// is lit.
+        /// </summary>
+        internal object[] Cells(Func<bool> enabled, int buttonWidth)
+        {
+            Cell Press(MyButton button, Color sent, string toolTip)
+            {
+                var cell = (ButtonCell) Cell.Of(button, buttonWidth, toolTip);
+                cell.EnabledWhen = enabled;
+                cell.On = () => TXT_rcchannel.BackColor == sent;
+                return cell;
+            }
+
+            return new object[]
+            {
+                Cell.Of(TXT_rcchannel, 0, "The vehicle's relay " + (thisrelay + 1) + ". Right-click to rename it."),
+                new[]
+                {
+                    Press(BUT_Low, Color.Red, "Right-click to rename it"), Press(BUT_High, Color.Green, "Right-click to rename it"),
+                    Press(BUT_Repeat, Color.Empty, "Low, high, and low again")
+                }
+            };
+        }
+
+        /// <summary>Forgets what it was last set to: another vehicle's isn't known.</summary>
+        internal void Forget()
+        {
+            TXT_rcchannel.BackColor = Color.Gray;
+        }
+
         private void renameToolStripMenuItem_Click(object sender, EventArgs e)
         {
             Control sourcectl = ((ContextMenuStrip)renameToolStripMenuItem.Owner).SourceControl;

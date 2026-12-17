@@ -18,7 +18,7 @@ namespace MissionPlanner.Controls
 
             thisservo = servo;
 
-            TXT_rcchannel.Text = thisservo.ToString();
+            TXT_rcchannel.Text = "Servo " + thisservo;
 
             loadSettings();
 
@@ -35,6 +35,7 @@ namespace MissionPlanner.Controls
 
             string highdesc = Settings.Instance["Servo" + thisservo + "_highdesc"];
             string lowdesc = Settings.Instance["Servo" + thisservo + "_lowdesc"];
+            string middesc = Settings.Instance["Servo" + thisservo + "_middesc"];
 
             if (!string.IsNullOrEmpty(low))
             {
@@ -59,6 +60,11 @@ namespace MissionPlanner.Controls
             if (!string.IsNullOrEmpty(lowdesc))
             {
                 BUT_Low.Text = lowdesc;
+            }
+
+            if (!string.IsNullOrEmpty(middesc))
+            {
+                but_mid.Text = middesc;
             }
         }
 
@@ -163,10 +169,59 @@ namespace MissionPlanner.Controls
             {
                 Settings.Instance["Servo" + thisservo + "_lowdesc"] = desc;
             }
+            else if (sourcectl == but_mid)
+            {
+                Settings.Instance["Servo" + thisservo + "_middesc"] = desc;
+            }
             else if (sourcectl == TXT_rcchannel)
             {
                 Settings.Instance["Servo" + thisservo + "_desc"] = desc;
             }
+        }
+
+        /// <summary>
+        /// Its parts as the cells of a table's row: its name, the PWM for low and for high, and its buttons. The button for
+        /// where the output is now is lit: as the vehicle reports it, or where it doesn't, as it was last set from here.
+        /// </summary>
+        internal object[] Cells(Func<bool> enabled, int buttonWidth)
+        {
+            int Pwm(TextBox box) => int.TryParse(box.Text, out int pwm) ? pwm : 0;
+
+            Cell Number(TextBox box) => Cell.Number(() => Pwm(box), a => box.Text = ((int) a).ToString(), 0, 2500, 10);
+
+            Cell Press(MyButton button, Color sent, Func<int> pwm)
+            {
+                var cell = (ButtonCell) Cell.Of(button, buttonWidth);
+                cell.ToolTipWhen = () => "Sets it to " + pwm() + " µs. Right-click to rename it.";
+                cell.EnabledWhen = enabled;
+                cell.Live = true;
+                cell.On = () =>
+                {
+                    double now = StatusValues.Read(MainV2.comPort.MAV.cs, "ch" + thisservo + "out") ?? 0;
+                    return now > 0 ? now == pwm() : TXT_rcchannel.BackColor == sent;
+                };
+                return cell;
+            }
+
+            var toggle = Cell.Of(BUT_Repeat, buttonWidth, "Low, high, and low again");
+            toggle.EnabledWhen = enabled;
+            return new object[]
+            {
+                Cell.Of(TXT_rcchannel, 0, "The vehicle's output " + thisservo + ". Right-click to rename it."),
+                Number(TXT_pwm_low), Number(TXT_pwm_high),
+                new[]
+                {
+                    Press(BUT_Low, Color.Red, () => Pwm(TXT_pwm_low)),
+                    Press(but_mid, Color.Orange, () => (Pwm(TXT_pwm_high) - Pwm(TXT_pwm_low)) / 2 + Pwm(TXT_pwm_low)),
+                    Press(BUT_High, Color.Green, () => Pwm(TXT_pwm_high)), toggle
+                }
+            };
+        }
+
+        /// <summary>Forgets what it was last set to: another vehicle's isn't known.</summary>
+        internal void Forget()
+        {
+            TXT_rcchannel.BackColor = Color.Gray;
         }
 
         private void But_mid_Click(object sender, EventArgs e)
