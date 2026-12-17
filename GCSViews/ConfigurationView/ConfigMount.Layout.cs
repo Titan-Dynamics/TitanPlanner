@@ -19,7 +19,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         private static readonly Image TiltPicture = Part(Resources.cameraGimalPitch1, new Rectangle(0, 24, 350, 151));
         private static readonly Image RollPicture = Resources.cameraGimalRoll1;
         private static readonly Image PanPicture = Resources.cameraGimalYaw;
-        private static readonly Image ShutterPicture = Part(Resources.Shutter, new Rectangle(104, 7, 139, 136));
 
         private readonly List<SettingsCard> _cards = new List<SettingsCard>();
         private readonly CardText _none = new CardText("This vehicle's firmware has no camera gimbal.", 9.5F);
@@ -29,6 +28,31 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         private CardPage _page;
 
         private static Image Part(Bitmap picture, Rectangle part) => picture.Clone(part, picture.PixelFormat);
+
+        // the camera of Windows' icon font, in one color as the menu's icons are; where the font isn't there, the old picture
+        private static Image CameraPicture()
+        {
+            foreach (var name in new[] {"Segoe Fluent Icons", "Segoe MDL2 Assets"})
+            {
+                using (var font = new Font(name, 56, GraphicsUnit.Pixel))
+                {
+                    if (!string.Equals(font.Name, name, StringComparison.OrdinalIgnoreCase))
+                        continue;
+                    var picture = new Bitmap(64, 64);
+                    using (var g = Graphics.FromImage(picture))
+                    using (var ink = new SolidBrush(Look.Blend(Look.Surface, Look.Ink, 0.8)))
+                    using (var middle = new StringFormat {Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center})
+                    {
+                        g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAliasGridFit;
+                        g.DrawString("\uE722", font, ink, new RectangleF(0, 0, picture.Width, picture.Height), middle);
+                    }
+
+                    return picture;
+                }
+            }
+
+            return Part(Resources.Shutter, new Rectangle(104, 7, 139, 136));
+        }
 
         private void BuildPage()
         {
@@ -40,7 +64,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             void AddType(SettingsCard card, params string[] names)
             {
                 card.Add(Text("label43"), Choice(220, ReadHidden, names));
-                card.Add("Reboot the flight controller to use this", new ButtonCell(() => "Reboot", Reboot)
+                card.Add("Reboot to use this", new ButtonCell(() => "Reboot", Reboot)
                     {Width = 90, Tone = ButtonTone.Main, EnabledWhen = () => _writing.Count == 0}).VisibleWhen = () => IsNew(NameOf(names));
             }
 
@@ -50,10 +74,10 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             _gimbal.Add("Full stick turns it at", Amount("°/s", 0, 90, 5, 0, "MNT1_RC_RATE"))
                 .VisibleWhen = () => GimbalOn;
 
-            SettingsCard Axis(string name, string about, Image picture, int function, int option, string setting, string older, string input,
+            SettingsCard Axis(string name, Image picture, int function, int option, string setting, string older, string input,
                 string least, string most, double end, string steady = null)
             {
-                var card = NewCard(name, about);
+                var card = NewCard(name);
                 card.Picture = picture;
                 // one without a servo stays where it is
                 bool Turns() => !GimbalByServo || Which(_outputs, function) != null;
@@ -76,25 +100,25 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             }
 
             _axes = new CardGrid(290,
-                Axis(tilt, "Looks down and up", TiltPicture, TiltOutput, TiltOption, "PITCH", "TIL", "TILT", "Down to", "Up to", 90,
+                Axis(tilt, TiltPicture, TiltOutput, TiltOption, "PITCH", "TIL", "TILT", "Down to", "Up to", 90,
                     Text("CHK_stab_tilt")),
-                Axis(roll, "Leans to keep the horizon level", RollPicture, RollOutput, RollOption, "ROLL", "ROL", "ROLL", "Left to", "Right to", 180,
+                Axis(roll, RollPicture, RollOutput, RollOption, "ROLL", "ROL", "ROLL", "Left to", "Right to", 180,
                     Text("CHK_stab_roll")),
-                Axis(pan, "Looks left and right", PanPicture, PanOutput, PanOption, "YAW", "PAN", "PAN", "Left to", "Right to", 180));
+                Axis(pan, PanPicture, PanOutput, PanOption, "YAW", "PAN", "PAN", "Left to", "Right to", 180));
 
-            SettingsCard Angles(string name, string about, string setting)
+            SettingsCard Angles(string name, string setting)
             {
-                var card = NewCard(name, about);
+                var card = NewCard(name);
                 foreach (var (axis, letter) in new[] {(tilt, "Y"), (roll, "X"), (pan, "Z")})
                     card.Add(axis, Amount("°", -180, 180, 5, 1, "MNT1_" + setting + letter, "MNT_" + setting + letter));
                 return card;
             }
 
-            _angles = new CardStack(Angles(Text("groupBox5"), "Where it points in Neutral mode, such as straight ahead.", "NEUTRAL_"),
-                Angles(Text("groupBox4"), "Where it points in Retracted mode, such as up out of the way to land.", "RETRACT_"));
+            _angles = new CardStack(Angles(Text("groupBox5"), "NEUTRAL_"), Angles(Text("groupBox4"), "RETRACT_"));
 
-            _shutter = NewCard(Text("label41"), "Takes a picture when a mission, a switch on the radio or this computer asks for one.");
-            _shutter.Picture = ShutterPicture;
+            _shutter = NewCard(Text("label41"));
+            _shutter.Picture = CameraPicture();
+            Disposed += (s, e) => _shutter.Picture.Dispose();
             bool Pushes() => ShutterByServo && Which(_outputs, CameraOutput) != null;
             AddType(_shutter, "CAM1_TYPE", "CAM_TRIGG_TYPE");
             _shutter.Add("Servo output", Pick(_outputs, CameraOutput, 220)).VisibleWhen = () => ShutterByServo;
@@ -114,7 +138,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             var wiki = ActionCard.Button<SecondaryButton>(Text("LNK_wiki"), OpenWiki);
             wiki.Width = 72;
-            _page = new CardPage("Camera Gimbal", null, wiki);
+            _page = new CardPage("Camera Gimbal", "Set up the gimbal and camera shutter", wiki);
             _page.Add(_gimbal, 20);
             _page.Add(_axes, 10);
             _page.Add(_others);
@@ -122,9 +146,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             Controls.Add(_page);
         }
 
-        private SettingsCard NewCard(string title, string about = null)
+        private SettingsCard NewCard(string title)
         {
-            var card = new SettingsCard(title, about);
+            var card = new SettingsCard(title);
             _cards.Add(card);
             return card;
         }

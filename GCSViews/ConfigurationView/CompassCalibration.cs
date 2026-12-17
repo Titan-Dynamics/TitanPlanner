@@ -11,8 +11,8 @@ using MissionPlanner.Controls.Logs;
 namespace MissionPlanner.GCSViews.ConfigurationView
 {
     /// <summary>
-    /// The compasses' calibration, which the vehicle does itself, as both compass pages have it: a card of steps, and one for a
-    /// vehicle too big for them. The steps show what the vehicle says while the page is open: how far each compass is
+    /// The compasses' calibration, which the vehicle does itself, as both compass pages have it: a card, and one for a
+    /// vehicle too big to turn around. The card shows what the vehicle says while the page is open: how far each compass is
     /// (MAG_CAL_PROGRESS), then how it went (MAG_CAL_REPORT, sent over and over until it is rebooted). So one left going on, or
     /// started elsewhere, shows too.
     /// </summary>
@@ -89,12 +89,10 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             start.VisibleWhen = () => !Open;
             cancel.VisibleWhen = () => Open;
 
+            accept.VisibleWhen = () => Open && _compasses.Any(a => a.Done);
+
             Card = new SettingsCard("Calibrate");
-            Card.AddStep("Take the vehicle outside",
-                "Well away from cars, buildings, metal and power lines. Keep keys, phones and magnets away from it.");
-            Card.AddStep("Turn it around every axis",
-                "Press Start. Hold it with its nose, tail, left, right, top and bottom down in turn, and turn it slowly all the way " +
-                "around at each, until every bar is full.", cancel, start);
+            Card.Add("Turn it around every axis", accept, cancel, start);
             _note = Card.Add("");
             _note.Indented = true;
             _note.VisibleWhen = () => !string.IsNullOrEmpty(_note.Hint);
@@ -106,16 +104,13 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 return row;
             }).ToArray();
 
-            Card.AddStep("Keep what is calibrated",
-                    "Each compass is saved as it finishes. If one doesn't, Accept ends the calibration with those that have.", accept)
-                .VisibleWhen = () => Open && _compasses.Any(a => a.Done);
             var reboot = Cell.Button("Reboot", Reboot, ButtonTone.Main);
             reboot.Width = ButtonWidth;
-            _last = Card.AddStep("Reboot the vehicle", "", reboot);
+            _last = Card.Add("Reboot the vehicle", reboot);
             _last.VisibleWhen = () => NeedsReboot;
         }
 
-        /// <summary>The steps. The page adds the fitness after them, under its own name.</summary>
+        /// <summary>The calibration. The page adds the fitness to it, under its own name.</summary>
         public SettingsCard Card { get; }
 
         /// <summary>One has ended, however it was started.</summary>
@@ -238,9 +233,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 _note.Hint = DateTime.Now < _saidUntil ? _said : null;
             }
 
-            _last.Hint = !_compasses.Any(a => a.Saved) ? "Nothing was changed, but the vehicle doesn't arm until it has been rebooted."
-                : (_compasses.Any(a => a.Stopped) ? "What was calibrated is saved, and the rest keep what they had. " : "The calibration is saved. ") +
-                  "The vehicle doesn't arm until it has been rebooted.";
+            _last.Hint = (!_compasses.Any(a => a.Saved) ? "Nothing was saved. "
+                : _compasses.Any(a => a.Stopped) ? "Saved for the compasses that finished. " : "Saved. ") + "The vehicle won't arm until it is rebooted.";
             _start.Tone = NeedsReboot || NotYet?.Invoke() == true ? ButtonTone.Quiet : ButtonTone.Main;
             Card.RefreshLive();
 
@@ -270,7 +264,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             var report = compass.Report.Value;
             return compass.Done
-                ? "Fitness " + report.fitness.ToString("0.0") + " (lower is better), offsets " + report.ofs_x.ToString("0") + ", " +
+                ? "Fitness " + report.fitness.ToString("0.0") + ", offsets " + report.ofs_x.ToString("0") + ", " +
                   report.ofs_y.ToString("0") + ", " + report.ofs_z.ToString("0")
                 : (compass.Over ? "It failed: " : "The last try failed: ") + Why((MAVLink.MAG_CAL_STATUS) report.cal_status);
         }
@@ -369,7 +363,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             // what it still says of the last calibration until it goes down is over
             Forget();
             _deafUntil = DateTime.Now.AddSeconds(4);
-            Say("The vehicle is rebooting. Give it a few seconds before you start.", StatusTone.Info, 15);
+            Say("The vehicle is rebooting.", StatusTone.Info, 15);
             Rebooted?.Invoke();
             Show();
         }
@@ -441,15 +435,13 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         /// <param name="button">The page's button, for <see cref="CalibrateByHeading"/>.</param>
         public ActionCard LargeVehicleCard(string title, MyButton button)
         {
-            return _largeVehicle = new ActionCard(title, "For a vehicle too big to turn around. Point it in a direction you know, with a GPS " +
-                                                         "fix, and enter its heading from true north.", 0, button);
+            return _largeVehicle = new ActionCard(title, "", 0, button);
         }
 
         public async void CalibrateByHeading()
         {
             var text = "";
-            if (InputBox.Show("Large Vehicle MagCal", "The vehicle's heading now, in degrees from true north (not magnetic).\n" +
-                                                      "It needs a GPS fix.", ref text) != DialogResult.OK)
+            if (InputBox.Show("Large Vehicle MagCal", "Heading in degrees from true north. It needs a GPS fix.", ref text) != DialogResult.OK)
                 return;
 
             if (!double.TryParse(text, out var heading) || heading < -360 || heading > 360)

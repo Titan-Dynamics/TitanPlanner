@@ -28,7 +28,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 Cell.Value(() => CubeIDPicked ? "Picked" : "Not picked"));
             _steps.AddStep("Update it", "To CubePilot's latest firmware, or to a file of your own.", latest, Cell.Of(but_customfw));
 
-            var page = new CardPage("CubeID Update");
+            var page = new CardPage("CubeID Update", "Update the firmware of a CubeID Remote ID module");
             page.Add(_steps);
             Controls.Clear();
             Controls.Add(page);

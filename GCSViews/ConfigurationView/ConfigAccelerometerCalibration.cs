@@ -90,7 +90,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 _full.SetResult(null);
                 ShowRunning(_full);
                 BUT_calib_accell.Text = Strings.Click_when_Done;
-                ShowStep("Keep the vehicle still", "The first position comes in a few seconds.");
+                ShowStep("Keep the vehicle still");
                 _watch.Start();
 
                 if (!_port.doCommand(_port.sysidcurrent, (byte)_port.compidcurrent, MAVLink.MAV_CMD.PREFLIGHT_CALIBRATION, 0, 0, 0, 0, 1, 0, 0))
@@ -171,9 +171,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 return;
 
             pos = position;
-            ShowPosition(pos, (pos == MAVLink.ACCELCAL_VEHICLE_POS.LEVEL
-                ? "Just as it flies level: this is what the vehicle takes as level. Hold it still, then press \""
-                : "Hold it still there, then press \"") + BUT_calib_accell.Text + "\".");
+            ShowPosition(pos, "Hold it still, then press \"" + BUT_calib_accell.Text + "\".");
             BUT_calib_accell.Enabled = true;
             // for Enter or Space to confirm this one too
             if (_keyboard)
@@ -183,9 +181,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         private void EndWith(bool success)
         {
             if (success)
-                End("Calibrated. Restart the flight controller now: the vehicle won't arm until then.");
+                End("Calibrated. Reboot the vehicle before arming.");
             else
-                End("The calibration failed. Start it again, and hold the vehicle still in each position until it asks for the next.", StatusTone.Error);
+                End("Calibration failed. Hold the vehicle still in each position.", StatusTone.Error);
         }
 
         /// <summary>What the vehicle says while it is calibrated.</summary>
@@ -195,7 +193,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             if (said.Contains("calibration successful") || said.Contains("calibration failed"))
                 EndWith(said.Contains("successful"));
             else if (said.Contains("calibration cancelled"))
-                End("The vehicle was armed, which ended the calibration.", StatusTone.Error);
+                End("Calibration canceled.", StatusTone.Error);
             // in its own words, where it doesn't ask for the positions by number
             else if (pos == 0 && (said.Contains("place vehicle") || said.Contains("calibration")))
             {
@@ -207,18 +205,17 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         private void Watch()
         {
             if ((DateTime.UtcNow - _heard).TotalSeconds > GoneSeconds)
-                End("Nothing was heard from the vehicle. Check the connection, then start again.", StatusTone.Error);
+                End("No answer from the vehicle.", StatusTone.Error);
         }
 
         private void BUT_level_Click(object sender, EventArgs e)
         {
-            Calibrate(_level, 2, "Done. The vehicle takes how it is now as level.",
-                "The vehicle didn't take this as level. It has to be disarmed, still and nearly level.");
+            Calibrate(_level, 2, "Level set.", "Failed. Disarm the vehicle and hold it still and level.");
         }
 
         private void BUT_simpleAccelCal_Click(object sender, EventArgs e)
         {
-            Calibrate(_simple, 4, "Calibrated.", "The vehicle wasn't calibrated. It has to be disarmed, level and still.");
+            Calibrate(_simple, 4, "Calibrated.", "Failed. Disarm the vehicle and hold it still and level.");
         }
 
         /// <summary>One of those done in one go, which take the vehicle a few seconds.</summary>
@@ -239,7 +236,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             catch (Exception ex)
             {
                 Log.Error("Exception on accelerometer calibration", ex);
-                (text, tone) = ("The vehicle didn't answer. Check the connection, then try again.", StatusTone.Error);
+                (text, tone) = ("No answer from the vehicle.", StatusTone.Error);
             }
 
             if (IsDisposed)

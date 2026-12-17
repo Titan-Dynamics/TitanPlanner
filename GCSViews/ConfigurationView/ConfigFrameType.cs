@@ -37,7 +37,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             configDefaultSettings1.Title = texts.GetString("groupBox1.Text");
             configDefaultSettings1.OnChange += configDefaultSettings1_OnChange;
 
-            var page = new CardPage(texts.GetString("groupBox2.Text"));
+            var page = new CardPage(texts.GetString("groupBox2.Text"), "Choose how the motors are laid out");
             page.Add(new CardText(ConfigFrameClassType.ShapesAbout, 9.5F, dim: true));
             page.Add(new CardGrid(ConfigFrameClassType.LeastTile, _tiles.ToArray<Control>()) {Tiled = true});
             page.Add(configDefaultSettings1, 20);

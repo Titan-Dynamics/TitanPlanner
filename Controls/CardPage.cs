@@ -54,6 +54,23 @@ namespace MissionPlanner.Controls
         /// <summary>Whether its last row reaches down to its end where there is room, as a log or a long table does.</summary>
         public bool FillsDown { get; set; }
 
+        /// <summary>Whether its title and what it is for show: not in a window of its own, which has the title.</summary>
+        public bool ShowsTitle
+        {
+            get { return _showsTitle; }
+            set
+            {
+                _showsTitle = value;
+                for (int i = 0; i < _titles; i++)
+                    _rows[i].Control.Visible = value;
+                if (_corner != null)
+                    _corner.Visible = value;
+                PerformLayout();
+            }
+        }
+
+        private bool _showsTitle = true;
+
         private int Edge => Tight ? 8 : 24;
 
         /// <summary>From where to where its rows go across it.</summary>
@@ -134,8 +151,8 @@ namespace MissionPlanner.Controls
                 // the title and what it is for, clear of the corner's
                 int wide = i < _titles && _corner != null ? width - _corner.Width - Edge : width;
                 int high = ((ICardRow) control).HeightFor(wide);
-                // one with nothing to say takes no room
-                y += high > 0 ? _rows[i].Gap : 0;
+                // one with nothing to say takes no room, and the first under a hidden title goes at the top
+                y += high > 0 && (i != _titles || _showsTitle) ? _rows[i].Gap : 0;
                 yield return (control, new Rectangle(Edge, y, wide, high));
                 y += high;
             }

@@ -48,8 +48,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             _calibration.Card.Add(label10, Cell.Of(mavlinkComboBoxfitness, 0, Tip("COMPASS_CAL_FIT"))).WithHint(label6.Text);
 
             _others = new CardText("Other ways to calibrate", 10.5F, FontStyle.Bold);
-            _withApp = new ActionCard(groupBoxmpcalib.Text,
-                "For a vehicle that can't calibrate by itself: turn it around every axis while the app records what its compasses read.", 0,
+            _withApp = new ActionCard(groupBoxmpcalib.Text, "", 0,
                 Button(linkLabel1, () => linkLabel1_LinkClicked_1(this, null)), Button(BUT_MagCalibrationLive, () => BUT_MagCalibration_Click(this, null)));
             var title = but_largemagcal.Text;
             but_largemagcal.Text = "Enter Heading";
@@ -59,7 +58,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 Button(QuickAPM25, () => QuickAPM25_Click(this, null)), Button(buttonAPMExternal, () => buttonAPMExternal_Click(this, null)));
             _none = new CardText("This vehicle has no compass, or its compasses are turned off.", 9.5F);
 
-            _page = new CardPage(label5.Text);
+            _page = new CardPage(label5.Text, "Order, orient and calibrate the compasses");
             _page.SuspendLayout();
             _page.Add(_none, 20);
             _page.Add(_table, 20);

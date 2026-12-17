@@ -41,7 +41,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             var texts = new ComponentResourceManager(typeof(ConfigHWRangeFinder));
             string Text(string name) => texts.GetString(name + ".Text").Trim().TrimEnd(':');
             _prefix = Param.ContainsKey("RNGFND_TYPE") ? "RNGFND_" : "RNGFND1_";
-            _params = new PageParams(this, ShowOn, "The flight controller only looks for the sensor as it starts.");
+            _params = new PageParams(this, ShowOn);
 
             _sensor = new SettingsCard("Sensor");
             _sensor.AddAcross(new ReadingCell(Text("label2"), Distance),
@@ -87,7 +87,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             _none = new CardText("This vehicle's firmware has no range finder.", 9.5F);
 
-            var page = new CardPage(Text("label1"));
+            var page = new CardPage(Text("label1"), "Set up a rangefinder");
             page.Add(_sensor, 20);
             page.Add(_params.Reboot);
             page.Add(_vehicle);

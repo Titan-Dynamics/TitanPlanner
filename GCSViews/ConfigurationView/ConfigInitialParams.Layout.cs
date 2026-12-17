@@ -38,8 +38,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             btn_docalc.Size = new Size(120, 28);
             _calculate = new ActionCard("Calculate", "Shows the new values beside the vehicle's, to choose which to write.", 0, btn_docalc);
 
-            var page = new CardPage("Initial Tune Parameters",
-                "Values to start tuning a new " + (quadplane ? "quadplane" : "copter") + " from, worked out from its props and battery.");
+            var page = new CardPage("Initial Tune Parameters", "Starting values for tuning, from the props and battery");
             page.Add(before, 20);
             page.Add(new CardGrid(400, craft, options));
             page.Add(_calculate);

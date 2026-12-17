@@ -93,7 +93,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             AddSaved();
             DressMap();
 
-            var page = new CardPage("RTK/GPS Inject");
+            var page = new CardPage("RTK/GPS Inject", "Send RTK corrections to the vehicle's GPS");
             page.Add(new CardGrid(400, new CardStack(from, _setup), new CardFrame(myGMAP1, 280)), 20);
             page.Add(_live);
             page.Add(_heard);

@@ -35,7 +35,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             save.Live = true;
             _save = _module.Add("Put them in the module", save);
 
-            var page = new CardPage(label6.Text);
+            var page = new CardPage(label6.Text, "Set up a Bluetooth module");
             page.Add(_module, 20);
             Controls.Clear();
             Controls.Add(page);

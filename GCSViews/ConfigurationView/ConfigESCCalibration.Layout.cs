@@ -32,7 +32,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             _none = new CardText("This vehicle has no multirotor motors. Its throttle output's range is set on Servo Output.", 9.5F);
 
-            var page = new CardPage(label1.Text);
+            var page = new CardPage(label1.Text, "Calibrate the throttle range of the ESCs");
             page.Add(_calibrate, 20);
             page.Add(_motors);
             page.Add(_none, 20);

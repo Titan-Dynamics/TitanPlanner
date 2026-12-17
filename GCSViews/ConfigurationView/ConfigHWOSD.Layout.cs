@@ -18,10 +18,10 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             BUT_osdrates = ActionCard.Button<MyButton>(Text("BUT_osdrates"), () => BUT_osdrates_Click(BUT_osdrates, EventArgs.Empty));
             BUT_osdrates.Width = Math.Max(120, Look.ButtonWidth(BUT_osdrates.Text));
-            _telemetry = new ActionCard("Telemetry", Text("label7"), 0, BUT_osdrates);
-            _reboot = PageParams.RebootCard("The flight controller only sets up its telemetry as it starts.");
+            _telemetry = new ActionCard("Telemetry", "Only needed if the OSD doesn't update", 0, BUT_osdrates);
+            _reboot = PageParams.RebootCard();
 
-            var page = new CardPage(Text("label6"));
+            var page = new CardPage(Text("label6"), "Set up an OSD on a telemetry port");
             page.Add(_telemetry, 20);
             page.Add(_reboot);
             Controls.Add(page);

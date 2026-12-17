@@ -37,21 +37,19 @@ namespace MissionPlanner.Controls
 
         /// <param name="page">The page they are on.</param>
         /// <param name="show">Shows what goes with what is on: as the page opens, as that changes and as others come.</param>
-        /// <param name="reboot">Why the vehicle has to be rebooted to use what was changed.</param>
-        public PageParams(Control page, Action show, string reboot = "The flight controller only takes them as it starts.")
+        public PageParams(Control page, Action show)
         {
             _page = page;
             _show = show;
-            Reboot = RebootCard(reboot);
+            Reboot = RebootCard();
             page.Disposed += (s, e) => Close();
         }
 
         /// <summary>A card to reboot the vehicle with, hidden until the page has changed something that needs it.</summary>
-        /// <param name="why">Why it does.</param>
-        public static ActionCard RebootCard(string why)
+        public static ActionCard RebootCard()
         {
             ActionCard card = null;
-            card = new ActionCard("Reboot to use the changes", why, 0, ActionCard.Button<MyButton>("Reboot", () =>
+            card = new ActionCard("Reboot to use the changes", "", 0, ActionCard.Button<MyButton>("Reboot", () =>
             {
                 if (MainV2.comPort.MAV.cs.armed)
                 {

@@ -66,7 +66,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             _none = new CardText("This vehicle's firmware can't release a parachute.", 9.5F);
 
-            var page = new CardPage(Text("label1"));
+            var page = new CardPage(Text("label1"), "Set up the parachute release");
             page.Add(_release, 20);
             page.Add(_when);
             page.Add(_none, 20);

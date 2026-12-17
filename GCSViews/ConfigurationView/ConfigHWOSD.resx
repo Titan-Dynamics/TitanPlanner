@@ -241,7 +241,7 @@
     <value>80</value>
   </data>
   <data name="label7.Text" xml:space="preserve">
-    <value>Only needed if your OSD doesn't update. It has the vehicle send what an OSD shows at least twice a second, on all of its telemetry ports.</value>
+    <value>You only need to use this if you are having issue with your OSD not updating</value>
   </data>
   <data name="&gt;&gt;label7.Name" xml:space="preserve">
     <value>label7</value>

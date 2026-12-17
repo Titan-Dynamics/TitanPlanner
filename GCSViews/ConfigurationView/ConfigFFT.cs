@@ -46,7 +46,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 "Fast or raw IMU data is recorded as well, which leaves no room for them.", 0,
                 ActionCard.Button<SecondaryButton>("Turn It Off", TurnOffClash)) {Tint = () => Look.Warning};
 
-            var page = new CardPage("FFT Setup");
+            var page = new CardPage("FFT Setup", "Find vibration frequencies for the notch filters");
             page.Add(_cannot, 20);
             page.Add(_batches, 20);
             page.Add(_clash);

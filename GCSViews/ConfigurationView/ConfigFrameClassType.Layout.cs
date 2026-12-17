@@ -44,9 +44,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             bool rover = firmware == Firmwares.ArduRover, heli = MainV2.comPort.MAV.aptype == MAVLink.MAV_TYPE.HELICOPTER;
             bool multirotor = !rover && !heli;
 
-            var page = new CardPage("Frame Type", (rover ? "What the vehicle is, and how its wheels are laid out."
-                : heli ? "Which helicopter it is." : "How many motors there are, where they are and how they are numbered.") +
-                " Restart the flight controller after changing it.");
+            var page = new CardPage("Frame Type", "Choose the frame, then reboot the vehicle");
             if (multirotor)
             {
                 // those the firmware has

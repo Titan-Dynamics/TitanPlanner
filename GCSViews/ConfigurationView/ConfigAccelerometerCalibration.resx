@@ -241,7 +241,8 @@
     <value>70</value>
   </data>
   <data name="label4.Text" xml:space="preserve">
-    <value>Takes a reading in six positions, one after another: level, on either side, nose down, nose up and on its back. Every flight controller needs it once.</value>
+    <value>Level your Autopilot to set default accelerometer Min/Max (3 axis).
+This will ask you to place your autopilot on each edge.</value>
   </data>
   <data name="&gt;&gt;label4.Name" xml:space="preserve">
     <value>label4</value>
@@ -526,7 +527,8 @@
     <value>85</value>
   </data>
   <data name="label1.Text" xml:space="preserve">
-    <value>Sets what the vehicle takes as level. Do it once the flight controller is fixed in place, or when the vehicle drifts or leans: put it in the attitude it flies level in first.</value>
+    <value>Level your Autopilot to set default accelerometer offsets (1 axis/AHRS trims).
+This requires you to place your autopilot flat and level.</value>
   </data>
   <data name="&gt;&gt;label1.Name" xml:space="preserve">
     <value>label1</value>
@@ -580,7 +582,8 @@
     <value>87</value>
   </data>
   <data name="label2.Text" xml:space="preserve">
-    <value>For a vehicle too large to turn on its sides. It is calibrated in its level position only, which is less exact than the full calibration.</value>
+    <value>Level your Autopilot to set default accelerometer scale factors for level flight (1 axis).
+This requires you to place your autopilot flat and level.</value>
   </data>
   <data name="&gt;&gt;label2.Name" xml:space="preserve">
     <value>label2</value>

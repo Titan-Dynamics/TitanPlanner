@@ -209,6 +209,9 @@ namespace MissionPlanner.Controls
             var back = PaintCard(g, this, Tint?.Invoke(), BackColor);
             var ink = LogStyle.Blend(back, ThemeManager.TextColor, Enabled ? 1 : 0.45);
             int x = TextLeft, y = Pad, wide = TextWidth(Width);
+            // a title alone goes level with the buttons beside it
+            if (_step == 0 && string.IsNullOrEmpty(_text) && _result.Length == 0 && Beside(Width))
+                y = Math.Max(Pad, ((_stepName.Length == 0 ? Height : TopHeight(Width)) - TitleFont.Height) / 2);
 
             if (_step > 0)
                 Look.DrawStep(g, new Point(Pad, Pad - 3), _step, back, Enabled);

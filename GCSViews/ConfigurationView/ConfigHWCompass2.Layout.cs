@@ -14,7 +14,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         private readonly Timer _timer = new Timer {Interval = 200};
         private List<DropItem> _orientations;
         private Cell[] _use;
-        private ActionCard _missing, _order;
+        private ActionCard _order;
+        // upstream's Remove Missing, under the table
+        private CellRow _missing;
         private CompassCalibration _calibration;
         private CardPage _page;
         // what shows parameters, and what is of no use without a compass
@@ -34,11 +36,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 .AddColumn("Compass", 136, 3).AddColumn("Connection", 146, 3).AddColumn("ID", 66).AddColumn("Mounted", 78, 1)
                 .AddColumn("State", 100, 1).AddColumn("Orientation", 130, 3).AddColumn("", 84);
 
-            _missing = new ActionCard("A compass is missing",
-                "The vehicle had it before and doesn't find it now. Check its wiring and reboot, or remove it from the list if it is gone.", 0,
-                ActionCard.Button<SecondaryButton>("Remove Missing", RemoveMissing)) {Tint = () => Look.Error, Visible = false};
-            _order = new ActionCard("Reboot to use the new order",
-                "The vehicle keeps to the old order until it is rebooted, and can't calibrate its compasses until then.", 0,
+            _missing = new CellRow(new ButtonCell(() => "Remove Missing", RemoveMissing)
+                {Width = System.Math.Max(120, Look.ButtonWidth("Remove Missing")), EnabledWhen = () => list.Any(a => a.Missing)});
+            _order = new ActionCard("Reboot to use the new order", "", 0,
                 ActionCard.Button<MyButton>("Reboot", () => _calibration.Reboot())) {Tint = () => Look.Accent, Visible = false};
 
             _calibration = new CompassCalibration(NameOf, new ButtonCell(() => "Start", Start), new ButtonCell(() => "Accept", () => _calibration.Accept()),
@@ -66,10 +66,10 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             var heading = new CardText("Other ways to calibrate", 10.5F, FontStyle.Bold);
             var others = new CardGrid(400, ways.ToArray());
 
-            _page = new CardPage("Compass");
+            _page = new CardPage("Compass", "Order, orient and calibrate the compasses");
             _page.SuspendLayout();
             _page.Add(_table, 20);
-            _page.Add(_missing);
+            _page.Add(_missing, 8);
             _page.Add(_order);
             _page.Add(_calibration.Card);
             _page.Add(heading, 26);
@@ -78,11 +78,12 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             Controls.Add(_page);
 
             _surfaces = ways.OfType<CellSurface>().Concat(new CellSurface[] {_table, _calibration.Card}).ToArray();
-            _calibrate = new Control[] {_calibration.Card, heading, others};
+            _calibrate = new Control[] {_missing, _calibration.Card, heading, others};
             _timer.Tick += (s, e) =>
             {
                 _calibration.Show();
                 _table.RefreshLive();
+                _missing.RefreshLive();
             };
             Disposed += (s, e) => _timer.Dispose();
         }
@@ -150,7 +151,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         private void ShowNotices()
         {
-            _missing.Visible = list.Any(a => a.Missing);
+            _missing.RefreshLive();
             _order.Visible = rebootrequired;
         }
 

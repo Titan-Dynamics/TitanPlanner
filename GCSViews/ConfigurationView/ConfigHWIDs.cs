@@ -29,11 +29,10 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             _table.ContextMenuStrip = new ContextMenuStrip();
             _table.ContextMenuStrip.Items.Add("Copy All", null, (sender, e) => CopyAll());
 
-            // the table is as wide as the page, and scrolls where it is higher, or the page is too narrow for it
-            var host = new Panel {Dock = DockStyle.Fill, AutoScroll = true};
-            host.Controls.Add(_table);
-            host.ClientSizeChanged += (sender, e) => _table.Width = Math.Max(_table.LeastWidth, host.ClientSize.Width);
-            Controls.Add(host);
+            var page = new CardPage("HW ID", "The vehicle's sensors and their IDs");
+            page.Add(_table, 20);
+            page.LeastWidth = _table.LeastWidth;
+            Controls.Add(page);
             Disposed += (sender, e) => _table.ContextMenuStrip?.Dispose();
         }
 
@@ -56,7 +55,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             }
 
             _table.LayOut();
-            _table.Height = _table.FullHeight;
+            CardPage.LayOutAround(_table);
         }
 
         // as a spreadsheet takes it, with the parameters the IDs are in

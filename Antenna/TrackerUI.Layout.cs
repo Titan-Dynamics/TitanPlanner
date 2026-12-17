@@ -49,7 +49,7 @@ namespace MissionPlanner.Antenna
                     label6, TRK_tilttrim, CHK_revtilt, (label18, TXT_tiltspeed), (label17, TXT_tiltaccel))
             };
 
-            var page = new CardPage("Antenna Tracker");
+            var page = new CardPage("Antenna Tracker", "Point an antenna at the vehicle from this computer");
             _warning = new CardWarning {Mild = true, Text = label12.Text};
             page.Add(_warning, 16);
             page.Add(_controller);

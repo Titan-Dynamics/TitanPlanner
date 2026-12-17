@@ -119,7 +119,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             var wiki = ActionCard.Button<SecondaryButton>(Text("LNK_wiki"), OpenWiki);
             wiki.Width = 72;
             _cards = new[] {battery, radio, ground};
-            var page = new CardPage("Failsafe", null, wiki);
+            var page = new CardPage("Failsafe", "Choose what the vehicle does on low battery or a lost link", wiki);
             page.Add(new CardWarning
             {
                 Text = "Remove the propellers" + (rover ? " or lift the wheels" : "") + " before testing a failsafe."

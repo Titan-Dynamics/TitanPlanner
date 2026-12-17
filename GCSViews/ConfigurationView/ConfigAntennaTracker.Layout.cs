@@ -73,7 +73,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 tracker
             };
 
-            var page = new CardPage("Antenna Tracker");
+            var page = new CardPage("Antenna Tracker", "Set up the tracker's servos");
             page.Add(new CardGrid(290, _cards.ToArray<Control>()) {Tight = true, Packed = true}, 20);
             Controls.Clear();
             Controls.Add(page);

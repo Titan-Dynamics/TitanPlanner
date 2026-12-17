@@ -154,7 +154,7 @@ namespace MissionPlanner.Radio
             _reset.Danger = true;
             var reset = new ActionCard("Factory settings", "Puts both radios back to how they came, and loses the settings they have.", 0, _reset);
 
-            var page = new CardPage("Sik Radio");
+            var page = new CardPage("Sik Radio", "Set up SiK telemetry radios");
             page.Add(_radios, 20);
             page.Add(_table);
             page.Add(new CardGrid(400, kinds, leds, firmware, reset));

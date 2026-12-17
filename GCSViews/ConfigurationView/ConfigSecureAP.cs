@@ -39,7 +39,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 "Every version you install has to be signed.", 3,
                 ActionCard.Button<MyButton>("Sign Firmware", () => Try(_firmware, SignFirmware))) {Enabled = false};
 
-            var page = new CardPage("Security", "Make a flight controller run only firmware you have signed (secure boot).");
+            var page = new CardPage("Security", "Secure boot: run only firmware you have signed");
             page.Add(new ActionCard("What this is for",
                 "Normally, anyone with a USB cable can put any firmware on a flight controller. With secure boot, its bootloader " +
                 "checks who signed the firmware each time it starts, and doesn't run it if it wasn't signed with a key it knows. " +

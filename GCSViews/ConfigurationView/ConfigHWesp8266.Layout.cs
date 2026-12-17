@@ -37,20 +37,20 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 return cell;
             }
 
-            _save = _wifi.Add("Save and restart the module", Press(BUT_espsettings, ButtonTone.Main));
-            _reset = _wifi.Add("Back to how it came", Press(but_resetdefault, ButtonTone.Danger));
+            _save = _wifi.Add("Save to the module", Press(BUT_espsettings, ButtonTone.Main));
+            _reset = _wifi.Add("Factory reset", Press(but_resetdefault, ButtonTone.Danger));
 
-            _state = new SettingsCard("The module now");
+            _state = new SettingsCard("Status");
             string Now(string name) => Param.ContainsKey(name) ? Param[name].ToString() : "–";
             _state.Add("Network", Cell.Value(() => Now("WIFI_MODE") == "0" ? "Its own" : "Joined"));
             _state.Add("Address", Cell.Value(() => Param.ContainsKey("WIFI_IPADDRESS") ? Address("WIFI_IPADDRESS") : "–"));
-            _state.Add("UDP ports, this computer's and its own", Cell.Value(() => Now("WIFI_UDP_HPORT") + ", " + Now("WIFI_UDP_CPORT")));
+            _state.Add("UDP ports", Cell.Value(() => Now("WIFI_UDP_HPORT") + ", " + Now("WIFI_UDP_CPORT")));
             _state.Add("Debugging", Cell.Value(() => Now("DEBUG_ENABLED") == "0" ? "Off" : "On"));
 
             _lookAgain = ActionCard.Button<MyButton>("Look Again", Ask);
             _none = new ActionCard("", "", 0, _lookAgain);
 
-            var page = new CardPage(label6.Text);
+            var page = new CardPage(label6.Text, "Set up an ESP8266 WiFi module");
             page.Add(_none, 20);
             page.Add(_wifi, 20);
             page.Add(_state);
@@ -72,10 +72,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 _state.LayOut();
             }
             else if (IsConnected && (DateTime.UtcNow - _asked).TotalSeconds < AnswerSeconds)
-                _none.Say("Looking for the module", "Asking it for its settings…", 0);
+                _none.Say("Waiting for connection…", "", 0);
             else
-                _none.Say("No module has answered", "Connect to the vehicle over it, or over another port while it is on a telemetry port of the vehicle.", 0,
-                    _lookAgain);
+                _none.Say("No module found", "", 0, _lookAgain);
         }
 
         private static void Say(SettingsRow row, string what, StatusTone tone)

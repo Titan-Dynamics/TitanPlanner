@@ -36,7 +36,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             Add(planner, but_proximity, label4);
             Add(planner, BUT_paramgen, label9, "Update");
 
-            var page = new CardPage("Tools", label1.Text);
+            var page = new CardPage("Tools", "For advanced users");
             page.Add(new CardGrid(420, link, position, logs, planner) {Packed = true}, 20);
             Controls.Clear();
             Controls.Add(page);

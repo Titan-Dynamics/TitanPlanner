@@ -41,7 +41,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             Name = "ConfigHWAirspeed";
             var texts = new ComponentResourceManager(typeof(ConfigHWAirspeed));
             string Text(string name) => texts.GetString(name + ".Text");
-            _params = new PageParams(this, ShowOn, "The flight controller only looks for the sensor as it starts.");
+            _params = new PageParams(this, ShowOn);
 
             _sensor = new SettingsCard("Sensor");
             _sensor.AddAcross(new ReadingCell(Text("label2"), () => MainV2.comPort.MAV.cs.airspeed.ToString("0.0") + " " + CurrentState.SpeedUnit),
@@ -54,7 +54,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             _sensor.Add("Pressure range", PageParams.In("psi", Setting("ARSPD_PSI_RANGE"))).VisibleWhen = () => IsOn() && Type == Ms4525;
             _sensor.Add("Tubes", PageParams.Worded(Setting("ARSPD_TUBE_ORDR", "ARSPD_TUBE_ORDER"), "As usual", "The other way round", "Find out by itself")).VisibleWhen = IsOn;
 
-            _use = new SettingsCard("How it is used");
+            _use = new SettingsCard();
             _use.Add(Text("CHK_airspeeduse"), PageParams.Worded(Setting("ARSPD_USE"), "No, only show and log it", "Yes", "Only with no throttle"));
             _use.Add("Set it to zero", PageParams.Worded(Setting("ARSPD_SKIP_CAL"), "At every start", "Not at a start", "By hand after every start"));
             _use.Add("Ratio", Setting("ARSPD_RATIO"));
@@ -62,7 +62,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             _none = new CardText("This vehicle's firmware has no airspeed sensor.", 9.5F);
 
-            var page = new CardPage(Text("label2"));
+            var page = new CardPage(Text("label2"), "Set up an airspeed sensor");
             page.Add(_sensor, 20);
             page.Add(_params.Reboot);
             page.Add(_use);

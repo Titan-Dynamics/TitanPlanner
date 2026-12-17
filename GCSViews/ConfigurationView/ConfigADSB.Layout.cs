@@ -73,7 +73,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             _none = new CardText("This vehicle's firmware has no ADS-B.", 9.5F);
             _cards = new[] {_receiver, _traffic, _avoidance, _aircraft};
 
-            _page = new CardPage("ADS-B");
+            _page = new CardPage("ADS-B", "Set up an ADS-B receiver or transponder");
             _page.Add(_receiver, 20);
             _page.Add(_traffic);
             _page.Add(_avoidance);

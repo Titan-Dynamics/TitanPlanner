@@ -56,7 +56,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             var was = _cards;
             _shown = ToShow();
             _batteries = Numbers().Select(a => new BatteryCard(a, this)).ToList();
-            _cards = new CardPage("Battery Monitor");
+            _cards = new CardPage("Battery Monitor", "Set up how the batteries are measured");
             if (_batteries.Count == 0)
                 _cards.Add(new CardText(Connected ? "This vehicle has no battery monitors." : "Connect to a vehicle to set up its batteries.", 9.5F), 20);
             // two to a row, the first two beside each other whether or not they are in use

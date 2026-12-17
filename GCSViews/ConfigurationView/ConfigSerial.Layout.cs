@@ -24,7 +24,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             _reboot = new ActionCard("Reboot to use the changes", "The flight controller only sets up its ports as it starts.", 0, _rebootNow)
                 {Visible = false};
 
-            var page = new CardPage("Serial Ports");
+            var page = new CardPage("Serial Ports", "Set each port's protocol and baud rate");
             page.Add(_table, 20);
             page.Add(_crowded);
             page.Add(_reboot);

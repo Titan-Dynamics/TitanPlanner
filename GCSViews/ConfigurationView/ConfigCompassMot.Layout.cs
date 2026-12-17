@@ -23,25 +23,21 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         {
             Name = "ConfigCompassMot";
             _steps = new SettingsCard("Calibrate");
-            _steps.AddStep("Have it push down",
-                "Turn the propellers over and move each to the next motor, so they push the vehicle at the ground. Tie it down as well.");
-            _steps.AddStep("Start", "With the battery plugged in and the throttle all the way down.",
-                new ButtonCell(() => "Start", StartCompassMot) {Tone = ButtonTone.Main, Width = 90, EnabledWhen = () => !incompassmot});
-            _steps.AddStep("Raise the throttle", "Slowly, up to between half and three quarters. Hold it there for ten seconds, and bring it all the way down.");
-            _finish = _steps.AddStep("Finish", "", new ButtonCell(() => "Finish", FinishCompassMot)
-                {Tone = ButtonTone.Main, Width = 90, EnabledWhen = () => incompassmot});
+            _finish = _steps.Add(() => incompassmot ? "Raise the throttle to 50–75%, then lower it" : "Throttle all the way down",
+                new ButtonCell(() => "Start", StartCompassMot) {Tone = ButtonTone.Main, Width = 90, VisibleWhen = () => !incompassmot},
+                new ButtonCell(() => "Finish", FinishCompassMot) {Tone = ButtonTone.Main, Width = 90, VisibleWhen = () => incompassmot});
 
             string Reading(Func<MAVLink.mavlink_compassmot_status_t, string> text) => _status == null ? "–" : text(_status.Value);
-            _now = new SettingsCard("What it measures");
+            _now = new SettingsCard("Readings");
             _now.AddAcross(new ReadingCell("Throttle", () => Reading(a => (a.throttle / 10.0).ToString("0") + "%")),
                 new ReadingCell("Current", () => Reading(a => a.current.ToString("0.0") + " A")),
                 new ReadingCell("Interference", () => Reading(a => a.interference + "%")));
-            _now.Add("Compensation, X, Y and Z", Cell.Value(() => Reading(a =>
+            _now.Add("Compensation", Cell.Value(() => Reading(a =>
                 $"{a.CompensationX:0.00}   {a.CompensationY:0.00}   {a.CompensationZ:0.00}")));
-            _says = _now.Add("The vehicle says");
+            _says = _now.Add("Messages");
 
-            var page = new CardPage("Compass/Motor Calibration");
-            page.Add(new CardWarning {Text = "The motors spin during this calibration."}, 16);
+            var page = new CardPage("Compass/Motor Calibration", "Measure the motors' effect on the compass");
+            page.Add(new CardWarning {Text = "The motors spin. Reverse the props or tie the vehicle down."}, 16);
             page.Add(new CardGrid(400, _steps, _now));
             page.Add(new CardFrame(zedGraphControl1, 230, "By throttle"));
             Controls.Add(page);
@@ -68,7 +64,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 to.FontColor = from.FontColor;
             }
 
-            _finish.Hint = wrong ?? "With the throttle down again. Then put the propellers back as they were.";
+            _finish.Hint = wrong;
             _finish.Tone = wrong == null ? StatusTone.Info : StatusTone.Error;
             _steps.LayOut();
             zedGraphControl1.Invalidate();
@@ -76,7 +72,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         private void ShowMessages(List<string> messages)
         {
-            _says.Hint = messages.Count == 0 ? "Nothing yet." : string.Join("\n", messages.Skip(messages.Count - Messages));
+            _says.Hint = messages.Count == 0 ? null : string.Join("\n", messages.Skip(messages.Count - Messages));
             _says.Tone = messages.Contains(Failed) ? StatusTone.Error : messages.Contains(Succeeded) ? StatusTone.Done : StatusTone.Info;
         }
     }

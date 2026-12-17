@@ -82,12 +82,20 @@ namespace MissionPlanner.Joystick
             _inputs.Add(() => buttonCount + " buttons").VisibleWhen = () => buttonCount > 0;
             _inputs.AddAcross(new LampsCell(() => Enumerable.Range(0, buttonCount).Select(IsDown).ToArray())).VisibleWhen = () => buttonCount > 0;
 
-            var page = new CardPage("Joystick");
-            page.Add(_head, 20);
-            page.Add(new CardGrid(430, _channels, _inputs) {Shares = new[] {72, 28}});
-            page.Add(_buttons);
+            _page = new CardPage("Joystick", "Fly with a joystick or gamepad");
+            _page.Add(_head, 20);
+            _page.Add(new CardGrid(430, _channels, _inputs) {Shares = new[] {72, 28}});
+            _page.Add(_buttons);
             Controls.Clear();
-            Controls.Add(page);
+            Controls.Add(_page);
+        }
+
+        private CardPage _page;
+
+        // in a window of its own, which has the title
+        private void HideTitle()
+        {
+            _page.ShowsTitle = false;
         }
 
         // wide enough for its text in any language

@@ -71,14 +71,12 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             for (int i = 1; i <= Channels; i++)
                 AddChannel(i);
 
-            _bind = new ActionCard(TextOf("groupBox1"),
-                "For a Spektrum satellite receiver on the flight controller's own port. Pick what the transmitter sends: DSMX8 is " +
-                "DSMX with 8 or more channels.", 0,
+            _bind = new ActionCard(TextOf("groupBox1"), "", 0,
                 ButtonOf<SecondaryButton>("BUT_BindDSM2", BUT_Bindradiodsm2_Click),
                 ButtonOf<SecondaryButton>("BUT_BindDSMX", BUT_BindradiodsmX_Click),
                 ButtonOf<SecondaryButton>("BUT_BindDSM8", BUT_Bindradiodsm8_Click));
 
-            var page = new CardPage("Radio Calibration");
+            var page = new CardPage("Radio Calibration", "Calibrate the transmitter's sticks and switches");
             page.Add(new CardGrid(380, _calibrate, new CardGrid(180, stickLeft, stickRight)), 20);
             page.Add(_table, 10);
             page.Add(_bind);
@@ -177,29 +175,22 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             {
                 case Step.Move:
                     BUT_Calibrateradio.Text = Strings.Done;
-                    _calibrate.Say("Move everything to its limits",
-                        "Move both sticks all the way around, and every switch, dial and slider from one end to the other. The marks on " +
-                        "the bars go with them, to about 1100 and 1900 on most transmitters.", 1, _cancel, BUT_Calibrateradio);
+                    _calibrate.Say("Move everything to its limits", "Every stick, switch and dial, to both ends.", 1, _cancel, BUT_Calibrateradio);
                     break;
                 case Step.Rest:
                     BUT_Calibrateradio.Text = "Save";
-                    _calibrate.Say("Let go of the sticks",
-                        (MainV2.comPort.MAV.cs.firmware == Firmwares.ArduRover
-                            ? "Leave the sticks in the middle, the throttle too. "
-                            : "Leave the sticks in the middle, and the throttle all the way down. ") +
-                        "Where each one rests is saved as its trim.", 2, _cancel, BUT_Calibrateradio);
+                    _calibrate.Say("Center the sticks",
+                        MainV2.comPort.MAV.cs.firmware == Firmwares.ArduRover ? "The throttle too." : "Throttle all the way down.", 2, _cancel,
+                        BUT_Calibrateradio);
                     break;
                 case Step.Save:
                     BUT_Calibrateradio.Text = Strings.Saving;
-                    _calibrate.Say(Strings.Saving, "The range of each channel is written to the vehicle.", 2, BUT_Calibrateradio);
+                    _calibrate.Say(Strings.Saving, "", 2, BUT_Calibrateradio);
                     break;
                 default:
                     BUT_Calibrateradio.Text = TextOf("BUT_Calibrateradio");
-                    _calibrate.Say(TextOf("BUT_Calibrateradio"),
-                        "Teaches the vehicle how far each stick and switch goes. Do it before the first flight, and again after changing " +
-                        "the transmitter or its settings.\n\n" +
-                        "Take the props off first, or unplug the motors' power: the sticks can arm the vehicle. Then turn the " +
-                        "transmitter on, with the receiver connected.", 0, BUT_Calibrateradio);
+                    _calibrate.Say(TextOf("BUT_Calibrateradio"), "Remove the props first. Turn on the transmitter, with the receiver connected.", 0,
+                        BUT_Calibrateradio);
                     break;
             }
 
@@ -228,7 +219,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             if (_step == Step.Save)
                 return ("Channel " + _saving, StatusTone.Done);
             if (MainV2.comPort.MAV.cs.armed)
-                return ("The vehicle is armed. Disarm it to calibrate.", StatusTone.Error);
+                return ("Disarm the vehicle to calibrate.", StatusTone.Error);
             if (_step == Step.None && _result != null)
                 return _result.Value;
             if (!HasSignal)
@@ -242,7 +233,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                     left = received.Where(a => !WentAllTheWay(a)).ToList();
                     return left.Count > 0
                         ? ("Not at both ends yet: " + NamesOf(left) + ".", StatusTone.Warning)
-                        : ("Everything has gone from end to end.", StatusTone.Done);
+                        : ("All at both ends.", StatusTone.Done);
                 case Step.Rest:
                     left = received.Where(a => IsStick(a) && !IsAtRest(a)).ToList();
                     return left.Count > 0

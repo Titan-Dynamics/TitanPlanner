@@ -213,7 +213,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             }
 
             _surfaces = new CellSurface[] {swash, collective, _hand, _servos, rotor, _curve, _governor, stabilize, tail, other};
-            _page = new CardPage("Heli Setup");
+            _page = new CardPage("Heli Setup", "Set up the rotor, swashplate and tail");
             _page.Add(new CardWarning {Text = "Remove the main and tail blades before setting up."}, 16);
             _page.Add(new CardGrid(400, swash, collective));
             _page.Add(_hand);

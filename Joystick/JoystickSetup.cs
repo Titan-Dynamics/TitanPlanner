@@ -48,7 +48,11 @@ namespace MissionPlanner.Joystick
                 return;
             }
 
-            var form = new JoystickSetup().ShowUserControl(false);
+            var setup = new JoystickSetup();
+            setup.HideTitle();
+            var form = setup.ShowUserControl(false);
+            if (string.IsNullOrEmpty(form.Text))
+                form.Text = "Joystick";
             openWindow = form;
             form.MinimumSize = new Size(560, 400);
             form.RestoreStartupLocation();

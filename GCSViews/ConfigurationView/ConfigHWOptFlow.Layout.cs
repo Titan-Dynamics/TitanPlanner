@@ -32,7 +32,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             Name = "ConfigHWOptFlow";
             var texts = new ComponentResourceManager(typeof(ConfigHWOptFlow));
             string Text(string name) => texts.GetString(name + ".Text").Trim();
-            _params = new PageParams(this, ShowOn, "The flight controller only looks for the sensor as it starts.");
+            _params = new PageParams(this, ShowOn);
 
             _sensor = new SettingsCard("Sensor");
             _sensor.AddAcross(new ReadingCell("State", State),
@@ -57,7 +57,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             _none = new CardText("This vehicle's firmware has no optical flow.", 9.5F);
 
-            var page = new CardPage(Text("label3"));
+            var page = new CardPage(Text("label3"), "Set up an optical flow sensor");
             page.Add(_sensor, 20);
             page.Add(_params.Reboot);
             page.Add(_mounted);

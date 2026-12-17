@@ -78,7 +78,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             _table.AddColumn("Motor", 130, 1).AddColumn("Function", 130, 1).AddColumn("Output", 130, 2)
                 .AddColumn("Test", SpinWidth + IdentifyWidth);
 
-            var page = new CardPage("Motor Setup");
+            var page = new CardPage("Motor Setup", "Spin each motor to check its direction");
             page.Add(new CardWarning
             {
                 Text = "Remove the propellers before testing."

@@ -84,7 +84,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             if (ok || IsDisposed)
                 return;
             incompassmot = false;
-            ShowRunning("It didn't start: see what the vehicle says.");
+            ShowRunning("It didn't start. See the messages.");
         }
 
         private void FinishCompassMot()

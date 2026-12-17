@@ -7,7 +7,7 @@ using MissionPlanner.Controls;
 
 namespace MissionPlanner.GCSViews.ConfigurationView
 {
-    // the page as a card for each calibration, which have the designer's texts; the full one shows each position as the
+    // the page as a card for each calibration, under the designer's titles; the full one shows each position as the
     // vehicle asks for it
     public partial class ConfigAccelerometerCalibration
     {
@@ -36,11 +36,11 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             BUT_level = Second(BUT_level, BUT_level_Click);
             BUT_simpleAccelCal = Second(BUT_simpleAccelCal, BUT_simpleAccelCal_Click);
 
-            _full = new ActionCard(groupBoxAccelCal.Text, label4.Text, 0, BUT_calib_accell);
-            _level = new ActionCard(groupBoxLevel.Text, label1.Text, 0, BUT_level);
-            _simple = new ActionCard(groupBoxSimple.Text, label2.Text, 0, BUT_simpleAccelCal);
+            _full = new ActionCard(groupBoxAccelCal.Text, "", 0, BUT_calib_accell);
+            _level = new ActionCard(groupBoxLevel.Text, "", 0, BUT_level);
+            _simple = new ActionCard(groupBoxSimple.Text, "", 0, BUT_simpleAccelCal);
 
-            var page = new CardPage(label5.Text);
+            var page = new CardPage(label5.Text, "Calibrate the accelerometers and level");
             page.Add(_full, 20);
             page.Add(_level);
             page.Add(_simple);

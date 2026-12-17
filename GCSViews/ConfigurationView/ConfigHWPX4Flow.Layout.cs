@@ -31,7 +31,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 "sharper than it needs: loosen the lens's ring and turn the lens until the picture is sharp, then tighten the ring.", 0, but_focusmode);
             _picture = new CardFrame(imagebox, 380, "What it sees") {Visible = false};
 
-            var page = new CardPage(Text("label3"));
+            var page = new CardPage(Text("label3"), "Focus and update a PX4Flow sensor over USB");
             page.Add(_focus, 20);
             page.Add(_picture);
             Controls.Add(page);

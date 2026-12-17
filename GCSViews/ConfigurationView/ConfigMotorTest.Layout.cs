@@ -71,7 +71,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             var right = new CardStack(_frame, guide);
             _grid = new CardGrid(446, left, right) {Shares = new[] {4, 3}};
 
-            var page = new CardPage("Motor Setup");
+            var page = new CardPage("Motor Setup", "Spin each motor to check its position and direction");
             page.Add(_warning = new CardWarning {Text = label2.Text}, 16);
             page.Add(_grid);
             page.Add(_none, 20);
