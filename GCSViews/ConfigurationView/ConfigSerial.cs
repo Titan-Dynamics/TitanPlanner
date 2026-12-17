@@ -6,9 +6,6 @@ using MissionPlanner.Utilities;
 using Newtonsoft.Json;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
-using System.Drawing;
-using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -28,12 +25,12 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         private int serialPorts = 0;
         private Dictionary<int, string> _uartNames = new Dictionary<int, string>();
         private Dictionary<int,SerialOptionRuleItem> _optionRules = new Dictionary<int, SerialOptionRuleItem>();
-
-        private Label noteLabel;
+        //What was set here and the vehicle has yet to answer to
+        private readonly Dictionary<string, double> _writing = new Dictionary<string, double>();
 
         public ConfigSerial()
         {
-            InitializeComponent();
+            BuildPage();
         }
 
         //This is a long function, but I did not extract methods that are used once only
@@ -101,223 +98,45 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 }
             }
 
-            if (serialPorts == 0)
-            {
-                //No serial ports found
-                return;
-            }
-
             //Populate the table
-            tableLayoutPanel1.SuspendLayout();
+            _table.ClearRows();
             for (int i = 1; i <= serialPorts; i++)
             {
                 string portName = "SERIAL" + i.ToString();
-                //Port Name Label
-                Label label = new Label();
-                label.Text = PortText(i);
-                label.Location = new Point(0, 0);
-                label.Size = new Size(100, 40);
-                label.Anchor = AnchorStyles.None;
-                label.Dock = DockStyle.Fill;
-                label.TextAlign = ContentAlignment.MiddleCenter;
-                Font f = label.Font;
-                label.Font = new Font(Font, FontStyle.Bold);
-                ThemeManager.ApplyThemeTo(label);
-                tableLayoutPanel1.GetControlFromPosition(0, i)?.Dispose() ;
-                tableLayoutPanel1.Controls.Add(label, 0, i);
 
                 //In the case if the serial port numbering is not squential, we need to check if the param exists and skip if not
                 if (!MainV2.comPort.MAV.param.ContainsKey(portName + "_BAUD"))
                 {
                     continue;
                 }
-                //Baud setting combobox
-                string baudParamName = portName + "_BAUD";
-                var baudOptions = ParameterMetaDataRepository.GetParameterOptionsInt(baudParamName, MainV2.comPort.MAV.cs.firmware.ToString());
-                if (baudOptions.Count > 0)
-                {
-                    ComboBox cmb = new ComboBox() { Dock = DockStyle.Fill };
-                    cmb.DropDownStyle = ComboBoxStyle.DropDownList;
-                    cmb.DisplayMember = "Value";
-                    cmb.ValueMember = "Key";
-                    cmb.DataSource = baudOptions;
-                    cmb.Anchor = AnchorStyles.None;
-                    cmb.Name = baudParamName;
-                    widenComboBox(cmb);
-                    ThemeManager.ApplyThemeTo(cmb);
-                    tableLayoutPanel1.GetControlFromPosition(1, i)?.Dispose();
-                    tableLayoutPanel1.Controls.Add(cmb, 1, i);
-                    int val = -1;
-                    if (int.TryParse(MainV2.comPort.MAV.param[baudParamName].Value.ToString(), out val))
-                    {
-                        cmb.SelectedValue = val;
-                    }
-                    else
-                    {
-                        cmb.SelectedIndex = -1;
-                    }
-                    cmb.SelectedIndexChanged += (s, a) =>
-                    {
-                        setParam(cmb.Name, cmb.SelectedValue.ToString());
-                    };
-                }
 
-                //Protocol setting combobox
+                //Baud setting
+                var baud = Choice(portName + "_BAUD", SpeedText);
+
+                //Protocol setting
                 string protParamName = portName + "_PROTOCOL";
-                var protOptions = ParameterMetaDataRepository.GetParameterOptionsInt(protParamName, MainV2.comPort.MAV.cs.firmware.ToString());
-                if (protOptions.Count > 0)
-                {
-                    ComboBox cmb = new ComboBox()
-                    {
-                        Dock = DockStyle.Fill,
-                        DropDownStyle = ComboBoxStyle.DropDownList,
-                        DisplayMember = "Value",
-                        ValueMember = "Key",
-                        DataSource = protOptions,
-                        Anchor = AnchorStyles.None,
-                        Name = protParamName
-                    };
+                var protocol = Choice(protParamName, v => "Protocol " + v, v => doApplyRules(portName, v));
 
-                    widenComboBox(cmb);
-                    ThemeManager.ApplyThemeTo(cmb);
-                    tableLayoutPanel1.GetControlFromPosition(2, i)?.Dispose();
-                    tableLayoutPanel1.Controls.Add(cmb, 2, i);
+                //RTS/CTS setting, on the ports that have those pins
+                var rtscts = Choice("BRD_SER" + i.ToString() + "_RTSCTS", v => v.ToString());
 
-                    // Populate the current selection from the cell value, if it's valid
-                    int val = -1;
-                    if (int.TryParse(MainV2.comPort.MAV.param[protParamName].Value.ToString(), out val))
-                    {
-                        cmb.SelectedValue = val;
-                    }
-                    else
-                    {
-                        cmb.SelectedIndex = -1;
-                    }
-                    cmb.SelectedIndexChanged += (s, a) =>
-                    {
-                        setParam(cmb.Name, cmb.SelectedValue.ToString());
-                        //Apply rules
-                        doApplyRules(portName, cmb.SelectedValue.ToString());
-                    };
-                }
-
-                //Options param name
-                string param_name = portName + "_OPTIONS";
-
-                //Options label
-                Label label1 = new Label()
-                {
-                    Text = "",
-                    Anchor = AnchorStyles.None,
-                    Dock = DockStyle.Fill,
-                    AutoSize = true,
-                    MaximumSize = new Size(300, 200),
-                    Location = new Point(0, 0),
-                    Size = new Size(100, 20),
-                    TextAlign = ContentAlignment.MiddleLeft
-                };
-                //populate the label based on the options value
-                setLabelOptions(param_name, label1);
-                ThemeManager.ApplyThemeTo(label1);
-                tableLayoutPanel1.GetControlFromPosition(4, i)?.Dispose();
-                tableLayoutPanel1.Controls.Add(label1, 4, i);
-
-                //Bit setting button and form
-                var bitmask = ParameterMetaDataRepository.GetParameterBitMaskInt(param_name, MainV2.comPort.MAV.cs.firmware.ToString());
-                if (bitmask.Count > 0)
-                {
-                    MyButton optionsControl = new MyButton() { Text = "Set Bitmask", Height = 24, Anchor = AnchorStyles.None };
-                    optionsControl.Click += (s, a) =>
-                    {
-                        var mcb = new MavlinkCheckBoxBitMask();
-                        var list = new MAVLink.MAVLinkParamList();
-
-                        // Try and get type so the correct bitmask to value conversion is done
-                        var type = MAVLink.MAV_PARAM_TYPE.INT32;
-                        if (MainV2.comPort.MAV.param.ContainsKey(param_name))
-                        {
-                            type = MainV2.comPort.MAV.param[param_name].TypeAP;
-                        }
-
-                        list.Add(new MAVLink.MAVLinkParam(param_name, double.Parse(MainV2.comPort.MAV.param[param_name].Value.ToString(), CultureInfo.InvariantCulture),
-                            type));
-                        mcb.setup(param_name, list);
-                        mcb.ValueChanged += (o, x, value) =>
-                        {
-                            setParam(param_name, value.ToString(), ok =>
-                            {
-                                if (!label1.IsDisposed)
-                                    setLabelOptions(param_name, label1);
-                            });
-                            mcb.Focus();
-                        };
-                        var frm = mcb.ShowUserControl();
-                        frm.TopMost = true;
-                        //set the location of the form to center of the screen
-                        frm.Location = new Point((Screen.PrimaryScreen.WorkingArea.Width - frm.Width) / 2,
-                                                       (Screen.PrimaryScreen.WorkingArea.Height - frm.Height) / 2);
-                    };
-
-                    // Apply theme to button manually since ApplyThemeTo only themes child controls
-                    optionsControl.BGGradTop = ThemeManager.ButBG;
-                    optionsControl.BGGradBot = ThemeManager.ButBGBot;
-                    optionsControl.TextColor = ThemeManager.ButtonTextColor;
-                    optionsControl.TextColorNotEnabled = ThemeManager.ButtonTextColorNotEnabled;
-                    optionsControl.Outline = ThemeManager.ButBorder;
-                    optionsControl.ColorMouseDown = ThemeManager.ColorMouseDown;
-                    optionsControl.ColorMouseOver = ThemeManager.ColorMouseOver;
-                    optionsControl.ColorNotEnabled = ThemeManager.ColorNotEnabled;
-                    tableLayoutPanel1.GetControlFromPosition(3, i)?.Dispose();
-                    tableLayoutPanel1.Controls.Add(optionsControl, 3, i);
-                }
+                AddRow(i, baud, protocol, rtscts, Options(portName + "_OPTIONS")).FaintWhen = () => ValueOf(protParamName) == -1;
             }
-            //Add the message to the bottom of the table
-            noteLabel = new Label()
-            {
-                Text = "Note: Changes to the serial port settings will not take effect until the board is rebooted.",
-                Anchor = AnchorStyles.None,
-                Dock = DockStyle.Fill,
-                AutoSize = true,
-                MaximumSize = new Size(600, 200),
-                Location = new Point(0, 0),
-                Size = new Size(100, 20),
-                TextAlign = ContentAlignment.MiddleLeft
-            };
-            ThemeManager.ApplyThemeTo(noteLabel);
-            tableLayoutPanel1.GetControlFromPosition(0, serialPorts + 1)?.Dispose();
-            tableLayoutPanel1.Controls.Add(noteLabel, 0, serialPorts + 1);
-            //make the label span the whole row
-            tableLayoutPanel1.SetColumnSpan(noteLabel, 5);
 
-            tableLayoutPanel1.ResumeLayout();
-
+            CountMavlinkPorts();
+            _table.LayOut();
         }
 
-        //A port's name: its number, the UART it is once that has been read, and its RTS/CTS options if there are any
-        private string PortText(int i)
+        //The setting on the vehicle, or what it is being set to
+        private int ValueOf(string param_name)
         {
-            string uartName = "";
+            return (int) (_writing.TryGetValue(param_name, out var val) ? val : MainV2.comPort.MAV.param[param_name]?.Value ?? 0);
+        }
 
-            if (_uartNames.ContainsKey(i))
-            {
-                uartName = _uartNames[i];
-            }
-
-            string ctsrtsParamName = "BRD_SER" + i.ToString() + "_RTSCTS";
-            if (MainV2.comPort.MAV.param.ContainsKey(ctsrtsParamName))
-            {
-                var ctsValue = MainV2.comPort.MAV.param[ctsrtsParamName].Value;
-                if (ctsValue == 1)
-                {
-                    uartName = uartName + " (RTS/CTS)";
-                }
-                if (ctsValue == 2)
-                {
-                    uartName = uartName + " (RTS/CTS Auto)";
-                }
-            }
-
-            return "SERIAL PORT " + i.ToString() + "\n" + uartName;
+        //A speed that isn't one of the list's, as ArduPilot takes it: in thousands up to 2000, and as it is over that
+        private static string SpeedText(int baud)
+        {
+            return (baud > 2000 ? baud : baud * 1000).ToString();
         }
 
         //Reads the UART names from the vehicle while the page is used, and puts them in its rows
@@ -335,20 +154,17 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                     if (file == null || IsDisposed)
                         return;
 
-                    //a line for each port, such as SERIAL1 USART2 TX*= ...
+                    //a line for each port, such as SERIAL1 UART2 TX*= ..., or SERIAL1 TX= ... on a simulated vehicle, which has no UARTs
                     foreach (var line in new StreamReader(file).ReadToEnd().Split('\n'))
                     {
-                        var s = line.Split(' ');
-                        if (s.Length >= 2 && s[0].StartsWith("SERIAL") && int.TryParse(s[0].Substring(6), out var n) && n > 0)
+                        var s = line.Split(new[] {' '}, StringSplitOptions.RemoveEmptyEntries);
+                        if (s.Length >= 2 && s[0].StartsWith("SERIAL") && int.TryParse(s[0].Substring(6), out var n) && n > 0 &&
+                            !s[1].StartsWith("TX"))
                             _uartNames[n] = s[1].Trim();
                     }
                 }
 
-                for (int i = 1; i <= serialPorts; i++)
-                {
-                    if (tableLayoutPanel1.GetControlFromPosition(0, i) is Label label)
-                        label.Text = PortText(i);
-                }
+                _table.RefreshLive();
             }
             catch (Exception ex)
             {
@@ -359,38 +175,34 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         //Apply baud rate and options rules based on protocol
         //Rule definition is in SerialOptionRules.json file
-        private void doApplyRules(string portName, string v)
+        private void doApplyRules(string portName, int v)
         {
-            //extract the port number from the port name
-            int port;
-            Int32.TryParse(portName.Substring(6), out port); //if unable to parse, then port = 0
+            var changes = new List<string>();
+            string comment = "";
             //Check if there is a rule for this protocol
-            if (_optionRules.ContainsKey(int.Parse(v)))
+            if (_optionRules.ContainsKey(v))
             {
-                //Apply the rule
-                var rule = _optionRules[int.Parse(v)];
-                if (rule.baudrate > -1)
+                //Apply the rule, and say what it changed
+                var rule = _optionRules[v];
+                if (rule.baudrate > -1 && rule.baudrate != ValueOf(portName + "_BAUD"))
                 {
-                    //CMB selected value will set the param via the event handler
-                    ComboBox cmb = tableLayoutPanel1.GetControlFromPosition(1, port) as ComboBox;
-                    cmb.SelectedValue = rule.baudrate;
+                    setParam(portName + "_BAUD", rule.baudrate.ToString());
+                    changes.Add("speed");
                 }
-                if (rule.options > -1)
+                if (rule.options > -1 && rule.options != ValueOf(portName + "_OPTIONS"))
                 {
                     //set the options
-                    var optLabel = tableLayoutPanel1.GetControlFromPosition(4, port) as Label;
-                    setParam(portName + "_OPTIONS", rule.options.ToString(), ok =>
-                    {
-                        if (optLabel != null && !optLabel.IsDisposed)
-                            setLabelOptions(portName + "_OPTIONS", optLabel);
-                    });
+                    setParam(portName + "_OPTIONS", rule.options.ToString());
+                    changes.Add("options");
                 }
-                noteLabel.Text = portName + " : " + rule.comment;
+                comment = rule.comment;
             }
-            else
-            {
-                noteLabel.Text = "";
-            }
+            ShowRule(portName, changes, comment);
+            CountMavlinkPorts();
+        }
+
+        private void CountMavlinkPorts()
+        {
             //Check if there are four or more port set to mavlink
             //In Ardupilot GCS_Mavlink.cpp  : #define MAVLINK_COMM_NUM_BUFFERS 5
             //But this includes the USB port, so we can only have 4 ports set to mavlink
@@ -398,61 +210,21 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             int mavlinkPorts = 0;
             for (int i = 1; i <= serialPorts; i++)
             {
-                string protParamName = "SERIAL" + i.ToString() + "_PROTOCOL";
-                if (MainV2.comPort.MAV.param.ContainsKey(protParamName))
+                int val = ValueOf("SERIAL" + i.ToString() + "_PROTOCOL");
+                //MAVLink1, MAVLink2 or MAVLink High Latency
+                if (val == 1 || val == 2 || val == 43)
                 {
-                    var val = i == port ? v : MainV2.comPort.MAV.param[protParamName].Value.ToString();
-                    if (val == "1" || val == "2")
-                    {
-                        mavlinkPorts++;
-                    }
+                    mavlinkPorts++;
                 }
             }
-            if (mavlinkPorts >= 4)
-            {
-                noteLabel.Text = noteLabel.Text + "\r\nWarning: at most 5 Mavlink ports including USB (8 on 4.6+ boards with more than 1MB flash)!";
-            }
-       }
-
-        // Widen the drop-down menu if the text is too long
-        // https://www.codeproject.com/Articles/5801/Adjust-combo-box-drop-down-list-width-to-longest-s
-        void widenComboBox(ComboBox c)
-        {
-            c.DropDown += (s, ev) =>
-            {
-                ComboBox senderComboBox = (ComboBox)s;
-                int width = senderComboBox.DropDownWidth;
-                Graphics g = senderComboBox.CreateGraphics();
-                Font font = senderComboBox.Font;
-                int vertScrollBarWidth =
-                    (senderComboBox.Items.Count > senderComboBox.MaxDropDownItems)
-                    ? SystemInformation.VerticalScrollBarWidth : 0;
-
-                int newWidth;
-                foreach (KeyValuePair<int, string> item in ((ComboBox)s).Items)
-                {
-                    newWidth = (int)g.MeasureString(item.Value, font).Width
-                        + vertScrollBarWidth;
-                    if (width < newWidth)
-                    {
-                        width = newWidth;
-                    }
-                }
-                senderComboBox.DropDownWidth = width;
-            };
-        }
-
-        public void setLabelOptions(string param_name, Label l)
-        {
-            var binlist = ParameterMetaDataRepository.GetParameterBitMaskInt(param_name, MainV2.comPort.MAV.cs.firmware.ToString());
-            var param_value = MainV2.comPort.MAV.param[param_name].Value;
-            l.Text = string.Join(" / ", binlist.Where(bin => ((uint)param_value & (1 << bin.Key)) > 0).Select(bin => bin.Value));
+            _crowded.Text = mavlinkPorts < 4 ? "" :
+                $"{mavlinkPorts + 1} ports are set to MAVLink, counting USB. Boards with 1 MB of flash can have 5 at most, and larger ones 8 from ArduPilot 4.6 on.";
         }
 
         /// <summary>
-        /// Queue a write off the UI thread; onDone runs on the UI thread once the vehicle has answered (or not).
+        /// Queue a write off the UI thread; the page shows it as set until the vehicle has answered (or not).
         /// </summary>
-        public void setParam(string param_name, string param_value, Action<bool> onDone = null)
+        public void setParam(string param_name, string param_value)
         {
 
             double val = 0;
@@ -460,7 +232,15 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             if (MainV2.comPort.MAV.param.ContainsKey(param_name))
             {
-                ParamWriteQueue.Write(param_name, val, onDone);
+                _writing[param_name] = val;
+                ParamWriteQueue.Write(param_name, val, ok =>
+                {
+                    //it can have been set to another since
+                    if (_writing.TryGetValue(param_name, out var last) && last == val)
+                        _writing.Remove(param_name);
+                    if (!IsDisposed)
+                        ShowWritten(ok);
+                });
             }
             else
             {
