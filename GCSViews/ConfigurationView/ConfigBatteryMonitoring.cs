@@ -1,554 +1,228 @@
-﻿using MissionPlanner.Controls;
+﻿using log4net;
+using MissionPlanner.Controls;
 using MissionPlanner.Utilities;
 using System;
-using System.ComponentModel;
+using System.Collections.Generic;
+using System.Drawing;
+using System.Linq;
+using System.Reflection;
 using System.Windows.Forms;
 
 namespace MissionPlanner.GCSViews.ConfigurationView
 {
-    public partial class ConfigBatteryMonitoring : MyUserControl, IActivate, IDeactivate
+    /// <summary>
+    /// Setup's Battery Monitor page: a card for each battery (<see cref="BatteryCard"/>), two in use side by side where there is
+    /// room, and the low battery alert this computer gives.
+    /// </summary>
+    public class ConfigBatteryMonitoring : MyUserControl, IActivate, IDeactivate
     {
-        private bool startup;
-        private BatteryMonitorGB _gb1, _gb2;
-        private BatteryMonitorContent _content1, _content2;
-        private bool _initializedDual;
+        private static readonly ILog log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);
+
+        // the least width a battery's settings are easy to read in, and the most batteries there are readings of
+        private const int LeastCard = 430, MostBatteries = 9;
+
+        // an autopilot has gone down by then, so one that is heard is back
+        private const int RebootSeconds = 6;
+
+        private readonly Timer _timer = new Timer {Interval = 250};
+        private List<BatteryCard> _batteries = new List<BatteryCard>();
+        private CardPage _cards;
+        private string _shown;
+        private DateTime? _rebooted;
 
         public ConfigBatteryMonitoring()
         {
-            InitializeComponent();
-            InitializeDualLayout();
-        }
-
-        private void InitializeDualLayout()
-        {
-            if (_initializedDual)
-                return;
-
-            _content1 = new BatteryMonitorContent("BATT", () => MainV2.comPort.MAV.cs.battery_voltage, () => MainV2.comPort.MAV.cs.current);
-            _content2 = new BatteryMonitorContent("BATT2", () => MainV2.comPort.MAV.cs.battery_voltage2, () => MainV2.comPort.MAV.cs.current2);
-
-            _gb1 = new BatteryMonitorGB { GroupTitle = "Battery Monitor 1", InnerControl = _content1 };
-            _gb2 = new BatteryMonitorGB { GroupTitle = "Battery Monitor 2", InnerControl = _content2 };
-
-            _gb1.Dock = DockStyle.None;
-            _gb2.Dock = DockStyle.None;
-
-            var tlp = new TableLayoutPanel
-            {
-                AutoSize = true,
-                Dock = DockStyle.None,
-                Anchor = AnchorStyles.Top | AnchorStyles.Left,
-                ColumnCount = 2,
-                RowCount = 1
-            };
-            tlp.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            tlp.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            tlp.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            tlp.Controls.Add(_gb1, 0, 0);
-            tlp.Controls.Add(_gb2, 1, 0);
-
-            this.Controls.Clear();
-            this.Controls.Add(tlp);
-
-            _initializedDual = true;
+            Name = "ConfigBatteryMonitoring";
+            Size = new Size(1000, 600);
+            _timer.Tick += timer1_Tick;
+            Disposed += (sender, e) => _timer.Dispose();
         }
 
         public void Activate()
         {
-            InitializeDualLayout();
-            _content1?.Activate();
-            _content2?.Activate();
+            // as the vehicle is now: its settings can have been changed elsewhere, and it has others with another monitor
+            Build();
+            _timer.Start();
         }
 
         public void Deactivate()
         {
-            _content1?.Deactivate();
-            _content2?.Deactivate();
-            startup = true;
+            _timer.Stop();
+            ParamWriteQueue.Flush();
         }
 
-        private void TXT_battcapacity_Validated(object sender, EventArgs e)
+        private void Build()
         {
-            if (startup || ((TextBox)sender).Enabled == false)
-                return;
-            try
+            var was = _cards;
+            _shown = ToShow();
+            _batteries = Numbers().Select(a => new BatteryCard(a, this)).ToList();
+            _cards = new CardPage("Battery Monitor",
+                "How the vehicle measures its batteries. Plug one in, and check the voltage here against a multimeter's.");
+            if (_batteries.Count == 0)
+                _cards.Add(new CardText(Connected ? "This vehicle has no battery monitors." : "Connect to a vehicle to set up its batteries.", 9.5F), 20);
+            for (int i = 0; i < _batteries.Count; i++)
             {
-                if (MainV2.comPort.MAV.param["BATT_CAPACITY"] == null)
-                {
-                    CustomMessageBox.Show(Strings.ErrorFeatureNotEnabled, Strings.ERROR);
-                }
+                int gap = i == 0 ? 20 : 12;
+                // two in use are beside each other, and one that is off is a row
+                if (_batteries[i].On && i + 1 < _batteries.Count && _batteries[i + 1].On)
+                    _cards.Add(new CardGrid(LeastCard, _batteries[i].Card, _batteries[++i].Card) {Packed = true}, gap);
                 else
-                {
-                    var capacity = DecimalInput.Parse(TXT_battcapacity.Text);
-                    // "5.000" meant as 5000 mAh reads as 5
-                    if (DecimalInput.LooksLikeThousands(TXT_battcapacity.Text) &&
-                        CustomMessageBox.Show(string.Format(Strings.BatteryCapacityAsDecimal, TXT_battcapacity.Text.Trim(), capacity),
-                            Strings.Warning, MessageBoxButtons.YesNo) == (int)DialogResult.No)
-                    {
-                        TXT_battcapacity.Text = MainV2.comPort.MAV.param["BATT_CAPACITY"].ToString();
-                        return;
-                    }
+                    _cards.Add(_batteries[i].Card, gap);
+            }
 
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "BATT_CAPACITY", capacity);
-                }
-            }
-            catch
-            {
-                CustomMessageBox.Show("Set BATT_CAPACITY Failed", Strings.ERROR);
-            }
+            _cards.Add(AlertCard());
+
+            ThemeManager.ApplyThemeTo(_cards);
+            Controls.Add(_cards);
+            if (was == null)
+                return;
+            _cards.AutoScrollPosition = new Point(0, -was.AutoScrollPosition.Y);
+            was.Dispose();
         }
 
-        private void CMB_batmontype_SelectedIndexChanged(object sender, EventArgs e)
+        private static bool Connected => MainV2.comPort?.BaseStream?.IsOpen == true;
+
+        // the first two, the others in use, and one more to turn on
+        private static IEnumerable<int> Numbers()
         {
-            if (startup)
+            if (!Connected)
+                return new int[0];
+            int last = Enumerable.Range(1, MostBatteries).LastOrDefault(BatteryCard.IsOn);
+            return Enumerable.Range(1, MostBatteries).Take(Math.Max(2, last + 1)).Where(BatteryCard.IsThere);
+        }
+
+        // what the cards are for: which batteries, and whether each is on
+        private static string ToShow()
+        {
+            return string.Join(" ", Numbers().Select(a => a + (BatteryCard.IsOn(a) ? " on" : "")));
+        }
+
+        /// <summary>One was turned on or off: it goes to its place, and the next to turn on comes or goes.</summary>
+        internal void ShowBatteries()
+        {
+            if (_shown != ToShow())
+                Build();
+        }
+
+        #region Reboot
+
+        /// <summary>Whether the autopilot is on its way back from a reboot asked for here.</summary>
+        internal bool Rebooting => _rebooted != null;
+
+        internal bool CanReboot => !Rebooting && !_batteries.Any(a => a.Writing);
+
+        internal void Reboot()
+        {
+            if (CustomMessageBox.Show("Are you sure you want to reboot the autopilot?", "Reboot", MessageBoxButtons.YesNo) != (int)DialogResult.Yes)
                 return;
+
+            var vehicle = MainV2.comPort.MAV;
+            bool rebooted = false;
             try
             {
-                if (MainV2.comPort.MAV.param["BATT_MONITOR"] == null)
-                {
-                    CustomMessageBox.Show(Strings.ErrorFeatureNotEnabled, Strings.ERROR);
-                }
-                else
-                {
-                    var selection = (int)CMB_batmontype.SelectedValue;
-
-                    CMB_batmonsensortype.Enabled = true;
-
-                    // leave voltage label enabled for normal appearance
-
-                    if (selection == 0)
-                    {
-                        CMB_batmonsensortype.Enabled = false;
-                        CMB_HWVersion.Enabled = false;
-                        groupBox4.Enabled = false;
-                        if (groupBoxCalibrate != null) groupBoxCalibrate.Enabled = false;
-                        MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "BATT_VOLT_PIN", -1);
-                        MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "BATT_CURR_PIN", -1);
-                    }
-                    else if (selection == 4)
-                    {
-                        CMB_batmonsensortype.Enabled = true;
-                        CMB_HWVersion.Enabled = true;
-                        groupBox4.Enabled = true;
-                        if (groupBoxCalibrate != null) groupBoxCalibrate.Enabled = true;
-                        TXT_AMP_PERVLT.Enabled = true;
-                    }
-                    else if (selection == 3)
-                    {
-                        groupBox4.Enabled = true;
-                        if (groupBoxCalibrate != null) groupBoxCalibrate.Enabled = true;
-                        CMB_batmonsensortype.Enabled = false;
-                        CMB_HWVersion.Enabled = true;
-                        TXT_AMP_PERVLT.Enabled = false;
-                        TXT_measuredvoltage.Enabled = true;
-                        TXT_divider_VOLT_MULT.Enabled = true;
-                    }
-
-                    if (MainV2.comPort.MAV.param.ContainsKey("BATT_MONITOR") &&
-                        MainV2.comPort.MAV.param["BATT_MONITOR"].Value == 0 &&
-                        selection != 0)
-                    {
-                        MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "BATT_MONITOR", selection);
-                        MainV2.comPort.getParamList();
-                        this.Activate();
-                    }
-                    else
-                    {
-                        MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "BATT_MONITOR", selection);
-                    }
-                }
+                rebooted = MainV2.comPort.doReboot(false, true);
             }
-            catch
+            catch (Exception ex)
             {
-                CustomMessageBox.Show("Set BATT_MONITOR,BATT_VOLT_PIN,BATT_CURR_PIN Failed", Strings.ERROR);
+                log.Error(ex);
             }
-        }
 
-        private void TXT_measuredvoltage_Validating(object sender, CancelEventArgs e)
-        {
-            float ans = 0;
-            e.Cancel = !DecimalInput.TryParse(TXT_measuredvoltage.Text, out ans);
-        }
-
-        private void TXT_measuredvoltage_Validated(object sender, EventArgs e)
-        {
-            if (startup || ((TextBox)sender).Enabled == false)
-                return;
-            try
+            if (!rebooted)
             {
-                var measuredvoltage = DecimalInput.Parse(TXT_measuredvoltage.Text);
-                var voltage = DecimalInput.Parse(TXT_voltage.Text);
-                var divider = DecimalInput.Parse(TXT_divider_VOLT_MULT.Text);
-                if (voltage == 0)
-                    return;
-                var new_divider = (measuredvoltage * divider) / voltage;
-                TXT_divider_VOLT_MULT.Text = new_divider.ToString();
-            }
-            catch
-            {
-                CustomMessageBox.Show(Strings.InvalidNumberEntered, Strings.ERROR);
+                CustomMessageBox.Show(Strings.CommandFailed, Strings.ERROR);
                 return;
             }
 
-            try
-            {
-                MainV2.comPort.setParam(new[] { "VOLT_DIVIDER", "BATT_VOLT_MULT" }, DecimalInput.Parse(TXT_divider_VOLT_MULT.Text));
-            }
-            catch
-            {
-                if (MainV2.comPort.MAV.param.ContainsKey("BATT_MONITOR") &&
-                    (MainV2.comPort.MAV.param["BATT_MONITOR"].Value == 3 ||
-                     MainV2.comPort.MAV.param["BATT_MONITOR"].Value == 4)) {
-                   CustomMessageBox.Show("Set BATT_VOLT_MULT Failed", Strings.ERROR);
-                }
-            }
-        }
-
-        private void TXT_divider_Validating(object sender, CancelEventArgs e)
-        {
-            float ans = 0;
-            e.Cancel = !DecimalInput.TryParse(TXT_divider_VOLT_MULT.Text, out ans);
-        }
-
-        private void TXT_divider_Validated(object sender, EventArgs e)
-        {
-            if (startup || ((TextBox)sender).Enabled == false)
+            BatteryCard.HasStarted(vehicle);
+            if (IsDisposed)
                 return;
-            try
-            {
-                MainV2.comPort.setParam(new[] { "VOLT_DIVIDER", "BATT_VOLT_MULT" }, DecimalInput.Parse(TXT_divider_VOLT_MULT.Text));
-            }
-            catch
-            {
-                if (MainV2.comPort.MAV.param.ContainsKey("BATT_MONITOR") &&
-                    (MainV2.comPort.MAV.param["BATT_MONITOR"].Value == 3 ||
-                     MainV2.comPort.MAV.param["BATT_MONITOR"].Value == 4)) {
-                  CustomMessageBox.Show("Set BATT_VOLT_MULT Failed", Strings.ERROR);
-                }
-            }
+            // over USB it has been connected anew, with the parameters it has now
+            if (MainV2.comPort.MAV != vehicle)
+                Build();
+            else
+                _rebooted = DateTime.UtcNow;
         }
 
-        private void TXT_ampspervolt_Validating(object sender, CancelEventArgs e)
+        // the settings of the monitor it has started with come with its parameters, read again as it is back
+        private void ReadAgainOnceBack()
         {
-            float ans = 0;
-            e.Cancel = !DecimalInput.TryParse(TXT_AMP_PERVLT.Text, out ans);
-        }
-
-        private void TXT_ampspervolt_Validated(object sender, EventArgs e)
-        {
-            if (startup || ((TextBox)sender).Enabled == false)
+            if (_rebooted == null || (DateTime.UtcNow - _rebooted.Value).TotalSeconds < RebootSeconds || !Connected ||
+                (DateTime.UtcNow - MainV2.comPort.MAV.lastvalidpacket).TotalSeconds > 1)
                 return;
+
+            _rebooted = null;
             try
             {
-                MainV2.comPort.setParam(new[] { "AMP_PER_VOLT", "BATT_AMP_PERVOLT", "BATT_AMP_PERVLT" }, DecimalInput.Parse(TXT_AMP_PERVLT.Text));
+                MainV2.comPort.getParamList();
             }
-            catch
+            catch (Exception ex)
             {
-                if (MainV2.comPort.MAV.param.ContainsKey("BATT_MONITOR") &&
-                    (MainV2.comPort.MAV.param["BATT_MONITOR"].Value == 3 ||
-                     MainV2.comPort.MAV.param["BATT_MONITOR"].Value == 4)) {
-                  CustomMessageBox.Show("Set BATT_AMP_PERVOLT Failed", Strings.ERROR);
-                }
+                log.Error(ex);
+                CustomMessageBox.Show(Strings.ErrorReceivingParams, Strings.ERROR);
             }
+
+            if (!IsDisposed)
+                Build();
         }
 
-        private void CMB_batmonsensortype_SelectedIndexChanged(object sender, EventArgs e)
-        {
-            var selection = int.Parse(CMB_batmonsensortype.Text.Substring(0, 1));
-
-            if (selection == 1) // atto 45
-            {
-                var maxvolt = 13.6f;
-                var maxamps = 44.7f;
-                var mvpervolt = 242.3f;
-                var mvperamp = 73.20f;
-
-                // ~ 3.295v
-                var topvolt = (maxvolt * mvpervolt) / 1000;
-                // ~ 3.294v
-                var topamps = (maxamps * mvperamp) / 1000;
-
-                TXT_divider_VOLT_MULT.Text = (maxvolt / topvolt).ToString();
-                TXT_AMP_PERVLT.Text = (maxamps / topamps).ToString();
-            }
-            else if (selection == 2) // atto 90
-            {
-                var maxvolt = 50f;
-                var maxamps = 89.4f;
-                var mvpervolt = 63.69f;
-                var mvperamp = 36.60f;
-
-                var topvolt = (maxvolt * mvpervolt) / 1000;
-                var topamps = (maxamps * mvperamp) / 1000;
-
-                TXT_divider_VOLT_MULT.Text = (maxvolt / topvolt).ToString();
-                TXT_AMP_PERVLT.Text = (maxamps / topamps).ToString();
-            }
-            else if (selection == 3) // atto 180
-            {
-                var maxvolt = 50f;
-                var maxamps = 178.8f;
-                var mvpervolt = 63.69f;
-                var mvperamp = 18.30f;
-
-                var topvolt = (maxvolt * mvpervolt) / 1000;
-                var topamps = (maxamps * mvperamp) / 1000;
-
-                TXT_divider_VOLT_MULT.Text = (maxvolt / topvolt).ToString();
-                TXT_AMP_PERVLT.Text = (maxamps / topamps).ToString();
-            }
-            else if (selection == 4) // 3dr iv
-            {
-                var maxvolt = 50f;
-                var maxamps = 90f;
-                var mvpervolt = 99f;
-                var mvperamp = 55.55f;
-
-                var topvolt = (maxvolt * mvpervolt) / 1000;
-                var topamps = (maxamps * mvperamp) / 1000;
-
-                TXT_divider_VOLT_MULT.Text = (maxvolt / topvolt).ToString();
-                TXT_AMP_PERVLT.Text = (maxamps / topamps).ToString();
-            }
-            else if (selection == 5) // 3dr 4 in one esc
-            {
-                TXT_divider_VOLT_MULT.Text = (12.02).ToString();
-                TXT_AMP_PERVLT.Text = (17).ToString();
-            }
-            else if (selection == 6) // hv 3dr apm - what i have
-            {
-                TXT_divider_VOLT_MULT.Text = (12.02).ToString();
-                TXT_AMP_PERVLT.Text = (24).ToString();
-            }
-            else if (selection == 7) // hv 3dr px4 cube
-            {
-                TXT_divider_VOLT_MULT.Text = (12.02).ToString();
-                TXT_AMP_PERVLT.Text = (39.877).ToString();
-            }
-            else if (selection == 8) // pixhack
-            {
-                TXT_divider_VOLT_MULT.Text = (18).ToString();
-                TXT_AMP_PERVLT.Text = (24).ToString();
-            }
-            else if (selection == 9) // Holybro Pixhawk4
-            {
-                TXT_divider_VOLT_MULT.Text = (18.182).ToString();
-                TXT_AMP_PERVLT.Text = (36.364).ToString();
-            }
-
-            // enable to update
-            TXT_divider_VOLT_MULT.Enabled = true;
-            TXT_AMP_PERVLT.Enabled = true;
-            TXT_measuredvoltage.Enabled = true;
-
-            // update
-            TXT_ampspervolt_Validated(TXT_AMP_PERVLT, null);
-
-            TXT_divider_Validated(TXT_divider_VOLT_MULT, null);
-
-        }
-
-        private int getIndex(ComboBox ctl, int no)
-        {
-            foreach (var item in ctl.Items)
-            {
-                var ans = int.Parse(item.ToString().Substring(0, 1));
-
-                if (ans == no)
-                    return ctl.Items.IndexOf(item);
-            }
-
-            return -1;
-        }
+        #endregion
 
         private void timer1_Tick(object sender, EventArgs e)
         {
-            TXT_voltage.Text = MainV2.comPort.MAV.cs.battery_voltage.ToString();
-            txt_current.Text = MainV2.comPort.MAV.cs.current.ToString();
+            foreach (var battery in _batteries)
+                battery.Card.RefreshLive();
+            ReadAgainOnceBack();
         }
 
-        private void CMB_apmversion_SelectedIndexChanged(object sender, EventArgs e)
+        #region Alert
+
+        private static SettingsCard AlertCard()
         {
-            if (startup)
+            var card = new SettingsCard("Low battery alert", "What the vehicle does when its battery is low is set on Failsafe.");
+            card.Add(BatteryCard.Text("CHK_speechbattery"), Cell.Tick(() => Alerts, SetAlert))
+                .WithHint("This computer says it for battery 1, every 30 seconds while it is low");
+            AddAlert(card, "Below", Threshold("speechbatteryvolt", 0.1, 1, "V"));
+            AddAlert(card, "Or with less left than", Threshold("speechbatterypercent", 1, 0, "%"));
+            AddAlert(card, "What it says", new TextCell(() => Settings.Instance["speechbattery"], a => Settings.Instance["speechbattery"] = a)
+                {Width = 360, ToolTip = "{batv} is said as the voltage, and {batp} as the percentage left"});
+            return card;
+        }
+
+        private static void AddAlert(SettingsCard card, string name, Cell cell)
+        {
+            var row = card.Add(name, cell);
+            row.Indented = true;
+            row.VisibleWhen = () => Alerts;
+        }
+
+        private static NumberCell Threshold(string setting, double step, int decimals, string units)
+        {
+            return new NumberCell(() => Settings.Instance.GetDouble(setting), a => Settings.Instance[setting] = a.ToString(), () => 0, () => 1000,
+                step, decimals) {Units = units};
+        }
+
+        private static bool Alerts => Settings.Instance.GetBoolean("speechbatteryenabled") && Settings.Instance.GetBoolean("speechenable");
+
+        private static void SetAlert(bool on)
+        {
+            Settings.Instance["speechbatteryenabled"] = on.ToString();
+            if (!on)
                 return;
 
-            var selection = int.Parse(CMB_HWVersion.Text.Substring(0, 2).Replace(":", ""));
-
-            try
-            {
-                if (selection == 0)
-                {
-                    // apm1
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "BATT_VOLT_PIN", 0);
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "BATT_CURR_PIN", 1);
-                }
-                else if (selection == 1)
-                {
-                    // apm2
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "BATT_VOLT_PIN", 1);
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "BATT_CURR_PIN", 2);
-                }
-                else if (selection == 2)
-                {
-                    //apm2.5
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "BATT_VOLT_PIN", 13);
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "BATT_CURR_PIN", 12);
-                }
-                else if (selection == 3)
-                {
-                    //px4
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "BATT_VOLT_PIN", 100);
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "BATT_CURR_PIN", 101);
-                }
-                else if (selection == 4)
-                {
-                    //px4
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "BATT_VOLT_PIN", 2);
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "BATT_CURR_PIN", 3);
-                }
-                else if (selection == 5)
-                {
-                    //vrbrain 5
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "BATT_VOLT_PIN", 10);
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "BATT_CURR_PIN", 11);
-                }
-                else if (selection == 6)
-                {
-                    //vr micro brain 5
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "BATT_VOLT_PIN", 10);
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "BATT_CURR_PIN", -1);
-                }
-                else if (selection == 7)
-                {
-                    //vr brain 4
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "BATT_VOLT_PIN", 6);
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "BATT_CURR_PIN", 7);
-                }
-                else if (selection == 8)
-                {
-                    //cube orange
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "BATT_VOLT_PIN", 14);
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "BATT_CURR_PIN", 15);
-                }
-                else if (selection == 9)
-                {
-                    //durandal
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "BATT_VOLT_PIN", 16);
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "BATT_CURR_PIN", 17);
-                }
-                else if (selection == 10)
-                {
-                    //Pixhawk 6C/Pix32 v6
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "BATT_VOLT_PIN", 8);
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "BATT_CURR_PIN", 4);
-                }
-            }
-            catch
-            {
-                CustomMessageBox.Show("Set BATT_????_PIN Failed", Strings.ERROR);
-            }
-        }
-
-        private void btnCalcVoltage_Click(object sender, EventArgs e)
-        {
-            // Trigger the same logic as leaving the measured voltage field
-            TXT_measuredvoltage_Validated(TXT_measuredvoltage, EventArgs.Empty);
-        }
-
-        private void btnCalcCurrent_Click(object sender, EventArgs e)
-        {
-            // Trigger the same logic as leaving the measured current field
-            txt_meascurrent_Validated(txt_meascurrent, EventArgs.Empty);
-        }
-
-        private void CHK_speechbattery_CheckedChanged(object sender, EventArgs e)
-        {
-            if (startup)
-                return;
-
-            // enable the battery event
-            Settings.Instance["speechbatteryenabled"] = ((CheckBox)sender).Checked.ToString();
-            // enable speech engine
+            // nothing is said with speech off
             Settings.Instance["speechenable"] = true.ToString();
-
-            if (((CheckBox)sender).Checked)
+            MainV2.speechEnable = true;
+            foreach (var (setting, usual) in new[]
+                     {
+                         ("speechbattery", "WARNING, Battery at {batv} Volt, {batp} percent"), ("speechbatteryvolt", 9.6.ToString()),
+                         ("speechbatterypercent", 20.ToString())
+                     })
             {
-                var speechstring = "WARNING, Battery at {batv} Volt, {batp} percent";
-                if (Settings.Instance["speechbattery"] != null)
-                    speechstring = Settings.Instance["speechbattery"].ToString();
-                if (DialogResult.Cancel ==
-                    InputBox.Show("Notification", "What do you want it to say?", ref speechstring))
-                    return;
-                Settings.Instance["speechbattery"] = speechstring;
-
-                speechstring = "9.6";
-                if (Settings.Instance["speechbatteryvolt"] != null)
-                    speechstring = Settings.Instance["speechbatteryvolt"].ToString();
-                if (DialogResult.Cancel ==
-                    InputBox.Show("Battery Level", "What Voltage do you want to warn at?", ref speechstring))
-                    return;
-                Settings.Instance["speechbatteryvolt"] = speechstring;
-
-                speechstring = "20";
-                if (Settings.Instance["speechbatterypercent"] != null)
-                    speechstring = Settings.Instance["speechbatterypercent"].ToString();
-                if (DialogResult.Cancel ==
-                    InputBox.Show("Battery Level", "What percentage do you want to warn at?", ref speechstring))
-                    return;
-                Settings.Instance["speechbatterypercent"] = speechstring;
+                if (Settings.Instance[setting] == null)
+                    Settings.Instance[setting] = usual;
             }
         }
 
-        private void TXT_measuredvoltage_PreviewKeyDown(object sender, PreviewKeyDownEventArgs e)
-        {
-            if (e.KeyData == Keys.Enter)
-                TXT_measuredvoltage_Validated(sender, e);
-        }
-
-        private void TXT_ampspervolt_PreviewKeyDown(object sender, PreviewKeyDownEventArgs e)
-        {
-            if (e.KeyData == Keys.Enter)
-                TXT_ampspervolt_Validated(sender, e);
-        }
-
-        private void TXT_divider_PreviewKeyDown(object sender, PreviewKeyDownEventArgs e)
-        {
-            if (e.KeyData == Keys.Enter)
-                TXT_divider_Validated(sender, e);
-        }
-
-        private void txt_meascurrent_Validated(object sender, EventArgs e)
-        {
-            if (startup || ((TextBox)sender).Enabled == false)
-                return;
-            try
-            {
-                var measuredcurrent = DecimalInput.Parse(txt_meascurrent.Text);
-                var current = DecimalInput.Parse(txt_current.Text);
-                var divider = DecimalInput.Parse(TXT_AMP_PERVLT.Text);
-                if (current == 0)
-                    return;
-                var new_divider = (measuredcurrent * divider) / current;
-                TXT_AMP_PERVLT.Text = new_divider.ToString();
-            }
-            catch
-            {
-                CustomMessageBox.Show(Strings.InvalidNumberEntered, Strings.ERROR);
-                return;
-            }
-
-            try
-            {
-                MainV2.comPort.setParam(new[] { "AMP_PER_VOLT", "BATT_AMP_PERVOLT", "BATT_AMP_PERVLT" }, DecimalInput.Parse(TXT_AMP_PERVLT.Text));
-            }
-            catch
-            {
-                if (MainV2.comPort.MAV.param.ContainsKey("BATT_MONITOR") &&
-                    (MainV2.comPort.MAV.param["BATT_MONITOR"].Value == 3 ||
-                     MainV2.comPort.MAV.param["BATT_MONITOR"].Value == 4)) {
-                  CustomMessageBox.Show("Set BATT_AMP_PERVOLT Failed", Strings.ERROR);
-                }
-            }
-        }
+        #endregion
     }
 }

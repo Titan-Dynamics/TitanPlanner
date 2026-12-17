@@ -59,6 +59,9 @@ namespace MissionPlanner.Controls
         /// <summary>What a table's row is of: a waypoint's command, a parameter's name.</summary>
         public static readonly Font RowName = new Font("Segoe UI Semibold", 9.75F);
 
+        /// <summary>A reading, to be seen from a step away.</summary>
+        public static readonly Font Large = new Font("Segoe UI Semibold", 17F);
+
         /// <summary>A heading bar's, a table's row's and a drop-down list's or menu's row's height.</summary>
         public const int HeaderHeight = 32, RowHeight = 28, MenuRowHeight = 26;
 

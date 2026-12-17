@@ -316,6 +316,9 @@ namespace MissionPlanner.Controls
         /// <summary>How wide it wants to be, and whether it takes what room is left over in a table's column.</summary>
         protected internal abstract int Wanted { get; }
 
+        /// <summary>How high it is in a row of a card that is its cells' alone (<see cref="SettingsCard.AddAcross"/>).</summary>
+        protected internal virtual int High => Look.FieldHeight;
+
         protected internal virtual bool Fills => false;
 
         /// <summary>Whether it is one to press or type in, so the keyboard goes to it.</summary>
@@ -425,9 +428,14 @@ namespace MissionPlanner.Controls
 
         public string Units { get; set; }
 
+        /// <summary>Without the zeros its decimals end in, for a factor that can have many.</summary>
+        public bool Trimmed { get; set; }
+
+        // NaN is none yet, as for what is to be measured
         private string Text => _number != null
             ? _number.Value.ToString((_number.ThousandsSeparator ? "N" : "F") + _number.DecimalPlaces, CultureInfo.CurrentCulture)
-            : _get().ToString("F" + _decimals, CultureInfo.CurrentCulture);
+            : double.IsNaN(_get()) ? ""
+            : _get().ToString(Trimmed ? "0." + new string('#', _decimals) : "F" + _decimals, CultureInfo.CurrentCulture);
 
         protected internal override string Shows => Text;
 
@@ -510,7 +518,7 @@ namespace MissionPlanner.Controls
             }
             else
             {
-                Set(_get() + by * _step);
+                Set((double.IsNaN(_get()) ? 0 : _get()) + by * _step);
             }
 
             return true;
@@ -518,9 +526,15 @@ namespace MissionPlanner.Controls
 
         private void Set(double value)
         {
-            double now = _get();
+            double now = _get(), least = _least(), most = _most();
             // one outside its range, from elsewhere, stays until it is changed
-            value = Math.Max(Math.Min(_least(), now), Math.Min(Math.Max(_most(), now), Math.Round(value, _decimals)));
+            if (!double.IsNaN(now))
+            {
+                least = Math.Min(least, now);
+                most = Math.Max(most, now);
+            }
+
+            value = Math.Max(least, Math.Min(most, Math.Round(value, _decimals)));
             if (value != now)
                 _set(value);
             Surface?.Redraw(this);
@@ -528,16 +542,31 @@ namespace MissionPlanner.Controls
 
         protected internal override void Commit(string text)
         {
+            // left as it was, it keeps the decimals that don't show
+            if (text == Text)
+                return;
+
             if (_number != null)
             {
+                if (!decimal.TryParse(text, NumberStyles.Number, CultureInfo.CurrentCulture, out var typed))
+                    return;
+                // one with decimals shows all that are typed, as it has them all
+                if (_number.DecimalPlaces > 0)
+                    _number.DecimalPlaces = Math.Max(_number.DecimalPlaces, BitConverter.GetBytes(decimal.GetBits(typed)[3])[2]);
                 // as typed in its own box: it sees to its range, or asks about one over it
-                if (text != Text && decimal.TryParse(text, NumberStyles.Number, CultureInfo.CurrentCulture, out _))
-                    _number.Text = text;
+                _number.Text = text;
             }
-            else if (double.TryParse(text, NumberStyles.Float, CultureInfo.CurrentCulture, out var value))
+            else if (TryRead(text, out var value))
             {
                 Set(value);
             }
+        }
+
+        // '.' and ',' are both the decimal point, whatever Windows' own is; in a whole number they only part its thousands
+        private bool TryRead(string text, out double value)
+        {
+            text = _decimals == 0 && DecimalInput.LooksLikeThousands(text) ? text.Replace(".", "").Replace(",", "") : text.Replace(',', '.');
+            return double.TryParse(text, NumberStyles.Float, CultureInfo.InvariantCulture, out value);
         }
     }
 
@@ -596,6 +625,9 @@ namespace MissionPlanner.Controls
         /// <summary>Faint, for a choice that is none (Disabled).</summary>
         public Func<bool> FaintWhen { get; set; }
 
+        /// <summary>Has what is typed in it, where it can be one that isn't listed, as a pin's number; null for only those listed.</summary>
+        public Action<string> Typed { get; set; }
+
         private string Text
         {
             get
@@ -614,11 +646,16 @@ namespace MissionPlanner.Controls
         protected internal override bool Fills => true;
 
         // one that can be typed in too, as a speed
-        protected internal override string EditText => _combo != null && _combo.DropDownStyle == ComboBoxStyle.DropDown ? _combo.Text : null;
+        protected internal override string EditText => Typed != null ? _get()?.ToString() ?? ""
+            : _combo != null && _combo.DropDownStyle == ComboBoxStyle.DropDown ? _combo.Text : null;
 
         protected internal override void Commit(string text)
         {
-            if (_combo != null && text != _combo.Text)
+            if (text == EditText)
+                return;
+            if (Typed != null)
+                Typed(text);
+            else if (_combo != null)
                 _combo.Text = text;
         }
 
@@ -893,6 +930,40 @@ namespace MissionPlanner.Controls
                 return;
             using (var ring = new Pen(Look.Blend(look.Back, Look.Accent, 0.8)))
                 g.DrawRectangle(ring, r.X, r.Y, r.Width - 1, r.Height - 1);
+        }
+    }
+
+    /// <summary>
+    /// A live value in large type over what it is, to be seen while doing something else, as measuring it. Several go side by
+    /// side in a card's row of their own (<see cref="SettingsCard.AddAcross"/>).
+    /// </summary>
+    public sealed class ReadingCell : Cell
+    {
+        private readonly string _name;
+        private readonly Func<string> _text;
+
+        public ReadingCell(string name, Func<string> text)
+        {
+            _name = name;
+            _text = text;
+            Live = true;
+        }
+
+        protected internal override string Shows => _text();
+
+        protected internal override int Wanted => Math.Max(Look.WidthOf(_text(), Look.Large), Look.WidthOf(_name, Look.Small)) + 8;
+
+        protected internal override int High => Look.Large.Height + Look.Small.Height + 2;
+
+        protected internal override bool CanUse => false;
+
+        protected internal override Cursor CursorAt(Rectangle r, Point at) => Cursors.Default;
+
+        protected internal override void Paint(Graphics g, Rectangle r, CellLook look)
+        {
+            TextRenderer.DrawText(g, _text(), Look.Large, new Rectangle(r.X, r.Y, r.Width, Look.Large.Height), InkOn(look.Back), Look.OneLine);
+            TextRenderer.DrawText(g, _name, Look.Small, new Rectangle(r.X, r.Y + Look.Large.Height, r.Width, Look.Small.Height + 2),
+                Look.Dim(look.Back), Look.OneLine);
         }
     }
 

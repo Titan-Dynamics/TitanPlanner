@@ -244,17 +244,20 @@ namespace MissionPlanner.Controls
 
                 row.Number = row.Step ? ++step : 0;
                 int right = width - Pad, left = LeftOf(row);
-                var shown = row.Cells.Where(a => a.Visible).Reverse().ToList();
                 if (row.IsAcross)
                 {
-                    shown.Reverse();
-                    places.AddRange(Across(shown, left, right).Select((a, j) => new Place
-                        {Cell = shown[j], At = new Rectangle(a.Left, y + RowPad, a.Right - a.Left, CellHeight), Row = i}));
-                    row.Height = CellHeight + RowPad * 2;
+                    // readings stay where they are, whether the others show or not
+                    var across = row.Cells.Where(a => a.Visible || a is ReadingCell).ToList();
+                    int high = across.Max(a => a.High > Look.FieldHeight ? a.High : CellHeight);
+                    places.AddRange(Across(across, left, right).Select((a, j) => new Place
+                        {Cell = across[j], At = new Rectangle(a.Left, y + RowPad, a.Right - a.Left, high), Row = i}).Where(a => a.Cell.Visible));
+                    row.NameWidth = row.TextHeight = 0;
+                    row.Height = high + RowPad * 2;
                     y += row.Height;
                     continue;
                 }
 
+                var shown = row.Cells.Where(a => a.Visible).Reverse().ToList();
                 // no wider than leaves half the row to its name
                 int wide = shown.Sum(a => WidthOf(a) + CellGap), most = Math.Max(120, (width - Pad * 2) * 2 / 3);
                 double fit = wide > most ? most / (double) wide : 1;

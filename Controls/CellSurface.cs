@@ -164,7 +164,8 @@ namespace MissionPlanner.Controls
             {
                 if (!place.Cell.Live)
                     continue;
-                var now = place.Cell.Shows;
+                // and whether it can be used, as a button that waits for a reading
+                var now = place.Cell.Shows + (place.Cell.Enabled ? "" : "\0");
                 if (_shown.TryGetValue(place.Cell, out var was) && was == now)
                     continue;
                 _shown[place.Cell] = now;
