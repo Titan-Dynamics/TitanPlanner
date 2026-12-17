@@ -49,11 +49,14 @@ namespace MissionPlanner.Controls
         /// <summary>For a pane beside others, not a page: as wide as that is, with less space around its rows.</summary>
         public bool Tight { get; set; }
 
+        /// <summary>How wide its rows are at most: as is easy to read, or as wide as the pane for a tight one.</summary>
+        public int MostWidth { get; set; }
+
         private int Edge => Tight ? 8 : 24;
 
         /// <summary>From where to where its rows go across it.</summary>
-        internal (int Left, int Right) Across =>
-            (Edge, Edge + Math.Max(300, Math.Min(Tight ? int.MaxValue : MaxWidth, ClientSize.Width - Edge * 2)));
+        internal (int Left, int Right) Across => (Edge, Edge + Math.Max(300,
+            Math.Min(MostWidth > 0 ? MostWidth : Tight ? int.MaxValue : MaxWidth, ClientSize.Width - Edge * 2)));
 
         /// <summary>A section's name, over its rows.</summary>
         public void AddHeading(string text)
@@ -192,7 +195,8 @@ namespace MissionPlanner.Controls
 
     /// <summary>
     /// Cards side by side, in as many columns as fit: in rows of one height whose columns divide the cards, so none is left
-    /// under a full row; or as tiles (<see cref="Tiled"/>), or each as high as it is itself (<see cref="Packed"/>).
+    /// under a full row; or as tiles (<see cref="Tiled"/>), or each as high as it is itself (<see cref="Packed"/>). The others
+    /// close up round one that is hidden.
     /// </summary>
     public sealed class CardGrid : Panel, ICardRow
     {
@@ -207,9 +211,25 @@ namespace MissionPlanner.Controls
         {
             DoubleBuffered = true;
             _least = least;
+            Take(cards);
+        }
+
+        private List<Control> _placed = new List<Control>();
+
+        private void Take(Control[] cards)
+        {
             _cards = cards;
             Controls.AddRange(cards);
+            foreach (var card in cards)
+                card.VisibleChanged += (s, e) =>
+                {
+                    if (Visible && !Shown.SequenceEqual(_placed))
+                        CardPage.LayOutAround(card);
+                };
         }
+
+        // while the grid itself is hidden they all say they are
+        private List<Control> Shown => _cards.Where(a => !Visible || a.Visible).ToList();
 
         /// <summary>For tiles: as many across as fit, however many there are, and what is over in a short last row.</summary>
         public bool Tiled { get; set; }
@@ -232,23 +252,22 @@ namespace MissionPlanner.Controls
         public void SetCards(params Control[] cards)
         {
             var old = _cards;
-            _cards = cards;
             SuspendLayout();
             Controls.Clear();
-            Controls.AddRange(cards);
+            Take(cards);
             foreach (var card in old)
                 card.Dispose();
             ResumeLayout(true);
             CardPage.LayOutAround(this);
         }
 
-        private int ColumnsIn(int width)
+        private int ColumnsIn(int width, int cards)
         {
             int columns = Math.Max(1, (width + Gap) / (_least + Gap));
             if (Tiled)
                 return columns;
-            columns = Math.Max(1, Math.Min(_cards.Length, columns));
-            while (!Packed && _cards.Length % columns != 0)
+            columns = Math.Max(1, Math.Min(cards, columns));
+            while (!Packed && cards % columns != 0)
                 columns--;
             return columns;
         }
@@ -256,8 +275,9 @@ namespace MissionPlanner.Controls
         // where each goes in the width
         private IEnumerable<(Control Card, Rectangle At)> Places(int width)
         {
-            int columns = ColumnsIn(width);
-            bool shared = Shares != null && columns == _cards.Length;
+            var cards = Shown;
+            int columns = ColumnsIn(width, cards.Count);
+            bool shared = Shares != null && columns == cards.Count;
             int Left(int column) => shared ? (width + Gap) * Shares.Take(column).Sum() / Shares.Sum() : column * (width + Gap) / columns;
             Rectangle Place(Control card, int column, int top)
             {
@@ -268,10 +288,10 @@ namespace MissionPlanner.Controls
             if (Packed)
             {
                 var ends = new int[columns];
-                for (int i = 0; i < _cards.Length; i += columns)
+                for (int i = 0; i < cards.Count; i += columns)
                 {
                     var row = new List<(Control Card, int Column, Rectangle At)>();
-                    foreach (var card in _cards.Skip(i).Take(columns))
+                    foreach (var card in cards.Skip(i).Take(columns))
                     {
                         int column = Enumerable.Range(0, columns).Where(a => row.All(b => b.Column != a)).OrderBy(a => ends[a]).First();
                         row.Add((card, column, Place(card, column, ends[column])));
@@ -290,9 +310,9 @@ namespace MissionPlanner.Controls
             }
 
             int y = 0;
-            for (int i = 0; i < _cards.Length; i += columns)
+            for (int i = 0; i < cards.Count; i += columns)
             {
-                var row = _cards.Skip(i).Take(columns).Select((a, j) => (Card: a, At: Place(a, j, y))).ToList();
+                var row = cards.Skip(i).Take(columns).Select((a, j) => (Card: a, At: Place(a, j, y))).ToList();
                 int high = row.Max(a => a.At.Height);
                 foreach (var (card, at) in row)
                     yield return (card, new Rectangle(at.X, at.Y, at.Width, high));
@@ -310,6 +330,7 @@ namespace MissionPlanner.Controls
             // not while it is being filled, before it is on a page
             if (Parent != null)
             {
+                _placed = Shown;
                 foreach (var (card, at) in Places(Width))
                     card.Bounds = at;
             }

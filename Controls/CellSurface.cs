@@ -155,6 +155,13 @@ namespace MissionPlanner.Controls
             Invalidate();
         }
 
+        // as it is pressed, or Tab gets to it
+        private void MoveTo(Cell cell)
+        {
+            _at = cell;
+            cell.Entered?.Invoke();
+        }
+
         /// <summary>Draws a cell again, as its value changed.</summary>
         internal void Redraw(Cell cell)
         {
@@ -353,6 +360,7 @@ namespace MissionPlanner.Controls
                 return;
             }
 
+            MoveTo(cell);
             _pressed = cell;
             if (cell.Press(Find(cell).At, e.Location))
             {
@@ -429,7 +437,7 @@ namespace MissionPlanner.Controls
                 return base.ProcessDialogKey(keyData);
             }
 
-            _at = usable[index];
+            MoveTo(usable[index]);
             if (typing && _at.EditText != null && !(_at is ChoiceCell))
                 BeginEdit(_at);
             ScrollTo(Find(_at).At);
@@ -445,7 +453,7 @@ namespace MissionPlanner.Controls
             if (!directed || usable.Count == 0)
                 return;
 
-            _at = (forward ? usable.First() : usable.Last()).Cell;
+            MoveTo((forward ? usable.First() : usable.Last()).Cell);
             ScrollTo(Find(_at).At);
             Invalidate();
         }

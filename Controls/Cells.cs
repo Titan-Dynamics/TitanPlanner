@@ -138,6 +138,13 @@ namespace MissionPlanner.Controls
                 tick.WriteInBackground = true;
         }
 
+        /// <summary>Has one made of functions go by a control of the page too: whether it can be used, and its colors.</summary>
+        internal Cell GoBy(Control control)
+        {
+            Take(control);
+            return this;
+        }
+
         protected void Changed(object sender, EventArgs e)
         {
             Surface?.Redraw(this);
@@ -306,6 +313,9 @@ namespace MissionPlanner.Controls
 
         /// <summary>Reads its parameter again, or null where it has none.</summary>
         public Action Read { get; set; }
+
+        /// <summary>What else is done as it is pressed or the keyboard comes to it, as a control is entered; null for nothing.</summary>
+        public Action Entered { get; set; }
 
         /// <summary>Whether its value changes by itself, so it is looked at again by <see cref="CellSurface.RefreshLive"/>.</summary>
         public bool Live { get; set; }
@@ -774,6 +784,9 @@ namespace MissionPlanner.Controls
             bool on = On?.Invoke() == true;
             if (Icon != null)
                 Look.DrawRowIcon(g, r, Icon.Value, look.Back, look.RowLit, look.Hover, Enabled);
+            else if (Control is MyButton own && own.IgnoreTheme)
+                // one in colors of its own, as what writes to the vehicle is
+                own.DrawAt(g, at, look.Hover, look.Pressed, look.Back);
             else
                 Look.DrawButton(g, at, _text().Replace("&", ""), look.Back, on ? ButtonTone.Main : Tone, look.Hover, look.Pressed, Enabled);
             if (!look.Focused)

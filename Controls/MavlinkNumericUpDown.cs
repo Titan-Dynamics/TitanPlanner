@@ -20,6 +20,9 @@ namespace MissionPlanner.Controls
         public string ParamName { get; set; }
 
 
+        /// <summary>What its value is multiplied by to be the parameter's.</summary>
+        public float ParamScale => _scale;
+
         Control _control;
         float _scale = 1;
 
@@ -92,7 +95,7 @@ namespace MissionPlanner.Controls
             double Inc = 0;
             if (ParameterMetaDataRepository.GetParameterIncrement(ParamName, ref Inc,
                 MainV2.comPort.MAV.cs.firmware.ToString()))
-                if (Inc > this.DecimalPlaces)
+                if (Inc > 0)
                     Increment = (float) Inc;
 
             _scale = Scale;
