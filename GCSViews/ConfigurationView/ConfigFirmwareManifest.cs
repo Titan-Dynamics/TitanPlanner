@@ -26,21 +26,12 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         private string detectedport { get; set; } = "";
         private long? detectedboardid;
 
+        // the status while nothing is under way: the last board found
+        private string _idle = "Ready. A flight controller plugged in while this page is open shows here.";
+
         public ConfigFirmwareManifest()
         {
-            InitializeComponent();
-
-            pictureAntennaTracker.Tag = APFirmware.MAV_TYPE.ANTENNA_TRACKER;
-            pictureBoxHeli.Tag = APFirmware.MAV_TYPE.HELICOPTER;
-            pictureBoxSub.Tag = APFirmware.MAV_TYPE.SUBMARINE;
-            pictureBoxRover.Tag = APFirmware.MAV_TYPE.GROUND_ROVER;
-            pictureBoxOctaQuad.Tag = APFirmware.MAV_TYPE.Copter;
-            pictureBoxOcta.Tag = APFirmware.MAV_TYPE.Copter;
-            pictureBoxY6.Tag = APFirmware.MAV_TYPE.Copter;
-            pictureBoxTri.Tag = APFirmware.MAV_TYPE.Copter;
-            pictureBoxHexa.Tag = APFirmware.MAV_TYPE.Copter;
-            pictureBoxQuad.Tag = APFirmware.MAV_TYPE.Copter;
-            pictureBoxPlane.Tag = APFirmware.MAV_TYPE.FIXED_WING;
+            BuildPage();
         }
 
         public void Activate()
@@ -48,78 +39,66 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             MainV2.instance.DeviceChanged -= Instance_DeviceChanged;
             MainV2.instance.DeviceChanged += Instance_DeviceChanged;
 
-            // Until we connect to the internet, disable all controls that require it
-            // Disable all ImageLabels
-            foreach (Control c in this.Controls)
+            // what needs the list of firmware waits for it
+            foreach (var tile in _tiles)
             {
-                if (c is ImageLabel)
-                {
-                    c.Enabled = false;
-                }
+                tile.Enabled = false;
+                tile.Version = "Loading...";
             }
-            // Disable "All Options" and "Beta Firmwares"
-            lbl_alloptions.Enabled = false;
-            lbl_devfw.Enabled = false;
+
+            _allFirmware.Enabled = false;
+            _releaseBox.Enabled = false;
+            if (_status.Percent == null)
+                _status.Text = _idle;
 
             flashdone = false;
 
+            var release = REL_Type;
             Task.Run(() =>
             {
-                APFirmware.GetList("https://firmware.oborne.me/manifest.json.gz");
+                List<APFirmware.FirmwareInfo> options = null;
+                try
+                {
+                    APFirmware.GetList("https://firmware.oborne.me/manifest.json.gz");
 
-                var options = APFirmware.GetRelease(REL_Type);
+                    // get max version for each mavtype
+                    options = APFirmware.GetRelease(release).GroupBy(b => b.MavType).Select(a =>
+                        a.Where(b => a.Key == b.MavType && b.MavFirmwareVersion == a.Max(c => c.MavFirmwareVersion))
+                            .FirstOrDefault()).ToList();
+                }
+                catch (Exception ex)
+                {
+                    log.Error(ex);
+                }
 
-                // get max version for each mavtype
-                options = options.GroupBy(b => b.MavType).Select(a =>
-                    a.Where(b => a.Key == b.MavType && b.MavFirmwareVersion == a.Max(c => c.MavFirmwareVersion))
-                        .FirstOrDefault()).ToList();
-
-                UpdateIconName(pictureAntennaTracker,
-                    options.First(a => a.MavType == APFirmware.MAV_TYPE.ANTENNA_TRACKER.ToString()));
-                UpdateIconName(pictureBoxHeli,
-                    options.First(a => a.MavType == APFirmware.MAV_TYPE.HELICOPTER.ToString()));
-                UpdateIconName(pictureBoxSub,
-                    options.First(a => a.MavType == APFirmware.MAV_TYPE.SUBMARINE.ToString()));
-                UpdateIconName(pictureBoxRover,
-                    options.First(a => a.MavType == APFirmware.MAV_TYPE.GROUND_ROVER.ToString()));
-                UpdateIconName(pictureBoxOctaQuad,
-                    options.First(a => a.MavType == APFirmware.MAV_TYPE.Copter.ToString()));
-                UpdateIconName(pictureBoxOcta, options.First(a => a.MavType == APFirmware.MAV_TYPE.Copter.ToString()));
-                UpdateIconName(pictureBoxY6, options.First(a => a.MavType == APFirmware.MAV_TYPE.Copter.ToString()));
-                UpdateIconName(pictureBoxTri, options.First(a => a.MavType == APFirmware.MAV_TYPE.Copter.ToString()));
-                UpdateIconName(pictureBoxHexa, options.First(a => a.MavType == APFirmware.MAV_TYPE.Copter.ToString()));
-                UpdateIconName(pictureBoxQuad, options.First(a => a.MavType == APFirmware.MAV_TYPE.Copter.ToString()));
-                UpdateIconName(pictureBoxPlane,
-                    options.First(a => a.MavType == APFirmware.MAV_TYPE.FIXED_WING.ToString()));
+                if (!IsDisposed && IsHandleCreated)
+                    this.BeginInvoke((MethodInvoker) delegate { ShowFirmware(release, options); });
             });
         }
 
-        private void UpdateIconName(ImageLabel imageLabel, APFirmware.FirmwareInfo first)
+        // the newest of each vehicle's, or null where the list couldn't be had
+        private void ShowFirmware(APFirmware.RELEASE_TYPES release, List<APFirmware.FirmwareInfo> options)
         {
-            if (first == null)
+            // another release was picked meanwhile
+            if (release != REL_Type)
                 return;
 
-            if (this.Disposing)
-                return;
-            if (this.IsDisposed)
-                return;
+            foreach (var tile in _tiles)
+            {
+                var first = options?.FirstOrDefault(a => a.MavType == tile.Tag.ToString());
+                tile.Version = first == null
+                    ? options == null ? "Not available" : "No " + _releases.SelectedItem.ToString().ToLower() + " version"
+                    : String.IsNullOrEmpty(first.MavFirmwareVersionStr)
+                        ? first.MavFirmwareVersion.ToString()
+                        : first.MavFirmwareVersionStr;
+                tile.Enabled = first != null;
+            }
 
-            this.BeginInvoke((MethodInvoker)delegate
-           {
-               if (String.IsNullOrEmpty(first.MavFirmwareVersionStr))
-                   imageLabel.Text = first.VehicleType?.ToString() + " " + first.MavFirmwareVersion.ToString() + " " +
-                                     first.MavFirmwareVersionType.ToString();
-               else
-                   imageLabel.Text = first.VehicleType?.ToString() + " " + first.MavFirmwareVersionStr + " " +
-                                     first.MavFirmwareVersionType.ToString();
-
-               // Re-enable this ImageLabel
-               imageLabel.Enabled = true;
-               // Re-enable the "All Options" and "Beta Firmwares" controls
-               // (only needs to be done once, but easier to do here)
-               lbl_alloptions.Enabled = true;
-               lbl_devfw.Enabled = true;
-           });
+            _releaseBox.Enabled = true;
+            _allFirmware.Enabled = options != null;
+            if (options == null)
+                _status.Text = "The list of firmware couldn't be downloaded. Check the internet connection, then open this page " +
+                               "again. A firmware file can still be loaded.";
         }
 
         public void Deactivate()
@@ -128,6 +107,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             // reset to official on any reload
             REL_Type = APFirmware.RELEASE_TYPES.OFFICIAL;
+            _releases.SelectedIndex = 0;
+            ShowWarning();
+            _status.Percent = null;
 
             flashdone = false;
         }
@@ -167,7 +149,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
                         up.close();
 
-                        this.InvokeIfRequired(() => lbl_status.Text = msg);
+                        this.InvokeIfRequired(() => _status.Text = _idle = String.Format("Found a board on {0}: {1}, " +
+                            "board type {2}, revision {3}, bootloader {4}", port, up.chip_desc, up.board_type, up.board_rev,
+                            up.bl_rev));
                         detectedport = port;
                         detectedboardid = up.board_type;
                     }
@@ -180,14 +164,14 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             });
         }
 
-        private void PictureBox_Click(object sender, EventArgs e)
+        private void Install(FirmwareTile tile)
         {
-            var mavtype = ((APFirmware.MAV_TYPE)(sender as ImageLabel).Tag);
-            var dr = CustomMessageBox.Show(Strings.AreYouSureYouWantToUpload + (sender as ImageLabel)?.Text + Strings.QuestionMark,
+            var dr = CustomMessageBox.Show(
+                Strings.AreYouSureYouWantToUpload + tile.Text + " " + tile.Version + " " + REL_Type + Strings.QuestionMark,
                 Strings.Continue, MessageBoxButtons.YesNo);
             if (dr == (int)DialogResult.Yes)
             {
-                LookForPort(mavtype);
+                LookForPort((APFirmware.MAV_TYPE) tile.Tag);
             }
         }
 
@@ -375,16 +359,16 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
                 if (progress != -1)
                 {
-                    if (this.progress.Value != progress)
+                    if (_status.Percent != progress)
                     {
-                        this.progress.Value = progress;
+                        _status.Percent = progress;
                         change = true;
                     }
                 }
 
-                if (lbl_status.Text != status)
+                if (_status.Text != status)
                 {
-                    lbl_status.Text = status;
+                    _status.Text = status;
                     change = true;
                 }
 
@@ -393,10 +377,20 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             });
         }
 
-        private void Lbl_devfw_Click(object sender, EventArgs e)
+        // the firmware of another release listed
+        private void ChooseRelease(APFirmware.RELEASE_TYPES release)
         {
-            REL_Type = APFirmware.RELEASE_TYPES.BETA;
+            if (release == REL_Type)
+                return;
+
+            REL_Type = release;
+            ShowWarning();
             Activate();
+        }
+
+        private void ShowWarning()
+        {
+            _warning.Text = REL_Type == APFirmware.RELEASE_TYPES.DEV ? Strings.TrunkWarning : "";
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -412,16 +406,14 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         [KeyboardShortcut(Keys.Control | Keys.Q, "List the development (latest) firmware")]
         private bool ShortcutDevFirmware()
         {
-            CustomMessageBox.Show(Strings.TrunkWarning, Strings.Trunk);
-            REL_Type = APFirmware.RELEASE_TYPES.DEV;
-            Activate();
+            _releases.SelectedIndex = Array.IndexOf(Releases, APFirmware.RELEASE_TYPES.DEV);
             return false;
         }
 
         private string custom_fw_dir = Settings.Instance["FirmwareFileDirectory"] ?? "";
         private bool flashdone = false;
 
-        private void Lbl_Custom_firmware_label_Click(object sender, EventArgs e)
+        private void LoadFile()
         {
             using (var fd = new OpenFileDialog
                 {Filter = "Firmware (*.hex;*.px4;*.vrx;*.apj)|*.hex;*.px4;*.vrx;*.apj|DFU|*.hex;*.bin;*.dfu|All files (*.*)|*.*"})
@@ -521,7 +513,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         }
 
-        private void Lbl_px4bl_Click(object sender, EventArgs e)
+        private void ForceBootloader()
         {
             try
             {
@@ -543,7 +535,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             }
         }
 
-        private void Lbl_bootloaderupdate_Click(object sender, EventArgs e)
+        private void UpdateBootloader()
         {
             // connect to mavlink
             var mav = new MAVLinkInterface();
@@ -570,11 +562,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                     }
 
             mav?.Close();
-        }
-
-        private void lbl_alloptions_Click(object sender, EventArgs e)
-        {
-            LookForPort(APFirmware.MAV_TYPE.Copter, true);
         }
     }
 }

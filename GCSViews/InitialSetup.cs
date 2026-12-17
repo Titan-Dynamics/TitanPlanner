@@ -174,13 +174,9 @@ namespace MissionPlanner.GCSViews
                         isConnected);
                     AddBackstageViewPage(typeof(ConfigFirmwareManifest), rm.GetString("backstageViewPagefw.Text"),
                         isDisConnected);
-                    AddBackstageViewPage(typeof(ConfigFirmware), rm.GetString("backstageViewPagefw.Text") + " Legacy",
-                        isDisConnected);
+                    // upstream has the older page (ConfigFirmware) here too, as "Install Firmware Legacy"
                 }
             }
-
-            AddBackstageViewPage(typeof(ConfigSecureAP), "Secure",
-                isDisConnected);
 
 
             var mand = AddBackstageViewPage(typeof(ConfigMandatory), rm.GetString("backstageViewPagemand.Text"), isConnected && gotAllParams);
@@ -350,8 +346,8 @@ namespace MissionPlanner.GCSViews
             {
                 AddBackstageViewPage(typeof(ConfigAM32), "AM32", true, web);
             }
-            AddBackstageViewPage(typeof(ConfigTitanLRS), "TitanLRS Flasher", true, web);
-            AddBackstageViewPage(typeof(ConfigLRSBackpack), "LRS Backpack", true, web);
+            AddBackstageViewPage(typeof(ConfigTitanLRS), "TitanLRS", true, web);
+            AddBackstageViewPage(typeof(ConfigLRSBackpack), "Backpack", true, web);
             AddBackstageViewPage(typeof(ConfigEdgeTXBuddy), "EdgeTX Buddy", true, web);
 
             if (MainV2.DisplayConfiguration.isAdvancedMode)
@@ -367,6 +363,8 @@ namespace MissionPlanner.GCSViews
                 {
                     AddBackstageViewPage(typeof(ConfigREPL), "Script REPL", isConnected, adv);
                 }
+
+                AddBackstageViewPage(typeof(ConfigSecureAP), "Security", isDisConnected, adv);
             }
 
 

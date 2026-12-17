@@ -353,6 +353,11 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   answer to that request (the mission, fence and rally points number their items alike: `mission_type`). Tested in
   `MissionPlannerTests/ArduPilot/MissionAnswersTests.cs`. `doCommandAsync` still waits the old way. Nothing that waits for
   the vehicle belongs on the window's thread (`MainV2.ReadRallyAndFence`).
+- **Setup pages of cards.** `ConfigFirmwareManifest` (its layout in `ConfigFirmwareManifest.Layout.cs`), `ConfigFirmwareDisabled`
+  (the same page while connected) and `ConfigSecureAP` (Security) are a `Controls/CardPage`: a title, what the page is for,
+  and rows it gives a width and asks the height of (`ICardRow`: `ActionCard`, `FirmwareTile`, `StatusCard`, `CardWarning`, `CardGrid`),
+  built in code and drawing themselves. Upstream's designer files of the first and the last are gone: take its logic, not
+  its layout. Its older page (`ConfigFirmware`) isn't in `InitialSetup`'s list.
 - **Multiple aircraft.** `Utilities/VehicleParamLoader` downloads the parameters of a link's other autopilots over
   MAVFTP after the connect, one at a time (`VehicleParamQueue`), never the selected one (the connect's or the switch's
   to load, so a cancel or Ctrl holds), off while `Suspend()` is held for commands and when the Planner setting

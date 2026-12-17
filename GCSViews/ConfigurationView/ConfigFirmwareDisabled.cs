@@ -9,6 +9,15 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         public ConfigFirmwareDisabled()
         {
             InitializeComponent();
+
+            // in the Install Firmware page's look, with the designer's (translated) texts
+            Controls.Clear();
+            var page = new CardPage("Install Firmware", label1.Text);
+            page.AddHeading("Bootloader");
+            page.Add(new ActionCard("Update bootloader",
+                label2.Text + " It takes up to 5 minutes, and a board that is unplugged while it does may not start again.", 0,
+                ConfigFirmwareManifest.DangerButton("Update", () => but_bootloaderupdate_Click(this, EventArgs.Empty))));
+            Controls.Add(page);
         }
 
         public void Activate()

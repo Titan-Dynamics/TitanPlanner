@@ -593,10 +593,10 @@ Please use Standard/Advanced Params for the safe settings</value>
     <value>?</value>
   </data>
   <data name="Trunk" xml:space="preserve">
-    <value>trunk</value>
+    <value>Dev Firmware</value>
   </data>
   <data name="TrunkWarning" xml:space="preserve">
-    <value>These are the latest trunk firmware, use at your own risk!!!</value>
+    <value>Built from the newest code, before it has been tested for a release. Install at your own risk.</value>
   </data>
   <data name="BadGPSHealth" xml:space="preserve">
     <value>Unhealthy GPS Signal</value>

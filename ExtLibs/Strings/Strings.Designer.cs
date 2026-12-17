@@ -1800,7 +1800,7 @@ namespace MissionPlanner {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to trunk.
+        ///   Looks up a localized string similar to Dev Firmware.
         /// </summary>
         public static string Trunk {
             get {
@@ -1809,7 +1809,7 @@ namespace MissionPlanner {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to These are the latest trunk firmware, use at your own risk!!!.
+        ///   Looks up a localized string similar to Built from the newest code, before it has been tested for a release. Install at your own risk.
         /// </summary>
         public static string TrunkWarning {
             get {
