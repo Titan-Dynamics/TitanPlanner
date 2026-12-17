@@ -145,7 +145,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             // Apply theming to ensure controls are themed when dynamically added
             ThemeManager.ApplyThemeTo(this);
             txt_search.ApplyTheme();
-            txt_search.PlaceholderColor = Look.Dim(Look.Surface);
+            txt_search.PlaceholderColor = Look.Blend(Look.Surface, Look.Ink, 0.45);
 
             Params.Enabled = false;
 
