@@ -21,7 +21,7 @@ namespace MissionPlanner.Controls
         private bool _drawingBox;
 
         /// <summary>The menu it opens, themed as it opens.</summary>
-        public ContextMenuStrip DropDown { get; } = new ContextMenuStrip {ShowImageMargin = false};
+        public ContextMenuStrip DropDown { get; } = new ContextMenuStrip();
 
         public override string Text
         {

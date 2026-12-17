@@ -859,7 +859,7 @@ namespace MissionPlanner.GCSViews
 
             // Replace TabControl with ThemedTabStrip
             ReplaceTabControlWithThemedTabStrip();
-            AddStackedOrbitMenuItem();
+            ArrangeMapMenu();
             PoiMenu.Fill(addPoiToolStripMenuItem, () => MouseDownStart);
             contextMenuStripMap.Opening += contextMenuStripMap_Opening;
 
@@ -1623,8 +1623,7 @@ namespace MissionPlanner.GCSViews
                 return;
 
             _tabMenu?.Dispose();
-            // no image margin, which is drawn in the system's light color
-            _tabMenu = new ContextMenuStrip {ShowImageMargin = false};
+            _tabMenu = new ContextMenuStrip();
             _tabMenu.Items.Add(new ToolStripMenuItem("Remove", null, (s, e) =>
             {
                 strip.RemoveTab(page);
@@ -1638,7 +1637,7 @@ namespace MissionPlanner.GCSViews
         private void ShowStripMenu(Controls.ThemedTabStrip strip, Point at)
         {
             _tabMenu?.Dispose();
-            _tabMenu = new ContextMenuStrip {ShowImageMargin = false};
+            _tabMenu = new ContextMenuStrip();
             _tabMenu.Items.Add(new ToolStripMenuItem("Reset Tabs", null, (s, e) => ResetTabs()));
             ThemeManager.ApplyThemeTo(_tabMenu);
             _tabMenu.Show(strip.Header, at);
@@ -3095,8 +3094,7 @@ namespace MissionPlanner.GCSViews
         {
             if (_positionMenu == null)
             {
-                // no image margin, which is drawn in the system's light color
-                _positionMenu = new ContextMenuStrip {ShowImageMargin = false};
+                _positionMenu = new ContextMenuStrip();
                 _copyLocation = new ToolStripMenuItem("Copy Location", null, (s, e) => CopyText(LocationText()));
                 _copyAll = new ToolStripMenuItem("Copy All", null, (s, e) => CopyText(ReadoutText()));
                 _positionMenu.Items.Add(_copyLocation);
@@ -6165,20 +6163,41 @@ namespace MissionPlanner.GCSViews
             if (contextMenuStripMap.SourceControl != gMapControl1)
                 return;
 
-            PoiMenu.ShowInstead(contextMenuStripMap, gMapControl1, poioverlay, e, goHereToolStripMenuItem.Text, point =>
+            PoiMenu.ShowInstead(gMapControl1, poioverlay, e, goHereToolStripMenuItem.Text, point =>
             {
                 MouseDownStart = point.Position;
                 goHereToolStripMenuItem_Click(this, EventArgs.Empty);
             });
         }
 
-        // "Stacked Orbit Here" on the map menu, after the fly-to items: the point clicked becomes the centre the
-        // Swarm tab stacks its aircraft around
-        private void AddStackedOrbitMenuItem()
+        // The map's menu by what its items are for. The designer's list is upstream's, left for its changes to merge: under
+        // the fly-to items and the POIs, which stay as they are there, the rest of flying, then the camera and home
+        private void ArrangeMapMenu()
         {
-            var item = new ToolStripMenuItem("Stacked Orbit Here") {Name = "stackedOrbitHereToolStripMenuItem"};
-            item.Click += stackedOrbitHereToolStripMenuItem_Click;
-            contextMenuStripMap.Items.Insert(contextMenuStripMap.Items.IndexOf(addPoiToolStripMenuItem) + 1, item);
+            var camera = new ToolStripMenuItem("Camera/Gimbal") {Name = "cameraToolStripMenuItem"};
+            camera.DropDownItems.AddRange(new ToolStripItem[]
+            {
+                pointCameraHereToolStripMenuItem, PointCameraCoordsToolStripMenuItem1, triggerCameraToolStripMenuItem,
+                onOffCameraOverlapToolStripMenuItem, new ToolStripSeparator(), gimbalVideoFullSizedToolStripMenuItem,
+                gimbalVideoMiniToolStripMenuItem, gimbalVideoPopOutToolStripMenuItem
+            });
+
+            // the point clicked becomes the center the Swarm tab stacks its aircraft around
+            var orbit = new ToolStripMenuItem("Stacked Orbit Here", null, stackedOrbitHereToolStripMenuItem_Click)
+                {Name = "stackedOrbitHereToolStripMenuItem"};
+
+            // upstream's, which opens the planner in place of this map: the PLAN screen is for that here
+            flightPlannerToolStripMenuItem.Visible = false;
+            // its items are the camera's
+            gimbalVideoToolStripMenuItem.Visible = false;
+
+            // added again, an item moves to the end
+            contextMenuStripMap.Items.AddRange(new ToolStripItem[]
+            {
+                new ToolStripSeparator(), takeOffToolStripMenuItem, orbit, jumpToTagToolStripMenuItem,
+                new ToolStripSeparator(), camera, setHomeHereToolStripMenuItem, flightPlannerToolStripMenuItem,
+                gimbalVideoToolStripMenuItem
+            });
         }
 
         private void stackedOrbitHereToolStripMenuItem_Click(object sender, EventArgs e)

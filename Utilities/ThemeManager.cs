@@ -647,6 +647,7 @@ namespace MissionPlanner.Utilities
 
             ApplyTheme(control, 0);
             ApplyScrollBarTheme(control);
+            ThemeMenus(control);
 
             // Apply Windows dark mode and icon to title bar if this is a form
             if (control is Form form)
@@ -657,6 +658,18 @@ namespace MissionPlanner.Utilities
             }
         }
 
+
+        // every right-click menu in it, or itself where it is one, has the one look
+        private static void ThemeMenus(Control control)
+        {
+            if (control is ContextMenuStrip menu)
+                ThemedMenuRenderer.Apply(menu);
+            if (control.ContextMenuStrip != null)
+                ThemedMenuRenderer.Apply(control.ContextMenuStrip);
+
+            foreach (Control child in control.Controls)
+                ThemeMenus(child);
+        }
 
         public static Color getQvNumberColor()
         {

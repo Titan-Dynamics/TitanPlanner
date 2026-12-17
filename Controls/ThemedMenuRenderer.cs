@@ -9,18 +9,21 @@ namespace MissionPlanner.Controls
 {
     /// <summary>
     /// Draws a menu in the theme, as the lists of the PLAN screen are (<see cref="DropList"/>): the item under the pointer
-    /// filled in the accent, where the theme pass only colors the menu's background and text and leaves Windows' pale
-    /// highlight under them. <see cref="Apply"/> it to a menu, whose submenus take it from the menu. The colors are read
-    /// as it draws, so a new theme shows.
+    /// filled in the accent. The theme pass (<see cref="ThemeManager.ApplyThemeTo(Control)"/>) has the menus of the controls
+    /// it themes in it, and one given to it; <see cref="Apply"/> is for one it doesn't come to. Submenus take it from their
+    /// menu. The colors are read as it draws, so a new theme shows.
     /// </summary>
     public sealed class ThemedMenuRenderer : ToolStripProfessionalRenderer
     {
         /// <summary>
         /// Draws the menu and its submenus in the theme, without the column for ticks and pictures at the left of those
-        /// that have none.
+        /// that have none. Once for a menu, however often it is applied.
         /// </summary>
         public static void Apply(ContextMenuStrip menu)
         {
+            if (menu.Renderer is ThemedMenuRenderer)
+                return;
+
             menu.Renderer = new ThemedMenuRenderer();
             // as it opens: what is in it, and ticked, can change (plugins add to the map's)
             menu.Opening += (s, e) => FitMargin(menu);

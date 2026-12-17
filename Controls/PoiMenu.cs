@@ -27,7 +27,7 @@ namespace MissionPlanner.Controls
         /// it isn't.
         /// </summary>
         /// <param name="first">What else it has, before Edit and Delete, or null.</param>
-        public static bool ShowInstead(ContextMenuStrip menu, Control map, GMapOverlay points, CancelEventArgs e,
+        public static bool ShowInstead(Control map, GMapOverlay points, CancelEventArgs e,
             string first = null, Action<GMapMarkerPOI> chosen = null)
         {
             var point = points.Markers.OfType<GMapMarkerPOI>().LastOrDefault(a => a.IsMouseOver);
@@ -35,17 +35,12 @@ namespace MissionPlanner.Controls
                 return false;
 
             e.Cancel = true;
-            var own = new ContextMenuStrip
-            {
-                Renderer = menu.Renderer, BackColor = menu.BackColor, ForeColor = menu.ForeColor, Font = menu.Font,
-                ShowImageMargin = menu.ShowImageMargin
-            };
+            var own = new ContextMenuStrip();
+            ThemedMenuRenderer.Apply(own);
             if (first != null)
                 own.Items.Add(first, null, (s, a) => chosen(point));
             own.Items.Add("Edit", null, (s, a) => POI.POIEdit(point));
             own.Items.Add("Delete", null, (s, a) => POI.POIDelete(point));
-            foreach (ToolStripItem item in own.Items)
-                item.ForeColor = menu.Items[0].ForeColor;
             // after its click, which comes once it has closed
             own.Closed += (s, a) => map.BeginInvoke((Action) own.Dispose);
             // once this one is done opening

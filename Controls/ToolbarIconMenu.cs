@@ -92,8 +92,7 @@ namespace MissionPlanner.Controls
                 return;
 
             menu?.Dispose();
-            // no image margin, which is drawn in the system's light color
-            menu = new ContextMenuStrip { ShowImageMargin = false };
+            menu = new ContextMenuStrip();
             fill(menu);
             menu.Closing += Menu_Closing;
             ThemeManager.ApplyThemeTo(menu);

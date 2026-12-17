@@ -101,6 +101,8 @@ namespace MissionPlanner.Controls
         public GimbalVideoControl()
         {
             InitializeComponent();
+            // made as it is first shown, after the screen has its theme
+            ThemedMenuRenderer.Apply(VideoBoxContextMenu);
 
             loadPreferences();
 

@@ -3088,7 +3088,7 @@ namespace MissionPlanner.GCSViews
 
         public void contextMenuStrip1_Opening(object sender, CancelEventArgs e)
         {
-            if (!polygongridmode && PoiMenu.ShowInstead(contextMenuStrip1, MainMap, poioverlay, e))
+            if (!polygongridmode && PoiMenu.ShowInstead(MainMap, poioverlay, e))
                 return;
 
             if (CurentRectMarker == null && CurrentRallyPt == null && groupmarkers.Count == 0)

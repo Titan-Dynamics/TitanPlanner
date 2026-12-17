@@ -670,9 +670,8 @@ namespace MissionPlanner.Controls
         // what the + button adds, as its owner lists it, from the button
         private void ShowAddMenu()
         {
-            // no image margin: the tabs have no pictures, and the margin is drawn in the system's light color
             if (_addMenu == null)
-                _addMenu = new ContextMenuStrip {ShowImageMargin = false};
+                _addMenu = new ContextMenuStrip();
 
             var old = _addMenu.Items.Cast<ToolStripItem>().ToList();
             _addMenu.Items.Clear();

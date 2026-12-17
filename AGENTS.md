@@ -275,6 +275,11 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
 - **Clicks that close a menu.** Windows Forms passes the press that closes a menu on to what is under it. `myGMAP` drops it
   (`ExtLibs/Controls/MenuDismissal`), for any ToolStripDropDown open, before the screen's mouse handlers or the
   `OverlayPanel` hear of it.
+- **Right-click menus.** `ThemeManager.ApplyThemeTo` gives every `ContextMenuStrip` on what it themes, or given to it, the
+  one look (`Controls/ThemedMenuRenderer`), which also fits the room for ticks and pictures to what is in it: a menu made
+  later, or shown from code, needs theming or `ThemedMenuRenderer.Apply`. The DATA map's is put in order by
+  `FlightData.ArrangeMapMenu`, the designer's list left as upstream's: an item upstream adds goes in there, and its
+  Flight Planner is hidden, as is the Stats plugin's item.
 - **PLAN right-click menu.** Auto WP is in the menu itself in the designer, where plugins look for it to add theirs to it
   (`Host.FPMenuMap.Items`), and is moved under Insert as the menu first opens (`ArrangeInsertMenu`), which also has Insert
   for the plan being edited.
