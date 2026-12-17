@@ -52,14 +52,10 @@ namespace MissionPlanner.Controls
             }
 
             var shown = (sections ?? new ParamReportSection[0]).Where(a => a.Rows.Count > 0).ToList();
-            var grids = new List<DataGridView>();
 
             // each table's share of the height, but never fewer than a few rows
-            int rowHeight;
-            using (var probe = new DataGridView())
-                rowHeight = probe.RowTemplate.Height;
             var screen = Screen.FromPoint(Cursor.Position).WorkingArea;
-            var share = Math.Max(rowHeight * (MinRows + 1),
+            var share = Math.Max(Look.HeaderHeight + Look.RowHeight * MinRows,
                 (int)(screen.Height * TablesShareOfScreen) / Math.Max(1, shown.Count));
 
             foreach (var section in shown)
@@ -105,7 +101,6 @@ namespace MissionPlanner.Controls
                 grid.Location = new Point(Gap, top);
                 grid.Width = ContentWidth;
                 Controls.Add(grid);
-                grids.Add(grid);
                 top = grid.Bottom + SectionGap;
             }
 
@@ -130,9 +125,6 @@ namespace MissionPlanner.Controls
             ActiveControl = ok;
 
             ThemeManager.ApplyThemeTo(this);
-
-            foreach (var grid in grids)
-                grid.GridColor = ThemeManager.BGColor;
         }
 
         /// <summary>A section's table: read-only, as tall as its rows up to the given height.</summary>
@@ -149,11 +141,11 @@ namespace MissionPlanner.Controls
                 MultiSelect = true,
                 SelectionMode = DataGridViewSelectionMode.FullRowSelect,
                 ClipboardCopyMode = DataGridViewClipboardCopyMode.EnableWithoutHeaderText,
-                ColumnHeadersHeightSizeMode = DataGridViewColumnHeadersHeightSizeMode.DisableResizing,
-                CellBorderStyle = DataGridViewCellBorderStyle.SingleHorizontal,
                 ScrollBars = ScrollBars.Vertical,
                 TabStop = false
             };
+            // nothing here is for selecting
+            TableLook.Of(grid).Plain = true;
 
             for (var i = 0; i < section.Columns.Length; i++)
             {
@@ -170,17 +162,7 @@ namespace MissionPlanner.Controls
             foreach (var row in section.Rows)
                 grid.Rows.Add(row.Cast<object>().ToArray());
 
-            // nothing here is for selecting: a selected row or header looks like the rest, with no focus box. Done as
-            // the cells paint, as the main window themes the dialog again (replacing its styles) when it activates
-            grid.CellPainting += (s, e) =>
-            {
-                e.CellStyle.SelectionBackColor = e.CellStyle.BackColor;
-                e.CellStyle.SelectionForeColor = e.CellStyle.ForeColor;
-                e.Paint(e.CellBounds, e.PaintParts & ~DataGridViewPaintParts.Focus);
-                e.Handled = true;
-            };
-
-            grid.Height = Math.Min(grid.ColumnHeadersHeight + grid.Rows.Count * grid.RowTemplate.Height + 2, maxHeight);
+            grid.Height = Math.Min(Look.HeaderHeight + grid.Rows.Count * Look.RowHeight, maxHeight);
             return grid;
         }
 

@@ -45,6 +45,9 @@ namespace MissionPlanner.Controls
         /// <summary>A card's title.</summary>
         public static readonly Font Title = new Font("Segoe UI", 10F, FontStyle.Bold);
 
+        /// <summary>What a table's row is of: a waypoint's command, a parameter's name.</summary>
+        public static readonly Font RowName = new Font("Segoe UI Semibold", 9.75F);
+
         /// <summary>A heading bar's, a table's row's and a drop-down list's or menu's row's height.</summary>
         public const int HeaderHeight = 32, RowHeight = 28, MenuRowHeight = 26;
 
@@ -129,6 +132,9 @@ namespace MissionPlanner.Controls
             return current ? Blend(back, Accent, 0.16) : hover ? Blend(back, Ink, 0.04) : back;
         }
 
+        /// <summary>What a table's cell is typed in: a little lighter than its row.</summary>
+        public static Color Editor => Blend(Page, Ink, 0.1);
+
         #endregion
 
         #region Parts
@@ -139,6 +145,21 @@ namespace MissionPlanner.Controls
         {
             TextRenderer.DrawText(g, text, font, new Rectangle(cell.X + pad, cell.Y, Math.Max(0, cell.Width - pad * 2), cell.Height),
                 color, side | OneLine);
+        }
+
+        /// <summary>Text over as many lines as there is room for, in the middle of a cell's height, the last cut short with dots.</summary>
+        public static void DrawLines(Graphics g, string text, Font font, Color color, Rectangle cell,
+            TextFormatFlags side = TextFormatFlags.Left, int pad = CellPad)
+        {
+            const TextFormatFlags wrap = TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.EndEllipsis |
+                                         TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding;
+            int wide = Math.Max(0, cell.Width - pad * 2), room = cell.Height - 1;
+            // on what it is drawn on, where its letters can be a little narrower than on the screen
+            int line = TextRenderer.MeasureText(g, "X", font, Size.Empty, TextFormatFlags.NoPadding).Height;
+            // whole lines only
+            int high = Math.Min(TextRenderer.MeasureText(g, text, font, new Size(wide, int.MaxValue), wrap).Height,
+                Math.Max(1, room / line) * line);
+            TextRenderer.DrawText(g, text, font, new Rectangle(cell.X + pad, cell.Y + (room - high + 1) / 2, wide, high), color, side | wrap);
         }
 
         public static int WidthOf(string text, Font font)
@@ -251,17 +272,78 @@ namespace MissionPlanner.Controls
         /// <summary>A tick box in the middle of a cell: ticked, not, or (null) some of what it is for ticked.</summary>
         public static void DrawTick(Graphics g, Rectangle cell, bool? state, Color back, bool enabled = true)
         {
-            Smoothly(g, () => LogGrid.DrawBox(g, cell, state, back));
-            if (enabled)
-                return;
-            using (var veil = new SolidBrush(Color.FromArgb(180, back)))
-                g.FillRectangle(veil, cell);
+            const float size = 14;
+            var box = new RectangleF(cell.X + (cell.Width - size) / 2f, cell.Y + (cell.Height - size) / 2f, size, size);
+            Color Shade(Color color) => enabled ? color : Blend(back, color, 0.3);
+            Smoothly(g, () =>
+            {
+                if (state == false)
+                {
+                    using (var path = LogStyle.Rounded(new RectangleF(box.X + 0.75f, box.Y + 0.75f, size - 1.5f, size - 1.5f), 3))
+                    using (var pen = new Pen(Shade(Blend(back, Ink, 0.5)), 1.5f))
+                        g.DrawPath(pen, path);
+                    return;
+                }
+
+                using (var path = LogStyle.Rounded(box, 3))
+                using (var fill = new SolidBrush(Shade(Accent)))
+                    g.FillPath(fill, path);
+            });
+
+            if (state == true)
+                DrawStroke(g, Shade(OnAccent), 2, new PointF(box.X + 3.5f, box.Y + 7.2f), new PointF(box.X + 6, box.Y + 9.8f),
+                    new PointF(box.X + 10.5f, box.Y + 4.6f));
+            else if (state == null)
+                DrawStroke(g, Shade(OnAccent), 2, new PointF(box.X + 4, box.Y + size / 2), new PointF(box.Right - 4, box.Y + size / 2));
+        }
+
+        /// <summary>A pin or a star, filled while it is on and half so while it is lit.</summary>
+        public static void DrawMark(Graphics g, DropMark.Shape shape, Color color, float x, float y, bool on, bool lit = false)
+        {
+            PointF[] points;
+            if (shape == DropMark.Shape.Pin)
+            {
+                const float s = 5.2f;
+                points = new[] {new PointF(x, y - s), new PointF(x + s, y), new PointF(x, y + s), new PointF(x - s, y)};
+            }
+            else
+            {
+                points = new PointF[10];
+                for (int i = 0; i < 10; i++)
+                {
+                    double angle = -Math.PI / 2 + i * Math.PI / 5, far = i % 2 == 0 ? 7 : 3;
+                    points[i] = new PointF(x + (float) (far * Math.Cos(angle)), y + 0.5f + (float) (far * Math.Sin(angle)));
+                }
+            }
+
+            Smoothly(g, () =>
+            {
+                if (on || lit)
+                {
+                    using (var fill = new SolidBrush(on ? color : Color.FromArgb(90, color)))
+                        g.FillPolygon(fill, points);
+                }
+
+                using (var pen = new Pen(color, 1.3f) {LineJoin = LineJoin.Round})
+                    g.DrawPolygon(pen, points);
+            });
         }
 
         /// <summary>The check mark of a menu's item.</summary>
         public static void DrawCheck(Graphics g, Color color, float x, float y)
         {
             DrawStroke(g, color, 1.8f, new PointF(x - 4.5f, y + 0.3f), new PointF(x - 1.3f, y + 3.4f), new PointF(x + 4.8f, y - 3.2f));
+        }
+
+        /// <summary>The patch behind a small picture that is pressed as a button is, while the pointer is on it.</summary>
+        public static void DrawChip(Graphics g, RectangleF r, Color color)
+        {
+            Smoothly(g, () =>
+            {
+                using (var path = LogStyle.Rounded(r, 4))
+                using (var brush = new SolidBrush(color))
+                    g.FillPath(brush, path);
+            });
         }
 
         /// <summary>The line round what has the keyboard, where the keyboard was used to get there.</summary>

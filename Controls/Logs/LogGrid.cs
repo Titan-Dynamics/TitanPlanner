@@ -61,7 +61,6 @@ namespace MissionPlanner.Controls.Logs
             public bool IsHeading => HeadingText != null;
         }
 
-        private const int Box = 14;
         private const int BoxColumnWidth = 36;
         private const int TextPad = 10;
 
@@ -574,7 +573,7 @@ namespace MissionPlanner.Controls.Logs
                 {
                     int count = LogCount;
                     if (count > 0)
-                        DrawBox(g, r, _ticked.Count == 0 ? false : _ticked.Count == count ? true : (bool?) null, list);
+                        Look.DrawTick(g, r, _ticked.Count == 0 ? false : _ticked.Count == count ? true : (bool?) null, list);
                 }
                 else if (e.ColumnIndex >= ColumnOffset && e.ColumnIndex - ColumnOffset < _columns.Count)
                 {
@@ -615,7 +614,7 @@ namespace MissionPlanner.Controls.Logs
 
             if (_checkBoxes && e.ColumnIndex == 0)
             {
-                DrawBox(g, r, ticked, back);
+                Look.DrawTick(g, r, ticked, back);
             }
             else if (e.ColumnIndex >= ColumnOffset && e.ColumnIndex - ColumnOffset < _columns.Count)
             {
@@ -633,48 +632,5 @@ namespace MissionPlanner.Controls.Logs
                 TextFormatFlags.NoPrefix | (right ? TextFormatFlags.Right : TextFormatFlags.Left));
         }
 
-        // a tick box: ticked, not, or (null) some ticked, as the header's is
-        internal static void DrawBox(Graphics g, Rectangle cell, bool? state, Color back)
-        {
-            var box = new RectangleF(cell.X + (cell.Width - Box) / 2f, cell.Y + (cell.Height - Box) / 2f, Box, Box);
-            var smoothing = g.SmoothingMode;
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-
-            if (state == false)
-            {
-                using (var path = LogStyle.Rounded(new RectangleF(box.X + 0.75f, box.Y + 0.75f, Box - 1.5f, Box - 1.5f), 3f))
-                using (var pen = new Pen(LogStyle.Blend(back, ThemeManager.TextColor, 0.5), 1.5f))
-                    g.DrawPath(pen, path);
-            }
-            else
-            {
-                var accent = MapButton.Accent;
-                using (var path = LogStyle.Rounded(box, 3f))
-                using (var fill = new SolidBrush(accent))
-                    g.FillPath(fill, path);
-
-                var mark = 0.299 * accent.R + 0.587 * accent.G + 0.114 * accent.B > 170
-                    ? Color.FromArgb(25, 25, 25)
-                    : Color.White;
-                using (var pen = new Pen(mark, 2f)
-                           {StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round})
-                {
-                    if (state == true)
-                    {
-                        g.DrawLines(pen, new[]
-                        {
-                            new PointF(box.X + 3.5f, box.Y + 7.2f), new PointF(box.X + 6f, box.Y + 9.8f),
-                            new PointF(box.X + 10.5f, box.Y + 4.6f)
-                        });
-                    }
-                    else
-                    {
-                        g.DrawLine(pen, box.X + 4f, box.Y + Box / 2f, box.Right - 4f, box.Y + Box / 2f);
-                    }
-                }
-            }
-
-            g.SmoothingMode = smoothing;
-        }
     }
 }

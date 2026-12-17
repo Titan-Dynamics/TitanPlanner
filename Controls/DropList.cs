@@ -627,38 +627,10 @@ namespace MissionPlanner.Controls
 
         private static void DrawMark(Graphics g, Rectangle cell, DropMark mark, Color back, bool rowOn, bool lit)
         {
-            float x = cell.X + cell.Width / 2f, y = cell.Y + cell.Height / 2f;
             var color = rowOn ? Look.OnAccent : mark.On ? Look.AccentOn(back) : Look.Blend(back, Look.Ink, 0.45);
             if (rowOn && !lit && !mark.On)
                 color = Look.Blend(back, color, 0.7);
-
-            PointF[] points;
-            if (mark.Is == DropMark.Shape.Pin)
-            {
-                const float s = 5.2f;
-                points = new[] {new PointF(x, y - s), new PointF(x + s, y), new PointF(x, y + s), new PointF(x - s, y)};
-            }
-            else
-            {
-                points = new PointF[10];
-                for (int i = 0; i < 10; i++)
-                {
-                    double angle = -Math.PI / 2 + i * Math.PI / 5, far = i % 2 == 0 ? 7 : 3;
-                    points[i] = new PointF(x + (float) (far * Math.Cos(angle)), y + 0.5f + (float) (far * Math.Sin(angle)));
-                }
-            }
-
-            var was = g.SmoothingMode;
-            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            if (mark.On || lit)
-            {
-                using (var fill = new SolidBrush(mark.On ? color : Color.FromArgb(90, color)))
-                    g.FillPolygon(fill, points);
-            }
-
-            using (var pen = new Pen(color, 1.3f) {LineJoin = System.Drawing.Drawing2D.LineJoin.Round})
-                g.DrawPolygon(pen, points);
-            g.SmoothingMode = was;
+            Look.DrawMark(g, mark.Is, color, cell.X + cell.Width / 2f, cell.Y + cell.Height / 2f, mark.On, lit);
         }
 
         private void DrawSearch(Graphics g, Color back)

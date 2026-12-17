@@ -37,7 +37,6 @@ namespace MissionPlanner.Controls.PPS
         private readonly Label details;
         private readonly BingoSummary summary;
         private readonly DataGridView grid;
-        private Font bold;
 
         /// <summary>The margin or the battery was changed.</summary>
         public event EventHandler SettingsChanged;
@@ -179,7 +178,7 @@ namespace MissionPlanner.Controls.PPS
             }
 
             grid.Columns["status"].FillWeight = 160;
-            grid.SelectionChanged += (s, e) => grid.ClearSelection();
+            TableLook.Of(grid).Plain = true;
 
             Controls.Add(grid);
             Controls.Add(summary);
@@ -191,7 +190,6 @@ namespace MissionPlanner.Controls.PPS
         {
             summary.Show(null, message, MarginPercent <= 0);
             grid.Rows.Clear();
-            StyleGrid(grid);
             details.Text = "";
             UpdateMarginLabel();
         }
@@ -217,7 +215,6 @@ namespace MissionPlanner.Controls.PPS
                     grid.Rows.Add(rows.Count);
             }
 
-            StyleGrid(grid);
             for (int i = 0; i < rows.Count; i++)
             {
                 var r = rows[i];
@@ -234,34 +231,8 @@ namespace MissionPlanner.Controls.PPS
                     : r.Slack.ToString("+0;-0") + "%";
                 cells["status"].Value = StatusText(r, r == result.PointOfNoReturn);
 
-                grid.Rows[i].DefaultCellStyle.Font = r == result.PointOfNoReturn ? (bold ?? (bold = new Font(grid.Font, FontStyle.Bold))) : null;
+                grid.Rows[i].DefaultCellStyle.Font = r == result.PointOfNoReturn ? Look.Strong : null;
             }
-        }
-
-        internal static readonly Color TableBack = Color.FromArgb(0x43, 0x44, 0x45);
-        internal static readonly Color TableHeader = Color.FromArgb(0x33, 0x34, 0x35);
-
-        /// <summary>White text on grey, whatever the theme, rows and headers alike.</summary>
-        internal static void StyleGrid(DataGridView grid)
-        {
-            if (grid.BackgroundColor == TableBack)
-                return;
-            grid.BackgroundColor = TableBack;
-            grid.GridColor = Color.FromArgb(0x5a, 0x5b, 0x5c);
-            grid.EnableHeadersVisualStyles = false;
-            foreach (var style in new[] { grid.DefaultCellStyle, grid.RowsDefaultCellStyle, grid.AlternatingRowsDefaultCellStyle })
-            {
-                style.BackColor = TableBack;
-                style.ForeColor = Color.White;
-                style.SelectionBackColor = TableBack;
-                style.SelectionForeColor = Color.White;
-            }
-
-            var header = grid.ColumnHeadersDefaultCellStyle;
-            header.BackColor = TableHeader;
-            header.ForeColor = Color.White;
-            header.SelectionBackColor = TableHeader;
-            header.SelectionForeColor = Color.White;
         }
 
         private void UpdateMarginLabel()

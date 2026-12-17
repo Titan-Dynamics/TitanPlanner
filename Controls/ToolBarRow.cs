@@ -73,7 +73,7 @@ namespace MissionPlanner.Controls
             {
                 Color back = ThemeManager.BGColor, ink = ThemeManager.TextColor;
                 e.Graphics.Clear(back);
-                LogGrid.DrawBox(e.Graphics, new Rectangle(0, 0, glyph, box.Height), box.Checked, back);
+                Look.DrawTick(e.Graphics, new Rectangle(0, 0, glyph, box.Height), box.Checked, back);
                 TextRenderer.DrawText(e.Graphics, box.Text, box.Font, new Rectangle(glyph, 0, box.Width - glyph, box.Height),
                     box.Enabled ? ink : LogStyle.Blend(back, ink, 0.45),
                     TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);

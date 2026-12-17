@@ -698,6 +698,10 @@ namespace MissionPlanner.Utilities
                     if (NativeLook.IsWindows)
                         ListLook.Apply(list);
                     break;
+                // but for classes of grid that draw themselves
+                case DataGridView grid when grid.GetType() == typeof(DataGridView) || grid.GetType() == typeof(MyDataGridView):
+                    TableLook.Apply(grid);
+                    break;
                 case TabControl tabs:
                     TabLook.Apply(tabs);
                     break;
@@ -1374,27 +1378,6 @@ mc:Ignorable=""d""
                     ctl.ForeColor = TextColor;
                     TabControl txtr = (TabControl)ctl;
                 }
-                else if (ctl.GetType() == typeof(DataGridView) || ctl.GetType() == typeof(MyDataGridView))
-                {
-                    ctl.ForeColor = TextColor;
-                    DataGridView dgv = (DataGridView)ctl;
-                    dgv.EnableHeadersVisualStyles = false;
-                    dgv.BorderStyle = BorderStyle.None;
-                    dgv.BackgroundColor = BGColor;
-                    DataGridViewCellStyle rs = new DataGridViewCellStyle();
-                    rs.BackColor = ControlBGColor;
-                    rs.ForeColor = TextColor;
-                    dgv.RowsDefaultCellStyle = rs;
-
-                    DataGridViewCellStyle hs = new DataGridViewCellStyle(dgv.ColumnHeadersDefaultCellStyle);
-                    hs.BackColor = BGColor;
-                    hs.ForeColor = TextColor;
-
-                    dgv.ColumnHeadersDefaultCellStyle = hs;
-                    dgv.RowHeadersDefaultCellStyle = hs;
-
-                    dgv.AlternatingRowsDefaultCellStyle.BackColor = BGColor;
-                }
                 else if (ctl.GetType() == typeof(CheckBox) || ctl.GetType() == typeof(MavlinkCheckBox))
                 {
                     ctl.BackColor = BGColor;
@@ -1718,27 +1701,6 @@ mc:Ignorable=""d""
                     ctl.BackColor = BGColor;
                     ctl.ForeColor = TextColor;
                     TabControl txtr = (TabControl)ctl;
-                }
-                else if (ctl.GetType() == typeof(DataGridView) || ctl.GetType() == typeof(MyDataGridView))
-                {
-                    ctl.ForeColor = TextColor;
-                    DataGridView dgv = (DataGridView)ctl;
-                    dgv.EnableHeadersVisualStyles = false;
-                    dgv.BorderStyle = BorderStyle.None;
-                    dgv.BackgroundColor = BGColor;
-                    DataGridViewCellStyle rs = new DataGridViewCellStyle();
-                    rs.BackColor = ControlBGColor;
-                    rs.ForeColor = TextColor;
-                    dgv.RowsDefaultCellStyle = rs;
-
-                    dgv.AlternatingRowsDefaultCellStyle.BackColor = BGColor;
-
-                    DataGridViewCellStyle hs = new DataGridViewCellStyle(dgv.ColumnHeadersDefaultCellStyle);
-                    hs.BackColor = BGColor;
-                    hs.ForeColor = TextColor;
-
-                    dgv.ColumnHeadersDefaultCellStyle = hs;
-                    dgv.RowHeadersDefaultCellStyle = hs;
                 }
                 else if (ctl.GetType() == typeof(CheckBox) || ctl.GetType() == typeof(MavlinkCheckBox))
                 {

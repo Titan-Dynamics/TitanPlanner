@@ -349,13 +349,13 @@ namespace MissionPlanner.Controls
                     return;
                 AssignHandle(edit);
                 // its text starts where the others' does
-                SendMessage(edit, EM_SETMARGINS, (IntPtr) 1, (IntPtr) 3);
+                NativeLook.SendMessage(edit, EM_SETMARGINS, (IntPtr) 1, (IntPtr) 3);
             }
 
             protected override void WndProc(ref Message m)
             {
                 var combo = _look._combo;
-                if (m.Msg == WM_PAINT && !combo.Enabled)
+                if (m.Msg == NativeLook.WM_PAINT && !combo.Enabled)
                 {
                     NativeLook.Paint(Handle, _look.TextArea().Size, g => ControlLook.PaintOff(g, Handle, combo.Text, combo.Font, _look.Fill, false));
                     return;
