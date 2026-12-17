@@ -92,7 +92,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             accept.VisibleWhen = () => Open && _compasses.Any(a => a.Done);
 
             Card = new SettingsCard("Calibrate");
-            Card.Add("Turn it around every axis", accept, cancel, start);
+            Card.Add("Onboard calibration", accept, cancel, start);
             _note = Card.Add("");
             _note.Indented = true;
             _note.VisibleWhen = () => !string.IsNullOrEmpty(_note.Hint);
@@ -438,6 +438,26 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             return _largeVehicle = new ActionCard(title, "", 0, button);
         }
 
+        private SettingsRow _largeRow;
+
+        /// <summary>The row for a vehicle that can't be turned around, on the calibration's card.</summary>
+        /// <param name="button">The page's button, for <see cref="CalibrateByHeading"/>.</param>
+        public SettingsRow AddLargeVehicle(string name, Cell button)
+        {
+            return _largeRow = Card.Add(name, button);
+        }
+
+        // how it went, on the card or the row it was started from
+        private void ShowLarge(string text, StatusTone tone)
+        {
+            _largeVehicle?.SetResult(text, tone);
+            if (_largeRow == null)
+                return;
+            _largeRow.Hint = text;
+            _largeRow.Tone = tone;
+            Card.RefreshLive();
+        }
+
         public async void CalibrateByHeading()
         {
             var text = "";
@@ -446,7 +466,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             if (!double.TryParse(text, out var heading) || heading < -360 || heading > 360)
             {
-                _largeVehicle.SetResult("Enter the heading as a number of degrees, from 0 to 360.", StatusTone.Error);
+                ShowLarge("Enter the heading as a number of degrees, from 0 to 360.", StatusTone.Error);
                 return;
             }
 
@@ -454,14 +474,14 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             {
                 bool taken = await _port.doCommandAsync(_sysid, _compid, MAVLink.MAV_CMD.FIXED_MAG_CAL_YAW, (float) heading, 0, 0, 0, 0, 0, 0)
                     .ConfigureAwait(true);
-                _largeVehicle.SetResult(taken
+                ShowLarge(taken
                     ? "Calibrated for a heading of " + heading.ToString("0.#") + "°."
                     : "The vehicle refused. Check that it has a GPS fix, and that its compasses are connected.", taken ? StatusTone.Done : StatusTone.Error);
             }
             catch (Exception ex)
             {
                 log.Error(ex);
-                _largeVehicle.SetResult("The vehicle didn't answer. Check the link and try again.", StatusTone.Error);
+                ShowLarge("The vehicle didn't answer. Check the link and try again.", StatusTone.Error);
             }
         }
 

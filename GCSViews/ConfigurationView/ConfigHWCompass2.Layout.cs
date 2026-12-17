@@ -49,22 +49,12 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 _started = Order;
                 ShowNotices();
             };
+            // every way to calibrate on the one card
             _calibration.Card.Add("Fitness", Cell.Param("COMPASS_CAL_FIT"));
-
-            var ways = new List<Control>
-            {
-                _calibration.LargeVehicleCard("Large Vehicle MagCal",
-                    ActionCard.Button<SecondaryButton>("Enter Heading", _calibration.CalibrateByHeading))
-            };
+            _calibration.AddLargeVehicle("Large vehicle MagCal",
+                new ButtonCell(() => "Enter Heading", _calibration.CalibrateByHeading) {Width = 120});
             if (param.ContainsKey("COMPASS_LEARN"))
-            {
-                var learn = new SettingsCard("Learn it in flight");
-                learn.Add("Learn on the next flight", Cell.ParamTick(3, 0, "COMPASS_LEARN"));
-                ways.Add(learn);
-            }
-
-            var heading = new CardText("Other ways to calibrate", 10.5F, FontStyle.Bold);
-            var others = new CardGrid(400, ways.ToArray());
+                _calibration.Card.Add("Learn in flight", Cell.ParamTick(3, 0, "COMPASS_LEARN"));
 
             _page = new CardPage("Compass", "Order, orient and calibrate the compasses");
             _page.SuspendLayout();
@@ -72,13 +62,11 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             _page.Add(_missing, 8);
             _page.Add(_order);
             _page.Add(_calibration.Card);
-            _page.Add(heading, 26);
-            _page.Add(others);
             _page.ResumeLayout(false);
             Controls.Add(_page);
 
-            _surfaces = ways.OfType<CellSurface>().Concat(new CellSurface[] {_table, _calibration.Card}).ToArray();
-            _calibrate = new Control[] {_missing, _calibration.Card, heading, others};
+            _surfaces = new CellSurface[] {_table, _calibration.Card};
+            _calibrate = new Control[] {_missing, _calibration.Card};
             _timer.Tick += (s, e) =>
             {
                 _calibration.Show();
