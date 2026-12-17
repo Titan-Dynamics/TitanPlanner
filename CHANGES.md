@@ -9,6 +9,9 @@ What this fork adds on top of upstream [ArduPilot/MissionPlanner](https://github
 ## Titan Dynamics System Theme
 A new bundled theme (`titandynamics.mpsystheme`) is set as the default for new installs. Theming also covers controls upstream leaves unthemed — `ListBox`, `PropertyGrid`, `MessagesList`, status tab, menu-bar icons, the Splash form, and toast notifications. The main menu's buttons (FLY, PLAN, SETUP, CONFIG, SITL and the rest) light up under the pointer in the theme's accent at half strength, not Windows' blue.
 
+## One Set of Controls
+Every drop-down list in the app is the same one, whatever opens it: the mode picker, the lists on the settings pages, PLAN's table and its tool bar, the connect corner, the Logs tab's Tools. A long one is searched by typing, the item in use is marked, and the right-click menus match it.
+
 ## Dark Windows Title Bars and Scroll Bars
 Native Windows title bars now follow the application theme rather than always being light, and scroll bars (pages, lists, grids, text boxes, dropdown lists) take Windows' dark style wherever they sit on a dark background, switching with the theme. The main window's title bar meets the menu bar without the light line Windows drew between them at display scaling over 100%.
 

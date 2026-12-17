@@ -2,21 +2,21 @@
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
+using MissionPlanner.Controls;
 using MissionPlanner.Utilities;
 
 namespace MissionPlanner.Joystick
 {
     /// <summary>
-    /// A drop-down choice that draws itself as a flat combo box and makes a real ComboBox only while it is open. The
-    /// joystick page has dozens of these, and a ComboBox each (native windows holding every item) took seconds to make.
+    /// A field that holds one of some items and opens the app's drop-down list of them, as a themed combo box does
+    /// (<see cref="ComboLook"/>), without a combo box: the joystick page has dozens, and a ComboBox each (native windows holding
+    /// every item) took seconds to make.
     /// </summary>
     public class ChoiceBox : Control
     {
-        private const int ArrowWidth = 16;
-
         private object[] items = new object[0];
         private object selectedItem;
-        private ComboBox editor;
+        private bool hover;
 
         /// <summary>Raised when the choice changes, by the user or in code, as a ComboBox's SelectedIndexChanged.</summary>
         public event EventHandler SelectedItemChanged;
@@ -69,22 +69,26 @@ namespace MissionPlanner.Joystick
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
-            var back = ThemeManager.ControlBGColor;
-            var fore = Enabled ? ThemeManager.TextColor : SystemColors.GrayText;
-            g.Clear(back);
+            var back = ThemeManager.BGColorTextBox;
+            g.Clear(Parent?.BackColor ?? Look.Page);
+            Look.DrawField(g, ClientRectangle, back, hover, Focused, Enabled);
+            TextRenderer.DrawText(g, Text, Font, new Rectangle(6, 0, Width - Look.ArrowRoom - 6, Height),
+                Enabled ? Look.Ink : Look.Off(back), Look.OneLine);
+            Look.DrawListArrow(g, ClientRectangle, back, hover || Focused, Enabled);
+        }
 
-            TextRenderer.DrawText(g, Text, Font, new Rectangle(3, 0, Width - ArrowWidth - 3, Height), fore,
-                TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis |
-                TextFormatFlags.NoPadding | TextFormatFlags.SingleLine);
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            base.OnMouseEnter(e);
+            hover = true;
+            Invalidate();
+        }
 
-            // the drop-down arrow
-            var cx = Width - ArrowWidth / 2 - 1;
-            var cy = Height / 2;
-            using (var brush = new SolidBrush(fore))
-                g.FillPolygon(brush, new[] { new Point(cx - 4, cy - 2), new Point(cx + 4, cy - 2), new Point(cx, cy + 2) });
-
-            if (Focused && ShowFocusCues)
-                ControlPaint.DrawFocusRectangle(g, new Rectangle(1, 1, Width - ArrowWidth - 1, Height - 2), fore, back);
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            hover = false;
+            Invalidate();
         }
 
         protected override void OnGotFocus(EventArgs e)
@@ -102,8 +106,10 @@ namespace MissionPlanner.Joystick
         protected override void OnMouseDown(MouseEventArgs e)
         {
             base.OnMouseDown(e);
-            if (e.Button == MouseButtons.Left)
-                Open();
+            if (e.Button != MouseButtons.Left)
+                return;
+            Focus();
+            Open();
         }
 
         protected override bool IsInputKey(Keys keyData)
@@ -138,64 +144,11 @@ namespace MissionPlanner.Joystick
             }
         }
 
-        /// <summary>
-        /// A ComboBox over this one, dropped down with the items, gone again once it closes.
-        /// </summary>
         private void Open()
         {
-            if (editor != null || Parent == null || items.Length == 0 || !Enabled)
-                return;
-
-            editor = new ComboBox
-            {
-                DropDownStyle = ComboBoxStyle.DropDownList,
-                FlatStyle = FlatStyle.Flat,
-                BackColor = ThemeManager.ControlBGColor,
-                ForeColor = ThemeManager.TextColor,
-                Font = Font,
-                Bounds = Bounds,
-                MaxDropDownItems = 20
-            };
-            editor.Items.AddRange(items);
-            editor.SelectedItem = selectedItem;
-
-            var opened = editor;
-            opened.SelectionChangeCommitted += (s, e) => SelectedItem = opened.SelectedItem;
-            opened.DropDownClosed += (s, e) => BeginInvoke((Action)(() => Close(opened)));
-            opened.LostFocus += (s, e) => BeginInvoke((Action)(() => Close(opened)));
-
-            Parent.Controls.Add(opened);
-            opened.BringToFront();
-            opened.Focus();
-            opened.DroppedDown = true;
-        }
-
-        private void Close(ComboBox opened)
-        {
-            if (editor != opened)
-                return;
-
-            editor = null;
-            var hadFocus = opened.Focused;
-            opened.Parent?.Controls.Remove(opened);
-            opened.Dispose();
-
-            if (hadFocus && !IsDisposed && CanFocus)
-                Focus();
-            Invalidate();
-        }
-
-        protected override void Dispose(bool disposing)
-        {
-            if (disposing && editor != null)
-            {
-                var opened = editor;
-                editor = null;
-                opened.Parent?.Controls.Remove(opened);
-                opened.Dispose();
-            }
-
-            base.Dispose(disposing);
+            if (items.Length > 0 && Enabled)
+                DropList.Open(this, ClientRectangle, items.Select(a => new DropItem(a?.ToString(), a)), selectedItem,
+                    a => SelectedItem = a.Value);
         }
     }
 }

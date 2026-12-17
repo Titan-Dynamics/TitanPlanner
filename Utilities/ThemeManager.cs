@@ -648,7 +648,7 @@ namespace MissionPlanner.Utilities
             ApplyTheme(control, 0);
             ApplyScrollBarTheme(control);
             ThemeMenus(control);
-            SpeedUpDropDowns(control);
+            ThemeDropDowns(control);
 
             // Apply Windows dark mode and icon to title bar if this is a form
             if (control is Form form)
@@ -672,19 +672,23 @@ namespace MissionPlanner.Utilities
                 ThemeMenus(child);
         }
 
-        // Windows works out a drop-down list's height again for each item it is given, which took a page of long ones seconds
-        // to show. Off, they fill several times as fast, and ComboBox sees to the height as they open: their items', up to the
-        // 30 Windows has it at, whatever the box says. Before they are made, as turning it off makes one again
-        private static void SpeedUpDropDowns(Control control)
+        // every combo box is drawn as the app's fields are, and opens its one drop-down list
+        private static void ThemeDropDowns(Control control)
         {
-            if (control is ComboBox box && !box.IsHandleCreated)
+            if (control is ComboBox box)
             {
-                box.IntegralHeight = false;
-                box.MaxDropDownItems = 30;
+                // Windows works out its own list's height again for each item it is given, which took a page of long ones
+                // seconds to show. Off, they fill several times as fast. Before it is made, as turning it off makes it again
+                if (!box.IsHandleCreated)
+                {
+                    box.IntegralHeight = false;
+                    box.MaxDropDownItems = 30;
+                }
+                ComboLook.Apply(box);
             }
 
             foreach (Control child in control.Controls)
-                SpeedUpDropDowns(child);
+                ThemeDropDowns(child);
         }
 
         public static Color getQvNumberColor()
@@ -1379,7 +1383,7 @@ mc:Ignorable=""d""
                 }
                 else if (ctl.GetType() == typeof(ComboBox) || ctl.GetType() == typeof(MavlinkComboBox))
                 {
-                    ctl.BackColor = ControlBGColor;
+                    ctl.BackColor = BGColorTextBox;
                     ctl.ForeColor = TextColor;
                     ComboBox CMB = (ComboBox)ctl;
                     CMB.FlatStyle = FlatStyle.Flat;
@@ -1724,7 +1728,7 @@ mc:Ignorable=""d""
                 }
                 else if (ctl.GetType() == typeof(ComboBox) || ctl.GetType() == typeof(MavlinkComboBox))
                 {
-                    ctl.BackColor = ControlBGColor;
+                    ctl.BackColor = BGColorTextBox;
                     ctl.ForeColor = TextColor;
                     ComboBox CMB = (ComboBox)ctl;
                     CMB.FlatStyle = FlatStyle.Flat;

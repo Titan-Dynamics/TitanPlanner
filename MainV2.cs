@@ -1568,10 +1568,8 @@ namespace MissionPlanner
             if (!string.IsNullOrEmpty(picked) && !items.Contains(picked))
                 items.Insert(afterPorts, picked);
 
-            // names may have come in with this read: the box's, and the list's when it is open
+            // names may have come in with this read
             combo.Invalidate();
-            if (combo.DroppedDown)
-                _connectionControl.RedrawPortList();
 
             if (items.SequenceEqual(combo.Items.Cast<object>().Select(a => a?.ToString())))
                 return;

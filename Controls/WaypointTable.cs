@@ -369,9 +369,7 @@ namespace MissionPlanner.Controls
         {
             const int arrow = 18;
             DrawText(g, text, font, ink, new Rectangle(r.X, r.Y, r.Width - arrow, r.Height), TextFormatFlags.Left);
-            float cx = r.Right - arrow / 2f - 2, cy = r.Y + r.Height / 2f;
-            Stroke(g, LogStyle.Blend(back, ink, lit ? 0.85 : 0.4), 1.6f, new PointF(cx - 3.5f, cy - 2), new PointF(cx, cy + 1.8f),
-                new PointF(cx + 3.5f, cy - 2));
+            Look.DrawArrow(g, LogStyle.Blend(back, ink, lit ? 0.85 : 0.4), r.Right - arrow / 2f - 2, r.Y + r.Height / 2f, Pointing.Down);
         }
 
         // delete, and up and down, which fade where there is nowhere to go
@@ -429,27 +427,9 @@ namespace MissionPlanner.Controls
 
             if (e.Control is ComboBox list)
             {
-                list.DrawItem -= DrawItem;
-                list.DrawMode = DrawMode.OwnerDrawFixed;
-                list.ItemHeight = RowHeight - 8;
-                list.DrawItem += DrawItem;
+                ComboLook.SetHeight(list, RowHeight - 1);
+                ComboLook.Apply(list);
             }
-        }
-
-        private static void DrawItem(object sender, DrawItemEventArgs e)
-        {
-            if (e.Index < 0)
-                return;
-
-            var list = (ComboBox) sender;
-            // the box itself is as it was, whatever is under the pointer in its list
-            bool picked = (e.State & DrawItemState.Selected) != 0 && (e.State & DrawItemState.ComboBoxEdit) == 0;
-            using (var fill = new SolidBrush(picked ? MapButton.Accent : list.BackColor))
-                e.Graphics.FillRectangle(fill, e.Bounds);
-            TextRenderer.DrawText(e.Graphics, list.GetItemText(list.Items[e.Index]), list.Font,
-                new Rectangle(e.Bounds.X + 4, e.Bounds.Y, e.Bounds.Width - 4, e.Bounds.Height), picked ? Color.White : list.ForeColor,
-                TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis |
-                TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
         }
 
         #endregion

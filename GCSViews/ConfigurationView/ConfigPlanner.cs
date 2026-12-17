@@ -234,9 +234,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             return group;
         }
 
-        // the profile's box in a flat frame as tall as the buttons (a ComboBox is as tall as its font), made once and
-        // kept as the page is laid out again (BuildLayout)
-        private FlatComboFrame _profileFrame;
         private const int ConfigRowHeight = 26;
 
         /// <summary>
@@ -259,12 +256,11 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
-            if (_profileFrame == null)
-                _profileFrame = new FlatComboFrame(CMB_configprofile);
-            _profileFrame.MinimumSize = new Size(120, ConfigRowHeight);
-            _profileFrame.Height = ConfigRowHeight;
-            _profileFrame.Margin = new Padding(3);
-            _profileFrame.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            // as tall as the buttons
+            ComboLook.SetHeight(CMB_configprofile, ConfigRowHeight);
+            CMB_configprofile.MinimumSize = new Size(120, 0);
+            CMB_configprofile.Margin = new Padding(3);
+            CMB_configprofile.Anchor = AnchorStyles.Left | AnchorStyles.Right;
 
             label_configprofile.AutoSize = true;
             label_configprofile.Anchor = AnchorStyles.Left;
@@ -286,7 +282,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             reset.Click += (s, e) => ResetAllSettings();
 
             table.Controls.Add(label_configprofile, 0, 0);
-            table.Controls.Add(_profileFrame, 1, 0);
+            table.Controls.Add(CMB_configprofile, 1, 0);
             table.Controls.Add(BUT_saveconfig, 2, 0);
             table.Controls.Add(reset, 3, 0);
 

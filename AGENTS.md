@@ -275,8 +275,14 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
 - **Clicks that close a menu.** Windows Forms passes the press that closes a menu on to what is under it. `myGMAP` drops it
   (`ExtLibs/Controls/MenuDismissal`), for any ToolStripDropDown open, before the screen's mouse handlers or the
   `OverlayPanel` hear of it.
+- **One look.** What the app draws itself it draws with `Controls/Look` (fonts, measures, colors, and the parts: a field, its
+  arrow, a tick, a button, a bar, a card): use those, and add a part there rather than draw another of your own. There is one
+  drop-down list, `Controls/DropList` (sections, ticks, small buttons at a row's right, search in long ones): open it for
+  anything chosen from a list. `ComboLook` gives it to every combo box the theme pass comes to, drawn as a field, by
+  subclassing its window; the combo box's items, events and `DroppedDown` are as they were, so its code merges as it is.
+  One made later needs theming or `ComboLook.Apply`.
 - **Right-click menus.** `ThemeManager.ApplyThemeTo` gives every `ContextMenuStrip` on what it themes, or given to it, the
-  one look (`Controls/ThemedMenuRenderer`), which also fits the room for ticks and pictures to what is in it: a menu made
+  `DropList`'s look (`Controls/ThemedMenuRenderer`), which also fits the room for ticks and pictures to what is in it: a menu made
   later, or shown from code, needs theming or `ThemedMenuRenderer.Apply`. The DATA map's is put in order by
   `FlightData.ArrangeMapMenu`, the designer's list left as upstream's: an item upstream adds goes in there, and its
   Flight Planner and Takeoff are hidden, as are the Stats and External Guided plugins' items.
@@ -344,8 +350,8 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   joystick page) and signals each reading; `MainV2.joysticksend` waits on `WaitForReading` and sends it straight away
   (RC_CHANNELS_OVERRIDE, or MANUAL_CONTROL). `JoystickBase.FineTimer` holds Windows' timer at 1 ms while the joystick or
   its page runs, as at the default 15.6 ms no wait is short enough for more than about 64 Hz. `Joystick/JoystickSetup`
-  builds the whole page in Load (its timer only shows live values) and its rows choose with `ChoiceBox`, which makes a
-  ComboBox only while open: a ComboBox per row (a native window holding every item) took seconds to create.
+  builds the whole page in Load (its timer only shows live values) and its rows choose with `ChoiceBox`, a
+  field with no ComboBox behind it: one per row (a native window holding every item) took seconds to create.
   A configuration belongs to a vehicle type and a joystick (`JoystickBase.LoadConfig`, files `joystickaxis<type>-<joystick>.xml` and `joystickbuttons...`, `ConfigFileName`); upstream's one per type (`joystickaxisArduPlane.xml`, no joystick) is read for a joystick without its own and never written, so a Mission Planner data folder still works. A vehicle reads as the type of the last one (`APMFirmware`) until its heartbeat, so the type is the connected vehicle's (`VehicleConfigType`), else the one last saved for (`joystick_config_type`). `JoystickSetup.Open` keeps one window, and the page edits the same `MainV2.joystick` through Enable and Disable (`start` loads only for another joystick). The naming has tests in `MissionPlannerTests/ArduPilot/JoystickConfigFileTests.cs`. `Joystick/JoystickDevices` lists the joysticks after MainV2's `DeviceChanged` notifications (or `/dev/input` changing on Linux) on a worker thread, never by polling, for the window and the toolbar's `Controls/ToolStripJoystickButton` (after `toolStripVehicleState`, which `Refit`s around it; a picture box hosted on the bar, since a ToolStrip spends the first click on one of its own items activating the window while another is active; its menu and the GPS's are both `Controls/ToolbarIconMenu`, so the two icons open, close and look alike), which follows `JoystickBase.EnabledChanged` (raised by `start` and `clearRCOverride`) and enables through `JoystickSetup.ToggleEnabled`.
 - **Answers on a shared link.** Several requests and the telemetry read a link at once, and a packet goes to whichever reads
   it, so a request must not wait for its answer in what `readPacketAsync` returns: take it from a subscription, which hears
@@ -361,7 +367,7 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   picked is opened once the mark is on it (`OpenPicked`), as nothing moves while one opens, and with the page area's
   drawing held (`SuspendUpdate`), which makes its windows several times cheaper; nothing in it can take the focus until
   that is over, so `BeginInvoke` a `Focus()` in `Activate`. What makes a page slow to open is its windows (about 1 ms
-  each, a drop-down list 5 ms and more) and its drop-down lists' items: `ThemeManager.SpeedUpDropDowns` has the lists it
+  each, a drop-down list 5 ms and more) and its drop-down lists' items: `ThemeManager.ThemeDropDowns` has the lists it
   themes fill fast, and one made later needs `IntegralHeight` off too, before its handle (as `MavlinkComboBox` has it).
   Nothing that waits for the vehicle belongs in `Activate`.
 - **Servo Output.** `Controls/ServoTable` draws the whole table itself, in the look of PLAN's: as controls it was some 400
