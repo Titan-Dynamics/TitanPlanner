@@ -1203,9 +1203,9 @@ namespace MissionPlanner
             // as tall as the bar, as the screens' buttons are, so its highlight fills it top to bottom
             MenuArduPilot.Height = MainMenu.DisplayRectangle.Height;
             MainMenu.SizeChanged += (s, e) => MenuArduPilot.Height = MainMenu.DisplayRectangle.Height;
-            // as high as the screens' buttons, which it sized itself short of, to Connect's height: the port boxes filled it
-            // from edge to edge
-            MainMenu.MinimumSize = new Size(0, 58);
+            // the bar's panel as high as the screens' buttons: it came out 11 px short of them, Connect's height, which the port
+            // boxes filled from edge to edge and the buttons' names ran off
+            panel1.MinimumSize = new Size(0, 58);
 
             Application.DoEvents();
 

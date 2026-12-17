@@ -349,8 +349,8 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
 - **Messages and prompts.** `CustomMessageBox`, `InputBox`, `AltInputBox` and `Common.MessageShowAgain` are all an
   `ExtLibs/Controls/DialogForm`: fill it (`AddContent`, `AddButton`, `AddAtLeft`), theme it, then `LayOut`. The main window themes a
   form again as it activates (`MainV2.WndProc`, WM_NCACTIVATE), so the dialog's foot keeps what is on it in its own color
-  through any theme pass. The main bar sizes itself to Connect, shorter than its screen buttons, so `MainV2` gives it their
-  height (`MainMenu.MinimumSize`): the port boxes' two rows fill 47 px. `SikRadio.csproj` links the files of ExtLibs/Controls it uses one by one, so what `MyButton` or
+  through any theme pass. The main bar's panel (`panel1`, which the bar fills) comes out shorter than the
+  screen buttons, so `MainV2` gives it their height (`panel1.MinimumSize`): the port boxes' two rows fill 47 px. `SikRadio.csproj` links the files of ExtLibs/Controls it uses one by one, so what `MyButton` or
   `CustomMessageBox` comes to need goes there too.
 - **Right-click menus.** `ThemeManager.ApplyThemeTo` gives every `ContextMenuStrip` on what it themes, or given to it, the
   `DropList`'s look (`Controls/ThemedMenuRenderer`), which also fits the room for ticks and pictures to what is in it: a menu made
