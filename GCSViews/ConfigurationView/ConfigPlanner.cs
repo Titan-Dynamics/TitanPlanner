@@ -173,6 +173,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             for (int i = 0; i < checks.Length; i++)
             {
+                // as wide as their texts, which not all were laid out to be
+                checks[i].AutoSize = true;
                 checks[i].Margin = new Padding(3, 3, 16, 3);
                 grid.Controls.Add(checks[i], i % columns, i / columns);
             }
