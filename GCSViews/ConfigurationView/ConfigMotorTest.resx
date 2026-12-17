@@ -160,7 +160,7 @@
     <value>1</value>
   </data>
   <data name="label1.Text" xml:space="preserve">
-    <value>Throttle %</value>
+    <value>Throttle</value>
   </data>
   <data name="&gt;&gt;label1.Name" xml:space="preserve">
     <value>label1</value>
@@ -190,7 +190,7 @@
     <value>2</value>
   </data>
   <data name="label2.Text" xml:space="preserve">
-    <value>Note: Remove props!</value>
+    <value>Take the propellers off first. A motor starts as soon as you press Spin, and the vehicle doesn't have to be armed.</value>
   </data>
   <data name="&gt;&gt;label2.Name" xml:space="preserve">
     <value>label2</value>
@@ -217,7 +217,7 @@
     <value>3</value>
   </data>
   <data name="linkLabel1.Text" xml:space="preserve">
-    <value>Documentation</value>
+    <value>How to connect the ESCs and motors, and the order of every frame's motors.</value>
   </data>
   <data name="linkLabel1.TextAlign" type="System.Drawing.ContentAlignment, System.Drawing">
     <value>MiddleLeft</value>
@@ -274,7 +274,7 @@
     <value>5</value>
   </data>
   <data name="label3.Text" xml:space="preserve">
-    <value>Duration (s)</value>
+    <value>Duration</value>
   </data>
   <data name="&gt;&gt;label3.Name" xml:space="preserve">
     <value>label3</value>
@@ -290,63 +290,6 @@
   </data>
   <data name="panel1.AutoSize" type="System.Boolean, mscorlib">
     <value>True</value>
-  </data>
-  <data name="tableLayoutPanelMotors.AutoSize" type="System.Boolean, mscorlib">
-    <value>True</value>
-  </data>
-  <data name="tableLayoutPanelMotors.ColumnCount" type="System.Int32, mscorlib">
-    <value>3</value>
-  </data>
-  <data name="tableLayoutPanelMotors.Location" type="System.Drawing.Point, System.Drawing">
-    <value>8, 112</value>
-  </data>
-  <data name="tableLayoutPanelMotors.Margin" type="System.Windows.Forms.Padding, System.Windows.Forms">
-    <value>4, 4, 4, 4</value>
-  </data>
-  <data name="tableLayoutPanelMotors.Size" type="System.Drawing.Size, System.Drawing">
-    <value>498, 36</value>
-  </data>
-  <data name="tableLayoutPanelMotors.TabIndex" type="System.Int32, mscorlib">
-    <value>12</value>
-  </data>
-  <data name="&gt;&gt;tableLayoutPanelMotors.Name" xml:space="preserve">
-    <value>tableLayoutPanelMotors</value>
-  </data>
-  <data name="&gt;&gt;tableLayoutPanelMotors.Type" xml:space="preserve">
-    <value>System.Windows.Forms.TableLayoutPanel, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
-  </data>
-  <data name="&gt;&gt;tableLayoutPanelMotors.Parent" xml:space="preserve">
-    <value>panel1</value>
-  </data>
-  <data name="&gt;&gt;tableLayoutPanelMotors.ZOrder" xml:space="preserve">
-    <value>0</value>
-  </data>
-  <data name="tableLayoutPanelMotors.LayoutSettings" type="System.Windows.Forms.TableLayoutSettings, System.Windows.Forms">
-    <value>&lt;?xml version="1.0" encoding="utf-16"?&gt;&lt;TableLayoutSettings&gt;&lt;Controls /&gt;&lt;Columns Styles="Percent,33.33,Percent,33.33,Percent,33.34" /&gt;&lt;Rows Styles="" /&gt;&lt;/TableLayoutSettings&gt;</value>
-  </data>
-  <data name="webViewFrame.Location" type="System.Drawing.Point, System.Drawing">
-    <value>514, 112</value>
-  </data>
-  <data name="webViewFrame.Margin" type="System.Windows.Forms.Padding, System.Windows.Forms">
-    <value>4, 4, 4, 4</value>
-  </data>
-  <data name="webViewFrame.Size" type="System.Drawing.Size, System.Drawing">
-    <value>533, 492</value>
-  </data>
-  <data name="webViewFrame.TabIndex" type="System.Int32, mscorlib">
-    <value>7</value>
-  </data>
-  <data name="&gt;&gt;webViewFrame.Name" xml:space="preserve">
-    <value>webViewFrame</value>
-  </data>
-  <data name="&gt;&gt;webViewFrame.Type" xml:space="preserve">
-    <value>Microsoft.Web.WebView2.WinForms.WebView2, Microsoft.Web.WebView2.WinForms, Version=1.0.2739.15, Culture=neutral, PublicKeyToken=2a8ab48044d2601e</value>
-  </data>
-  <data name="&gt;&gt;webViewFrame.Parent" xml:space="preserve">
-    <value>panel1</value>
-  </data>
-  <data name="&gt;&gt;webViewFrame.ZOrder" xml:space="preserve">
-    <value>1</value>
   </data>
   <data name="FrameClass.AutoSize" type="System.Boolean, mscorlib">
     <value>True</value>
@@ -367,7 +310,7 @@
     <value>10</value>
   </data>
   <data name="FrameClass.Text" xml:space="preserve">
-    <value>Class: unknown, Type: unknown</value>
+    <value>Frame</value>
   </data>
   <data name="&gt;&gt;FrameClass.Name" xml:space="preserve">
     <value>FrameClass</value>
@@ -397,7 +340,7 @@
     <value>9</value>
   </data>
   <data name="label5.Text" xml:space="preserve">
-    <value>Spin Min</value>
+    <value>Lowest spin in flight</value>
   </data>
   <data name="&gt;&gt;label5.Name" xml:space="preserve">
     <value>label5</value>
@@ -451,7 +394,7 @@
     <value>7</value>
   </data>
   <data name="label4.Text" xml:space="preserve">
-    <value>Spin Arm</value>
+    <value>Spin when armed</value>
   </data>
   <data name="&gt;&gt;label4.Name" xml:space="preserve">
     <value>label4</value>
@@ -532,7 +475,7 @@
     <value>100</value>
   </data>
   <data name="btnTestAll.Text" xml:space="preserve">
-    <value>Test All Motors</value>
+    <value>Spin All</value>
   </data>
   <data name="&gt;&gt;btnTestAll.Name" xml:space="preserve">
     <value>btnTestAll</value>
@@ -574,7 +517,7 @@
     <value>102</value>
   </data>
   <data name="btnTestSequence.Text" xml:space="preserve">
-    <value>Test Sequence</value>
+    <value>One by One</value>
   </data>
   <data name="&gt;&gt;btnTestSequence.Name" xml:space="preserve">
     <value>btnTestSequence</value>

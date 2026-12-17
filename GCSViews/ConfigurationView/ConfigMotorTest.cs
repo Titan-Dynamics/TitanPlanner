@@ -3,16 +3,21 @@ using MissionPlanner.Utilities;
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
-using System.Drawing;
 using System.Windows.Forms;
 using System.Reflection;
+using System.Threading.Tasks;
 using Newtonsoft.Json;
 using System.IO;
 using System.Linq;
 
 namespace MissionPlanner.GCSViews.ConfigurationView
 {
-    public partial class ConfigMotorTest : MyUserControl, IActivate
+    /// <summary>
+    /// Motor Setup for multirotors and quadplanes: which output each motor is on, and tests that spin one, all together or
+    /// one after another. The autopilot runs the tests (MAV_CMD_DO_MOTOR_TEST). How it looks is in ConfigMotorTest.Layout.cs.
+    /// </summary>
+    [KeyboardShortcutScope("Motor Setup", 5)]
+    public partial class ConfigMotorTest : MyUserControl, IActivate, IDeactivate
     {
         // Motor function values in ArduPilot (33 = Motor1, 34 = Motor2, etc.)
         private const int MOTOR_FUNCTION_BASE = 33;
@@ -20,7 +25,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         public ConfigMotorTest()
         {
+            Task.Run(() => all_layouts.Value);
             InitializeComponent();
+            BuildPage();
 
             MotorFrameImages.Updated += MotorFrameImages_Updated;
             Disposed += (sender, e) => MotorFrameImages.Updated -= MotorFrameImages_Updated;
@@ -31,12 +38,16 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         private void MotorFrameImages_Updated(int frameClass, int frameType)
         {
-            if (!shownFrame.Equals((frameClass, frameType)) || IsDisposed || !IsHandleCreated)
+            var shown = shownFrame;
+            if (shown == null || IsDisposed || !IsHandleCreated ||
+                !MotorFrameImages.TryGetFileName(frameClass, frameType, out string updated) ||
+                !MotorFrameImages.TryGetFileName(shown.Value.frameClass, shown.Value.frameType, out string showing) ||
+                updated != showing)
                 return;
 
             try
             {
-                BeginInvoke((Action)(() => UpdateFrameImage(frameClass, frameType)));
+                BeginInvoke((Action)(() => UpdateFrameImage(shown.Value.frameClass, shown.Value.frameType)));
             }
             catch (InvalidOperationException)
             {
@@ -45,7 +56,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         }
 
         private int motormax = 0;
-        private List<MotorOutputPanel> motorPanels = new List<MotorOutputPanel>();
+        private List<MotorOutput> motors = new List<MotorOutput>();
 
         private struct _motors
         {
@@ -68,154 +79,84 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         }
         private _layouts motor_layout;
 
-        private class MotorOutputPanel
+        /// <summary>A motor and the output it is on.</summary>
+        private class MotorOutput
         {
-            public GroupBox GroupBox { get; set; }
-            public Label ServoLabel { get; set; }
-            public ComboBox MotorSelector { get; set; }
-            public MyButton SpinButton { get; set; }
             public int MotorIndex { get; set; }  // 1-based motor index (A=1, B=2, etc.)
-            public int ServoChannel { get; set; }  // 1-based servo channel
+            public int MotorNumber { get; set; }  // which MotorN function its output has
+            public string Rotation { get; set; }  // CW, CCW or empty
+            public int ServoChannel { get; set; }  // 1-based servo channel, 0 for none
+
+            public List<DropItem> Outputs { get; set; } = new List<DropItem>();  // those it can be moved to
+
+            public string Letter => ((char)('A' + MotorIndex - 1)).ToString();
+
+            public int Function => MOTOR_FUNCTION_BASE + MotorNumber - 1;
         }
 
-        public async void Activate()
+        public void Activate()
         {
-            // Initialize WebView2
+            // laid out once, with everything in it
+            SuspendPage();
             try
             {
-                await webViewFrame.EnsureCoreWebView2Async(null);
-                webViewFrame.DefaultBackgroundColor = System.Drawing.Color.Transparent;
-                webViewFrame.Visible = false;
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine("WebView2 initialization error: " + ex.Message);
-            }
-
-            motormax = this.get_motormax();
-
-            // Clear previous dynamic controls
-            ClearDynamicControls();
-
-            // Create motor output panels
-            CreateMotorOutputPanels();
-
-            // Load MOT_SPIN_ARM and MOT_SPIN_MIN parameters
-            NUM_mot_spin_arm.ValueChanged -= NUM_mot_spin_arm_ValueChanged;
-            NUM_mot_spin_min.ValueChanged -= NUM_mot_spin_min_ValueChanged;
-
-            if (MainV2.comPort.MAV.param.ContainsKey("MOT_SPIN_ARM"))
-            {
-                NUM_mot_spin_arm.Value = (decimal)MainV2.comPort.MAV.param["MOT_SPIN_ARM"].Value;
-            }
-            if (MainV2.comPort.MAV.param.ContainsKey("MOT_SPIN_MIN"))
-            {
-                NUM_mot_spin_min.Value = (decimal)MainV2.comPort.MAV.param["MOT_SPIN_MIN"].Value;
-            }
-
-            NUM_mot_spin_arm.ValueChanged += NUM_mot_spin_arm_ValueChanged;
-            NUM_mot_spin_min.ValueChanged += NUM_mot_spin_min_ValueChanged;
-
-            Utilities.ThemeManager.ApplyThemeTo(this);
-        }
-
-        private void ClearDynamicControls()
-        {
-            foreach (var panel in motorPanels)
-            {
-                if (panel.GroupBox != null && tableLayoutPanelMotors.Controls.Contains(panel.GroupBox))
+                Enabled = true;
+                motormax = this.get_motormax();
+                if (!Enabled)
                 {
-                    tableLayoutPanelMotors.Controls.Remove(panel.GroupBox);
-                    panel.GroupBox.Dispose();
-                }
-            }
-            motorPanels.Clear();
-        }
-
-        private void CreateMotorOutputPanels()
-        {
-            // Suspend layout to prevent flickering during dynamic control creation
-            tableLayoutPanelMotors.SuspendLayout();
-            this.SuspendLayout();
-
-            try
-            {
-                // Find which servo outputs are assigned to motors
-                var motorAssignments = GetMotorAssignments();
-
-                // Clear and reconfigure TableLayoutPanel
-                tableLayoutPanelMotors.Controls.Clear();
-                tableLayoutPanelMotors.RowStyles.Clear();
-                tableLayoutPanelMotors.ColumnStyles.Clear();
-
-                // Reset table height to force recalculation when motor count changes
-                tableLayoutPanelMotors.AutoSize = false;
-                tableLayoutPanelMotors.Height = 0;
-
-                // Configure columns: 3 equal columns for the button row
-                tableLayoutPanelMotors.ColumnCount = 3;
-                tableLayoutPanelMotors.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33F));
-                tableLayoutPanelMotors.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33F));
-                tableLayoutPanelMotors.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.34F));
-
-                // Rows: one for each motor GroupBox (spanning all 3 columns) + one row for buttons
-                tableLayoutPanelMotors.RowCount = motormax + 1;
-                for (int i = 0; i < motormax; i++)
-                {
-                    tableLayoutPanelMotors.RowStyles.Add(new RowStyle(SizeType.Absolute, 56F));
-                }
-                tableLayoutPanelMotors.RowStyles.Add(new RowStyle(SizeType.Absolute, 45F)); // Button row
-
-                // Add motor GroupBoxes (each spans all 3 columns)
-                for (int motorIdx = 1; motorIdx <= motormax; motorIdx++)
-                {
-                    var motorPanel = CreateMotorPanel(motorIdx, motorAssignments);
-                    motorPanels.Add(motorPanel);
-                    motorPanel.GroupBox.Dock = DockStyle.Fill;
-                    tableLayoutPanelMotors.Controls.Add(motorPanel.GroupBox, 0, motorIdx - 1);
-                    tableLayoutPanelMotors.SetColumnSpan(motorPanel.GroupBox, 3);
+                    // no frame, so no motors
+                    Enabled = true;
+                    motormax = 0;
                 }
 
-                // Add buttons to the last row
-                btnTestAll.Dock = DockStyle.Fill;
-                btnStopAll.Dock = DockStyle.Fill;
-                btnTestSequence.Dock = DockStyle.Fill;
-                tableLayoutPanelMotors.Controls.Add(btnTestAll, 0, motormax);
-                tableLayoutPanelMotors.Controls.Add(btnStopAll, 1, motormax);
-                tableLayoutPanelMotors.Controls.Add(btnTestSequence, 2, motormax);
+                // a quadplane's are the same, under names of its own
+                NUM_mot_spin_arm.setup(0, 1, 1, 0.01f, new[] { "MOT_SPIN_ARM", "Q_M_SPIN_ARM" }, MainV2.comPort.MAV.param);
+                NUM_mot_spin_min.setup(0, 1, 1, 0.01f, new[] { "MOT_SPIN_MIN", "Q_M_SPIN_MIN" }, MainV2.comPort.MAV.param);
 
-                // Position WebView to the right of the table with 32px spacing
-                PositionWebView();
-                tableLayoutPanelMotors.SizeChanged -= TableLayoutPanelMotors_SizeChanged;
-                tableLayoutPanelMotors.SizeChanged += TableLayoutPanelMotors_SizeChanged;
+                motors = ReadMotors();
+                ShowMotors();
             }
             finally
             {
-                // Calculate and set the exact table height: 56px per motor row + 50px for button row
-                int calculatedHeight = (motormax * 56) + 50;
-                tableLayoutPanelMotors.Height = calculatedHeight;
+                ResumePage();
+            }
 
-                // Ensure bottom row (buttons) is exactly 50px
-                if (tableLayoutPanelMotors.RowStyles.Count > motormax)
+            Say(null);
+        }
+
+        public void Deactivate()
+        {
+            // a test goes on, as the autopilot runs it
+            EndAsking();
+            _timer.Stop();
+            _frame.Spin(new string[0]);
+        }
+
+        private List<MotorOutput> ReadMotors()
+        {
+            var motorAssignments = GetMotorAssignments();
+            return Enumerable.Range(1, motormax).Select(motorIdx =>
+            {
+                var read = new MotorOutput
                 {
-                    tableLayoutPanelMotors.RowStyles[motormax] = new RowStyle(SizeType.Absolute, 50F);
+                    MotorIndex = motorIdx,
+                    MotorNumber = motorIdx, // Default fallback
+                    Rotation = "",
+                    ServoChannel = motorAssignments.ContainsKey(motorIdx) ? motorAssignments[motorIdx] : 0
+                };
+
+                // Get motor number and rotation info from motor layout
+                foreach (var motor in motor_layout.motors ?? new _motors[0])
+                {
+                    if (motor.TestOrder != motorIdx)
+                        continue;
+                    read.MotorNumber = motor.Number;
+                    read.Rotation = motor.Rotation == "?" ? "" : motor.Rotation;
+                    break;
                 }
 
-                // Resume layout
-                tableLayoutPanelMotors.ResumeLayout(true);
-                this.ResumeLayout(false);
-            }
-        }
-
-        private void TableLayoutPanelMotors_SizeChanged(object sender, EventArgs e)
-        {
-            PositionWebView();
-        }
-
-        private void PositionWebView()
-        {
-            // Position WebView 32px to the right of the table, aligned to table top
-            webViewFrame.Location = new Point(tableLayoutPanelMotors.Right + 12, tableLayoutPanelMotors.Top);
+                return read;
+            }).ToList();
         }
 
         private Dictionary<int, int> GetMotorAssignments()
@@ -261,553 +202,156 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             return assignments;
         }
 
-        private MotorOutputPanel CreateMotorPanel(int motorIdx, Dictionary<int, int> motorAssignments)
-        {
-            char motorLetter = (char)('A' + motorIdx - 1);
-            int servoChannel = motorAssignments.ContainsKey(motorIdx) ? motorAssignments[motorIdx] : 0;
+        // the functions of outputs are being written
+        private bool writing;
 
-            // Get motor number and rotation info from motor layout
-            int motorNumber = motorIdx; // Default fallback
-            string rotationInfo = "";
-            if (motor_layout.motors != null)
+        /// <summary>Has an output's function written.</summary>
+        private async Task SetFunction(int servo, int function)
+        {
+            string paramName = $"SERVO{servo}_FUNCTION";
+            bool set;
+            try
             {
-                foreach (var motor in motor_layout.motors)
-                {
-                    if (motor.TestOrder == motorIdx)
-                    {
-                        motorNumber = motor.Number;
-                        if (motor.Rotation != "?")
-                        {
-                            rotationInfo = motor.Rotation;
-                        }
-                        break;
-                    }
-                }
+                set = await MainV2.comPort.setParamAsync(MainV2.comPort.sysidcurrent,
+                    (byte)MainV2.comPort.compidcurrent, paramName, function).ConfigureAwait(true);
+            }
+            catch (Exception ex)
+            {
+                throw new Exception($"Failed to set {paramName}: " + ex.Message, ex);
             }
 
-            string groupBoxTitle = string.IsNullOrEmpty(rotationInfo)
-                ? $"Motor {motorLetter}"
-                : $"Motor {motorLetter} ({rotationInfo})";
+            if (!set)
+                throw new Exception($"Failed to set {paramName}");
+        }
 
-            var groupBox = new GroupBox
+        /// <summary>Writes the functions of outputs, and shows what the vehicle has after, or what went wrong.</summary>
+        private async Task Write(Func<Task> writes, string done)
+        {
+            writing = true;
+            Say(null);
+            string failed = null;
+            try
             {
-                Text = groupBoxTitle,
-                Height = 50,
-                Margin = new Padding(3, 3, 3, 3)
-            };
-
-            // Create TableLayoutPanel inside GroupBox for proper scaling
-            var innerLayout = new TableLayoutPanel
-            {
-                Dock = DockStyle.Fill,
-                ColumnCount = 4,
-                RowCount = 1,
-                Margin = new Padding(0),
-                Padding = new Padding(3, 0, 3, 0)
-            };
-            innerLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 55F));  // Motor number label
-            innerLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));  // Servo selector (stretches)
-            innerLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 50F));  // Smart Assign button
-            innerLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 50F));  // Spin button
-            innerLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-
-            // Motor number label
-            var motorLabel = new Label
-            {
-                Text = $"Motor {motorNumber}",
-                Dock = DockStyle.Fill,
-                TextAlign = ContentAlignment.MiddleLeft
-            };
-
-            // Servo output selector
-            var servoSelector = new ComboBox
-            {
-                Dock = DockStyle.Fill,
-                DropDownStyle = ComboBoxStyle.DropDownList,
-                Anchor = AnchorStyles.Left | AnchorStyles.Right
-            };
-
-            // Prevent mouse wheel from changing selection
-            servoSelector.MouseWheel += (s, ev) => ((HandledMouseEventArgs)ev).Handled = true;
-
-            // Populate servo selector with Servo 1-16 options
-            servoSelector.Items.Add(new ComboBoxItem { Text = "Not assigned", Value = 0 });
-            for (int i = 1; i <= MAX_SERVO_CHANNELS; i++)
-            {
-                servoSelector.Items.Add(new ComboBoxItem { Text = $"Servo {i}", Value = i });
+                await writes().ConfigureAwait(true);
             }
-            servoSelector.DisplayMember = "Text";
-
-            // Select current servo channel
-            SelectServoChannel(servoSelector, servoChannel);
-
-            servoSelector.Tag = new ServoSelectorTag { MotorIndex = motorIdx, MotorNumber = motorNumber };
-            servoSelector.SelectedIndexChanged += ServoSelector_SelectedIndexChanged;
-
-            // Smart Assign button
-            var smartAssignButton = new MyButton
+            catch (Exception ex)
             {
-                Text = "?",
-                Dock = DockStyle.Fill
-            };
-            smartAssignButton.Tag = new SmartAssignTag { MotorIndex = motorIdx, ServoSelector = servoSelector };
-            smartAssignButton.Click += SmartAssignButton_Click;
-
-            // Spin button
-            var spinButton = new MyButton
-            {
-                Text = "Spin",
-                Dock = DockStyle.Fill
-            };
-            spinButton.Tag = motorIdx;
-            spinButton.Click += SpinButton_Click;
-
-            innerLayout.Controls.Add(motorLabel, 0, 0);
-            innerLayout.Controls.Add(servoSelector, 1, 0);
-            innerLayout.Controls.Add(smartAssignButton, 2, 0);
-            innerLayout.Controls.Add(spinButton, 3, 0);
-            groupBox.Controls.Add(innerLayout);
-
-            return new MotorOutputPanel
-            {
-                GroupBox = groupBox,
-                ServoLabel = motorLabel,
-                MotorSelector = servoSelector,
-                SpinButton = spinButton,
-                MotorIndex = motorIdx,
-                ServoChannel = servoChannel
-            };
-        }
-
-        private class ComboBoxItem
-        {
-            public string Text { get; set; }
-            public int Value { get; set; }
-            public override string ToString() => Text;
-        }
-
-        private class MotorSelectorTag
-        {
-            public int MotorIndex { get; set; }
-            public int ServoChannel { get; set; }
-        }
-
-        private class ServoSelectorTag
-        {
-            public int MotorIndex { get; set; }
-            public int MotorNumber { get; set; }
-        }
-
-        private class SmartAssignTag
-        {
-            public int MotorIndex { get; set; }
-            public ComboBox ServoSelector { get; set; }
-        }
-
-        // Flag to prevent recursive updates when programmatically changing dropdowns
-        private bool _updatingServoSelectors = false;
-
-        private void SelectMotorFunction(ComboBox combo, int functionValue)
-        {
-            for (int i = 0; i < combo.Items.Count; i++)
-            {
-                var item = combo.Items[i] as ComboBoxItem;
-                if (item != null && item.Value == functionValue)
-                {
-                    combo.SelectedIndex = i;
-                    return;
-                }
+                failed = ex.Message;
             }
-            combo.SelectedIndex = 0;
-        }
-
-        private void SelectServoChannel(ComboBox combo, int servoChannel)
-        {
-            for (int i = 0; i < combo.Items.Count; i++)
+            finally
             {
-                var item = combo.Items[i] as ComboBoxItem;
-                if (item != null && item.Value == servoChannel)
-                {
-                    combo.SelectedIndex = i;
-                    return;
-                }
+                writing = false;
             }
-            combo.SelectedIndex = 0;
+
+            if (IsDisposed)
+                return;
+            var read = GetMotorAssignments();
+            foreach (var motor in motors)
+                motor.ServoChannel = read.ContainsKey(motor.MotorIndex) ? read[motor.MotorIndex] : 0;
+            ShowOutputs();
+            Say(failed ?? done, failed != null);
         }
 
-        private async void ServoSelector_SelectedIndexChanged(object sender, EventArgs e)
+        /// <summary>Moves a motor to another output (0 for none), which another motor on it swaps with.</summary>
+        private async void AssignServo(MotorOutput motor, int newServoChannel)
         {
-            // Prevent recursive updates
-            if (_updatingServoSelectors) return;
+            if (writing || newServoChannel == motor.ServoChannel)
+                return;
 
-            var combo = sender as ComboBox;
-            if (combo == null) return;
+            // what else it drives would go without a word
+            int onTarget = newServoChannel > 0 ? FunctionOf(newServoChannel) : 0;
+            if (onTarget != 0 && !IsMotor(onTarget) && CustomMessageBox.Show(
+                    $"Servo {newServoChannel} is set to {NameOf(onTarget)}. Put motor {motor.Letter} on it instead?", "Motor Setup",
+                    MessageBoxButtons.YesNo) != (int)DialogResult.Yes)
+                return;
 
-            var tag = combo.Tag as ServoSelectorTag;
-            if (tag == null) return;
-
-            var selectedItem = combo.SelectedItem as ComboBoxItem;
-            if (selectedItem == null) return;
-
-            int newServoChannel = selectedItem.Value;
-            int motorNumber = tag.MotorNumber;
-            int motorFunction = MOTOR_FUNCTION_BASE + motorNumber - 1;
-
-            // Find current servo assigned to this motor
-            int currentServoForThisMotor = 0;
-            for (int servo = 1; servo <= MAX_SERVO_CHANNELS; servo++)
+            await Write(async () =>
             {
-                string paramName = $"SERVO{servo}_FUNCTION";
-                if (MainV2.comPort.MAV.param.ContainsKey(paramName))
+                // Find current servo assigned to this motor
+                int currentServoForThisMotor = 0;
+                for (int servo = 1; servo <= MAX_SERVO_CHANNELS; servo++)
                 {
-                    int funcValue = (int)MainV2.comPort.MAV.param[paramName].Value;
-                    if (funcValue == motorFunction)
+                    if (FunctionOf(servo) == motor.Function)
                     {
                         currentServoForThisMotor = servo;
                         break;
                     }
                 }
-            }
 
-            if (newServoChannel <= 0)
-            {
-                // Setting to "Not assigned" - clear the current servo if any
-                if (currentServoForThisMotor > 0)
+                if (newServoChannel <= 0)
                 {
-                    string paramName = $"SERVO{currentServoForThisMotor}_FUNCTION";
-                    try
-                    {
-                        await MainV2.comPort.setParamAsync(
-                            MainV2.comPort.sysidcurrent,
-                            (byte)MainV2.comPort.compidcurrent,
-                            paramName,
-                            0).ConfigureAwait(true);
-                    }
-                    catch (Exception ex)
-                    {
-                        CustomMessageBox.Show($"Failed to clear {paramName}: " + ex.Message, Strings.ERROR);
-                    }
+                    // Setting to "Not assigned" - clear the current servo if any
+                    if (currentServoForThisMotor > 0)
+                        await SetFunction(currentServoForThisMotor, 0);
+                    return;
                 }
-                return;
-            }
 
-            string newParamName = $"SERVO{newServoChannel}_FUNCTION";
-
-            try
-            {
                 // Check what function is currently on the target servo
-                int existingFunctionOnTargetServo = 0;
-                if (MainV2.comPort.MAV.param.ContainsKey(newParamName))
-                {
-                    existingFunctionOnTargetServo = (int)MainV2.comPort.MAV.param[newParamName].Value;
-                }
+                int existingFunctionOnTargetServo = FunctionOf(newServoChannel);
 
                 // Check if target servo is already assigned to another motor
-                bool targetHasMotorFunction = existingFunctionOnTargetServo >= MOTOR_FUNCTION_BASE &&
-                                               existingFunctionOnTargetServo < MOTOR_FUNCTION_BASE + 12;
+                bool targetHasMotorFunction = IsMotor(existingFunctionOnTargetServo);
 
-                _updatingServoSelectors = true;
-                try
+                if (currentServoForThisMotor > 0)
                 {
-                    if (targetHasMotorFunction && currentServoForThisMotor > 0)
-                    {
-                        // SWAP: Target servo has a motor, and this motor has a servo
-                        // Set the other motor's function to our current servo
-                        string oldServoParam = $"SERVO{currentServoForThisMotor}_FUNCTION";
-                        await MainV2.comPort.setParamAsync(
-                            MainV2.comPort.sysidcurrent,
-                            (byte)MainV2.comPort.compidcurrent,
-                            oldServoParam,
-                            existingFunctionOnTargetServo).ConfigureAwait(true);
-
-                        // Update the UI for the swapped motor
-                        int otherMotorNumber = existingFunctionOnTargetServo - MOTOR_FUNCTION_BASE + 1;
-                        UpdateServoSelectorForMotor(otherMotorNumber, currentServoForThisMotor);
-                    }
-                    else if (targetHasMotorFunction)
-                    {
-                        // Target servo has a motor, but this motor has no servo assigned
-                        // Set the other motor to "Not assigned" in UI
-                        int otherMotorNumber = existingFunctionOnTargetServo - MOTOR_FUNCTION_BASE + 1;
-                        UpdateServoSelectorForMotor(otherMotorNumber, 0);
-                    }
-                    else if (currentServoForThisMotor > 0)
-                    {
-                        // Just clear old servo assignment (target has no motor function)
-                        string oldServoParam = $"SERVO{currentServoForThisMotor}_FUNCTION";
-                        await MainV2.comPort.setParamAsync(
-                            MainV2.comPort.sysidcurrent,
-                            (byte)MainV2.comPort.compidcurrent,
-                            oldServoParam,
-                            0).ConfigureAwait(true);
-                    }
-
-                    // Set the new servo to this motor function
-                    await MainV2.comPort.setParamAsync(
-                        MainV2.comPort.sysidcurrent,
-                        (byte)MainV2.comPort.compidcurrent,
-                        newParamName,
-                        motorFunction).ConfigureAwait(true);
+                    // SWAP: Target servo has a motor, which gets this one's servo. Otherwise it is just cleared
+                    await SetFunction(currentServoForThisMotor, targetHasMotorFunction ? existingFunctionOnTargetServo : 0);
                 }
-                finally
-                {
-                    _updatingServoSelectors = false;
-                }
-            }
-            catch (Exception ex)
-            {
-                _updatingServoSelectors = false;
-                CustomMessageBox.Show($"Failed to set {newParamName}: " + ex.Message, Strings.ERROR);
-            }
+
+                // Set the new servo to this motor function
+                await SetFunction(newServoChannel, motor.Function);
+            }, $"Motor {motor.Letter} is on " + (newServoChannel > 0 ? $"Servo {newServoChannel} now. Spin it to check." : "no output now."));
         }
 
-        private void UpdateServoSelectorForMotor(int motorNumber, int newServoChannel)
+        private static bool IsMotor(int function)
         {
-            // Find the motor panel that has this motor number and update its dropdown
-            // Note: _updatingServoSelectors flag should already be set by caller
-            foreach (var panel in motorPanels)
-            {
-                var tag = panel.MotorSelector?.Tag as ServoSelectorTag;
-                if (tag != null && tag.MotorNumber == motorNumber)
-                {
-                    SelectServoChannel(panel.MotorSelector, newServoChannel);
-                    break;
-                }
-            }
+            return function >= MOTOR_FUNCTION_BASE && function < MOTOR_FUNCTION_BASE + 12;
         }
 
-        private async void MotorSelector_SelectedIndexChanged(object sender, EventArgs e)
+        private static int FunctionOf(int servo)
         {
-            var combo = sender as ComboBox;
-            if (combo == null) return;
+            string paramName = $"SERVO{servo}_FUNCTION";
+            return MainV2.comPort.MAV.param.ContainsKey(paramName) ? (int)MainV2.comPort.MAV.param[paramName].Value : 0;
+        }
 
-            var tag = combo.Tag as MotorSelectorTag;
-            if (tag == null) return;
+        private async void SpinMotor(MotorOutput motor)
+        {
+            await Test(motor);
+        }
 
-            var selectedItem = combo.SelectedItem as ComboBoxItem;
-            if (selectedItem == null) return;
+        /// <summary>Spins a motor and asks which one turned, to put both on the right outputs.</summary>
+        private async void SmartAssign(MotorOutput motor)
+        {
+            if (motor.ServoChannel > 0 && await Test(motor) && !IsDisposed && motors.Contains(motor))
+                Ask(motor);
+        }
 
-            int newFunction = selectedItem.Value;
-            int servoChannel = tag.ServoChannel;
-
-            if (servoChannel <= 0)
+        /// <summary>The motor that turned when another was spun gets its output, and that one its own.</summary>
+        private async void Turned(MotorOutput source, MotorOutput target)
+        {
+            EndAsking();
+            int currentServoChannel = source.ServoChannel, targetCurrentServo = target.ServoChannel;
+            // If user selected the same motor, no changes needed
+            if (target == source || currentServoChannel == 0)
             {
-                CustomMessageBox.Show($"Motor {(char)('A' + tag.MotorIndex - 1)} is not assigned to a servo channel.", Strings.ERROR);
+                Say($"Servo {currentServoChannel} turns motor {source.Letter}, as it is set to.");
                 return;
             }
 
-            string paramName = $"SERVO{servoChannel}_FUNCTION";
+            // a motor isn't to change outputs while it turns
+            if (_run.IsRunning(DateTime.UtcNow))
+                await StopAll();
 
-            try
+            await Write(async () =>
             {
-                await MainV2.comPort.setParamAsync(
-                    MainV2.comPort.sysidcurrent,
-                    (byte)MainV2.comPort.compidcurrent,
-                    paramName,
-                    newFunction).ConfigureAwait(true);
-            }
-            catch (Exception ex)
-            {
-                CustomMessageBox.Show($"Failed to set {paramName}: " + ex.Message, Strings.ERROR);
-            }
-        }
+                // Swap: move the target motor's existing servo to the source motor
+                if (targetCurrentServo > 0 && targetCurrentServo != currentServoChannel)
+                    await SetFunction(targetCurrentServo, source.Function);
 
-        private void SpinButton_Click(object sender, EventArgs e)
-        {
-            var button = sender as MyButton;
-            if (button == null) return;
-
-            int motorIdx = (int)button.Tag;
-            int speed = (int)NUM_thr_percent.Value;
-            int time = (int)NUM_duration.Value;
-
-            try
-            {
-                testMotor(motorIdx, speed, time);
-            }
-            catch (Exception ex)
-            {
-                CustomMessageBox.Show("Failed to test motor\n" + ex);
-            }
-        }
-
-        private void SmartAssignButton_Click(object sender, EventArgs e)
-        {
-            var button = sender as MyButton;
-            if (button == null) return;
-
-            var tag = button.Tag as SmartAssignTag;
-            if (tag == null) return;
-
-            int motorIdx = tag.MotorIndex;
-            var servoSelector = tag.ServoSelector;
-
-            // Get current servo channel for this motor
-            var selectedItem = servoSelector.SelectedItem as ComboBoxItem;
-            int currentServoChannel = selectedItem?.Value ?? 0;
-
-            if (currentServoChannel == 0)
-            {
-                CustomMessageBox.Show("Please assign a servo output first before using Smart Assign.", "No Servo Assigned");
-                return;
-            }
-
-            // Spin the motor
-            int speed = (int)NUM_thr_percent.Value;
-            int time = (int)NUM_duration.Value;
-
-            try
-            {
-                testMotor(motorIdx, speed, time);
-            }
-            catch (Exception ex)
-            {
-                CustomMessageBox.Show("Failed to test motor\n" + ex);
-                return;
-            }
-
-            // Show dialog asking which motor actually spun
-            using (var dialog = new Form())
-            {
-                dialog.Text = "Smart Assign";
-                dialog.Size = new Size(350, 180);
-                dialog.FormBorderStyle = FormBorderStyle.FixedDialog;
-                dialog.StartPosition = FormStartPosition.CenterParent;
-                dialog.MaximizeBox = false;
-                dialog.MinimizeBox = false;
-
-                var label = new Label
-                {
-                    Text = $"Servo {currentServoChannel} was activated.\nWhich motor actually spun?",
-                    Location = new Point(20, 20),
-                    Size = new Size(300, 40)
-                };
-
-                var comboBox = new ComboBox
-                {
-                    Location = new Point(20, 70),
-                    Size = new Size(290, 25),
-                    DropDownStyle = ComboBoxStyle.DropDownList
-                };
-
-                // Populate with all motors in test order (Motor A, Motor B, etc.)
-                for (int i = 1; i <= motormax; i++)
-                {
-                    char letter = (char)('A' + i - 1);
-                    int motorNumber = i; // Default
-
-                    // Get actual motor number from layout
-                    if (motor_layout.motors != null)
-                    {
-                        foreach (var motor in motor_layout.motors)
-                        {
-                            if (motor.TestOrder == i)
-                            {
-                                motorNumber = motor.Number;
-                                break;
-                            }
-                        }
-                    }
-
-                    comboBox.Items.Add(new ComboBoxItem
-                    {
-                        Text = $"Motor {letter} (Motor {motorNumber})",
-                        Value = i
-                    });
-                }
-                comboBox.DisplayMember = "Text";
-                comboBox.SelectedIndex = 0;
-
-                var okButton = new MyButton
-                {
-                    Text = "OK",
-                    DialogResult = DialogResult.OK,
-                    Location = new Point(130, 105),
-                    Size = new Size(80, 30)
-                };
-
-                dialog.Controls.Add(label);
-                dialog.Controls.Add(comboBox);
-                dialog.Controls.Add(okButton);
-                dialog.AcceptButton = okButton;
-
-                if (dialog.ShowDialog() == DialogResult.OK)
-                {
-                    var selectedMotor = comboBox.SelectedItem as ComboBoxItem;
-                    if (selectedMotor != null)
-                    {
-                        int targetMotorIdx = selectedMotor.Value;
-
-                        // If user selected the same motor, no changes needed
-                        if (targetMotorIdx == motorIdx)
-                        {
-                            return;
-                        }
-
-                        // Find the source motor's panel (the one we clicked "?" on)
-                        var sourcePanel = motorPanels.FirstOrDefault(p => p.MotorIndex == motorIdx);
-
-                        // Find the target motor's panel
-                        var targetPanel = motorPanels.FirstOrDefault(p => p.MotorIndex == targetMotorIdx);
-
-                        if (targetPanel != null)
-                        {
-                            var targetTag = targetPanel.MotorSelector.Tag as ServoSelectorTag;
-                            var sourceTag = sourcePanel?.MotorSelector.Tag as ServoSelectorTag;
-                            if (targetTag != null)
-                            {
-                                int targetMotorNumber = targetTag.MotorNumber;
-                                int targetFunctionValue = MOTOR_FUNCTION_BASE + targetMotorNumber - 1;
-                                int sourceMotorNumber = sourceTag?.MotorNumber ?? motorIdx;
-                                int sourceFunctionValue = MOTOR_FUNCTION_BASE + sourceMotorNumber - 1;
-                                string paramName = $"SERVO{currentServoChannel}_FUNCTION";
-
-                                _updatingServoSelectors = true;
-                                try
-                                {
-                                    // Check if target motor already has a different servo assigned
-                                    var targetCurrentItem = targetPanel.MotorSelector.SelectedItem as ComboBoxItem;
-                                    int targetCurrentServo = targetCurrentItem?.Value ?? 0;
-
-                                    if (targetCurrentServo > 0 && targetCurrentServo != currentServoChannel)
-                                    {
-                                        // Swap: move the target motor's existing servo to the source motor
-                                        string oldTargetParam = $"SERVO{targetCurrentServo}_FUNCTION";
-                                        MainV2.comPort.setParam(MainV2.comPort.sysidcurrent,
-                                            (byte)MainV2.comPort.compidcurrent, oldTargetParam, sourceFunctionValue);
-
-                                        if (sourcePanel != null)
-                                        {
-                                            SelectServoChannel(sourcePanel.MotorSelector, targetCurrentServo);
-                                        }
-                                    }
-
-                                    // Set the servo to the target motor's function
-                                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent,
-                                        (byte)MainV2.comPort.compidcurrent, paramName, targetFunctionValue);
-
-                                    // Update target motor's dropdown to show the servo
-                                    SelectServoChannel(targetPanel.MotorSelector, currentServoChannel);
-
-                                    // If we didn't swap (target had no servo), clear the source motor's dropdown
-                                    if (sourcePanel != null && targetCurrentServo == 0)
-                                    {
-                                        SelectServoChannel(sourcePanel.MotorSelector, 0);
-                                    }
-                                }
-                                catch (Exception ex)
-                                {
-                                    CustomMessageBox.Show($"Failed to set {paramName}: " + ex.Message, Strings.ERROR);
-                                }
-                                finally
-                                {
-                                    _updatingServoSelectors = false;
-                                }
-                            }
-                        }
-                    }
-                }
-            }
+                // Set the servo to the target motor's function
+                await SetFunction(currentServoChannel, target.Function);
+            }, $"Servo {currentServoChannel} is motor {target.Letter}'s now" +
+               (targetCurrentServo > 0 ? $", and Servo {targetCurrentServo} motor {source.Letter}'s. Spin them to check." : ". Spin it to check."));
         }
 
         private int get_motormax()
@@ -933,7 +477,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 }
             }
 
-            FrameClass.Text = $"Class: {className}, Type: {typeName}";
+            FrameClass.Text = $"{className} {typeName}";
 
             lookup_frame_layout(frame_class, frame_type);
             UpdateFrameImage(frame_class, frame_type);
@@ -943,72 +487,19 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         private void UpdateFrameImage(int frame_class, int frame_type)
         {
-            try
-            {
-                if (webViewFrame.CoreWebView2 == null)
-                {
-                    Debug.WriteLine("WebView2 CoreWebView2 not initialized");
-                    return;
-                }
+            shownFrame = (frame_class, frame_type);
 
-                if (MotorFrameImages.TryGetFileName(frame_class, frame_type, out string fileName))
-                {
-                    shownFrame = (frame_class, frame_type);
-
-                    // The cached or shipped copy, inlined so it shows without internet (the page has no file access);
-                    // the online diagram only if there is no local copy. Newer copies are fetched in the background.
-                    string svg = MotorFrameImages.Load(frame_class, frame_type);
-                    string svgUrl = svg != null
-                        ? "data:image/svg+xml;base64," + Convert.ToBase64String(System.Text.Encoding.UTF8.GetBytes(svg))
-                        : MotorFrameImages.BaseUrl + fileName;
-                    MotorFrameImages.RefreshInBackground(frame_class, frame_type);
-
-                    // Create HTML to display SVG with proper sizing
-                    string html = $@"
-                        <!DOCTYPE html>
-                        <html>
-                        <head>
-                            <style>
-                                body {{
-                                    margin: 0;
-                                    padding: 0;
-                                    display: flex;
-                                    align-items: center;
-                                    justify-content: center;
-                                    width: 400px;
-                                    height: 400px;
-                                    overflow: hidden;
-                                }}
-                                img {{
-                                    max-width: 100%;
-                                    max-height: 100%;
-                                    object-fit: contain;
-                                }}
-                            </style>
-                        </head>
-                        <body>
-                            <img src='{svgUrl}' alt='Frame diagram' />
-                        </body>
-                        </html>";
-
-                    webViewFrame.CoreWebView2.NavigateToString(html);
-                    webViewFrame.Visible = true;
-                }
-                else
-                {
-                    Debug.WriteLine($"No SVG found for frame class {frame_class}, type {frame_type}");
-                    shownFrame = null;
-                    webViewFrame.Visible = false;
-                }
-            }
-            catch (Exception ex)
-            {
-                Debug.WriteLine("Error updating frame image: " + ex.Message);
-                webViewFrame.Visible = false;
-            }
+            // The cached or shipped copy, so it shows without internet. Newer copies are fetched in the background.
+            _frame.Frame = MotorFrameImages.LoadFrame(frame_class, frame_type);
+            if (MotorFrameImages.TryGetFileName(frame_class, frame_type, out _))
+                MotorFrameImages.RefreshInBackground(frame_class, frame_type);
+            _table.LayOut();
         }
 
-        private void lookup_frame_layout(int frame_class, int frame_type)
+        // ArduPilot's list of the frames' motors, which takes a moment to read: while the page is made, and once
+        private static readonly Lazy<JSON_motors> all_layouts = new Lazy<JSON_motors>(read_frame_layouts);
+
+        private static JSON_motors read_frame_layouts()
         {
             try
             {
@@ -1016,57 +507,144 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 using (StreamReader r = new StreamReader(file))
                 {
                     string json = r.ReadToEnd();
-                    var all_layouts = JsonConvert.DeserializeObject<JSON_motors>(json);
-                    if (all_layouts.Version == "AP_Motors library test ver 1.2")
-                    {
-                        foreach (var layout in all_layouts.layouts)
-                        {
-                            if ((layout.Class == frame_class) && (layout.Type == frame_type))
-                            {
-                                motor_layout = layout;
-                                break;
-                            }
-                        }
-                    }
+                    return JsonConvert.DeserializeObject<JSON_motors>(json);
                 }
             }
             catch
             {
+                return default(JSON_motors);
             }
         }
 
-        private void but_TestAll(object sender, EventArgs e)
+        private void lookup_frame_layout(int frame_class, int frame_type)
         {
-            int speed = (int)NUM_thr_percent.Value;
-            int time = (int)NUM_duration.Value;
-
-            for (int i = 1; i <= motormax; i++)
+            // not the one of the frame it had before
+            motor_layout = default(_layouts);
+            if (all_layouts.Value.Version == "AP_Motors library test ver 1.2")
             {
-                testMotor(i, speed, time);
+                foreach (var layout in all_layouts.Value.layouts)
+                {
+                    if ((layout.Class == frame_class) && (layout.Type == frame_type))
+                    {
+                        motor_layout = layout;
+                        break;
+                    }
+                }
             }
         }
 
-        private void but_TestAllSeq(object sender, EventArgs e)
-        {
-            int speed = (int)NUM_thr_percent.Value;
-            int time = (int)NUM_duration.Value;
+        #region Tests
 
-            testMotor(1, speed, time, motormax);
+        // what the autopilot was told to spin
+        private readonly MotorTestRun _run = new MotorTestRun();
+
+        // it is told one thing after another, as each waits for its answer. What still waits as the motors are stopped isn't
+        // told any more
+        private Task _telling = Task.CompletedTask;
+        private int _stops;
+        private bool _stopping;
+
+        private Task Tell(Func<Task> what)
+        {
+            return _telling = After(_telling, what);
         }
 
-        private void but_StopAll(object sender, EventArgs e)
-        {
-            for (int i = 1; i <= motormax; i++)
-            {
-                testMotor(i, 0, 0);
-            }
-        }
-
-        private void testMotor(int motor, int speed, int time, int motorcount = 0)
+        private static async Task After(Task before, Func<Task> what)
         {
             try
             {
-                if (!MainV2.comPort.doCommand(MainV2.comPort.sysidcurrent,
+                await before.ConfigureAwait(true);
+            }
+            catch
+            {
+                // not this one's
+            }
+
+            await what().ConfigureAwait(true);
+        }
+
+        private async void but_TestAll(object sender, EventArgs e)
+        {
+            await Test(motors.ToArray());
+        }
+
+        /// <summary>Spins motors together for the test's time; whether the autopilot does.</summary>
+        private async Task<bool> Test(params MotorOutput[] tested)
+        {
+            int speed = (int)NUM_thr_percent.Value;
+            int time = (int)NUM_duration.Value;
+            int stops = _stops;
+            bool spins = false;
+
+            await Tell(async () =>
+            {
+                foreach (var motor in tested)
+                {
+                    if (stops != _stops)
+                        return;
+                    // the rest would be refused too
+                    spins = await testMotor(motor.MotorIndex, speed, time);
+                    if (!spins)
+                        return;
+                    _run.Start(motor.MotorIndex, time, DateTime.UtcNow);
+                    Say(null);
+                }
+            });
+            return spins && stops == _stops;
+        }
+
+        private async void but_TestAllSeq(object sender, EventArgs e)
+        {
+            int speed = (int)NUM_thr_percent.Value;
+            int time = (int)NUM_duration.Value;
+            int stops = _stops;
+
+            await Tell(async () =>
+            {
+                if (stops != _stops || !await testMotor(1, speed, time, motormax))
+                    return;
+                _run.StartInOrder(motormax, time, DateTime.UtcNow);
+                Say(null);
+            });
+        }
+
+        private async void but_StopAll(object sender, EventArgs e)
+        {
+            await StopAll();
+        }
+
+        private Task StopAll()
+        {
+            _stops++;
+            _stopping = true;
+            Say(null);
+            return Tell(async () =>
+            {
+                // the first heard stops them all
+                bool stopped = false;
+                for (int i = 1; i <= motormax; i++)
+                {
+                    if (!await testMotor(i, 0, 0) || stopped)
+                        continue;
+                    stopped = true;
+                    _run.Stop();
+                    _stopping = false;
+                    Say("Stopped.");
+                }
+
+                _stopping = false;
+                ShowRun();
+            });
+        }
+
+        /// <summary>Has the autopilot spin a motor, or stop; whether it does. What went wrong otherwise is said.</summary>
+        private async Task<bool> testMotor(int motor, int speed, int time, int motorcount = 0)
+        {
+            string wrong;
+            var sent = DateTime.Now;
+            try
+            {
+                if (await MainV2.comPort.doCommandAsync(MainV2.comPort.sysidcurrent,
                         (byte)MainV2.comPort.compidcurrent,
                         MAVLink.MAV_CMD.DO_MOTOR_TEST,
                         (float)motor,
@@ -1075,16 +653,75 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                         (float)time,
                         (float)motorcount,
                         0,
-                        0))
-                {
-                    CustomMessageBox.Show("Command was denied by the autopilot");
-                }
+                        0).ConfigureAwait(true))
+                    return true;
+                wrong = MainV2.comPort.BaseStream.IsOpen ? Refused : "Not connected to the vehicle.";
             }
             catch
             {
-                CustomMessageBox.Show(Strings.ErrorCommunicating + "\nMotor: " + motor, Strings.ERROR);
+                wrong = "The vehicle doesn't answer. Check the link to it.";
+            }
+
+            // once one has been heard, the rest of a stop are only in case
+            if (speed == 0 && time == 0 && !_stopping)
+                return false;
+            if (_stopping && _run.IsRunning(DateTime.UtcNow))
+                wrong = "The motors may still turn: keep clear, and press Stop again. " + wrong;
+            SayWrong(wrong, sent);
+            return false;
+        }
+
+        private const string Refused = "The autopilot refused.";
+
+        // why it refused, the autopilot says in a message of its own, which can come after its answer: nothing waits for it
+        private async void SayWrong(string wrong, DateTime since)
+        {
+            Say(wrong, true);
+            for (int i = 0; i < 10 && wrong.EndsWith(Refused) && _said == wrong && !IsDisposed; i++)
+            {
+                var why = Refusal(since);
+                if (why != null)
+                    Say(wrong.TrimEnd('.') + ": " + why, true);
+                else
+                    await Task.Delay(100).ConfigureAwait(true);
             }
         }
+
+        private static string Refusal(DateTime since)
+        {
+            try
+            {
+                return MainV2.comPort.MAV.cs.messages.ToArray().Where(m => m.time >= since).Select(m => m.message)
+                    .LastOrDefault(m => m != null && m.IndexOf("motor", StringComparison.OrdinalIgnoreCase) >= 0 &&
+                                        !m.StartsWith("starting", StringComparison.OrdinalIgnoreCase));
+            }
+            catch (ArgumentException)
+            {
+                // one came just then
+                return null;
+            }
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            return KeyboardShortcuts.Handle(this, ref msg, keyData) || base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        // not from a field being typed in, or a question, while nothing turns
+        [KeyboardShortcut(Keys.Escape, "Stop all motors")]
+        private bool StopByKey()
+        {
+            // or is about to, once the vehicle answers
+            if (_run.IsRunning(DateTime.UtcNow) || !_telling.IsCompleted)
+                but_StopAll(this, EventArgs.Empty);
+            else if (_asked == null)
+                return false;
+            else
+                EndAsking();
+            return true;
+        }
+
+        #endregion
 
         private void linkLabel1_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
         {
@@ -1095,44 +732,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             catch
             {
                 CustomMessageBox.Show("Bad default system association", Strings.ERROR);
-            }
-        }
-
-        private async void NUM_mot_spin_arm_ValueChanged(object sender, EventArgs e)
-        {
-            if (!MainV2.comPort.MAV.param.ContainsKey("MOT_SPIN_ARM"))
-            {
-                return;
-            }
-
-            try
-            {
-                await MainV2.comPort.setParamAsync(MainV2.comPort.sysidcurrent,
-                    (byte)MainV2.comPort.compidcurrent, "MOT_SPIN_ARM",
-                    (float)NUM_mot_spin_arm.Value).ConfigureAwait(true);
-            }
-            catch (Exception ex)
-            {
-                CustomMessageBox.Show("Failed to set MOT_SPIN_ARM: " + ex.Message, Strings.ERROR);
-            }
-        }
-
-        private async void NUM_mot_spin_min_ValueChanged(object sender, EventArgs e)
-        {
-            if (!MainV2.comPort.MAV.param.ContainsKey("MOT_SPIN_MIN"))
-            {
-                return;
-            }
-
-            try
-            {
-                await MainV2.comPort.setParamAsync(MainV2.comPort.sysidcurrent,
-                    (byte)MainV2.comPort.compidcurrent, "MOT_SPIN_MIN",
-                    (float)NUM_mot_spin_min.Value).ConfigureAwait(true);
-            }
-            catch (Exception ex)
-            {
-                CustomMessageBox.Show("Failed to set MOT_SPIN_MIN: " + ex.Message, Strings.ERROR);
             }
         }
     }

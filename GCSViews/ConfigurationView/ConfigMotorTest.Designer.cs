@@ -36,20 +36,17 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             this.NUM_duration = new System.Windows.Forms.NumericUpDown();
             this.label3 = new System.Windows.Forms.Label();
             this.panel1 = new System.Windows.Forms.Panel();
-            this.tableLayoutPanelMotors = new System.Windows.Forms.TableLayoutPanel();
-            this.webViewFrame = new Microsoft.Web.WebView2.WinForms.WebView2();
             this.FrameClass = new System.Windows.Forms.Label();
             this.label5 = new System.Windows.Forms.Label();
-            this.NUM_mot_spin_min = new System.Windows.Forms.NumericUpDown();
+            this.NUM_mot_spin_min = new MissionPlanner.Controls.MavlinkNumericUpDown();
             this.label4 = new System.Windows.Forms.Label();
-            this.NUM_mot_spin_arm = new System.Windows.Forms.NumericUpDown();
+            this.NUM_mot_spin_arm = new MissionPlanner.Controls.MavlinkNumericUpDown();
             this.btnTestAll = new MissionPlanner.Controls.MyButton();
             this.btnStopAll = new MissionPlanner.Controls.MyButton();
             this.btnTestSequence = new MissionPlanner.Controls.MyButton();
             ((System.ComponentModel.ISupportInitialize)(this.NUM_thr_percent)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.NUM_duration)).BeginInit();
             this.panel1.SuspendLayout();
-            ((System.ComponentModel.ISupportInitialize)(this.webViewFrame)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.NUM_mot_spin_min)).BeginInit();
             ((System.ComponentModel.ISupportInitialize)(this.NUM_mot_spin_arm)).BeginInit();
             this.SuspendLayout();
@@ -109,8 +106,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             // panel1
             // 
             resources.ApplyResources(this.panel1, "panel1");
-            this.panel1.Controls.Add(this.tableLayoutPanelMotors);
-            this.panel1.Controls.Add(this.webViewFrame);
             this.panel1.Controls.Add(this.FrameClass);
             this.panel1.Controls.Add(this.label5);
             this.panel1.Controls.Add(this.NUM_mot_spin_min);
@@ -124,21 +119,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             this.panel1.Controls.Add(this.linkLabel1);
             this.panel1.Name = "panel1";
             // 
-            // tableLayoutPanelMotors
-            // 
-            resources.ApplyResources(this.tableLayoutPanelMotors, "tableLayoutPanelMotors");
-            this.tableLayoutPanelMotors.Name = "tableLayoutPanelMotors";
-            // 
-            // webViewFrame
-            // 
-            this.webViewFrame.AllowExternalDrop = true;
-            this.webViewFrame.CreationProperties = null;
-            this.webViewFrame.DefaultBackgroundColor = System.Drawing.Color.White;
-            resources.ApplyResources(this.webViewFrame, "webViewFrame");
-            this.webViewFrame.Name = "webViewFrame";
-            this.webViewFrame.TabStop = false;
-            this.webViewFrame.ZoomFactor = 1D;
-            // 
             // FrameClass
             // 
             resources.ApplyResources(this.FrameClass, "FrameClass");
@@ -151,20 +131,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             // 
             // NUM_mot_spin_min
             // 
-            this.NUM_mot_spin_min.DecimalPlaces = 2;
-            this.NUM_mot_spin_min.Increment = new decimal(new int[] {
-            1,
-            0,
-            0,
-            131072});
             resources.ApplyResources(this.NUM_mot_spin_min, "NUM_mot_spin_min");
-            this.NUM_mot_spin_min.Maximum = new decimal(new int[] {
-            1,
-            0,
-            0,
-            0});
             this.NUM_mot_spin_min.Name = "NUM_mot_spin_min";
-            this.NUM_mot_spin_min.ValueChanged += new System.EventHandler(this.NUM_mot_spin_min_ValueChanged);
             // 
             // label4
             // 
@@ -173,20 +141,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             // 
             // NUM_mot_spin_arm
             // 
-            this.NUM_mot_spin_arm.DecimalPlaces = 2;
-            this.NUM_mot_spin_arm.Increment = new decimal(new int[] {
-            1,
-            0,
-            0,
-            131072});
             resources.ApplyResources(this.NUM_mot_spin_arm, "NUM_mot_spin_arm");
-            this.NUM_mot_spin_arm.Maximum = new decimal(new int[] {
-            1,
-            0,
-            0,
-            0});
             this.NUM_mot_spin_arm.Name = "NUM_mot_spin_arm";
-            this.NUM_mot_spin_arm.ValueChanged += new System.EventHandler(this.NUM_mot_spin_arm_ValueChanged);
             // 
             // btnTestAll
             // 
@@ -222,7 +178,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             ((System.ComponentModel.ISupportInitialize)(this.NUM_duration)).EndInit();
             this.panel1.ResumeLayout(false);
             this.panel1.PerformLayout();
-            ((System.ComponentModel.ISupportInitialize)(this.webViewFrame)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.NUM_mot_spin_min)).EndInit();
             ((System.ComponentModel.ISupportInitialize)(this.NUM_mot_spin_arm)).EndInit();
             this.ResumeLayout(false);
@@ -239,13 +194,11 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         private System.Windows.Forms.NumericUpDown NUM_duration;
         private System.Windows.Forms.Label label3;
         private System.Windows.Forms.Panel panel1;
-        private System.Windows.Forms.NumericUpDown NUM_mot_spin_arm;
+        private MissionPlanner.Controls.MavlinkNumericUpDown NUM_mot_spin_arm;
         private System.Windows.Forms.Label label5;
-        private System.Windows.Forms.NumericUpDown NUM_mot_spin_min;
+        private MissionPlanner.Controls.MavlinkNumericUpDown NUM_mot_spin_min;
         private System.Windows.Forms.Label label4;
         private System.Windows.Forms.Label FrameClass;
-        private Microsoft.Web.WebView2.WinForms.WebView2 webViewFrame;
-        private System.Windows.Forms.TableLayoutPanel tableLayoutPanelMotors;
         private MissionPlanner.Controls.MyButton btnTestAll;
         private MissionPlanner.Controls.MyButton btnStopAll;
         private MissionPlanner.Controls.MyButton btnTestSequence;
