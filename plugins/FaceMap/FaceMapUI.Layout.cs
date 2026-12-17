@@ -65,7 +65,8 @@ namespace MissionPlanner
         private SettingsCard PhotosCard()
         {
             var card = Card("Photos");
-            card.Add(label26, Camera(CMB_camera, "What the passes' distance, the photos' and the numbers under the map are worked out for"));
+            card.Add(label26, Camera(CMB_camera, "What the passes' distance, the photos' and the numbers under the map are worked out for",
+                () => DomainUpDown1_ValueChanged(null, null)));
             card.Add(label2, Number(NUM_Distance, CurrentState.DistanceUnit));
             Func<bool> has = () => CMB_camera.Text != "";
             var up = Number(num_overlap, "%", "How much of a photo the one above it has too");

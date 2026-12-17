@@ -53,16 +53,23 @@ namespace MissionPlanner.Grid
         }
 
         /// <summary>The camera, of those in the list, or none.</summary>
-        public static Cell Camera(ComboBox cameras, string toolTip)
+        /// <param name="none">Works the survey out again without one, as the list says nothing of that.</param>
+        public static Cell Camera(ComboBox cameras, string toolTip, Action none)
         {
             return new ChoiceCell(
                 () => new[] {new DropItem("None", "")}.Concat(cameras.Items.Cast<string>().Select((a, i) => new DropItem(a, a) {Apart = i == 0})),
                 () => cameras.Text, a =>
                 {
-                    if ((string) a == "")
-                        cameras.SelectedIndex = -1;
-                    else
+                    if ((string) a != "")
+                    {
                         cameras.Text = (string) a;
+                        return;
+                    }
+
+                    // a name that isn't in the list has no index to go
+                    cameras.SelectedIndex = -1;
+                    cameras.Text = "";
+                    none();
                 }) {Live = true, ToolTip = toolTip};
         }
 

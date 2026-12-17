@@ -66,7 +66,8 @@ namespace MissionPlanner.Grid
         {
             var card = Card("Photos");
             card.Add(label26, Camera(CMB_camera, "What the lines' distance, the photos' and the numbers under the map are worked out for.\n" +
-                                                 "With none the lines are as far apart as is set on the Lines tab."));
+                                                 "With none the lines are as far apart as is set on the Lines tab.",
+                () => domainUpDown1_ValueChanged(null, null)));
 
             Func<bool> has = () => CMB_camera.Text != "";
             var front = Number(num_overlap, "%", "How much of a photo the next one along the line has too");
@@ -232,17 +233,20 @@ namespace MissionPlanner.Grid
             var card = new SettingsCard {Tight = true};
 
             ReadingCell Reading(Label name, Label value, string toolTip = null) => SurveyCards.Reading(name, value, () => HasLines, toolTip);
+            // what there is none of without a camera
+            ReadingCell OfCamera(Label name, Label value, string toolTip) =>
+                SurveyCards.Reading(name, value, () => HasLines && CMB_camera.Text != "", toolTip);
 
             card.AddAcross(Reading(label31, lbl_flighttime, "With the way there and back, at four fifths of the flying speed"),
                 Reading(label23, lbl_distance, "With the way there and back"), Reading(label34, lbl_pictures),
-                Reading(label22, lbl_area), Reading(label29, lbl_grndres, "What a pixel covers on the ground"));
+                Reading(label22, lbl_area), OfCamera(label29, lbl_grndres, "What a pixel covers on the ground"));
 
             var small = new[]
             {
                 Reading(label33, lbl_strips), Reading(label25, lbl_distbetweenlines), Reading(label27, lbl_spacing), Reading(label35, lbl_photoevery),
-                Reading(label30, lbl_footprint, "What a photo covers on the ground"),
+                OfCamera(label30, lbl_footprint, "What a photo covers on the ground"),
                 Reading(label36, lbl_turnrad, "At a 45° bank. A plane needs lines this far apart to turn from one into the next."),
-                Reading(label44, lbl_minshutter, "Any slower, and a photo is blurred by more than half a pixel"),
+                OfCamera(label44, lbl_minshutter, "Any slower, and a photo is blurred by more than half a pixel"),
                 Reading(label40, lbl_gndelev, "The lowest and the highest ground under the lines, above sea level")
             };
             foreach (var cell in small)
