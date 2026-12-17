@@ -46,6 +46,9 @@ namespace MissionPlanner.GCSViews
         private NumericUpDown _windSpeed, _windDirection, _turbulence;
         private int _vehicle;
         private bool _running;
+        // when they started, and whether a vehicle has been heard on a link to them since
+        private DateTime _since;
+        private bool _linked;
 
         // the tiles, in their order
         private const int Copter = 0, Plane = 1, Rover = 2, Heli = 3;
@@ -54,7 +57,10 @@ namespace MissionPlanner.GCSViews
         private bool Swarms => _vehicle != Heli;
 
         // whether Start starts a swarm
-        private bool Swarm => Swarms && _count.Value > 1;
+        private bool Swarm => Swarms && _count != null && _count.Value > 1;
+
+        // whether what runs is a swarm: its vehicles have numbers
+        private bool RunningSwarm => _outputs.Any(a => a.Vehicle > 0);
 
         // a swarm all on one link, which a rover's can't be
         private bool OneLink => _oneLink && _vehicle != Rover;
@@ -82,14 +88,16 @@ namespace MissionPlanner.GCSViews
                 {
                     Pick(vehicle);
                     Settings.Instance["SITL_Vehicle"] = vehicle.ToString(CultureInfo.InvariantCulture);
-                    // what the swarm can be is the vehicle's
+                    // what the swarm can be is the vehicle's, and Start says whether it starts one
                     _swarm.RefreshLive();
+                    _goRow.RefreshLive();
                 };
             }
 
             Pick(Math.Max(0, Math.Min(_vehicles.Length - 1, Settings.Instance.GetInt32("SITL_Vehicle"))));
 
-            _go = new ButtonCell(() => _running ? "Stop" : "Start", StartOrStop) {Tone = ButtonTone.Go, Font = Look.Title};
+            _go = new ButtonCell(() => _running ? RunningSwarm ? "Stop Swarm" : "Stop" : Swarm ? "Start Swarm" : "Start", StartOrStop)
+                {Tone = ButtonTone.Go, Font = Look.Title, Live = true};
             _goRow = new CellRow(_go) {Fills = true, Tall = true};
 
             // two by two in the pane's width
@@ -126,7 +134,11 @@ namespace MissionPlanner.GCSViews
             _printing.Controls.Add(_outputTabs);
             _map = WindowMap.LayOutLeft(this, myGMAP1, page, _printing);
 
-            _print.Tick += (s, e) => Print();
+            _print.Tick += (s, e) =>
+            {
+                Print();
+                WatchLinks();
+            };
             Disposed += (s, e) => _print.Dispose();
             // with no window of their own, none may go on without the app
             Application.ApplicationExit += (s, e) => KillSimulators();
@@ -212,8 +224,12 @@ namespace MissionPlanner.GCSViews
                 }) {Width = 92, On = () => OneLink == one, EnabledWhen = () => Swarm && (!one || _vehicle != Rover)};
             }
 
-            card.Add("Links", Link("One link", true), Link("A link each", false));
-            _count.ValueChanged += (s, e) => card.RefreshLive();
+            card.Add("Links", Link("One link", true), Link("Separate", false));
+            _count.ValueChanged += (s, e) =>
+            {
+                card.RefreshLive();
+                _goRow.RefreshLive();
+            };
             return card;
         }
 
@@ -342,6 +358,8 @@ namespace MissionPlanner.GCSViews
                 int at = _outputs.FindIndex(a => a.Vehicle > vehicle);
                 _outputs.Insert(at < 0 ? _outputs.Count : at, output);
                 ShowTabs();
+                // Stop says whether it stops a swarm
+                _goRow.RefreshLive();
             });
             return process;
         }
@@ -429,6 +447,66 @@ namespace MissionPlanner.GCSViews
             _outputTabs.Visible = _outputs.Count > 1;
         }
 
+        // once every link to them has closed, a vehicle having been heard on one, they are stopped as Stop stops them. A connect
+        // that fails leaves them running, with what they printed
+        private void WatchLinks()
+        {
+            if (!_running)
+                return;
+            var links = Links();
+            if (links == null)
+                return;
+            if (links.Any(Heard))
+                _linked = true;
+            else if (_linked && links.Length == 0)
+                StopAll();
+        }
+
+        // the links open to the simulators started here, at their ports on this computer (5760, then 10 on for each); null
+        // while the list of links is changing
+        private static MAVLinkInterface[] Links()
+        {
+            try
+            {
+                return MainV2.Comports.ToArray().Concat(new[] {MainV2.comPort}).Distinct().Where(ToSimulator).ToArray();
+            }
+            catch (Exception)
+            {
+                return null;
+            }
+        }
+
+        private static bool ToSimulator(MAVLinkInterface link)
+        {
+            try
+            {
+                if (!(link?.BaseStream is Comms.TcpSerial tcp) || !tcp.IsOpen ||
+                    !(tcp.client?.Client?.RemoteEndPoint is IPEndPoint end) || !IPAddress.IsLoopback(end.Address))
+                    return false;
+                int step = end.Port - 5760;
+                return step >= 0 && step % 10 == 0 && step / 10 < Math.Max(1, simulator.Count);
+            }
+            catch (Exception)
+            {
+                // closed as it is looked at
+                return false;
+            }
+        }
+
+        // a vehicle heard on it since they started, not one in its list from a link before
+        private bool Heard(MAVLinkInterface link)
+        {
+            try
+            {
+                return link.MAVlist.Any(mav => mav.lastvalidpacket > _since);
+            }
+            catch (Exception)
+            {
+                // the list changing as it is read
+                return false;
+            }
+        }
+
         // the terminal in the map's place and the pane off, or the map and the pane on
         private void ShowRunning(bool running)
         {
@@ -436,6 +514,8 @@ namespace MissionPlanner.GCSViews
                 return;
 
             _running = running;
+            _since = DateTime.UtcNow;
+            _linked = false;
             _go.Tone = running ? ButtonTone.Stop : ButtonTone.Go;
             foreach (var part in _settings)
                 part.Enabled = !running;
@@ -455,14 +535,17 @@ namespace MissionPlanner.GCSViews
             _goRow.Invalidate();
         }
 
-        // every simulator stopped, and the link to them closed
+        // every simulator stopped, and the links to them closed: the vehicle picked's as Disconnect closes it
         private void StopAll()
         {
-            if (MainV2.comPort?.BaseStream is Comms.TcpSerial tcp && tcp.IsOpen && IsLocal(tcp))
+            foreach (var link in Links() ?? new[] {MainV2.comPort}.Where(ToSimulator).ToArray())
             {
                 try
                 {
-                    MainV2.instance.doDisconnect(MainV2.comPort);
+                    if (link == MainV2.comPort)
+                        MainV2.instance.doDisconnect(link);
+                    else
+                        link.Close();
                 }
                 catch (Exception ex)
                 {
@@ -490,18 +573,6 @@ namespace MissionPlanner.GCSViews
             }
 
             simulator.Clear();
-        }
-
-        private static bool IsLocal(Comms.TcpSerial tcp)
-        {
-            try
-            {
-                return tcp.client?.Client?.RemoteEndPoint is IPEndPoint end && IPAddress.IsLoopback(end.Address);
-            }
-            catch
-            {
-                return false;
-            }
         }
 
         // what one simulator prints: which of a swarm's vehicles it is (0 for one alone), and its lines
