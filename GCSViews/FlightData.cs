@@ -825,6 +825,12 @@ namespace MissionPlanner.GCSViews
             AddMapTabs();
             AddAspectRatioItems();
 
+            // the map's side and the HUD's go to the screen's edges and the bars between them, with no outline round them or
+            // their cells and no gap inside those
+            MainH.BorderStyle = SubMainLeft.BorderStyle = BorderStyle.None;
+            tableMap.CellBorderStyle = TableLayoutPanelCellBorderStyle.None;
+            splitContainer1.Margin = Padding.Empty;
+
             // swapped with the map, the HUD is letterboxed in the map's panel (CenterHudInPanel), the bars black as
             // in its own window
             MainH.Panel2.Paint += (sender, e) =>
