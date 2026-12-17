@@ -177,7 +177,7 @@ namespace MissionPlanner.Controls
         private void ShowCentre()
         {
             lblCentre.Text = centre == null
-                ? "Center: right-click the map and choose Stacked Orbit Here"
+                ? "Center: right-click the map and choose Stacked orbit here"
                 : "Center: " + centre.Lat.ToString("0.000000") + ", " + centre.Lng.ToString("0.000000");
         }
 
@@ -1024,7 +1024,7 @@ namespace MissionPlanner.Controls
 
             cmbFrame.DropDownStyle = ComboBoxStyle.DropDownList;
             cmbFrame.Width = 80;
-            // as the Fly To Here Alt box offers them
+            // as the Set altitude box offers them
             cmbFrame.Items.Add(new FrameChoice {Name = "Relative", Frame = MAVLink.MAV_FRAME.GLOBAL_RELATIVE_ALT});
             cmbFrame.Items.Add(new FrameChoice {Name = "Absolute", Frame = MAVLink.MAV_FRAME.GLOBAL});
             cmbFrame.Items.Add(new FrameChoice {Name = "Terrain", Frame = MAVLink.MAV_FRAME.GLOBAL_TERRAIN_ALT});

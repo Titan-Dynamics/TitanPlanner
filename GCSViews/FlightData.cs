@@ -6161,7 +6161,7 @@ namespace MissionPlanner.GCSViews
         // the fly-to items and the POIs, which stay as they are there, the rest of flying, then the camera and home
         private void ArrangeMapMenu()
         {
-            var camera = new ToolStripMenuItem("Camera/Gimbal") {Name = "cameraToolStripMenuItem"};
+            var camera = new ToolStripMenuItem("Camera/gimbal") {Name = "cameraToolStripMenuItem"};
             camera.DropDownItems.AddRange(new ToolStripItem[]
             {
                 pointCameraHereToolStripMenuItem, PointCameraCoordsToolStripMenuItem1, triggerCameraToolStripMenuItem,
@@ -6170,7 +6170,7 @@ namespace MissionPlanner.GCSViews
             });
 
             // the point clicked becomes the center the Swarm tab stacks its aircraft around
-            var orbit = new ToolStripMenuItem("Stacked Orbit Here", null, stackedOrbitHereToolStripMenuItem_Click)
+            var orbit = new ToolStripMenuItem("Stacked orbit here", null, stackedOrbitHereToolStripMenuItem_Click)
                 {Name = "stackedOrbitHereToolStripMenuItem"};
 
             // upstream's, which opens the planner in place of this map: the PLAN screen is for that here
@@ -8089,7 +8089,7 @@ namespace MissionPlanner.GCSViews
         private void flyToCoordsToolStripMenuItem_Click(object sender, EventArgs e)
         {
             var location = "";
-            InputBox.Show("Enter Fly To Coords", "Please enter the coords 'lat;long;alt' or 'lat;long'", ref location);
+            InputBox.Show("Go to coords", "Please enter the coords 'lat;long;alt' or 'lat;long'", ref location);
 
             byte frame = (byte)MAVLink.MAV_FRAME.GLOBAL_RELATIVE_ALT;
             if (!MainV2.comPort.MAV.GuidedMode.Equals(new MAVLink.mavlink_mission_item_int_t()))
