@@ -510,9 +510,6 @@
     <Compile Update="Controls\PreFlight\CheckListControl.cs">
       <SubType>UserControl</SubType>
     </Compile>
-    <Compile Update="Controls\PreFlight\CheckListInput.cs">
-      <SubType>UserControl</SubType>
-    </Compile>
     <Compile Update="GCSViews\FlightData.cs">
       <SubType>UserControl</SubType>
     </Compile>
@@ -667,9 +664,6 @@
       <SubType>UserControl</SubType>
     </Compile>
     <Compile Update="Swarm\Status.cs">
-      <SubType>UserControl</SubType>
-    </Compile>
-    <Compile Update="Warnings\WarningControl.cs">
       <SubType>UserControl</SubType>
     </Compile>
   </ItemGroup>

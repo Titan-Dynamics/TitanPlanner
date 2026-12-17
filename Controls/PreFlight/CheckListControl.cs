@@ -54,6 +54,13 @@ namespace MissionPlanner.Controls.PreFlight
             timer1.Start();
         }
 
+        /// <summary>Has the checks drawn again, also where there are as many as before.</summary>
+        internal void Redraw()
+        {
+            lock (CheckListItems)
+                rowcount = -1;
+        }
+
         public void Draw()
         {
             lock (this.CheckListItems)

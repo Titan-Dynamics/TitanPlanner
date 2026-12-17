@@ -212,7 +212,7 @@ namespace MissionPlanner.Controls
             int y = 0;
             foreach (var item in _items)
             {
-                if (_searches && _typed.Length > 0 && item.Text.IndexOf(_typed, StringComparison.CurrentCultureIgnoreCase) < 0)
+                if (_searches && _typed.Length > 0 && (item.Text + " " + item.Detail).IndexOf(_typed, StringComparison.CurrentCultureIgnoreCase) < 0)
                     continue;
                 if (item.Apart && _rows.Count > 0)
                     y += ApartHeight;
