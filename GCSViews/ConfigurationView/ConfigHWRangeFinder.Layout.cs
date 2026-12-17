@@ -22,7 +22,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         private readonly Timer _timer = new Timer {Interval = 200};
         private PageParams _params;
         private SettingsCard _sensor, _vehicle;
-        private SettingsRow _type;
         private CardText _none;
         // the first one's settings, which older firmware had without its number
         private string _prefix;
@@ -52,30 +51,30 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             if (type.Control is MavlinkComboBox types)
                 // picked, not read
                 types.SelectionChangeCommitted += CMB_sonartype_SelectedIndexChanged;
-            _type = _sensor.Add("Type", _params.Add(_prefix + "TYPE", type, turns: true));
+            _sensor.Add("Type", _params.Add(_prefix + "TYPE", type, turns: true));
 
             For(_sensor.Add("Pin", Pin("PIN")), Pulse.Append(Analog).Append(Echo));
-            For(_sensor.Add("Trigger pin", Pin("STOP_PIN")).WithHint("Turns the sensor on and off, or has it measure. Not all have one."), Pulse.Append(Echo));
-            For(_sensor.Add("From voltage to distance", Setting("FUNCTION")).WithHint("Linear for most. The sensor's data sheet has it."), Analog);
-            For(_sensor.Add("Scale", Setting("SCALING")).WithHint("What a reading is multiplied by: for an analog one, the meters for each volt."),
+            For(_sensor.Add("Trigger pin", Pin("STOP_PIN")), Pulse.Append(Echo));
+            For(_sensor.Add("From voltage to distance", Setting("FUNCTION")), Analog);
+            For(_sensor.Add("Scale", Setting("SCALING")),
                 Pulse.Append(Analog).Append(MaxbotixSerial));
-            For(_sensor.Add("Offset", Setting("OFFSET")).WithHint("The reading for no distance."), Pulse.Append(Analog));
-            For(_sensor.Add("Its output follows the supply voltage", Setting("RMETRIC")).WithHint("Yes for most. No for one with a regulator of its own."), Analog);
-            For(_sensor.Add("Address", Setting("ADDR")).WithHint("0 for the one it comes with, or for any over DroneCAN and MAVLink."),
+            For(_sensor.Add("Offset", Setting("OFFSET")), Pulse.Append(Analog));
+            For(_sensor.Add("Its output follows the supply voltage", Setting("RMETRIC")), Analog);
+            For(_sensor.Add("Address", Setting("ADDR")),
                 I2C.Append(DroneCan).Append(MavLink));
-            For(_sensor.Add("CAN ID", Setting("RECV_ID")).WithHint("Of the sensor to listen to. 0 for any."), Can);
+            For(_sensor.Add("CAN ID", Setting("RECV_ID")), Can);
             For(_sensor.Add("Weakest signal it takes", Setting("SNR_MIN")), Can);
             For(_sensor.Add("Nearest it can measure", Setting("MIN", "MIN_CM")));
-            For(_sensor.Add("Farthest it can measure", Setting("MAX", "MAX_CM")).WithHint("What is farther away is left out."));
-            For(_sensor.Add("Rest it above", Setting("PWRRNG")).WithHint("Turns it off to save power while the ground is farther away. 0 for never."), Pulse);
+            For(_sensor.Add("Farthest it can measure", Setting("MAX", "MAX_CM")));
+            For(_sensor.Add("Rest it above", Setting("PWRRNG")), Pulse);
 
             _vehicle = new SettingsCard("On the vehicle");
             if (Param.ContainsKey("RNGFND_LANDING"))
-                _vehicle.Add("Use it for", Cell.Param("RNGFND_LANDING")).WithHint("With none of these it is only shown and logged.");
+                _vehicle.Add("Use it for", Cell.Param("RNGFND_LANDING"));
             _vehicle.Add("Points", Setting("ORIENT"));
-            _vehicle.Add("Reads when landed", Setting("GNDCLR", "GNDCLEAR")).WithHint("How far it is from the ground then.");
+            _vehicle.Add("Reads when landed", Setting("GNDCLR", "GNDCLEAR"));
             _vehicle.Add("Position", PageParams.In("m ahead", Setting("POS_X")).Concat(PageParams.In("m right", Setting("POS_Y")))
-                .Concat(PageParams.In("m down", Setting("POS_Z"))).ToArray()).WithHint("From the flight controller.");
+                .Concat(PageParams.In("m down", Setting("POS_Z"))).ToArray());
 
             // what this firmware has for the type besides, such as a sensor's own settings, which come once it has started with it
             var firmware = MainV2.comPort.MAV.cs.firmware.ToString();
@@ -88,7 +87,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             _none = new CardText("This vehicle's firmware has no range finder.", 9.5F);
 
-            var page = new CardPage(Text("label1"), "Measures how far it is to the ground, or to what is ahead: a lidar, a radar or a sonar.");
+            var page = new CardPage(Text("label1"));
             page.Add(_sensor, 20);
             page.Add(_params.Reboot);
             page.Add(_vehicle);
@@ -143,12 +142,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             _sensor.Visible = has;
             _none.Visible = !has;
             _vehicle.Visible = IsOn();
-            _type.Hint = Type == 0 ? "Pick the one you have."
-                : SerialPort.Contains(Type) ? "It has a serial port of its own: set that to Rangefinder on Serial Ports."
-                : I2C.Contains(Type) ? "On an I2C port."
-                : Can.Contains(Type) || Type == DroneCan ? "On a CAN port."
-                : Type == MavLink ? "Another device sends the distance."
-                : null;
             SetTeraRangerRange();
         }
     }

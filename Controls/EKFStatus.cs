@@ -32,8 +32,7 @@ namespace MissionPlanner.Controls
             var texts = new ComponentResourceManager(typeof(EKFStatus));
             Text = texts.GetString("$this.Text");
 
-            var errors = new SettingsCard(null, "How far the sensors are from what the vehicle expects of them. Over 0.5 look into it; over 0.8 its position " +
-                                                "can't be relied on.");
+            var errors = new SettingsCard();
             void Add(string label, Func<float> value)
             {
                 var bar = Cell.Bar(() => value(), 0, 1, () => "");

@@ -65,7 +65,7 @@ namespace MissionPlanner.Joystick
             _configRow = _head.Add(label14, vehicle,
                 ButtonOf(but_import, "Takes the settings of every joystick from a file that was exported"),
                 ButtonOf(but_export, "Puts the settings of every joystick in one file, to keep or to use on another computer"), save);
-            _head.Add("Sending", ElevonsCell(), ManualCell(), RateCell()).WithHint("How many times a second it is read and sent, and as what");
+            _head.Add("Sending", ElevonsCell(), ManualCell(), RateCell());
 
             _channels.AddColumn("Channel", 126, 5).AddColumn(label8.Text, 236, 60).AddColumn(label7.Text, 124, 35, kept: true)
                 .AddColumn(label6.Text, 78, 0, TextFormatFlags.Right, kept: true)
@@ -82,8 +82,7 @@ namespace MissionPlanner.Joystick
             _inputs.Add(() => buttonCount + " buttons").VisibleWhen = () => buttonCount > 0;
             _inputs.AddAcross(new LampsCell(() => Enumerable.Range(0, buttonCount).Select(IsDown).ToArray())).VisibleWhen = () => buttonCount > 0;
 
-            var page = new CardPage("Joystick",
-                "Fly with a joystick or gamepad plugged into this computer. For each channel pick an axis, or press Detect and move it.");
+            var page = new CardPage("Joystick");
             page.Add(_head, 20);
             page.Add(new CardGrid(430, _channels, _inputs) {Shares = new[] {72, 28}});
             page.Add(_buttons);

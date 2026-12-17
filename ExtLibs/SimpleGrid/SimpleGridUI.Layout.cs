@@ -21,8 +21,8 @@ namespace MissionPlanner.SimpleGrid
             var start = (ChoiceCell) Cell.Of(CMB_startfrom, 176, "The corner the first line is nearest to");
             start.TextOf = StartText;
             _lines.Add(label6, start);
-            _lines.Add(label5, Pair(NUM_overshoot, NUM_overshoot2)).WithHint("Past each line's end, out and back");
-            _lines.Add(label24, Number(NUM_UpDownFlySpeed, CurrentState.SpeedUnit)).WithHint("Set at the start of the mission");
+            _lines.Add(label5, Pair(NUM_overshoot, NUM_overshoot2));
+            _lines.Add(label24, Number(NUM_UpDownFlySpeed, CurrentState.SpeedUnit));
             Tick(_lines, CHK_internals);
             Under(_lines.Add(label3, Number(NUM_spacing, "m")), () => CHK_internals.Checked);
 

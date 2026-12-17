@@ -17,8 +17,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
     {
         internal const int LeastTile = 112;
 
-        internal const string ShapesAbout = "From above, with the front at the top. Green motors turn clockwise and blue ones " +
-                                            "counterclockwise. The numbers are those of the motors on Servo Output";
+        internal const string ShapesAbout = "Green motors turn clockwise, blue ones counterclockwise.";
 
         // the shapes' order: those most fly first
         private static readonly int[] ShapeOrder = {1, 12, 18, 13, 14, 0, 3, 2, 15, 4, 5, 19, 10, 11, 6, 17, 16};
@@ -177,7 +176,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 _shapes.SetCards(_shapeTiles);
                 bool pairs = new[] {motor_frame_class.MOTOR_FRAME_OCTAQUAD, motor_frame_class.MOTOR_FRAME_Y6,
                     motor_frame_class.MOTOR_FRAME_DODECAHEXA}.Contains(work_frame_class);
-                _shapesAbout.Text = ShapesAbout + (pairs ? ", the top one's first." : ".");
+                _shapesAbout.Text = ShapesAbout;
                 _shapesTitle.Visible = _shapesAbout.Visible = _shapes.Visible = _shapeTiles.Length > 0;
             }
 

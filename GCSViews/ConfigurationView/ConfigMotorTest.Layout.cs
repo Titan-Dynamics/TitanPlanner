@@ -41,29 +41,27 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             var duration = (NumberCell) Cell.Of(NUM_duration);
             duration.Units = "s";
             _test = new SettingsCard("Test");
-            _test.Add(label1, throttle).WithHint("Start low: most motors turn at 5 to 10 %");
+            _test.Add(label1, throttle);
             _test.Add(label3, duration);
             _test.Add("All motors",
                 TestButton(btnTestAll, () => motors.Count > 1 && motors.All(Spins), () => but_TestAll(this, EventArgs.Empty)),
-                TestButton(btnTestSequence, () => _run.IsInOrder(DateTime.UtcNow), () => but_TestAllSeq(this, EventArgs.Empty)))
-                .WithHint("Together, or one after another from A on");
+                TestButton(btnTestSequence, () => _run.IsInOrder(DateTime.UtcNow), () => but_TestAllSeq(this, EventArgs.Empty)));
 
             _table.AddColumn("Motor", 96).AddColumn("Position", 122, 1).AddColumn("Turns", 56).AddColumn("Output", 96, 1)
                 .AddColumn("Test", SpinWidth + IdentifyWidth);
 
-            _slow = new SettingsCard("Slowest spin", "Set these once you know the throttle at which every motor turns.");
-            foreach (var (label, number, hint) in new[]
+            _slow = new SettingsCard("Slowest spin");
+            foreach (var (label, number) in new[]
                      {
-                         (label4, NUM_mot_spin_arm,
-                             "Armed, with the throttle at zero. About 0.02 above the throttle that turns every motor: 0.07 if that is 5 %"),
-                         (label5, NUM_mot_spin_min, "The least in flight. About 0.03 above Spin when armed")
+                         (label4, NUM_mot_spin_arm),
+                         (label5, NUM_mot_spin_min)
                      })
             {
                 var cell = Cell.Of(number);
                 // only what the vehicle has
                 cell.VisibleWhen = () => number.Enabled;
                 cell.ToolTipWhen = () => Cell.Description(number.ParamName, MainV2.comPort.MAV.cs.firmware.ToString());
-                _slow.Add(label, cell).WithHint(hint);
+                _slow.Add(label, cell);
             }
 
             _none = new CardText("This kind of frame has no motors to spin here.", 9.5F);
@@ -73,7 +71,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             var right = new CardStack(_frame, guide);
             _grid = new CardGrid(446, left, right) {Shares = new[] {4, 3}};
 
-            var page = new CardPage("Motor Setup", "Spin each motor to see that it is the right one, and that it turns the right way.");
+            var page = new CardPage("Motor Setup");
             page.Add(_warning = new CardWarning {Text = label2.Text}, 16);
             page.Add(_grid);
             page.Add(_none, 20);
@@ -237,7 +235,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         {
             _asked = null;
             _table.SetHeading(TestColumn, "Test");
-            _frame.About = "Seen from above, with the nose up. The numbers are the motors' own, and the letters the order they are tested in.";
+            _frame.About = null;
             _frame.Pick = null;
             _table.LayOut();
             _test.LayOut();

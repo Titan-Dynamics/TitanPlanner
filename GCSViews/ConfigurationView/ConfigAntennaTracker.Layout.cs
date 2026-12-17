@@ -40,8 +40,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 foreach (var (name, field) in angles)
                     card.Add(name, Number(field, "°"));
                 card.Add("Output now", Cell.Value(() => output.Text + " µs"));
-                card.Add(() => "Move it to " + TestPulse(slider, pulses[0].Field, pulses[1].Field, reversed).ToString("0") + " µs", Cell.Of(test))
-                    .WithHint("It stays there until the tracker's mode is changed");
+                card.Add(() => "Move it to " + TestPulse(slider, pulses[0].Field, pulses[1].Field, reversed).ToString("0") + " µs", Cell.Of(test));
                 card.AddAcross(Cell.Of(slider));
                 return card;
             }
@@ -51,7 +50,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 var card = NewCard(group);
                 foreach (var (name, field) in gains)
                     card.Add(name, Number(field));
-                card.Add(slew.Name, Number(slew.Field, "s")).WithHint("0 for as fast as it goes");
+                card.Add(slew.Name, Number(slew.Field, "s"));
                 return card;
             }
 
@@ -74,7 +73,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 tracker
             };
 
-            var page = new CardPage("Antenna Tracker", "How the tracker turns its antenna, and how quickly it follows the vehicle.");
+            var page = new CardPage("Antenna Tracker");
             page.Add(new CardGrid(290, _cards.ToArray<Control>()) {Tight = true, Packed = true}, 20);
             Controls.Clear();
             Controls.Add(page);

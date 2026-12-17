@@ -37,7 +37,7 @@ namespace MissionPlanner.GCSViews
 
         private SettingsCard HomeCard()
         {
-            var card = new SettingsCard(groupBox3.Text, "Where the vehicle starts. Click on the map to put it there.") {Tight = true};
+            var card = new SettingsCard(groupBox3.Text) {Tight = true};
             card.Add(label_location, Cell.Of(cmb_location, 204));
             var heading = (NumberCell) Cell.Of(NUM_heading);
             heading.Units = "°";
@@ -62,7 +62,7 @@ namespace MissionPlanner.GCSViews
             var speed = (NumberCell) Cell.Of(num_simspeed, 0, "How many times as fast as it would be");
             speed.Units = "x";
             card.Add(label2, speed);
-            card.Add(chk_wipe, Cell.Of(chk_wipe)).WithHint("Forgets those it was left with");
+            card.Add(chk_wipe, Cell.Of(chk_wipe));
             card.Add(label8, Cell.Of(txt_cmdline, 168));
             return card;
         }
@@ -70,8 +70,7 @@ namespace MissionPlanner.GCSViews
         // by what there is several of, each on one link for all of them or a link each
         private SettingsCard SwarmCard()
         {
-            var card = new SettingsCard("Swarm",
-                "Starts as many as you say. On one link they all come over the first one's; with a link each, each is connected by itself.")
+            var card = new SettingsCard("Swarm")
                 {Tight = true};
 
             Cell Start(string links, string toolTip, Action start)

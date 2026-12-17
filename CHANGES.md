@@ -10,7 +10,7 @@ What this fork adds on top of upstream [ArduPilot/MissionPlanner](https://github
 A new bundled theme (`titandynamics.mpsystheme`) is set as the default for new installs. Theming also covers controls upstream leaves unthemed — `ListBox`, `PropertyGrid`, `MessagesList`, status tab, menu-bar icons, the Splash form, and toast notifications. The main menu's buttons (FLY, PLAN, SETUP, CONFIG, SITL and the rest) are rounded cards, the screen showing in the controls' color and the one under the pointer in the theme's accent at half strength (not Windows' blue), each with its icon and name in the middle.
 
 ## One Set of Controls
-Every part of the screen is of one kind wherever it is, on every page, window and plugin, in the theme's colors: fields, tick boxes, buttons, sliders, bars, tables like PLAN's, trees like the MAVLink Inspector's, lists, flat tabs, and group boxes as filled cards. Settings are in cards, a row for each, with a line on what one does where its name doesn't say it.
+Every part of the screen is of one kind wherever it is, on every page, window and plugin, in the theme's colors: fields, tick boxes, buttons, sliders, bars, tables like PLAN's, trees like the MAVLink Inspector's, lists, flat tabs, and group boxes as filled cards. Settings are in cards, a row for each, without explanations.
 
 There is one drop-down list, whatever opens it: the mode picker, the lists on the settings pages, PLAN's table and its tool bar, the connect corner, the Logs tab's Tools. A long one is searched by typing, the item in use is marked, and the right-click menus match it.
 
@@ -203,7 +203,7 @@ The outputs are a table in the look of the PLAN screen's, which opens at once an
 A **Web Tools** section under Optional Hardware gathers the hardware websites: **AM32** (the AM32 configurator), **TitanLRS** (the TitanLRS web flasher), **Backpack** (the radio backpack's web page at 10.0.0.1, or, while it doesn't answer, that the page needs MAVLink telemetry through an ExpressLRS or TitanLRS radio, with a Retry) and **EdgeTX Buddy** (EdgeTX Buddy's radio flasher).
 
 ## Planner Settings
-Config, Planner is cards: the settings profile with **Save** and **Reset** at the top, then units, appearance, connection and telemetry rates, with a hint where a name doesn't say what a setting does. The speech options show under **Enable speech** while it is on, the rate preset in use (**Fast**, **Medium** or **Slow**) is lit, and the keyboard shortcuts are a table at the end with each key drawn as one. Choosing another profile puts its theme, units, ground station ID and USB auto-connect in use straight away.
+Config, Planner is cards: the settings profile with **Save** and **Reset** at the top, then units, appearance, connection and telemetry rates. The speech options show under **Enable speech** while it is on, the rate preset in use (**Fast**, **Medium** or **Slow**) is lit, and the keyboard shortcuts are a table at the end with each key drawn as one. Choosing another profile puts its theme, units, ground station ID and USB auto-connect in use straight away.
 
 ## Standard and Advanced Params
 The parameters in groups with plain names, each with what it does, its range and its units, and a search through all of it. They open at once, each change is written as you make it, and Undo puts back what it was.
@@ -373,7 +373,7 @@ The WPOverlay2 rendering pipeline with its MissionStyleEditor, `MissionSegmentiz
 
 - **Double-click to go there**: a double-click on the DATA map flies the vehicle there in Guided, on or off in the 2D map's settings
 - **Click on a waypoint to go there** (on by default): a click on a mission waypoint on the DATA map makes it the current waypoint and switches to Auto, after a confirmation that can be turned off
-- The Tools window (`Ctrl+F`) has its tools as cards by what they are for (Vehicle, Firmware & Hardware, Logs, Maps & Terrain, Outputs & Links, Swarm, Video, Planner, Developer), each with what it does, under a search, beside a table of the vehicle's sensors (enabled, present, healthy); `Ctrl+F` brings an open window forward instead of opening another
+- The Tools window (`Ctrl+F`) has its tools as cards by what they are for (Vehicle, Firmware & Hardware, Logs, Maps & Terrain, Outputs & Links, Swarm, Video, Planner, Developer), under a search, beside a table of the vehicle's sensors (enabled, present, healthy); `Ctrl+F` brings an open window forward instead of opening another
 - **Propagation** settings (`Ctrl+W`, or the 2D map's settings) in sections: the terrain colors (off, the height above the ground or the ground's height, the cell size, an altitude band, the color scale), RF coverage (antenna height, range, clearance, azimuth step) and the range-left rings (around home or the vehicle, with a margin ring)
 - **Find Location** added to the PLAN tab
 - **Offline Maps** button on the PLAN tab (see [Offline Maps](#offline-maps) below)

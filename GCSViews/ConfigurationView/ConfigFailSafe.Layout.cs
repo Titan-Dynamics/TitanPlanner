@@ -63,8 +63,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             const string then = "What to do then", act = "Act when it is lost";
             bool rover = MainV2.comPort.MAV.cs.firmware == Firmwares.ArduRover;
 
-            var battery = new SettingsCard(Text("groupBox4"),
-                "First low, in time to come home, then critical, before it is empty. A limit of 0 is off.");
+            var battery = new SettingsCard(Text("groupBox4"));
             battery.Add(Text("label4"), Field(mavlinkNumericUpDownlow_voltage, "V"));
             battery.Add(Text("label6"), Field(mavlinkNumericUpDownBATT_LOW_TIMER, "s")).Indented = true;
             battery.Add(Text("label5"), Field(mavlinkNumericUpDownFS_BATT_MAH, "mAh")).Indented = true;
@@ -78,12 +77,10 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             // a plane and a rover have whether to act on each, and one thing to do for both
             string[] both = {"FS_ACTION", "FS_LONG_ACTN"};
             Cell enable = Field(mavlinkComboBox_fs_thr_enable), action = Cell.Param(both), after = Cell.Param("FS_LONG_TIMEOUT");
-            var radio = new SettingsCard(Text("groupBox2"),
-                "Lost when the receiver says so, or when the throttle it sends falls under the one below.");
+            var radio = new SettingsCard(Text("groupBox2"));
             if (Has(both))
                 radio.Add(act, enable);
-            radio.Add(Text("label3"), Field(mavlinkNumericUpDownfs_thr_value, "µs"))
-                .WithHint("Lower than your throttle goes, and higher than the receiver sends with the radio off");
+            radio.Add(Text("label3"), Field(mavlinkNumericUpDownfs_thr_value, "µs"));
             if (Has("FS_LONG_ACTN"))
             {
                 // the first comes at once, or after a time of its own
@@ -102,8 +99,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             var asRadio = Cell.Value(() => Whole(0, heard) == 0 ? "Nothing"
                 : (after.Visible ? "After " + after.Shows + " s, as for the radio: " : "As for the radio: ") + action.Shows);
             asRadio.VisibleWhen = () => Has(heard);
-            var ground = new SettingsCard(Text("groupBox3"),
-                "Lost when nothing is heard from this computer. It is for flying without a radio.");
+            var ground = new SettingsCard(Text("groupBox3"));
             if (Has(both))
                 ground.Add(act, groundEnable);
             ground.Add("When nothing is heard for", Cell.Param("FS_GCS_TIMEOUT"));
@@ -123,15 +119,13 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             var wiki = ActionCard.Button<SecondaryButton>(Text("LNK_wiki"), OpenWiki);
             wiki.Width = 72;
             _cards = new[] {battery, radio, ground};
-            var page = new CardPage("Failsafe",
-                "What the vehicle does on its own when the battery runs low, or it loses the radio or the ground station.", wiki);
+            var page = new CardPage("Failsafe", null, wiki);
             page.Add(new CardWarning
             {
-                Text = "Take the props off" + (rover ? ", or the wheels off the ground," : "") +
-                       " before you test a failsafe: the motors can start on their own."
+                Text = "Remove the propellers" + (rover ? " or lift the wheels" : "") + " before testing a failsafe."
             }, 16);
             page.Add(new CardGrid(400, battery, new CardStack(radio, ground)));
-            page.Add(new CardFrame(_live, 0, "Radio and servos now", "The mark on the throttle is where the radio counts as lost."));
+            page.Add(new CardFrame(_live, 0, "Radio and servos now"));
             Controls.Add(page);
         }
 

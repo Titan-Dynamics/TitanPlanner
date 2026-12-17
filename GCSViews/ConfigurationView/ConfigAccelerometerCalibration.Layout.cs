@@ -40,8 +40,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             _level = new ActionCard(groupBoxLevel.Text, label1.Text, 0, BUT_level);
             _simple = new ActionCard(groupBoxSimple.Text, label2.Text, 0, BUT_simpleAccelCal);
 
-            var page = new CardPage(label5.Text,
-                "The accelerometers tell the autopilot which way is down. The vehicle won't arm until they are calibrated.");
+            var page = new CardPage(label5.Text);
             page.Add(_full, 20);
             page.Add(_level);
             page.Add(_simple);

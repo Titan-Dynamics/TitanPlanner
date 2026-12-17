@@ -105,17 +105,15 @@ namespace MissionPlanner.Controls
             var every = (NumberCell) Cell.Of(updateRate_numericUpDown);
             every.Units = "s";
             var sent = new SettingsCard("What is sent");
-            sent.Add(label_type, Cell.Of(TB_xml_type)).WithHint("What the vehicles are shown as");
+            sent.Add(label_type, Cell.Of(TB_xml_type));
             sent.Add(label2, every);
-            sent.Add("Additional details", Cell.Of(CB_advancedMode)).WithHint("Such as the callsign, from the table below");
-            sent.Add("Indented", Cell.Of(chk_indent)).WithHint("Easier to read, and a little longer");
+            sent.Add("Additional details", Cell.Of(CB_advancedMode));
+            sent.Add("Indented", Cell.Of(chk_indent));
 
             myDataGridView1.RowHeadersWidth = 28;
             myDataGridView1.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
             Page.Add(new CardGrid(340, connection, sent) {Tight = true}, 0);
-            Page.Add(new CardText("Vehicles", 10.5F, FontStyle.Bold), 14);
-            Page.Add(new CardText("What each is called, by its system ID. One that isn't here is called NOsysid and its ID. Select a row and " +
-                                  "press Delete to take it out.", 9F, dim: true), 2);
+            Page.Add(new CardText("Vehicles", 10.5F, FontStyle.Bold), 14);
             Page.Add(new CardFrame(myDataGridView1, 124), 8);
             Page.Add(new CardText("Last sent", 10.5F, FontStyle.Bold), 14);
             Page.Add(new CardFrame(TB_output, 130), 8);

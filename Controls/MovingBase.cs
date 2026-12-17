@@ -55,15 +55,13 @@ namespace MissionPlanner.Controls
         private void BuildWindow()
         {
             LBL_location.Text = "None yet";
-            var card = new SettingsCard(null, "Shows on the map where this computer is, from a GPS plugged into it. The vehicle's home stays where it " +
-                                              "is. It goes on after this window is closed.");
+            var card = new SettingsCard();
             card.Add("GPS on", PortCell(CMB_serialport));
             card.Add("Baud rate", BaudCell(CMB_baudrate, CMB_serialport));
-            card.Add("How often", RateCell(CMB_updaterate)).WithHint("No more often than the GPS gives a position");
+            card.Add("How often", RateCell(CMB_updaterate));
             card.Add("GPS position", Cell.Of(LBL_location));
-            card.Add("Its height over home", Cell.Of(chk_relalt)).WithHint("Rather than over sea level").Indented = true;
-            card.Add("Take the first rally point along", Cell.Of(CHK_updateRallyPnt))
-                .WithHint("Every 5 seconds, for a plane to return to where you are");
+            card.Add("Its height over home", Cell.Of(chk_relalt)).Indented = true;
+            card.Add("Take the first rally point along", Cell.Of(CHK_updateRallyPnt));
             Page.Add(card, 0);
             SetUp(460, ConnectCell(BUT_connect));
             KeepShowing(() => Say(!threadrun ? "Not showing"

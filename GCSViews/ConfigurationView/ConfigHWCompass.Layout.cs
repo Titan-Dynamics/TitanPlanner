@@ -32,16 +32,14 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             var primary = Cell.Of(CMB_primary_compass, 0, Tip("COMPASS_PRIMARY"));
             // there is one to choose only of several
             primary.VisibleWhen = () => groupBoxCompass2.Visible;
-            _settings.Add(LBL_primary_compass, primary).WithHint("The one the vehicle goes by as long as it works");
-            _settings.Add(CHK_autodec.Text, Cell.Of(CHK_autodec, 0, Tip("COMPASS_AUTODEC")))
-                .WithHint("The difference between magnetic and true north, worked out from the GPS position");
+            _settings.Add(LBL_primary_compass, primary);
+            _settings.Add(CHK_autodec.Text, Cell.Of(CHK_autodec, 0, Tip("COMPASS_AUTODEC")));
             var declination = _settings.Add("Declination", Cell.Of(TXT_declination_deg, 64, Tip("COMPASS_DEC")), Cell.Of(label2),
                 Cell.Of(TXT_declination_min, 64, Tip("COMPASS_DEC")), Cell.Of(label3),
                 Cell.Button(linkLabelmagdec.Text, () => linkLabel1_LinkClicked(this, null)));
             declination.Indented = true;
             declination.VisibleWhen = () => !CHK_autodec.Checked;
-            _settings.Add(CHK_compass_learn.Text, Cell.Of(CHK_compass_learn, 0, Tip("COMPASS_LEARN")))
-                .WithHint("The vehicle corrects the calibration as it flies");
+            _settings.Add(CHK_compass_learn.Text, Cell.Of(CHK_compass_learn, 0, Tip("COMPASS_LEARN")));
 
             var names = new[] {label7, label8, label9};
             _calibration = new CompassCalibration(i => names[i].Text, (ButtonCell) Cell.Of(BUT_OBmagcalstart),
@@ -61,7 +59,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 Button(QuickAPM25, () => QuickAPM25_Click(this, null)), Button(buttonAPMExternal, () => buttonAPMExternal_Click(this, null)));
             _none = new CardText("This vehicle has no compass, or its compasses are turned off.", 9.5F);
 
-            _page = new CardPage(label5.Text, "Which compasses the vehicle uses, how they are mounted, and their calibration.");
+            _page = new CardPage(label5.Text);
             _page.SuspendLayout();
             _page.Add(_none, 20);
             _page.Add(_table, 20);

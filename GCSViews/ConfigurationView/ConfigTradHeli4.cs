@@ -106,35 +106,31 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         private void BuildPage()
         {
-            var swash = new SettingsCard("Swashplate", "How it is built, and how far it tilts.");
-            swash.Add("Type", Setting("H_SW_TYPE"))
-                .WithHint("H3 has three servos and H4 has four. For a 90 degree H3 use H4_90.");
+            var swash = new SettingsCard("Swashplate");
+            swash.Add("Type", Setting("H_SW_TYPE"));
             With(() => Whole("H_SW_TYPE") == 0,
-                swash.Add("Servo 1 is at", Setting(Positions[0])).WithHint("0 is the front, 90 the right and -90 the left"),
+                swash.Add("Servo 1 is at", Setting(Positions[0])),
                 swash.Add("Servo 2 is at", Setting(Positions[1])),
                 swash.Add("Servo 3 is at", Setting(Positions[2])));
-            swash.Add("Collective direction", Setting("H_SW_COL_DIR")).WithHint("Reverse it where raising the stick lowers the pitch");
-            swash.Add("Phase angle", Setting("H_SW_PHANG", "H_SW_H3_PHANG")).WithHint("For when tilting it forward also rolls the helicopter");
-            swash.Add("Even out the servos", Tick("H_SW_LIN_SVO"))
-                .WithHint("For the arc their arms move in. The arms have to be centered with the trims near 1500.");
+            swash.Add("Collective direction", Setting("H_SW_COL_DIR"));
+            swash.Add("Phase angle", Setting("H_SW_PHANG", "H_SW_H3_PHANG"));
+            swash.Add("Even out the servos", Tick("H_SW_LIN_SVO"));
             swash.Add("Flybar", Setting("H_FLYBAR_MODE"));
-            swash.Add("Most cyclic", Setting("H_CYC_MAX"))
-                .WithHint("Has no unit. Set it for 6 to 7 degrees of blade pitch from the stick's center to its end.");
-            swash.Add("Blade pitch at that", Setting("H_CYC_ANG_MAX")).WithHint("Only for the log").Indented = true;
+            swash.Add("Most cyclic", Setting("H_CYC_MAX"));
+            swash.Add("Blade pitch at that", Setting("H_CYC_ANG_MAX")).Indented = true;
 
-            var collective = new SettingsCard("Collective", "The servos' pulses at each end, and the blade pitch a gauge shows there.");
+            var collective = new SettingsCard("Collective");
             collective.Add("Lowest", In(Setting("H_COL_MIN"), "µs"), Setting("H_COL_ANG_MIN"));
             collective.Add("Highest", In(Setting("H_COL_MAX"), "µs"), Setting("H_COL_ANG_MAX"));
             collective.Add("Middle", In(Setting("H_COL_MID"), "µs"));
-            collective.Add("Pitch without lift", Setting("H_COL_ZERO_THRST")).WithHint("0 for symmetric blades, and a little under it for others");
-            collective.Add("Least on the ground", Setting("H_COL_LAND_MIN")).WithHint("In the modes that hold the altitude");
-            collective.Add("To hover", Setting("H_COL_HOVER")).WithHint("From 0, the lowest, to 1, the highest");
+            collective.Add("Pitch without lift", Setting("H_COL_ZERO_THRST"));
+            collective.Add("Least on the ground", Setting("H_COL_LAND_MIN"));
+            collective.Add("To hover", Setting("H_COL_HOVER"));
             collective.Add("Learn it in flight", Setting("H_HOVER_LEARN")).Indented = true;
 
             // each a press away, as the pitch is measured at one after another
             _names.Add("H_SV_MAN");
-            _hand = new SettingsCard("Manual servo mode",
-                "Holds the servos where you want to measure the blades, or has the sticks move them (Passthrough). It has to be Disabled to fly.");
+            _hand = new SettingsCard("Manual servo mode");
             var modes = ParameterMetaDataRepository.GetParameterOptionsInt("H_SV_MAN", Firmware);
             if (modes.Count == 0)
                 _hand.Add("Mode", Setting("H_SV_MAN"));
@@ -148,40 +144,39 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             for (int i = 1; i <= Servos; i++)
                 AddServo(i);
 
-            var rotor = new SettingsCard("Rotor speed", "What the throttle does once the motor interlock is on.");
-            rotor.Add("Mode", Setting("H_RSC_MODE")).WithHint("Brings the settings it needs: a governor's setpoint, or the throttle curve");
+            var rotor = new SettingsCard("Rotor speed");
+            rotor.Add("Mode", Setting("H_RSC_MODE"));
             With(() => IsMode(2), rotor.Add("Throttle for the governor", Setting("H_RSC_SETPOINT")));
-            rotor.Add("Idle throttle", Setting("H_RSC_IDLE")).WithHint("Armed, with the interlock off. 0 for an electric motor.");
+            rotor.Add("Idle throttle", Setting("H_RSC_IDLE"));
             rotor.Add("Throttle comes up in", Setting("H_RSC_RAMP_TIME"));
-            rotor.Add("Rotor is at full speed after", Setting("H_RSC_RUNUP_TIME"))
-                .WithHint("As you measure it, and at least a second more than the throttle takes. Too short, and it can take off before the rotor is fast enough.");
-            rotor.Add("Too slow to fly below", Setting("H_RSC_CRITICAL")).WithHint("Of full speed. For a rotor that takes 10 s to come up, 70 %.");
-            rotor.Add("Throttle changes at most by", In(Setting("H_RSC_SLEWRATE"), "%/s")).WithHint("0 for no limit");
-            rotor.Add("Cool the engine for", Setting("H_RSC_CLDWN_TIME")).WithHint("At a faster idle, after the interlock is off. 0 for an electric motor.");
-            rotor.Add("Autorotation", Tick("H_RSC_AROT_ENBL")).WithHint("Keeps the motor ready to come back while the interlock is off in flight");
+            rotor.Add("Rotor is at full speed after", Setting("H_RSC_RUNUP_TIME"));
+            rotor.Add("Too slow to fly below", Setting("H_RSC_CRITICAL"));
+            rotor.Add("Throttle changes at most by", In(Setting("H_RSC_SLEWRATE"), "%/s"));
+            rotor.Add("Cool the engine for", Setting("H_RSC_CLDWN_TIME"));
+            rotor.Add("Autorotation", Tick("H_RSC_AROT_ENBL"));
             With(() => Whole("H_RSC_AROT_ENBL") == 1,
-                rotor.Add("Idle throttle", Setting(Autorotation[0])).WithHint("As the speed controller needs to spool up fast. 0 for off."),
+                rotor.Add("Idle throttle", Setting(Autorotation[0])),
                 rotor.Add("Throttle comes back in", Setting(Autorotation[1])),
-                rotor.Add("Rotor is at full speed after", Setting(Autorotation[2])).WithHint("At least a second more"));
+                rotor.Add("Rotor is at full speed after", Setting(Autorotation[2])));
 
-            _curve = new SettingsCard("Throttle curve", "The throttle at each height of the collective.");
+            _curve = new SettingsCard("Throttle curve");
             _curve.Add("Lowest", Setting("H_RSC_THRCRV_0"));
             _curve.Add("25 %", Setting("H_RSC_THRCRV_25"));
             _curve.Add("Middle", Setting("H_RSC_THRCRV_50"));
             _curve.Add("75 %", Setting("H_RSC_THRCRV_75"));
             _curve.Add("Highest", Setting("H_RSC_THRCRV_100"));
 
-            _governor = new SettingsCard("Governor", "Holds the rotor's speed, which an RPM sensor has to measure. Tune the throttle curve and ramp first, in Throttle Curve mode.");
+            _governor = new SettingsCard("Governor");
             _governor.Add("Rotor speed", Setting("H_RSC_GOV_RPM"));
             _governor.Add("Setpoint", Setting("H_RSC_GOV_SETPNT"));
-            _governor.Add("Works within", Setting("H_RSC_GOV_RANGE")).WithHint("Over or under it. Farther off, the throttle curve takes over.");
+            _governor.Add("Works within", Setting("H_RSC_GOV_RANGE"));
             _governor.Add("Lets go below", Setting("H_RSC_GOV_DISGAG"));
             _governor.Add("Torque as it speeds up", Setting("H_RSC_GOV_TORQUE"));
-            _governor.Add("Compensation for the air", Setting("H_RSC_GOV_COMP")).WithHint("Raise it by 1 % at a time until the speed is right");
-            _governor.Add("Droop", Setting("H_RSC_GOV_DROOP")).WithHint("How hard it answers a change of load. Too high, it surges.");
-            _governor.Add("Feedforward", Setting("H_RSC_GOV_FF", "H_RSC_GOV_TCGAIN")).WithHint("More for when the speed falls in a full climb");
+            _governor.Add("Compensation for the air", Setting("H_RSC_GOV_COMP"));
+            _governor.Add("Droop", Setting("H_RSC_GOV_DROOP"));
+            _governor.Add("Feedforward", Setting("H_RSC_GOV_FF", "H_RSC_GOV_TCGAIN"));
 
-            var stabilize = new SettingsCard("Collective in Stabilize", "How much of its travel it is at for each height of the stick.");
+            var stabilize = new SettingsCard("Collective in Stabilize");
             stabilize.Add("Lowest", Setting("IM_STB_COL_1"));
             stabilize.Add("40 %", Setting("IM_STB_COL_2"));
             stabilize.Add("60 %", Setting("IM_STB_COL_3"));
@@ -196,20 +191,20 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 tail.Add("Gyro gain", Setting("H_GYR_GAIN")),
                 tail.Add("Gyro gain in Acro", Setting("H_GYR_GAIN_ACRO")));
             With(() => IsTail(3, 4),
-                tail.Add("Trim", Setting("H_YAW_TRIM")).WithHint("What it takes to hold the heading in a hover"),
-                tail.Add("Motor runs from", Setting("H_DDFP_SPIN_MIN")).WithHint("Where it starts to give thrust, from 0 to 1"),
+                tail.Add("Trim", Setting("H_YAW_TRIM")),
+                tail.Add("Motor runs from", Setting("H_DDFP_SPIN_MIN")),
                 tail.Add("Motor runs up to", Setting("H_DDFP_SPIN_MAX")),
-                tail.Add("Thrust curve", Setting("H_DDFP_THST_EXPO")).WithHint("From 0, straight, to 1"),
+                tail.Add("Thrust curve", Setting("H_DDFP_THST_EXPO")),
                 tail.Add("Make up for its battery", Setting("H_DDFP_BAT_IDX")),
-                tail.Add("Full at", Setting("H_DDFP_BAT_V_MAX")).WithHint("4.2 V for each cell. 0 for not at all."),
-                tail.Add("Empty at", Setting("H_DDFP_BAT_V_MIN")).WithHint("3.3 V for each cell. 0 for not at all."));
-            tail.Add("Yaw with the collective", Setting("H_COL2YAW", "H_COLYAW")).WithHint("Adds to the tail as the collective goes up");
+                tail.Add("Full at", Setting("H_DDFP_BAT_V_MAX")),
+                tail.Add("Empty at", Setting("H_DDFP_BAT_V_MIN")));
+            tail.Add("Yaw with the collective", Setting("H_COL2YAW", "H_COLYAW"));
 
             // what the vehicle has besides, such as one with two rotors, or a newer firmware
             var other = new SettingsCard("Other settings");
             other.Add("Options", Setting("H_OPTIONS"));
-            other.Add("Move the servos at startup", Setting("H_SV_TEST")).WithHint("This many times, to see that they do. 0 for not at all.");
-            other.Add("Softer collective in Acro", Setting("IM_ACRO_COL_EXP")).WithHint("Near its middle");
+            other.Add("Move the servos at startup", Setting("H_SV_TEST"));
+            other.Add("Softer collective in Acro", Setting("IM_ACRO_COL_EXP"));
             var rest = Param.Keys.Where(a => (a.StartsWith("H_") || a.StartsWith("IM_")) && !a.EndsWith("_H3_ENABLE")).Except(_names).OrderBy(a => a).ToList();
             foreach (var name in rest)
             {
@@ -218,14 +213,13 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             }
 
             _surfaces = new CellSurface[] {swash, collective, _hand, _servos, rotor, _curve, _governor, stabilize, tail, other};
-            _page = new CardPage("Heli Setup", "The swashplate and servos first, then the rotor's speed, and the tail.");
-            _page.Add(new CardWarning {Text = "Take the main and tail blades off while you set this up: the rotor can start on its own."}, 16);
+            _page = new CardPage("Heli Setup");
+            _page.Add(new CardWarning {Text = "Remove the main and tail blades before setting up."}, 16);
             _page.Add(new CardGrid(400, swash, collective));
             _page.Add(_hand);
             // under its buttons, which stay where they are as it comes
             _page.Add(_byHand);
-            _page.AddHeading("Servos");
-            _page.Add(new CardText("The marks on a servo's position are its min and max. Outputs above 8 are on Servo Output.", 9.5F, dim: true), 4);
+            _page.AddHeading("Servos");
             _page.Add(_servos);
             _page.AddHeading("Rotor and tail");
             _page.Add(new CardGrid(400, rotor, _curve, _governor, stabilize, tail, other) {Packed = true});

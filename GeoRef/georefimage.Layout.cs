@@ -105,10 +105,10 @@ namespace MissionPlanner.GeoRef
         private SettingsCard AltitudeCard()
         {
             var card = Card("Altitude in the photos");
-            Tick(card, chk_camusegpsalt, "As the GPS had it, not the autopilot").VisibleWhen = () => RDIO_CAMMsgSynchro.Checked;
-            Tick(card, chk_trigusergpsalt, "As the GPS had it, not the autopilot").VisibleWhen = () => RDIO_trigmsg.Checked;
-            Tick(card, CHECK_AMSLAlt_Use, "Otherwise it is above home");
-            Under(card.Add(label28, Number(txt_basealt, -1000, 10000, 1, "m")), () => !CHECK_AMSLAlt_Use.Checked).Hint = "Added to it";
+            Tick(card, chk_camusegpsalt).VisibleWhen = () => RDIO_CAMMsgSynchro.Checked;
+            Tick(card, chk_trigusergpsalt).VisibleWhen = () => RDIO_trigmsg.Checked;
+            Tick(card, CHECK_AMSLAlt_Use);
+            Under(card.Add(label28, Number(txt_basealt, -1000, 10000, 1, "m")), () => !CHECK_AMSLAlt_Use.Checked);
             return card;
         }
 

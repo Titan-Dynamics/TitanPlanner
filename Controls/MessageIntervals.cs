@@ -18,9 +18,9 @@ namespace MissionPlanner.Controls
             var names = Enum.GetNames(typeof(MAVLink.MAVLINK_MSG_ID)).OrderBy(a => a).ToList();
             var message = Cell.Choice(() => names.Select(a => new DropItem(a, a)), () => _message, a => _message = (string) a);
             message.Width = 260;
-            var card = new SettingsCard(null, "How often the vehicle sends a MAVLink message on this link, until it restarts.");
+            var card = new SettingsCard();
             card.Add("Message", message);
-            card.Add("Times a second", Cell.Number(() => _hz, a => _hz = a, 0, 200, 1, 0, "Hz")).WithHint("0 for as often as it does by itself");
+            card.Add("Times a second", Cell.Number(() => _hz, a => _hz = a, 0, 200, 1, 0, "Hz"));
             Page.Add(card, 0);
 
             var all = Cell.Button("Set for all", () => Set(names.ToArray()));

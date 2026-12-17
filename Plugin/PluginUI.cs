@@ -33,10 +33,9 @@ namespace MissionPlanner.Controls
             var look = TableLook.Of(dgvPlugins);
             look.EmptyText = () => "There are no plugins";
             look.Column(pluginDll).Dim = true;
-
-            Page.Add(new CardText("Plugins are read from the plugins folder as the planner starts.", 9.5F, dim: true), 0);
+
             if (Plugin.PluginLoader.bRestartRequired)
-                Page.Add(new CardWarning {Mild = true, Text = "Restart the planner for the plugins that were turned on or off."}, 8);
+                Page.Add(new CardWarning {Mild = true, Text = "Restart TitanPlanner to apply the changes."}, 8);
             Page.Add(new CardFrame(dgvPlugins, 340), 10);
             Page.FillsDown = true;
             var save = (ButtonCell) Cell.Of(bSave, 110);

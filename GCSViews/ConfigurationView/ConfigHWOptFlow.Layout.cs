@@ -15,7 +15,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         private readonly Timer _timer = new Timer {Interval = 200};
         private PageParams _params;
         private SettingsCard _sensor, _mounted;
-        private SettingsRow _type;
         private CardText _none;
 
         private static MAVLink.MAVLinkParamList Param => MainV2.comPort.MAV.param;
@@ -41,26 +40,24 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 new ReadingCell("Movement, X", () => MainV2.comPort.MAV.cs.opt_m_x.ToString("0.00") + " rad/s"),
                 new ReadingCell("Movement, Y", () => MainV2.comPort.MAV.cs.opt_m_y.ToString("0.00") + " rad/s")).VisibleWhen = IsOn;
             _sensor.Add(Text("CHK_enableoptflow"), _params.Add("FLOW_ENABLE", Cell.ParamTick(1, 0, "FLOW_ENABLE"), turns: true));
-            _type = _sensor.Add(Text("label1"), _params.Add("FLOW_TYPE", Cell.Param("FLOW_TYPE"), turns: true));
-            _sensor.Add("Address", Setting("FLOW_ADDR")).WithHint("Which of its eight I2C addresses it is set to, from 0 to 7.").VisibleWhen =
+            _sensor.Add(Text("label1"), _params.Add("FLOW_TYPE", Cell.Param("FLOW_TYPE"), turns: true));
+            _sensor.Add("Address", Setting("FLOW_ADDR")).VisibleWhen =
                 () => Type == Px4Flow;
-            _sensor.Add(Text("label4"), Setting("FLOW_FXSCALER")).WithHint("How much to add to what it measures, in thousandths. 10 is 1% more.")
+            _sensor.Add(Text("label4"), Setting("FLOW_FXSCALER"))
                 .VisibleWhen = IsOn;
             _sensor.Add(Text("label5"), Setting("FLOW_FYSCALER")).VisibleWhen = IsOn;
-            _sensor.Add("Leave it out below", Setting("FLOW_ALT_MIN")).WithHint("How near the ground it can't see sharp. 0 for never.").VisibleWhen = IsOn;
+            _sensor.Add("Leave it out below", Setting("FLOW_ALT_MIN")).VisibleWhen = IsOn;
 
             _mounted = new SettingsCard("On the vehicle");
             _mounted.Add(Text("label2"), Turned()).WithHint(Text("label9"));
             _mounted.Add(Text("label13"), PageParams.In(Text("label10"), Setting("FLOW_POS_X"))
                 .Concat(PageParams.In(Text("label11"), Setting("FLOW_POS_Y"))).Concat(PageParams.In(Text("label12"), Setting("FLOW_POS_Z"))).ToArray());
-            _mounted.Add(Text("label15"), PageParams.In(Text("label16"), Setting("FLOW_HGT_OVR")))
-                .WithHint("For a rover, whose sensor is always as high over the ground.");
-            _mounted.Add("Options", Setting("FLOW_OPTIONS")).WithHint("Roll and pitch stabilized is for one on a gimbal.");
+            _mounted.Add(Text("label15"), PageParams.In(Text("label16"), Setting("FLOW_HGT_OVR")));
+            _mounted.Add("Options", Setting("FLOW_OPTIONS"));
 
             _none = new CardText("This vehicle's firmware has no optical flow.", 9.5F);
 
-            var page = new CardPage(Text("label3"),
-                "A small camera that looks down and sees how the vehicle moves over the ground, to hold its position without GPS. It takes a range finder too.");
+            var page = new CardPage(Text("label3"));
             page.Add(_sensor, 20);
             page.Add(_params.Reboot);
             page.Add(_mounted);
@@ -106,13 +103,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             _sensor.Visible = has;
             _none.Visible = !has;
             _mounted.Visible = IsOn();
-            _type.Hint = Type == 0 ? "Pick the one you have."
-                : SerialPort.Contains(Type) ? "It has a serial port of its own: set that to OpticalFlow on Serial Ports."
-                : Type == Msp ? "It has a serial port of its own: set that to MSP on Serial Ports."
-                : Type == Px4Flow ? "On an I2C port."
-                : Type == DroneCan ? "On a CAN port."
-                : Type == MavLink ? "Another device sends what it sees."
-                : null;
         }
     }
 }

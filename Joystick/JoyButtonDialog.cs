@@ -64,17 +64,17 @@ namespace MissionPlanner.Joystick
         {
             Button.p1 = Or(Button.p1, 1);
             Button.p2 = Or(Button.p2, 1500);
-            Card.Add("Servo", Cell.Number(() => Button.p1, a => Button.p1 = (float) a, 1, 32)).WithHint("An output the autopilot doesn't use itself");
+            Card.Add("Servo", Cell.Number(() => Button.p1, a => Button.p1 = (float) a, 1, 32));
             Card.Add("Goes to", Pulse(() => Button.p2, a => Button.p2 = a));
         }
 
         /// <summary>How often something is repeated, and how long each time takes.</summary>
-        protected void AddRepeats(Func<float> times, Action<float> setTimes, Func<float> seconds, Action<float> setSeconds, string hint)
+        protected void AddRepeats(Func<float> times, Action<float> setTimes, Func<float> seconds, Action<float> setSeconds)
         {
             setTimes(Or(times(), 1));
             setSeconds(Or(seconds(), 1));
             Card.Add("How many times", Cell.Number(() => times(), a => setTimes((float) a), 1, 100));
-            Card.Add("Each takes", Cell.Number(() => seconds(), a => setSeconds((float) a), 1, 100, units: "s")).WithHint(hint);
+            Card.Add("Each takes", Cell.Number(() => seconds(), a => setSeconds((float) a), 1, 100, units: "s"));
         }
 
         protected static Cell Pulse(Func<float> get, Action<float> set)

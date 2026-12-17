@@ -74,7 +74,7 @@ namespace MissionPlanner
             up.EnabledWhen = along.EnabledWhen = has;
             card.Add(label8, up);
             card.Add(label15, along);
-            Tick(card, CHK_camPitchUnlock, "Otherwise it looks straight at the face");
+            Tick(card, CHK_camPitchUnlock);
             Under(card.Add(label5, Number(NUM_cameraPitch, "°", "How far down it looks")));
             return card;
         }
@@ -83,9 +83,9 @@ namespace MissionPlanner
         {
             var card = Card("Mission");
             card.Add(label24, Number(NUM_UpDownFlySpeed, CurrentState.SpeedUnit, "What the times and the shutter under the map are worked out for"));
-            Under(Tick(card, CHK_usespeed, "Otherwise it flies at the vehicle's own"));
+            Under(Tick(card, CHK_usespeed));
             Tick(card, CHK_toandland);
-            Under(Tick(card, CHK_toandland_RTL, "Otherwise it lands at home"), () => CHK_toandland.Checked);
+            Under(Tick(card, CHK_toandland_RTL), () => CHK_toandland.Checked);
             Tick(card, CHK_FollowPathHome);
             return card;
         }
@@ -100,9 +100,9 @@ namespace MissionPlanner
         private SettingsCard PassesCard()
         {
             var card = Card(tabGrid.Text);
-            card.Add(label43, Number(NUM_toepoint, "m")).WithHint("5 m at least");
-            card.Add(label53, Number(NUM_toepoint_runs, null)).WithHint("With the camera further down each time");
-            Tick(card, CHK_extraimages, "One before it turns at a corner and one after");
+            card.Add(label43, Number(NUM_toepoint, "m"));
+            card.Add(label53, Number(NUM_toepoint_runs, null));
+            Tick(card, CHK_extraimages);
             Under(card.Add(LBL_copter_delay, Number(NUM_copter_delay, "s")), () => CHK_extraimages.Checked);
             return card;
         }

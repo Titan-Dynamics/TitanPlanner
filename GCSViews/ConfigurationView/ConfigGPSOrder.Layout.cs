@@ -18,8 +18,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             _rows = new[] {"First GPS", "Second GPS"}.Select((a, i) => _order.Add(a, Choice(i))).ToArray();
             _reboot = PageParams.RebootCard("The flight controller only gives them their places as it starts.");
 
-            var page = new CardPage("CAN GPS Order",
-                "With two GPSs on CAN, the one that answers first is the first GPS, which can change from one start to the next. Pick them here to keep them in order.");
+            var page = new CardPage("CAN GPS Order");
             page.Add(_order, 20);
             page.Add(_reboot);
             page.Add(_none, 20);

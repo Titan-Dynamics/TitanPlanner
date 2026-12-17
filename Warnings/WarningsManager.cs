@@ -32,7 +32,6 @@ namespace MissionPlanner.Warnings
             _table.AddColumn("When", 190, 3).AddColumn("", 104).AddColumn("Limit", 96, 0, TextFormatFlags.Right).AddColumn("Then", 124)
                 .AddColumn("What it says, or the color", 180, 4).AddColumn("Again after", 92, 0, TextFormatFlags.Right).AddColumn("", 64)
                 .AddColumn("", 36);
-            Page.Add(new CardText("Has the planner say something, or color a reading on the Quick tab, when a value goes past a limit.", 9.5F, dim: true), 0);
             Page.Add(_table, 10);
             Page.FillsDown = true;
             SetUp(960, Cell.Button("Add a warning", Add, ButtonTone.Main));

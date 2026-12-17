@@ -20,7 +20,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         {
             Controls.Clear();
 
-            var page = new CardPage("TitanPlanner", "The app's own settings, kept on this computer.");
+            var page = new CardPage("TitanPlanner");
             page.Add(ProfileCard(), 20);
             // two side by side on all but a narrow page
             page.Add(new CardGrid(420, UnitsCard(), AppearanceCard(), ConnectionCard(), RatesCard(), MessagesCard(), GeneralCard(),
@@ -49,7 +49,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             var save = Cell.Of(BUT_saveconfig, toolTip: "Keeps the settings in use under a name you give");
             var reset = Cell.Button("Reset", ResetAllSettings, ButtonTone.Danger);
             reset.ToolTip = "Every setting back to its default. TitanPlanner closes and starts again.";
-            card.Add("Settings profile", Cell.Of(CMB_configprofile), save, reset).WithHint("All the settings here, under a name");
+            card.Add("Settings profile", Cell.Of(CMB_configprofile), save, reset);
             return card;
         }
 
@@ -86,9 +86,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             var card = new SettingsCard("Appearance");
             // together as wide as the boxes under them
             card.Add(label4, Choice(CMB_theme, ThemeText, 142),
-                Cell.Of(BUT_themecustom, 70, "Edit the theme's colors, the HUD's too, or make one of your own")).WithHint("Custom edits its colors");
-            card.Add(label93, Cell.Of(CMB_language)).WithHint("TitanPlanner closes to change it");
-            card.Add(label5, Cell.Of(CMB_Layout)).WithHint("Basic hides advanced tabs and pages");
+                Cell.Of(BUT_themecustom, 70, "Edit the theme's colors, the HUD's too, or make one of your own"));
+            card.Add(label93, Cell.Of(CMB_language));
+            card.Add(label5, Cell.Of(CMB_Layout));
             card.Add("Always start full screen", Cell.Tick(() => Settings.Instance.GetBoolean("always_fullscreen", true),
                 a => Settings.Instance["always_fullscreen"] = a.ToString()));
             return card;
@@ -106,23 +106,22 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         private SettingsCard ConnectionCard()
         {
             var card = new SettingsCard("Connection");
-            Tick(card, CHK_autoconnectusb).WithHint("As soon as an autopilot is plugged in");
-            Tick(card, CHK_loadwponconnect).WithHint("Reads the vehicle's mission into PLAN");
-            Tick(card, CHK_params_bg).WithHint("The connection opens without waiting for them");
+            Tick(card, CHK_autoconnectusb);
+            Tick(card, CHK_loadwponconnect);
+            Tick(card, CHK_params_bg);
             card.Add("Download other aircraft's parameters in the background", Cell.Tick(() => VehicleParamLoader.Enabled,
-                    a => Settings.Instance[VehicleParamLoader.EnabledSetting] = a.ToString()))
-                .WithHint("Switching to one on the same link is then instant");
+                    a => Settings.Instance[VehicleParamLoader.EnabledSetting] = a.ToString()));
             // as it is loaded, or the page is laid out again for it
             CHK_AutoParamCommit.Visible = MainV2.DisplayConfiguration.displayParamCommitButton;
-            Tick(card, CHK_AutoParamCommit).WithHint("Has the autopilot store them soon after a change");
-            Tick(card, CHK_resetapmonconnect).WithHint("Restarts the board as its port opens, by toggling DTR");
-            card.Add(label7, Cell.Of(num_gcsid)).WithHint("This computer's MAVLink system ID, 255 for most");
+            Tick(card, CHK_AutoParamCommit);
+            Tick(card, CHK_resetapmonconnect);
+            card.Add(label7, Cell.Of(num_gcsid));
             return card;
         }
 
         private SettingsCard RatesCard()
         {
-            var card = new SettingsCard(label101.Text, "How often the vehicle sends each kind of data. Lower rates suit a slow link.");
+            var card = new SettingsCard(label101.Text);
             var boxes = new[] {CMB_rateattitude, CMB_rateposition, CMB_ratestatus, CMB_raterc, CMB_ratesensors};
 
             // in Hz for attitude, position, status, RC and sensors; the one in use is filled
@@ -138,11 +137,11 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 // CurrentState's defaults
                 Preset("Medium", "Attitude 4 Hz, the rest 2 Hz", 4, 2, 2, 2, 2),
                 Preset("Slow", "Attitude 2 Hz, the rest 1 Hz, and no RC", 2, 1, 1, 0, 1));
-            card.Add(label102, Rate(CMB_rateattitude)).WithHint("Roll, pitch, heading, speeds and throttle");
-            card.Add(label103, Rate(CMB_rateposition)).WithHint("Where it is on the map, and how high");
-            card.Add(label104, Rate(CMB_ratestatus)).WithHint("Battery, GPS, sensor health and current waypoint");
-            card.Add(label107, Rate(CMB_raterc)).WithHint("What the transmitter sends, and the servo outputs");
-            card.Add(label33, Rate(CMB_ratesensors)).WithHint("Wind, vibration, EKF and raw sensors");
+            card.Add(label102, Rate(CMB_rateattitude));
+            card.Add(label103, Rate(CMB_rateposition));
+            card.Add(label104, Rate(CMB_ratestatus));
+            card.Add(label107, Rate(CMB_raterc));
+            card.Add(label33, Rate(CMB_ratesensors));
             return card;
         }
 
@@ -155,12 +154,11 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         {
             var card = new SettingsCard("Messages and speech");
             card.Add("Lowest severity", Cell.Of(CMB_severity)).WithHint(label8.Text);
-            Tick(card, chk_norcreceiver).WithHint("Leaves out the HUD's warning that there is none");
-            card.Add("Show a flight summary on disarm", Cell.Tick(() => FlightTracking.ShowSummary, a => FlightTracking.ShowSummary = a))
-                .WithHint("Time, distance, battery used and alerts");
+            Tick(card, chk_norcreceiver);
+            card.Add("Show a flight summary on disarm", Cell.Tick(() => FlightTracking.ShowSummary, a => FlightTracking.ShowSummary = a));
             card.Add("Vario", new ButtonCell(() => Vario.run ? Strings.Stop : Strings.Start, () => BUT_Vario_Click(BUT_Vario, EventArgs.Empty))
-                {On = () => Vario.run}).WithHint("Beeps as the vehicle climbs and sinks");
-            Tick(card, CHK_enablespeech).WithHint("Reads aloud those messages, and the alerts you pick");
+                {On = () => Vario.run});
+            Tick(card, CHK_enablespeech);
 
             // under it while it is on. Ticked, each asks what to say, which its tooltip then has
             void Spoken(CheckBox box, params string[] says)
@@ -192,10 +190,10 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             folder.IsPath = true;
             folder.ToolTipWhen = () => txt_log_dir.Text;
             card.Add(label3, folder, Cell.Of(BUT_logdirbrowse));
-            Tick(card, CHK_Password).WithHint("SETUP and CONFIG ask for it as they open");
-            Tick(card, chk_slowMachine).WithHint("The parameter list is filled again only when you ask");
-            Tick(card, chk_analytics).WithHint("Screens, load times, errors and how flights went, never where");
-            Tick(card, CHK_mavdebug).WithHint("Writes each one to the console");
+            Tick(card, CHK_Password);
+            Tick(card, chk_slowMachine);
+            Tick(card, chk_analytics);
+            Tick(card, CHK_mavdebug);
             return card;
         }
 
@@ -210,26 +208,25 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                     FlightData.instance.ShowMap2DSettings();
                 else
                     Map2DSettingsDialog.Show(this);
-            }) {Width = wide}).WithHint("Its lines and icons, airspace, traffic and wind");
+            }) {Width = wide});
             card.Add("3D map", new ButtonCell(() => "Settings", () =>
             {
                 if (FlightData.instance != null)
                     FlightData.instance.ShowMap3DSettings();
                 else
                     Map3DSettingsDialog.Show(this, Map3DSettings.Load());
-            }) {Width = wide}).WithHint("Its camera, lines, vehicle model and clouds");
-            card.Add(label96, Cell.Of(BUT_Joystick, wide)).WithHint("Its axes and buttons, to fly with one");
+            }) {Width = wide});
+            card.Add(label96, Cell.Of(BUT_Joystick, wide));
             return card;
         }
 
         private SettingsCard UpdatesCard()
         {
             const int wide = 130;
-            var card = new SettingsCard("Updates", "Comparing this build with the releases...");
+            var card = new SettingsCard("Updates");
             card.Add("Newest version", new ButtonCell(() => "Check for Updates", CheckForUpdates) {Width = wide});
-            card.Add("Newest development build", new ButtonCell(() => "Update to Dev", UpdateToDev) {Width = wide})
-                .WithHint("What the next release will have, less tested");
-            Tick(card, CHK_beta).WithHint("Offers each new development build, not only releases");
+            card.Add("Newest development build", new ButtonCell(() => "Update to Dev", UpdateToDev) {Width = wide});
+            Tick(card, CHK_beta);
             card.Add("Manual downloads", new ButtonCell(() => "GitHub Releases", OpenReleases) {Width = wide});
             DescribeBuild(card);
             return card;

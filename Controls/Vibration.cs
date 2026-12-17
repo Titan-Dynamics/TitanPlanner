@@ -15,7 +15,7 @@ namespace MissionPlanner.Controls
             var texts = new ComponentResourceManager(typeof(Vibration));
             Text = texts.GetString("$this.Text");
 
-            var shakes = new SettingsCard(null, "Under 30 is fine. Over 60 the vehicle can lose its height and position.");
+            var shakes = new SettingsCard();
             void Add(string label, Func<float> value)
             {
                 var bar = Cell.Bar(() => value(), 0, 90, () => "");
@@ -28,8 +28,7 @@ namespace MissionPlanner.Controls
             Add("label4", () => MainV2.comPort.MAV.cs.vibey);
             Add("label5", () => MainV2.comPort.MAV.cs.vibez);
 
-            var clips = new SettingsCard(texts.GetString("label8.Text"), "How often each accelerometer has hit its limit. It should stay at 0 in flight, but " +
-                                                                        "for a few as it lands.");
+            var clips = new SettingsCard(texts.GetString("label8.Text"));
             void AddClips(string label, Func<uint> count)
             {
                 clips.Add(texts.GetString(label + ".Text"),

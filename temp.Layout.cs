@@ -147,7 +147,7 @@ namespace MissionPlanner
                     var cell = (ButtonCell) Cell.Of(button, 96);
                     if (button == but_lockup || button == but_armandtakeoff || button == but_blupdate)
                         cell.Tone = ButtonTone.Danger;
-                    card.Add(title, cell).WithHint(description).VisibleWhen = () => tool.Found;
+                    card.Add(title, cell).VisibleWhen = () => tool.Found;
                     found.Add(tool);
                 }
 

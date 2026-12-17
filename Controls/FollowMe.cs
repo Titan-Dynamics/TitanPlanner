@@ -51,16 +51,15 @@ namespace MissionPlanner.Controls
         private void BuildWindow()
         {
             LBL_location.Text = "None yet";
-            var card = new SettingsCard(null, "The vehicle flies to where a GPS plugged into this computer is, and goes on doing so as it moves, also " +
-                                              "after this window is closed.");
+            var card = new SettingsCard();
             card.Add("GPS on", PortCell(CMB_serialport));
             card.Add("Baud rate", BaudCell(CMB_baudrate, CMB_serialport));
             card.Add("GPS position", Cell.Of(LBL_location));
             card.Add("Height", new NumberCell(() => Math.Round(intalt * CurrentState.multiplieralt), a => intalt = a / CurrentState.multiplieralt,
-                () => 1, () => Math.Round(1000 * CurrentState.multiplieralt), 1) {Units = CurrentState.AltUnit}).WithHint("Over home");
-            card.Add("How often", RateCell(CMB_updaterate)).WithHint("No more often than the GPS gives a position");
+                () => 1, () => Math.Round(1000 * CurrentState.multiplieralt), 1) {Units = CurrentState.AltUnit});
+            card.Add("How often", RateCell(CMB_updaterate));
             Page.Add(card, 0);
-            Page.Add(new CardWarning {Mild = true, Text = "Take off and switch to Guided yourself: the vehicle follows in no other mode."}, 8);
+            Page.Add(new CardWarning {Mild = true, Text = "The vehicle follows in Guided only."}, 8);
             SetUp(440, ConnectCell(BUT_connect));
             KeepShowing(() => Say(!threadrun ? "Not following"
                 : gotolocation.Lat == 0 && gotolocation.Lng == 0 ? "Waiting for the GPS to have a position"

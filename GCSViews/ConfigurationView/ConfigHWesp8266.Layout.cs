@@ -20,14 +20,14 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         private void BuildPage()
         {
             _wifi = new SettingsCard("Wi-Fi");
-            _wifi.Add(chk_mode.Text, Cell.Of(chk_mode)).WithHint("Off, it makes a network of its own for this computer to join.");
-            _wifi.Add(label1, Cell.Of(txt_ssid)).WithHint("Up to 16 letters and digits.");
-            _wifi.Add(label3, Cell.Of(txt_password)).WithHint("8 to 16 letters and digits.");
+            _wifi.Add(chk_mode.Text, Cell.Of(chk_mode));
+            _wifi.Add(label1, Cell.Of(txt_ssid));
+            _wifi.Add(label3, Cell.Of(txt_password));
             Func<bool> joins = () => chk_mode.Checked;
             foreach (var row in new[] {_wifi.Add(label7, Cell.Of(txt_ip)), _wifi.Add(label8, Cell.Of(txt_subnet)), _wifi.Add(label9, Cell.Of(txt_gateway))})
                 row.VisibleWhen = joins;
             _wifi.Add(label4, Cell.Of(cmb_channel, 120)).VisibleWhen = () => !chk_mode.Checked;
-            _wifi.Add(label2, Cell.Of(cmb_baud, 120)).WithHint("As the flight controller's port has it, on Serial Ports.");
+            _wifi.Add(label2, Cell.Of(cmb_baud, 120));
 
             Cell Press(MyButton button, ButtonTone tone)
             {
@@ -50,7 +50,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             _lookAgain = ActionCard.Button<MyButton>("Look Again", Ask);
             _none = new ActionCard("", "", 0, _lookAgain);
 
-            var page = new CardPage(label6.Text, "An ESP8266 Wi-Fi module on a telemetry port, running MAVESP8266, to connect to the vehicle without a cable.");
+            var page = new CardPage(label6.Text);
             page.Add(_none, 20);
             page.Add(_wifi, 20);
             page.Add(_state);

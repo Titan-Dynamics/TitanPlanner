@@ -49,8 +49,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 _started = Order;
                 ShowNotices();
             };
-            _calibration.Card.Add("Fitness", Cell.Param("COMPASS_CAL_FIT"))
-                .WithHint("How closely the readings have to fit. Relax it if the calibration keeps failing.");
+            _calibration.Card.Add("Fitness", Cell.Param("COMPASS_CAL_FIT"));
 
             var ways = new List<Control>
             {
@@ -59,9 +58,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             };
             if (param.ContainsKey("COMPASS_LEARN"))
             {
-                var learn = new SettingsCard("Learn it in flight",
-                    "On the next flight the vehicle works the calibration out by itself. Modes that hold position, such as Loiter, can't be " +
-                    "used until it has.");
+                var learn = new SettingsCard("Learn it in flight");
                 learn.Add("Learn on the next flight", Cell.ParamTick(3, 0, "COMPASS_LEARN"));
                 ways.Add(learn);
             }
@@ -69,9 +66,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             var heading = new CardText("Other ways to calibrate", 10.5F, FontStyle.Bold);
             var others = new CardGrid(400, ways.ToArray());
 
-            _page = new CardPage("Compass",
-                "The vehicle goes by the first compass that works, and uses up to three. Put the one farthest from the motors and power " +
-                "wires first: usually an external one.");
+            _page = new CardPage("Compass");
             _page.SuspendLayout();
             _page.Add(_table, 20);
             _page.Add(_missing);

@@ -29,8 +29,7 @@ namespace MissionPlanner.Controls
 
         private void BuildWindow()
         {
-            var link = new SettingsCard(null, "A vehicle that has a key only obeys messages signed with it, except over USB, where you can always give it " +
-                                              "another or none. Give it a key with Use, below.");
+            var link = new SettingsCard();
             link.Add("Key in use", Cell.Value(() => _using), Cell.Of(but_disablesigning));
             link.Add("Signed messages received", Cell.Value(() => _signed));
 

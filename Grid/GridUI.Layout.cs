@@ -87,7 +87,7 @@ namespace MissionPlanner.Grid
             angle.EnabledWhen = () => HasStraightLines;
             card.Add(label4, angle);
             card.Add(label24, _speed = Number(NUM_UpDownFlySpeed, null, "What the times and the shutter under the map are worked out for"));
-            Under(Tick(card, CHK_usespeed, "Otherwise it flies at the vehicle's own"));
+            Under(Tick(card, CHK_usespeed));
             return card;
         }
 
@@ -95,8 +95,8 @@ namespace MissionPlanner.Grid
         {
             var card = Card("Mission");
             Tick(card, CHK_toandland);
-            Under(Tick(card, CHK_toandland_RTL, "Otherwise it lands at home"), () => CHK_toandland.Checked);
-            card.Add(label37, Number(NUM_split, null)).WithHint("Each with takeoff and landing");
+            Under(Tick(card, CHK_toandland_RTL), () => CHK_toandland.Checked);
+            card.Add(label37, Number(NUM_split, null));
             return card;
         }
 
@@ -128,9 +128,9 @@ namespace MissionPlanner.Grid
             card.Add("Pattern", pattern);
             Under(card.Add(label43, Number(num_corridorwidth, "m")), () => chk_Corridor.Checked);
             Func<bool> spiral = () => chk_spiral.Checked && !chk_Corridor.Checked;
-            Under(card.Add(LBL_laps, Number(NUM_laps, null)), spiral).Hint = "The most there can be";
+            Under(card.Add(LBL_laps, Number(NUM_laps, null)), spiral);
             Under(card.Add(LBL_clockwise_laps, Number(NUM_clockwise_laps, null)), spiral).Hint = LBL_clockwise_laps1.Text;
-            Under(Tick(card, CHK_match_spiral_perimeter, "Goes all the way round the area first"), spiral);
+            Under(Tick(card, CHK_match_spiral_perimeter), spiral);
 
             var distance = Number(NUM_Distance, "m");
             distance.EnabledWhen = () => CMB_camera.Text == "";
@@ -140,9 +140,9 @@ namespace MissionPlanner.Grid
             var start = (ChoiceCell) Cell.Of(CMB_startfrom, 176, "The corner the first line is nearest to");
             start.TextOf = StartText;
             card.Add(label6, start);
-            card.Add(label5, Pair(NUM_overshoot, NUM_overshoot2)).WithHint("Past each line's end, out and back").VisibleWhen = () => HasStraightLines;
-            card.Add(label32, Pair(NUM_leadin, NUM_leadin2)).WithHint("Before each line's start, out and back").VisibleWhen = () => HasStraightLines;
-            Tick(card, chk_crossgrid, "A second set of lines across the first");
+            card.Add(label5, Pair(NUM_overshoot, NUM_overshoot2)).VisibleWhen = () => HasStraightLines;
+            card.Add(label32, Pair(NUM_leadin, NUM_leadin2)).VisibleWhen = () => HasStraightLines;
+            Tick(card, chk_crossgrid);
             return card;
         }
 
@@ -156,7 +156,7 @@ namespace MissionPlanner.Grid
         {
             var card = Card(groupBox_copter.Text);
             var wait = card.Add(LBL_copter_delay, Number(NUM_copter_delay, "s"));
-            var hold = Tick(card, CHK_copter_headinghold, "Rather than turn into each line");
+            var hold = Tick(card, CHK_copter_headinghold);
             Func<bool> holds = () => CHK_copter_headinghold.Checked;
             // its arrows go on past north
             var heading = new NumberCell(() => int.TryParse(TXT_headinghold.Text, out int value) ? value : double.NaN,
@@ -166,8 +166,8 @@ namespace MissionPlanner.Grid
             turn.ToolTip = "Has it point the other way along the lines";
             turn.VisibleWhen = () => !CHK_copter_headingholdlock.Checked;
             Under(card.Add("Heading", turn, heading), holds);
-            Under(Tick(card, CHK_copter_headingholdlock, "Otherwise it goes with the lines"), holds);
-            var spline = Tick(card, chk_spline, "Spline waypoints at the lines' starts");
+            Under(Tick(card, CHK_copter_headingholdlock), holds);
+            var spline = Tick(card, chk_spline);
 
             Func<bool> copter = () => IsFor(() => NUM_copter_delay.Value > 0 || CHK_copter_headinghold.Checked || chk_spline.Checked,
                 Firmwares.ArduCopter2, Firmwares.ArduRover, Firmwares.ArduSub);
@@ -178,8 +178,8 @@ namespace MissionPlanner.Grid
         private SettingsCard PlaneCard()
         {
             var card = Card(groupBox7.Text);
-            card.Add(LBL_Lane_Dist, Number(NUM_Lane_Dist, null)).WithHint("If it can't turn into the next one").VisibleWhen = () => HasStraightLines;
-            Tick(card, chk_optimize_for_distance, "Goes on to the line nearest the end of the overshoot").VisibleWhen = () => HasStraightLines;
+            card.Add(LBL_Lane_Dist, Number(NUM_Lane_Dist, null)).VisibleWhen = () => HasStraightLines;
+            Tick(card, chk_optimize_for_distance).VisibleWhen = () => HasStraightLines;
             ShowsWhile(card, () => HasStraightLines && IsFor(() => NUM_Lane_Dist.Value > 0 || chk_optimize_for_distance.Checked,
                 Firmwares.ArduPlane, Firmwares.Ateryx, Firmwares.ArduRover));
             return card;

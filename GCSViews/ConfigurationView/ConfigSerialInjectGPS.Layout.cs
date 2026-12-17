@@ -71,12 +71,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             var from = new SettingsCard("Where the corrections come from");
             from.Add("Source", source, connect);
             from.Add("Speed", speed);
-            from.Add(chk_sendgga, Cell.Of(chk_sendgga, 0, Tip(chk_sendgga)))
-                .WithHint("Some services need it, to send corrections for where you are (VRS)").VisibleWhen = () => IsSource(Ntrip);
-            from.Add(check_sendntripv1, Cell.Of(check_sendntripv1, 0, Tip(check_sendntripv1)))
-                .WithHint("For an older service, such as one of RTKLIB").VisibleWhen = () => IsSource(Ntrip);
-            from.Add(chk_autoconfig, Cell.Of(chk_autoconfig, 0, Tip(chk_autoconfig)))
-                .WithHint("For a receiver plugged in here as the base station").VisibleWhen = () => !IsSource(Ntrip);
+            from.Add(chk_sendgga, Cell.Of(chk_sendgga, 0, Tip(chk_sendgga))).VisibleWhen = () => IsSource(Ntrip);
+            from.Add(check_sendntripv1, Cell.Of(check_sendntripv1, 0, Tip(check_sendntripv1))).VisibleWhen = () => IsSource(Ntrip);
+            from.Add(chk_autoconfig, Cell.Of(chk_autoconfig, 0, Tip(chk_autoconfig))).VisibleWhen = () => !IsSource(Ntrip);
             from.Add("Receiver", type).Indented = true;
 
             _setup = new SettingsCard("Base station") {Visible = false};
@@ -96,9 +93,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             AddSaved();
             DressMap();
 
-            var page = new CardPage("RTK/GPS Inject",
-                "Sends corrections to the vehicle's GPS, for it to know where it is to within a few centimeters (RTK). They come from a " +
-                "base station of your own, or from a service on the internet (NTRIP).");
+            var page = new CardPage("RTK/GPS Inject");
             page.Add(new CardGrid(400, new CardStack(from, _setup), new CardFrame(myGMAP1, 280)), 20);
             page.Add(_live);
             page.Add(_heard);
@@ -159,8 +154,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             var time = _setup.Add(label2, Number(txt_surveyinDur, 1, 86400, 10, 0, "s", tip(label1)));
             time.Indented = true;
             time.VisibleWhen = () => IsReceiver(Ublox);
-            _setup.Add(chk_m8p_130p, Cell.Of(chk_m8p_130p, 0, tip(chk_m8p_130p)))
-                .WithHint("Both this one and the vehicle's are an F9P, or an M8P with firmware 1.30 or later").VisibleWhen = () => IsReceiver(Ublox);
+            _setup.Add(chk_m8p_130p, Cell.Of(chk_m8p_130p, 0, tip(chk_m8p_130p))).VisibleWhen = () => IsReceiver(Ublox);
 
             // off until there is one
             var save = Cell.Of(but_save_basepos, 0, tip(but_save_basepos));
@@ -190,8 +184,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 return cell;
             }
 
-            _setup.Add(chk_septentriofixedposition, Cell.Of(chk_septentriofixedposition, 0, tip(chk_septentriofixedposition)))
-                .WithHint("Where its antenna is. Without it, it finds that by itself").VisibleWhen = () => IsReceiver(Septentrio);
+            _setup.Add(chk_septentriofixedposition, Cell.Of(chk_septentriofixedposition, 0, tip(chk_septentriofixedposition))).VisibleWhen = () => IsReceiver(Septentrio);
             Add(label14, Coordinate(input_septentriofixedatitude, -90, 90, 9, "°"));
             Add(label17, Coordinate(input_septentriofixedlongitude, -180, 180, 9, "°"));
             Add(label18, Cell.Of(button_septentriosetposition), Coordinate(input_septentriofixedaltitude, -1000, 30000, 4, "m"));

@@ -59,14 +59,14 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             _when = new SettingsCard("When it is released",
                 "By a switch on the radio (Parachute Release, on Flight Modes), by Parachute Release on the Actions tab, or by the vehicle itself when it " +
                 (copter ? "has lost control." : "falls too fast."));
-            _when.Add(Text("label6"), _params.Cells(IsOn, "CHUTE_ALT_MIN")).WithHint("Above home. 0 for any height.");
-            _when.Add("When it falls faster than", _params.Cells(IsOn, "CHUTE_CRT_SINK")).WithHint("0 for never.");
+            _when.Add(Text("label6"), _params.Cells(IsOn, "CHUTE_ALT_MIN"));
+            _when.Add("When it falls faster than", _params.Cells(IsOn, "CHUTE_CRT_SINK"));
             _when.Add("Wait after the motors stop", _params.Cells(IsOn, "CHUTE_DELAY_MS"));
             _when.Add("Options", _params.Cells(IsOn, "CHUTE_OPTIONS"));
 
             _none = new CardText("This vehicle's firmware can't release a parachute.", 9.5F);
 
-            var page = new CardPage(Text("label1"), "Stops the motors and lets a parachute go with a servo or a relay.");
+            var page = new CardPage(Text("label1"));
             page.Add(_release, 20);
             page.Add(_when);
             page.Add(_none, 20);

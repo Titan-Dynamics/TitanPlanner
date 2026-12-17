@@ -30,28 +30,25 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             _params = new PageParams(this, ShowOn);
 
             _fence = new SettingsCard("The fence");
-            _fence.Add(Text("label3enable"), _params.Add("FENCE_ENABLE", Cell.ParamTick(1, 0, "FENCE_ENABLE"), turns: true))
-                .WithHint("A switch on the radio can turn it on and off too: pick Fence Enable for it on Flight Modes.");
+            _fence.Add(Text("label3enable"), _params.Add("FENCE_ENABLE", Cell.ParamTick(1, 0, "FENCE_ENABLE"), turns: true));
             var byItself = PageParams.Worded(_params.Cells(IsOn, "FENCE_AUTOENABLE"), "No", "From takeoff until landing",
                 "From takeoff, all but the lowest while landing", "While armed");
             byItself[0].Width = 290;
             _fence.Add("Turn it on by itself", byItself);
             _fence.Add(Text("label6maxalt"), Kind(MaxAltitude, "FENCE_ALT_MAX", From("FENCE_ALT_MAX_TP"), Distance("FENCE_ALT_MAX", 10, 1000)));
-            _fence.Add(Text("label8minalt"), Kind(MinAltitude, "FENCE_ALT_MIN", From("FENCE_ALT_MIN_TP"), Distance("FENCE_ALT_MIN", -100, 100)))
-                .WithHint("It counts once the vehicle has been higher.");
+            _fence.Add(Text("label8minalt"), Kind(MinAltitude, "FENCE_ALT_MIN", From("FENCE_ALT_MIN_TP"), Distance("FENCE_ALT_MIN", -100, 100)));
             _fence.Add(Text("label7maxrad"), Kind(Circle, "FENCE_RADIUS", Distance("FENCE_RADIUS", 30, 65536)));
-            _fence.Add("Areas and circles of your own", Kind(Polygons, "FENCE_TYPE")).WithHint("Draw them on the PLAN screen, under Fence.");
-            _fence.Add("Stop before it by", Distance("FENCE_MARGIN", 1, 10)).WithHint("In the modes that hold a position, such as Loiter.");
+            _fence.Add("Areas and circles of your own", Kind(Polygons, "FENCE_TYPE"));
+            _fence.Add("Stop before it by", Distance("FENCE_MARGIN", 1, 10));
             _fence.Add("Options", _params.Cells(IsOn, "FENCE_OPTIONS"));
 
             _crossed = new SettingsCard("When it is crossed");
             _crossed.Add(Text("label5action"), _params.Cells(IsOn, "FENCE_ACTION"));
-            _crossed.Add(Text("label2rtlalt"), Param.ContainsKey("RTL_ALT_M") ? Distance("RTL_ALT_M", 1, 500) : Distance("RTL_ALT", 1, 500, 100))
-                .WithHint("It climbs to this, above home, before it flies back.");
+            _crossed.Add(Text("label2rtlalt"), Param.ContainsKey("RTL_ALT_M") ? Distance("RTL_ALT_M", 1, 500) : Distance("RTL_ALT", 1, 500, 100));
 
             _none = new CardText("This vehicle's firmware has no geofence.", 9.5F);
 
-            var page = new CardPage(Text("label1gftitle"), "Keeps the vehicle from flying too high or too far, and brings it back if it does.");
+            var page = new CardPage(Text("label1gftitle"));
             page.Add(_fence, 20);
             page.Add(_crossed);
             page.Add(_none, 20);

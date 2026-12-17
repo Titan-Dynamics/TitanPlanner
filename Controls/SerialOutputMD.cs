@@ -32,8 +32,7 @@ namespace MissionPlanner.Controls
 
         private void BuildWindow()
         {
-            var card = new SettingsCard(null, "Sends the vehicle's position, speed and attitude on a serial port as a microdrones aircraft does, for " +
-                                              "what only knows those. It goes on after this window is closed.");
+            var card = new SettingsCard();
             card.Add("Send to", PortCell(CMB_serialport));
             card.Add("Baud rate", BaudCell(CMB_baudrate, CMB_serialport));
             Page.Add(card, 0);

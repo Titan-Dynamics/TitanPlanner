@@ -45,7 +45,7 @@ namespace MissionPlanner.Controls
             cmb_detectedstreams.DropDownStyle = ComboBoxStyle.DropDownList;
             var streams = (ChoiceCell) Cell.Of(cmb_detectedstreams, 380);
             streams.Placeholder = "It reports none";
-            var card = new SettingsCard(null, "Plays a stream the camera reports, or any other from its GStreamer pipeline.");
+            var card = new SettingsCard();
             card.Add(label1, streams);
             card.Add(label2, Cell.Of(txt_gstreamraw, 380));
             Page.Add(card, 0);

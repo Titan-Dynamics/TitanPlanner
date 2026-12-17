@@ -15,7 +15,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             buttonStart.Size = new System.Drawing.Size(120, 28);
             _calibrate = new ActionCard(buttonStart.Text, label2.Text, 0, buttonStart);
 
-            _motors = new SettingsCard("Motors", "How the ESCs are driven, and how slow and fast the motors turn.");
+            _motors = new SettingsCard("Motors");
             var cells = new[] {mavlinkComboBox1, (System.Windows.Forms.Control) mavlinkNumericUpDown1, mavlinkNumericUpDown2,
                 mavlinkNumericUpDown3, mavlinkNumericUpDown4, mavlinkNumericUpDown5}.Select(a => Cell.Of(a)).ToArray();
             // only what the vehicle has
@@ -32,7 +32,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             _none = new CardText("This vehicle has no multirotor motors. Its throttle output's range is set on Servo Output.", 9.5F);
 
-            var page = new CardPage(label1.Text, "The range of throttle the motors' speed controllers go by.");
+            var page = new CardPage(label1.Text);
             page.Add(_calibrate, 20);
             page.Add(_motors);
             page.Add(_none, 20);

@@ -22,7 +22,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         private static readonly Image ShutterPicture = Part(Resources.Shutter, new Rectangle(104, 7, 139, 136));
 
         private readonly List<SettingsCard> _cards = new List<SettingsCard>();
-        private readonly CardText _servos = new CardText("", 9.5F, dim: true);
         private readonly CardText _none = new CardText("This vehicle's firmware has no camera gimbal.", 9.5F);
         private SettingsCard _gimbal, _shutter;
         private CardGrid _axes, _others;
@@ -38,18 +37,17 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             string tilt = Text("label5"), roll = Text("label6"), pan = Text("label15");
 
             // what it is, and once that is another than the flight controller started with, a way to start it with that
-            void AddType(SettingsCard card, string hint, params string[] names)
+            void AddType(SettingsCard card, params string[] names)
             {
-                card.Add(Text("label43"), Choice(220, ReadHidden, names)).WithHint(hint);
+                card.Add(Text("label43"), Choice(220, ReadHidden, names));
                 card.Add("Reboot the flight controller to use this", new ButtonCell(() => "Reboot", Reboot)
                     {Width = 90, Tone = ButtonTone.Main, EnabledWhen = () => _writing.Count == 0}).VisibleWhen = () => IsNew(NameOf(names));
             }
 
             _gimbal = NewCard("Gimbal");
-            AddType(_gimbal, "Servo for a gimbal that the flight controller's own servo outputs turn", "MNT1_TYPE", "MNT_TYPE");
-            _gimbal.Add("Mode at startup", Choice(220, null, "MNT1_DEFLT_MODE", "MNT_DEFLT_MODE", "MNT_MODE"))
-                .WithHint("RC Targeting has the radio's channels turn it").VisibleWhen = () => GimbalOn;
-            _gimbal.Add("Full stick turns it at", Amount("°/s", 0, 90, 5, 0, "MNT1_RC_RATE")).WithHint("0 to have it point where the stick is")
+            AddType(_gimbal, "MNT1_TYPE", "MNT_TYPE");
+            _gimbal.Add("Mode at startup", Choice(220, null, "MNT1_DEFLT_MODE", "MNT_DEFLT_MODE", "MNT_MODE")).VisibleWhen = () => GimbalOn;
+            _gimbal.Add("Full stick turns it at", Amount("°/s", 0, 90, 5, 0, "MNT1_RC_RATE"))
                 .VisibleWhen = () => GimbalOn;
 
             SettingsCard Axis(string name, string about, Image picture, int function, int option, string setting, string older, string input,
@@ -98,7 +96,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             _shutter = NewCard(Text("label41"), "Takes a picture when a mission, a switch on the radio or this computer asks for one.");
             _shutter.Picture = ShutterPicture;
             bool Pushes() => ShutterByServo && Which(_outputs, CameraOutput) != null;
-            AddType(_shutter, null, "CAM1_TYPE", "CAM_TRIGG_TYPE");
+            AddType(_shutter, "CAM1_TYPE", "CAM_TRIGG_TYPE");
             _shutter.Add("Servo output", Pick(_outputs, CameraOutput, 220)).VisibleWhen = () => ShutterByServo;
             _shutter.Add(Text("label36"), Pulse(() => OfOutput(CameraOutput, "MIN"), 106), Pulse(() => OfOutput(CameraOutput, "MAX"), 106))
                 .VisibleWhen = Pushes;
@@ -109,16 +107,15 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             var held = Amount("s", 0, 5, 0.1, 2, "CAM1_DURATION", "CAM_DURATION", 10);
             held.Width = 106;
             _shutter.Add("Held for", held).VisibleWhen = () => Pushes() || ShutterByRelay;
-            _shutter.Add(Text("label22"), Pick(_channels, CameraOption, 220)).WithHint("A switch or button that takes a picture")
+            _shutter.Add(Text("label22"), Pick(_channels, CameraOption, 220))
                 .VisibleWhen = () => Shutter != 0;
 
             _others = new CardGrid(400, _shutter, _angles) {Packed = true};
 
             var wiki = ActionCard.Button<SecondaryButton>(Text("LNK_wiki"), OpenWiki);
             wiki.Width = 72;
-            _page = new CardPage("Camera Gimbal", "What turns the camera and how far, and what takes a picture.", wiki);
+            _page = new CardPage("Camera Gimbal", null, wiki);
             _page.Add(_gimbal, 20);
-            _page.Add(_servos, 20);
             _page.Add(_axes, 10);
             _page.Add(_others);
             _page.Add(_none, 20);
@@ -210,10 +207,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 : _reading ? "Reading its settings from the vehicle…" : "Its settings come once the vehicle has restarted and is connected again.";
             _axes.Visible = GimbalOn;
             _angles.Visible = GimbalOn;
-            _servos.Visible = GimbalByServo;
-            _servos.Text = new[] {TiltOutput, RollOutput, PanOutput}.Any(a => Which(_outputs, a) != null)
-                ? "At each end, the angle it turns to and the servo's pulse there."
-                : "Pick the output that the servo of each axis is on.";
             _shutter.Visible = ShutterName != null;
             _none.Visible = !HasGimbal && ShutterName == null;
             foreach (var card in _cards)

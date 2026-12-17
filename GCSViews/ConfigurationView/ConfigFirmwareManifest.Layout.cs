@@ -47,9 +47,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 "Choose from every board, vehicle and version, for a board that isn't recognized or another version.", 0,
                 ActionCard.Button<SecondaryButton>("Browse", () => LookForPort(APFirmware.MAV_TYPE.Copter, true)));
 
-            var page = new CardPage("Install Firmware",
-                "Plug the flight controller in over USB, then pick what it's for. The firmware for its board is found, " +
-                "downloaded and installed.", _releaseBox);
+            var page = new CardPage("Install Firmware", null, _releaseBox);
             page.Add(_warning, 16);
             page.Add(new CardGrid(148, _tiles), 20);
             page.Add(_status);

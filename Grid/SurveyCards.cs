@@ -11,9 +11,9 @@ namespace MissionPlanner.Grid
     /// </summary>
     public static class SurveyCards
     {
-        public static SettingsRow Tick(SettingsCard card, CheckBox box, string hint = null)
+        public static SettingsRow Tick(SettingsCard card, CheckBox box)
         {
-            return card.Add(box, Cell.Of(box)).WithHint(hint);
+            return card.Add(box, Cell.Of(box));
         }
 
         /// <summary>A tick with its text beside it, for several in one row.</summary>
@@ -98,7 +98,7 @@ namespace MissionPlanner.Grid
             onlyLines.CheckedChanged += (s, e) => Explain();
             Explain();
 
-            Tick(card, onlyLines, "Not in the turns").VisibleWhen = () => byDistance.Checked || pulsed.Checked;
+            Tick(card, onlyLines).VisibleWhen = () => byDistance.Checked || pulsed.Checked;
         }
 
         /// <summary>A number the settings come to, under the map.</summary>

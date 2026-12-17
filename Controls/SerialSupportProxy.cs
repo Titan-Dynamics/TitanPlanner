@@ -53,8 +53,7 @@ namespace MissionPlanner.Controls
                 cell.EnabledWhen = () => TXT_host.Enabled;
             }
 
-            var card = new SettingsCard(null, "Shares your link with an ArduPilot support engineer, who can then see the vehicle and control it. " +
-                                              "The support ID is theirs to give you.");
+            var card = new SettingsCard();
             // first, so what is typed as the window opens goes there
             card.Add(label2, Cell.Of(NUM_port));
             card.Add(label1, Cell.Of(TXT_host));

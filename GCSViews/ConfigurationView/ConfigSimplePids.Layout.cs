@@ -12,8 +12,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         private void BuildPage()
         {
-            var page = new CardPage(Strings.BasicTuning,
-                "How the copter answers, without the numbers behind it. A change is written at once. The marked part of a slider is where most copters are.");
+            var page = new CardPage(Strings.BasicTuning);
             page.Add(new CardWarning {Text = TXT_info.Text, Mild = true}, 16);
             page.Add(_none, 20);
             page.Add(_items);

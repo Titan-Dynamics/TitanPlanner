@@ -20,8 +20,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             With only one IMU a value of "1" will be OK.
         */
 
-        private readonly SettingsCard _batches = new SettingsCard("What is recorded",
-            "Batches of an IMU's samples, as they are too many to have all of them in the log. Reboot the vehicle after a change.");
+        private readonly SettingsCard _batches = new SettingsCard("What is recorded");
         private readonly CardWarning _cannot = new CardWarning {Mild = true};
         private readonly ActionCard _clash;
         private readonly Timer _timer = new Timer {Interval = 500};
@@ -38,17 +37,16 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 return cell;
             }
 
-            _batches.Add("IMUs", Options("INS_LOG_BAT_MASK")).WithHint("With none there are no batches");
-            _batches.Add("Samples in a batch", Cell.Param("INS_LOG_BAT_CNT")).WithHint("More tell close frequencies apart");
-            _batches.Add("How they are taken", Options("INS_LOG_BAT_OPT")).WithHint("At the sensor's own rate, and before or after the filters");
-            _batches.Add("The rest of the log", Options("LOG_BITMASK")).WithHint("What else the vehicle records");
+            _batches.Add("IMUs", Options("INS_LOG_BAT_MASK"));
+            _batches.Add("Samples in a batch", Cell.Param("INS_LOG_BAT_CNT"));
+            _batches.Add("How they are taken", Options("INS_LOG_BAT_OPT"));
+            _batches.Add("The rest of the log", Options("LOG_BITMASK"));
 
             _clash = new ActionCard("The log is too full for batches",
                 "Fast or raw IMU data is recorded as well, which leaves no room for them.", 0,
                 ActionCard.Button<SecondaryButton>("Turn It Off", TurnOffClash)) {Tint = () => Look.Warning};
 
-            var page = new CardPage("FFT Setup",
-                "Finds the frequencies a vehicle vibrates at, such as its propellers', for the filters to take out.");
+            var page = new CardPage("FFT Setup");
             page.Add(_cannot, 20);
             page.Add(_batches, 20);
             page.Add(_clash);

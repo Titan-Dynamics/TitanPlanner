@@ -89,8 +89,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             start.VisibleWhen = () => !Open;
             cancel.VisibleWhen = () => Open;
 
-            Card = new SettingsCard("Calibrate", "For a new vehicle, and again after moving a compass, changing its orientation, or " +
-                                                 "fitting something near it that is magnetic or draws a lot of current.");
+            Card = new SettingsCard("Calibrate");
             Card.AddStep("Take the vehicle outside",
                 "Well away from cars, buildings, metal and power lines. Keep keys, phones and magnets away from it.");
             Card.AddStep("Turn it around every axis",

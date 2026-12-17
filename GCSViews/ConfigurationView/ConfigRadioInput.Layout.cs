@@ -78,11 +78,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 ButtonOf<SecondaryButton>("BUT_BindDSMX", BUT_BindradiodsmX_Click),
                 ButtonOf<SecondaryButton>("BUT_BindDSM8", BUT_Bindradiodsm8_Click));
 
-            var page = new CardPage("Radio Calibration", "How far each stick and switch of your transmitter goes, and which way.");
+            var page = new CardPage("Radio Calibration");
             page.Add(new CardGrid(380, _calibrate, new CardGrid(180, stickLeft, stickRight)), 20);
-            page.Add(new CardText("Each dot should go the way its stick does. " + (IsCopter
-                ? "If one doesn't, reverse its channel in the transmitter."
-                : "Tick " + TextOf("CHK_revch1") + " for one that doesn't."), 9.5F, dim: true), 16);
             page.Add(_table, 10);
             page.Add(_bind);
 

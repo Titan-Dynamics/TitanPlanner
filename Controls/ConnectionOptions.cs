@@ -29,8 +29,7 @@ namespace MissionPlanner.Controls
 
         private void BuildWindow()
         {
-            var card = new SettingsCard(null, "Connects to one more vehicle on a link of its own, beside those already connected. The one you " +
-                                              "control is picked beside the Connect button.");
+            var card = new SettingsCard();
             card.Add("Link", PortCell(CMB_serialport));
             card.Add("Baud rate", BaudCell(CMB_baudrate, CMB_serialport));
             Page.Add(card, 0);

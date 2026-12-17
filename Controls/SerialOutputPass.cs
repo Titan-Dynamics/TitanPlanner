@@ -61,15 +61,14 @@ namespace MissionPlanner.Controls
             var add = (ButtonCell) Cell.Of(btnAdd, 110);
             add.Tone = ButtonTone.Main;
 
-            var card = new SettingsCard("Add a link", "Passes all that comes from the vehicle on to another program or ground station. A link goes on " +
-                                                      "after this window is closed.");
+            var card = new SettingsCard("Add a link");
             card.Add(lblType, Cell.Of(cmbType));
             card.Add(lblDirection, direction);
             card.Add(lblExtra, When(Cell.Of(txtExtra), () => !Serial()));
             card.Add(lblPort, When(Cell.Of(txtPort), () => !Serial()));
             card.Add("COM port", When(PortCell(cmbPorts), Serial));
             card.Add("Baud rate", When(Cell.Of(cmbBauds), Serial));
-            card.Add("Can control the vehicle", Cell.Of(chkWriteAccess)).WithHint("Otherwise the other end can only watch");
+            card.Add("Can control the vehicle", Cell.Of(chkWriteAccess));
             card.Add("", add);
 
             TableLook.Of(dgvConnections).EmptyText = () => "No links yet";

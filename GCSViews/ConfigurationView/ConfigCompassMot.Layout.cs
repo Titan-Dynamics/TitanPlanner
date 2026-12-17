@@ -32,8 +32,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 {Tone = ButtonTone.Main, Width = 90, EnabledWhen = () => incompassmot});
 
             string Reading(Func<MAVLink.mavlink_compassmot_status_t, string> text) => _status == null ? "–" : text(_status.Value);
-            _now = new SettingsCard("What it measures",
-                "Interference under 30% does no harm. Over 60%, put the compass farther from the motors and the power wires.");
+            _now = new SettingsCard("What it measures");
             _now.AddAcross(new ReadingCell("Throttle", () => Reading(a => (a.throttle / 10.0).ToString("0") + "%")),
                 new ReadingCell("Current", () => Reading(a => a.current.ToString("0.0") + " A")),
                 new ReadingCell("Interference", () => Reading(a => a.interference + "%")));
@@ -41,9 +40,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 $"{a.CompensationX:0.00}   {a.CompensationY:0.00}   {a.CompensationZ:0.00}")));
             _says = _now.Add("The vehicle says");
 
-            var page = new CardPage("Compass/Motor Calibration",
-                "The motors' current disturbs the compass. This measures by how much, so the vehicle can allow for it.");
-            page.Add(new CardWarning {Text = "The motors turn during this. Keep everyone away from the vehicle."}, 16);
+            var page = new CardPage("Compass/Motor Calibration");
+            page.Add(new CardWarning {Text = "The motors spin during this calibration."}, 16);
             page.Add(new CardGrid(400, _steps, _now));
             page.Add(new CardFrame(zedGraphControl1, 230, "By throttle"));
             Controls.Add(page);

@@ -25,18 +25,17 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             cmb_baud.DropDownStyle = ComboBoxStyle.DropDownList;
             cmb_baud.SelectedItem = picked;
 
-            _module = new SettingsCard("Module",
-                "Connect an HC-05 or HC-06 module to this computer by a USB serial adapter, not to the vehicle, and pick its port at the top right.");
+            _module = new SettingsCard("Module");
             _module.Add("Port", Cell.Value(() => Port ?? "None picked"));
-            _module.Add(label1, Cell.Of(txt_name)).WithHint("What it is called in the list of Bluetooth devices.");
-            _module.Add(label2, Cell.Of(cmb_baud, 120)).WithHint("As the flight controller's port has it, on Serial Ports.");
-            _module.Add(label3, Cell.Of(txt_pin, 120)).WithHint("What to type to pair with it.");
+            _module.Add(label1, Cell.Of(txt_name));
+            _module.Add(label2, Cell.Of(cmb_baud, 120));
+            _module.Add(label3, Cell.Of(txt_pin, 120));
             var save = Cell.Of(BUT_btsettings);
             save.EnabledWhen = () => !_busy && Port != null && !IsConnected;
             save.Live = true;
             _save = _module.Add("Put them in the module", save);
 
-            var page = new CardPage(label6.Text, "Sets up a Bluetooth module, to connect to the vehicle without a cable.");
+            var page = new CardPage(label6.Text);
             page.Add(_module, 20);
             Controls.Clear();
             Controls.Add(page);

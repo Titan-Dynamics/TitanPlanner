@@ -22,16 +22,13 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             _steps.AddStep("Pass its port through",
                 "Have the autopilot pass this link through to the port the CubeID is wired to. Set these with the autopilot picked.");
             _steps.Add("Port the CubeID is on", port).Indented = true;
-            _steps.Add("Timeout", timeout)
-                .WithHint("Seconds without data before the port goes back to what it was; 0 for none.").Indented = true;
-            _steps.Add("Run the port at 57600 baud", Cell.Of(CHK_forcebaud))
-                .WithHint("The speed of this link while it updates, which the autopilot gives the CubeID's port.").Indented = true;
+            _steps.Add("Timeout", timeout).Indented = true;
+            _steps.Add("Run the port at 57600 baud", Cell.Of(CHK_forcebaud)).Indented = true;
             _steps.AddStep("Pick the CubeID", "Pick its Remote ID component in the list of vehicles at the top right.",
                 Cell.Value(() => CubeIDPicked ? "Picked" : "Not picked"));
             _steps.AddStep("Update it", "To CubePilot's latest firmware, or to a file of your own.", latest, Cell.Of(but_customfw));
 
-            var page = new CardPage("CubeID Update",
-                "Updates the firmware of a CubePilot CubeID, the Remote ID module, through the autopilot it is wired to.");
+            var page = new CardPage("CubeID Update");
             page.Add(_steps);
             Controls.Clear();
             Controls.Add(page);

@@ -71,22 +71,17 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             Name = "ConfigFixedWingMotorTest";
             Size = new Size(1076, 537);
 
-            _settings.Add("Throttle", Cell.Number(() => _throttle, a => _throttle = (int)a, 0, 100, 1, 0, "%"))
-                .WithHint("Start low: most motors turn at 5 to 10 %");
+            _settings.Add("Throttle", Cell.Number(() => _throttle, a => _throttle = (int)a, 0, 100, 1, 0, "%"));
             _settings.Add("Duration", Cell.Number(() => _duration, a => _duration = (int)a, 1, 30, 1, 0, "s"));
-            _settings.Add("All motors", TestButton("Spin All", false), TestButton("One by One", true))
-                .WithHint("Together, or one after another");
+            _settings.Add("All motors", TestButton("Spin All", false), TestButton("One by One", true));
 
             _table.AddColumn("Motor", 130, 1).AddColumn("Function", 130, 1).AddColumn("Output", 130, 2)
                 .AddColumn("Test", SpinWidth + IdentifyWidth);
 
-            var page = new CardPage("Motor Setup",
-                "Spin each motor to see that it is on the right output and turns the right way. The motors are the outputs set to " +
-                "Throttle, Throttle Left or Throttle Right.");
+            var page = new CardPage("Motor Setup");
             page.Add(new CardWarning
             {
-                Text = "Take the propellers off first. If the link drops during a test, the motor keeps running until the vehicle is " +
-                       "powered off, or this page is opened again with the link back."
+                Text = "Remove the propellers before testing."
             }, 16);
             page.Add(_settings);
             page.Add(_none, 20);

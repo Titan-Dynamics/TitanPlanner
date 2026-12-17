@@ -300,6 +300,10 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   Enabled, Visible, Text or colors shows. Take it right after `InitializeComponent`: a combo box off a page has no items of
   its data source until then. Data bindings don't run on one (it has no window): show a live value with a function
   (`Cell.Value`, `Cell.Bar`) and call `RefreshLive` from the page's timer. `Cell.Param` is a cell for a parameter by its name.
+  No explanations: a setting is its name, value and units, with its parameter's documentation as a tooltip where it has
+  some. Don't add hint lines (`WithHint`), descriptions under a page's or a card's title, or text rows on what something
+  is for; a row's `Hint` is only for what just happened or went wrong. A warning is short, and only for what can hurt
+  someone or break something.
   The layout goes in the page's `.Layout.cs` (`ConfigESCCalibration` is a short one), the designer's file staying as it is.
   Fill a card or page before giving it a parent: they lay out only once they have one. A row for a parameter behind an enable
   stays hidden until the vehicle has it: ask for the names with `ParamWriteByName.ReadBatch`, then call `ReadParams`

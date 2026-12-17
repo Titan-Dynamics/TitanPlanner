@@ -27,8 +27,7 @@ namespace MissionPlanner.Controls
             shift.EnabledWhen = () => was != null;
             shift.ToolTip = name;
 
-            var card = new SettingsCard(null, "Moves the height the barometer gives up or down. In flight the vehicle climbs or sinks by as much, so do it " +
-                                              "on the ground.");
+            var card = new SettingsCard();
             card.Add("Shift", shift);
             Page.Add(card, 0);
             SetUp(420, Cell.Button("Put back", () =>

@@ -31,7 +31,7 @@ namespace MissionPlanner.Controls.PreFlight
             _table.AddColumn("Check", 170, 3).AddColumn("What it shows", 110, 2).AddColumn("Ticked when", 170, 3).AddColumn("", 104)
                 .AddColumn("Limit", 92, 0, TextFormatFlags.Right).AddColumn("Ticked", 96).AddColumn("Not ticked", 96).AddColumn("", 64)
                 .AddColumn("", 100);
-            Page.Add(new CardText("The checks of the FLY screen's PreFlight tab. {value} in what one shows is the reading, and {trigger} the limit.", 9.5F,
+            Page.Add(new CardText("{value} is the reading and {trigger} the limit.", 9.5F,
                 dim: true), 0);
             Page.Add(_table, 10);
             Page.FillsDown = true;

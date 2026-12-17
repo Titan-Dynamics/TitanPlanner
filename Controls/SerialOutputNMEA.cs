@@ -46,8 +46,7 @@ namespace MissionPlanner.Controls
 
         private void BuildWindow()
         {
-            var card = new SettingsCard(null, "Sends the vehicle's position, heading and speed to another program or device, as a GPS would (NMEA). " +
-                                              "It goes on after this window is closed.");
+            var card = new SettingsCard();
             card.Add("Send to", PortCell(CMB_serialport));
             card.Add("Baud rate", BaudCell(CMB_baudrate, CMB_serialport));
             card.Add("How often", RateCell(CMB_updaterate));

@@ -21,8 +21,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             _telemetry = new ActionCard("Telemetry", Text("label7"), 0, BUT_osdrates);
             _reboot = PageParams.RebootCard("The flight controller only sets up its telemetry as it starts.");
 
-            var page = new CardPage(Text("label6"),
-                "For an OSD on a telemetry port, such as a MinimOSD. One on the flight controller itself is set up under Onboard OSD in CONFIG.");
+            var page = new CardPage(Text("label6"));
             page.Add(_telemetry, 20);
             page.Add(_reboot);
             Controls.Add(page);

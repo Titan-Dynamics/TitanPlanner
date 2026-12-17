@@ -6,7 +6,7 @@ namespace MissionPlanner.Joystick
         public Joy_Do_Repeat_Servo(int slot) : base(slot, "It goes there and back to its trim.")
         {
             AddServo();
-            AddRepeats(() => Button.p3, a => Button.p3 = a, () => Button.p4, a => Button.p4 = a, "There and back");
+            AddRepeats(() => Button.p3, a => Button.p3 = a, () => Button.p4, a => Button.p4 = a);
         }
     }
 }

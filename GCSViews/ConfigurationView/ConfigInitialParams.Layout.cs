@@ -20,20 +20,18 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             cmb_batterytype.DropDownStyle = ComboBoxStyle.DropDownList;
             var craft = new SettingsCard("Props and battery");
-            craft.Add(quadplane ? "Lift propeller diameter" : "Propeller diameter", Number(t_prop, 1, 80, 1, 1, "in"))
-                .WithHint("The first number on it: 10 for a 10x4.5");
-            craft.Add("Battery cells in series", Number(t_cellcount, 1, 40, 1, 0, null)).WithHint("4 for a 4S battery");
-            craft.Add("Battery type", Cell.Of(cmb_batterytype)).WithHint("Sets the cell voltages below");
+            craft.Add(quadplane ? "Lift propeller diameter" : "Propeller diameter", Number(t_prop, 1, 80, 1, 1, "in"));
+            craft.Add("Battery cells in series", Number(t_cellcount, 1, 40, 1, 0, null));
+            craft.Add("Battery type", Cell.Of(cmb_batterytype));
             craft.Add("Cell voltage when full", Number(t_cellmax, 2, 5, 0.05, 2, "V"));
             craft.Add("Cell voltage when empty", Number(t_cellmin, 2, 5, 0.05, 2, "V"));
 
             var options = new SettingsCard("Options");
-            options.Add("T-Motor Flame ESCs", Cell.Of(cb_tmotor)).WithHint("Sets the output range and the thrust curve these have");
+            options.Add("T-Motor Flame ESCs", Cell.Of(cb_tmotor));
             // only ArduCopter 4's are known
             var suggested = Cell.Of(cb_suggested);
             suggested.VisibleWhen = () => !quadplane && MainV2.comPort.MAV.cs.version.Major == 4;
-            options.Add("Battery failsafe and fence", suggested)
-                .WithHint("Comes home when the battery is low and lands when it is critical, and stays under 120 m and within 150 m of home");
+            options.Add("Battery failsafe and fence", suggested);
 
             btn_docalc.Text = "Calculate";
             btn_docalc.Font = Look.Text;
