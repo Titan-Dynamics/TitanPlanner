@@ -26,7 +26,8 @@ namespace MissionPlanner.Controls
             {Size = new Size(1120, 600), Dock = DockStyle.Fill, FixedPanel = FixedPanel.Panel1, SplitterDistance = 170};
 
         private readonly TreeView _groups = new TreeView {Dock = DockStyle.Fill};
-        private readonly SecondaryButton _showGroups = new SecondaryButton {Text = ""};
+        // as the Parameters page's: a menu's lines, which show and hide the groups as a pane of places to go is
+        private readonly SecondaryButton _showGroups = new SecondaryButton {Text = "", Arrow = ButtonArrow.Menu};
         private readonly SecondaryButton _restart = new SecondaryButton {Text = "Restart Node"};
         private readonly CheckBox _notDefault = new CheckBox {Text = "Not Default"};
 
@@ -56,7 +57,6 @@ namespace MissionPlanner.Controls
             txt_search.Size = new Size(180, Look.FieldHeight);
             txt_search.Margin = new Padding(6, (FieldBox.FieldHeight - Look.FieldHeight) / 2, 12, (FieldBox.FieldHeight - Look.FieldHeight) / 2);
 
-            toolTip1.SetToolTip(_showGroups, "Show or hide the groups");
             toolTip1.SetToolTip(BUT_commitToFlash, "Has the node keep its parameters as they are now. Writing them does that too.");
             toolTip1.SetToolTip(_restart, "Some changes apply once the node has started again");
             _showGroups.Click += (s, e) => ShowGroups(_split.Panel1Collapsed);
@@ -91,7 +91,7 @@ namespace MissionPlanner.Controls
         private void ShowGroups(bool show)
         {
             _split.Panel1Collapsed = !show;
-            _showGroups.Arrow = show ? ButtonArrow.Left : ButtonArrow.Right;
+            toolTip1.SetToolTip(_showGroups, show ? "Hide the groups" : "Show the groups");
             Settings.Instance[GroupsSetting] = (!show).ToString();
             if (!show && _group.Length > 0)
             {

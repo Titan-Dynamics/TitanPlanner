@@ -1,10 +1,14 @@
 using System;
+using System.Windows.Forms;
 using MissionPlanner.Controls;
 
 namespace MissionPlanner.Joystick
 {
-    /// <summary>What a joystick's button needs set for its function, in a small window. The button has it from OK on.</summary>
-    public abstract class JoyButtonDialog : CardDialog
+    /// <summary>
+    /// What a joystick's button needs set for its function, in a small window of the app's. The button has it from OK, or Enter,
+    /// on; Escape leaves it as it was.
+    /// </summary>
+    public abstract class JoyButtonDialog : CardWindow
     {
         // the pulses a servo or a channel can have, as the pages' bars show them
         private const int LeastPulse = 800, MostPulse = 2200;
@@ -17,16 +21,36 @@ namespace MissionPlanner.Joystick
         /// <param name="slot">The button's place in the joystick's configuration.</param>
         /// <param name="about">What it does, where its function's name doesn't say it all.</param>
         protected JoyButtonDialog(int slot, string about = null)
-            : base(ButtonFunctions.NameOf(MainV2.joystick.getButton(slot).function))
         {
+            _slot = slot;
+            Text = ButtonFunctions.NameOf(MainV2.joystick.getButton(slot).function);
             Button = MainV2.joystick.getButton(slot);
             Card = new SettingsCard(null, about);
-            Add(Card);
-            Accept = () =>
-            {
-                MainV2.joystick.setButton(slot, Button);
-                return true;
-            };
+            Page.Add(Card, 0);
+            // the card's rows are added after this, which the window grows with
+            SetUp(420, Cell.Button("Cancel", () => DialogResult = DialogResult.Cancel), Cell.Button("OK", Take, ButtonTone.Main));
+            StartPosition = FormStartPosition.CenterParent;
+            ShowInTaskbar = false;
+        }
+
+        // the button's place in the joystick's configuration
+        private readonly int _slot;
+
+        private void Take()
+        {
+            MainV2.joystick.setButton(_slot, Button);
+            DialogResult = DialogResult.OK;
+        }
+
+        protected override bool ProcessDialogKey(Keys keyData)
+        {
+            if (keyData != Keys.Enter)
+                return base.ProcessDialogKey(keyData);
+
+            // what is being typed is taken first
+            (ActiveControl?.Parent as CellSurface)?.Focus();
+            Take();
+            return true;
         }
 
         /// <summary>A relay: they count from 0 in a command, and from 1 everywhere else.</summary>

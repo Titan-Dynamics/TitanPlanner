@@ -154,7 +154,8 @@ namespace MissionPlanner
                 sections.Add((card, found));
             }
 
-            grid = new CardGrid(390, sections.Select(a => (Control) a.Card).ToArray()) {Packed = true, Tight = true};
+            // a search hides cards, which leaves the rest as wide as they were
+            grid = new CardGrid(390, sections.Select(a => (Control) a.Card).ToArray()) {Packed = true, Tight = true, KeepsColumns = true};
             page.Add(noMatch, 4);
             page.Add(grid, 0);
             // it has only its old labels now
