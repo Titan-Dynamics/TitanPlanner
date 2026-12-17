@@ -187,7 +187,7 @@ namespace MissionPlanner.Controls
             int armWidth = TextRenderer.MeasureText(_armButton.Text, _armButton.Font).Width + 24;
 
             // Calculate dropdown width (always shown)
-            int dropdownWidth = Math.Max(MinimumModeWidth, TextRenderer.MeasureText(_modeDropdown.Text, _modeDropdown.Font).Width + 24);
+            int dropdownWidth = Math.Max(MinimumModeWidth, _modeDropdown.Wanted);
 
             // Calculate GPS panel width
             int gpsWidth = 32; // icon width + margin
@@ -522,8 +522,7 @@ namespace MissionPlanner.Controls
             _armButton.IsArmed = isArmed;
 
             // Update arm button width
-            int armWidth = TextRenderer.MeasureText(_armButton.Text, _armButton.Font).Width + 24;
-            _armButton.Width = armWidth;
+            _armButton.Width = _armButton.Wanted;
         }
 
         private void ModeDropdown_ModeSelected(object sender, string mode)
@@ -693,25 +692,6 @@ namespace MissionPlanner.Controls
             int fltCount = PinnedFltModeCount();
             bool divider = fltCount > 0 && modesToShow.Count > fltCount;
 
-            Color textColor, darkBgColor, greenColor;
-            try
-            {
-                textColor = ThemeManager.TextColor;
-                // Use a darker shade for pinned buttons
-                var themeBg = ThemeManager.ControlBGColor;
-                darkBgColor = Color.FromArgb(
-                    Math.Max(0, themeBg.R - 20),
-                    Math.Max(0, themeBg.G - 20),
-                    Math.Max(0, themeBg.B - 20));
-                greenColor = ThemeManager.ButBG;
-            }
-            catch
-            {
-                textColor = Color.White;
-                darkBgColor = Color.FromArgb(0x32, 0x33, 0x34);
-                greenColor = Color.FromArgb(148, 193, 31);
-            }
-
             // Build a completely new panel with all buttons (while old panel stays visible)
             var newPanel = new TableLayoutPanel
             {
@@ -740,27 +720,14 @@ namespace MissionPlanner.Controls
                 int btnWidth = TextRenderer.MeasureText(displayName, new Font("Segoe UI", 9F)).Width + 16;
                 newPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, btnWidth + 4));
 
-                var btn = new Label
+                var btn = new ModeChip
                 {
                     Text = displayName,
                     AutoSize = false,
                     Font = new Font("Segoe UI", 9F),
-                    TextAlign = ContentAlignment.MiddleCenter,
-                    ForeColor = textColor,
-                    BackColor = darkBgColor,
-                    Cursor = Cursors.Hand,
                     Dock = DockStyle.Fill,
                     Margin = new Padding(2, 1, 2, 1),
                     Tag = mode // Keep original mode name for setting
-                };
-
-                var capturedDarkBg = darkBgColor;
-                var capturedGreen = greenColor;
-                btn.MouseEnter += (s, e) => {
-                    btn.BackColor = capturedGreen;
-                };
-                btn.MouseLeave += (s, e) => {
-                    btn.BackColor = capturedDarkBg;
                 };
 
                 btn.Click += PinnedButton_Click;
@@ -793,10 +760,9 @@ namespace MissionPlanner.Controls
             if (_armButton == null || _modeDropdown == null || _pinnedPanel == null || _gpsPanel == null)
                 return;
 
-            int armWidth = TextRenderer.MeasureText(_armButton.Text, _armButton.Font).Width + 24;
-            _armButton.Width = armWidth;
+            _armButton.Width = _armButton.Wanted;
 
-            int dropdownWidth = Math.Max(MinimumModeWidth, TextRenderer.MeasureText(_modeDropdown.Text, _modeDropdown.Font).Width + 24);
+            int dropdownWidth = Math.Max(MinimumModeWidth, _modeDropdown.Wanted);
             _modeDropdown.Width = dropdownWidth;
 
             int pinnedWidth = 0;
@@ -817,7 +783,7 @@ namespace MissionPlanner.Controls
             _gpsPanel.Width = gpsWidth;
 
             int padding = 8; // table padding
-            int totalWidth = padding + armWidth + dropdownWidth + pinnedWidth + gpsWidth + 8;
+            int totalWidth = padding + _armButton.Width + dropdownWidth + pinnedWidth + gpsWidth + 8;
 
             _container.Width = totalWidth;
             this.Size = new Size(totalWidth, _container.Height);
@@ -1481,59 +1447,30 @@ namespace MissionPlanner.Controls
             return new DropItem(mode, mode) {Marks = marks.ToArray()};
         }
 
+        /// <summary>How wide it is for its mode's name: the name, and the arrow at its right.</summary>
+        internal int Wanted => TextRenderer.MeasureText(Text, Font).Width + 12 + Look.ArrowRoom;
+
+        // the app's drop-down field edged in the accent, and tinted with it under the pointer or open, the mode's name in bold
         protected override void OnPaint(PaintEventArgs e)
         {
-            base.OnPaint(e);
-
-            Color bgColor, textColor, borderColor;
-            try
-            {
-                bgColor = _isHovered || _list != null ? ThemeManager.ButBG : ThemeManager.ControlBGColor;
-                textColor = ThemeManager.TextColor;
-                borderColor = ThemeManager.ButBG; // Green border
-            }
-            catch
-            {
-                bgColor = _isHovered || _list != null ? Color.FromArgb(148, 193, 31) : Color.FromArgb(0x43, 0x44, 0x45);
-                textColor = Color.White;
-                borderColor = Color.FromArgb(148, 193, 31);
-            }
-
-            using (var bgBrush = new SolidBrush(bgColor))
-            {
-                e.Graphics.FillRectangle(bgBrush, ClientRectangle);
-            }
-
-            // Draw 1px green border
-            using (var borderPen = new Pen(borderColor, 1))
-            {
-                e.Graphics.DrawRectangle(borderPen, 0, 0, Width - 1, Height - 1);
-            }
-
-            // Draw text
-            var textSize = TextRenderer.MeasureText(Text, Font);
-            var textRect = new Rectangle(4, (Height - textSize.Height) / 2, Width - 16, textSize.Height);
-            TextRenderer.DrawText(e.Graphics, Text, Font, textRect, textColor, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
-
-            // Draw dropdown arrow
-            int arrowSize = 6;
-            int arrowX = Width - 8;
-            int arrowY = (Height - arrowSize / 2) / 2;
-            var arrowPoints = new Point[]
-            {
-                new Point(arrowX - arrowSize / 2, arrowY),
-                new Point(arrowX + arrowSize / 2, arrowY),
-                new Point(arrowX, arrowY + arrowSize / 2)
-            };
-            using (var arrowBrush = new SolidBrush(textColor))
-            {
-                e.Graphics.FillPolygon(arrowBrush, arrowPoints);
-            }
+            var g = e.Graphics;
+            var back = Look.Behind(this);
+            g.Clear(back);
+            var r = ClientRectangle;
+            bool open = _list != null;
+            var fill = Look.FieldOn(back);
+            if (_isHovered || open)
+                fill = Look.Blend(fill, Look.Accent, 0.22);
+            Look.DrawField(g, r, fill, _isHovered, Enabled, Enabled);
+            Look.DrawListArrow(g, r, fill, true, Enabled);
+            TextRenderer.DrawText(g, Text, Font, new Rectangle(r.X + 8, r.Y, Math.Max(0, r.Width - 8 - Look.ArrowRoom), r.Height),
+                Enabled ? Look.Ink : Look.Off(fill), Look.OneLine);
         }
     }
 
     /// <summary>
-    /// Custom button for arm/disarm indicator with red border
+    /// Whether the vehicle is armed, and what arms or disarms it: a chip edged in red while disarmed, and filled red while
+    /// armed, as Motor Setup's Stop is.
     /// </summary>
     internal class ArmIndicatorButton : Control
     {
@@ -1558,7 +1495,7 @@ namespace MissionPlanner.Controls
         public ArmIndicatorButton()
         {
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
-            Font = new Font("Segoe UI", 11F, FontStyle.Bold);
+            Font = new Font("Segoe UI Semibold", 10F);
             Cursor = Cursors.Hand;
             Text = "DISARMED";
         }
@@ -1590,55 +1527,69 @@ namespace MissionPlanner.Controls
             Invalidate();
         }
 
+        // the room either side of its word
+        private const int Side = 14;
+
+        /// <summary>How wide it is for its word.</summary>
+        internal int Wanted => Side * 2 + TextRenderer.MeasureText(Text, Font, Size.Empty, TextFormatFlags.NoPadding).Width;
+
+        // red while armed, as Motor Setup's Stop is, and a quiet chip edged in red while not
         protected override void OnPaint(PaintEventArgs e)
         {
-            base.OnPaint(e);
+            var g = e.Graphics;
+            var back = Look.Behind(this);
+            g.Clear(back);
+            var r = ClientRectangle;
+            Look.DrawButton(g, r, Text, back, _isArmed ? ButtonTone.Stop : ButtonTone.Quiet, _isHovered, false, Enabled, Font);
+            if (!_isArmed)
+                Flat.DrawEdge(g, r, Look.Error, 1);
+        }
+    }
 
-            Color bgColor, textColor;
+    /// <summary>A mode pinned to the toolbar: a chip in the app's look, lit under the pointer, that sets the mode.</summary>
+    internal sealed class ModeChip : Label
+    {
+        private bool _hover, _down;
 
-            if (_isArmed)
-            {
-                // Armed: Red background, white text
-                bgColor = _isHovered ? Color.FromArgb(220, 53, 69) : Color.FromArgb(200, 35, 51);
-                textColor = Color.White;
-            }
-            else
-            {
-                // Disarmed: Gray background like pinned buttons
-                try
-                {
-                    var themeBg = ThemeManager.ControlBGColor;
-                    bgColor = _isHovered
-                        ? ThemeManager.ButBG
-                        : Color.FromArgb(
-                            Math.Max(0, themeBg.R - 20),
-                            Math.Max(0, themeBg.G - 20),
-                            Math.Max(0, themeBg.B - 20));
-                    textColor = ThemeManager.TextColor;
-                }
-                catch
-                {
-                    bgColor = _isHovered ? Color.FromArgb(148, 193, 31) : Color.FromArgb(0x32, 0x33, 0x34);
-                    textColor = Color.White;
-                }
-            }
+        public ModeChip()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
+            Cursor = Cursors.Hand;
+        }
 
-            // Fill background
-            using (var bgBrush = new SolidBrush(bgColor))
-            {
-                e.Graphics.FillRectangle(bgBrush, ClientRectangle);
-            }
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            _hover = true;
+            Invalidate();
+            base.OnMouseEnter(e);
+        }
 
-            // Draw 1px red border (always)
-            using (var borderPen = new Pen(RedBorder, 1))
-            {
-                e.Graphics.DrawRectangle(borderPen, 0, 0, Width - 1, Height - 1);
-            }
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            _hover = _down = false;
+            Invalidate();
+            base.OnMouseLeave(e);
+        }
 
-            // Draw text centered
-            var textSize = TextRenderer.MeasureText(Text, Font);
-            var textRect = new Rectangle(0, (Height - textSize.Height) / 2, Width, textSize.Height);
-            TextRenderer.DrawText(e.Graphics, Text, Font, textRect, textColor, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            _down = e.Button == MouseButtons.Left;
+            Invalidate();
+            base.OnMouseDown(e);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            _down = false;
+            Invalidate();
+            base.OnMouseUp(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var back = Look.Behind(this);
+            e.Graphics.Clear(back);
+            Look.DrawButton(e.Graphics, ClientRectangle, Text, back, ButtonTone.Quiet, _hover, _down, Enabled, Font);
         }
     }
 }
