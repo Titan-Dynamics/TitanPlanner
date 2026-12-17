@@ -279,7 +279,9 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   field, its arrow, a tick, a button, a slider, a bar, a card): use those, and add a part there rather than draw
   another of your own. There is one drop-down list, `Controls/DropList` (sections, ticks, small buttons at a row's
   right, search in long ones): open it for anything chosen from a list. `MyButton` and the progress bars are in
-  ExtLibs, which can't see `Look`: they draw with `ExtLibs/Controls/Flat`, which `Look` uses too.
+  ExtLibs, which can't see `Look`: they draw with `ExtLibs/Controls/Flat`, which `Look` uses too. A card, a bar or a
+  heading is `Look.Surface`, darker than the theme's `ControlBGColor`, on which dim text doesn't read; don't use that
+  for one. A button with a glyph in place of its text (an arrow, a menu's lines) takes it as `MyButton.Arrow`.
 - **Looks from the theme pass.** `ThemeManager.ThemeParts` has Windows' own controls drawn in the look, each kind by
   its class, once however often the theme is applied, and leaves them the controls they were (items, events, names,
   size), so upstream's code merges as it is: `ComboLook` (a field that opens the `DropList`), `TableLook` (every plain
@@ -305,8 +307,10 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   page's designer file is gone, take upstream's logic for it, not its layout; its English .resx keeps the texts under
   upstream's names, so the translations still apply.
 - **Messages and prompts.** `CustomMessageBox`, `InputBox`, `AltInputBox` and `Common.MessageShowAgain` are all an
-  `ExtLibs/Controls/DialogForm`: fill it (`AddContent`, `AddButton`, `AddAtLeft`), theme it, then `LayOut`. `SikRadio.csproj`
-  links the files of ExtLibs/Controls it uses one by one, so what `MyButton` or `CustomMessageBox` comes to need goes there too.
+  `ExtLibs/Controls/DialogForm`: fill it (`AddContent`, `AddButton`, `AddAtLeft`), theme it, then `LayOut`. The main window themes a
+  form again as it activates (`MainV2.WndProc`, WM_NCACTIVATE), so the dialog's foot keeps what is on it in its own color
+  through any theme pass. `SikRadio.csproj` links the files of ExtLibs/Controls it uses one by one, so what `MyButton` or
+  `CustomMessageBox` comes to need goes there too.
 - **Right-click menus.** `ThemeManager.ApplyThemeTo` gives every `ContextMenuStrip` on what it themes, or given to it, the
   `DropList`'s look (`Controls/ThemedMenuRenderer`), which also fits the room for ticks and pictures to what is in it: a menu made
   later, or shown from code, needs theming or `ThemedMenuRenderer.Apply`. The DATA map's is put in order by
@@ -455,7 +459,8 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   line in a group) and it is laid out with the rest; controls outside the groups go in `TuningLayout.Extra` groups or
   under Other. `ShowPresent` at the end of `Activate` hides the parameters the vehicle doesn't have.
 - **Parameters page.** `ConfigRawParams.Layout.cs` is the fork's layout over upstream's logic: the designer's buttons
-  are moved into a `ToolBarRow` (`tableLayoutPanel1` stays hidden), the Options column is drawn from the
+  are moved into a `ToolBarRow` (`tableLayoutPanel1` stays hidden; the groups are shown and hidden by a menu button of
+  its own, which runs upstream's `but_collapse_Click`, as `but_collapse` is pointed by upstream's code and stays off the page), the Options column is drawn from the
   `Utilities/ParamChoices` in each cell's Tag (tested in `ParamChoicesTests`), and the current row's control goes in
   with `ShowOptions` and sets its value through `SetFromOptions`. It loads the documentation of the rows in view first
   and then the rest in batches, which the search needs.
