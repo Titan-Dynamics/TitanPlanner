@@ -25,7 +25,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 {Visible = false};
 
             var page = new CardPage("Serial Ports", "What is connected to each of the flight controller's ports, and how they talk to it.");
-            page.Add(new CardFrame(_table, 0, ""), 20);
+            page.Add(_table, 20);
             page.Add(_crowded);
             page.Add(_reboot);
             Controls.Add(page);

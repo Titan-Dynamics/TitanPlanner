@@ -32,16 +32,16 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             Name = "ConfigRadioOutput";
             Size = new System.Drawing.Size(1076, 537);
 
-            // a page as Motor Setup's: what it is for, over the table in a card as wide as its columns need, which scrolls sideways
-            // where the page is narrower
+            // a page as Motor Setup's: what it is for, over the table as wide as its columns need, which scrolls sideways where the
+            // page is narrower
             _table.AddColumn("#", 48, 0, TextFormatFlags.HorizontalCenter).AddColumn("Position", 120, 22)
                 .AddColumn("Reverse", 72, 0, TextFormatFlags.HorizontalCenter).AddColumn("Function", 150, 26)
                 .AddColumn("Min", 84, 0, TextFormatFlags.Right).AddColumn("", 150, 52).AddColumn("Trim", 84, 0, TextFormatFlags.Right)
                 .AddColumn("Max", 92, 0, TextFormatFlags.Right).AddColumn("Equidistant", 118).AddColumn("Test", 4 * TestWidth + 8);
             var page = new CardPage("Servo Output", "What each of the autopilot's outputs drives, and how far it moves. The buttons at " +
                                                     "the right move an output to test it.");
-            page.Add(new CardFrame(_table, 0, ""), 20);
-            page.LeastWidth = page.MostWidth = _table.LeastWidth + 32;
+            page.Add(_table, 20);
+            page.LeastWidth = page.MostWidth = _table.LeastWidth;
             Controls.Add(page);
             _timer.Tick += timer1_Tick;
 
