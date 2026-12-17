@@ -22,7 +22,7 @@ namespace MissionPlanner.Controls.BackstageView
         private const int TextLeft = 44;
         private const int ArrowRoom = 28;
         private const int RowHeight = 40;
-        private const int PageHeight = 34;
+        private const int PageHeight = 30;
         // the mark's bar, and the scroll bar
         private const int BarWidth = 3;
         private const int ScrollRoom = 10;
@@ -32,7 +32,7 @@ namespace MissionPlanner.Controls.BackstageView
 
         // as the top bar has the vehicle's state and mode
         private static readonly Font TopFont = new Font("Segoe UI", 11F, FontStyle.Bold);
-        private static readonly Font PageFont = new Font("Segoe UI", 11F);
+        private static readonly Font PageFont = new Font("Segoe UI", 10F);
 
         // Windows' own icons, 11's or 10's, or null where there are neither
         private static readonly Font IconFont = FontIfThere("Segoe Fluent Icons") ?? FontIfThere("Segoe MDL2 Assets");
