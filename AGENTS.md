@@ -44,7 +44,9 @@ prerelease on pushes to `development` and a `TitanPlanner-<version>` release on 
 `master`; the in-app updater reads those. Release notes (body and the `ChangeLog.txt` asset) come
 from `.github/scripts/release-notes.sh`: every commit since the last `TitanPlanner-*` release (for
 the development build, what it has that the newest release doesn't), fork commits separated from
-upstream's. The Linux/macOS workflows build but only publish
+upstream's. A pull request merged from a branch of its own is one line, its title, with its commits
+collapsed after the list: merge one with a merge commit, not a squash, so its commits stay in the
+history. The Linux/macOS workflows build but only publish
 releases when running in the upstream ArduPilot repository.
 
 ## Tests
