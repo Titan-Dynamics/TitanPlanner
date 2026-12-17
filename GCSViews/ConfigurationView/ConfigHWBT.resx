@@ -289,7 +289,7 @@
     <value>81</value>
   </data>
   <data name="txt_name.Text" xml:space="preserve">
-    <value>Ardupilot</value>
+    <value>ArduPilot</value>
   </data>
   <data name="&gt;&gt;txt_name.Name" xml:space="preserve">
     <value>txt_name</value>
@@ -370,7 +370,7 @@
     <value>84</value>
   </data>
   <data name="label2.Text" xml:space="preserve">
-    <value>Baud</value>
+    <value>Baud rate</value>
   </data>
   <data name="&gt;&gt;label2.Name" xml:space="preserve">
     <value>label2</value>
@@ -400,7 +400,7 @@
     <value>85</value>
   </data>
   <data name="label3.Text" xml:space="preserve">
-    <value>Pin</value>
+    <value>PIN</value>
   </data>
   <data name="&gt;&gt;label3.Name" xml:space="preserve">
     <value>label3</value>

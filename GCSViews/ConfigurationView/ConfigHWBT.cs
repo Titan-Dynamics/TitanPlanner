@@ -1,19 +1,21 @@
 ﻿using log4net;
 using MissionPlanner.Comms;
 using MissionPlanner.Controls;
+using MissionPlanner.Controls.Logs;
 using System;
 using System.Collections.Generic;
 using System.Reflection;
 using System.Threading;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace MissionPlanner.GCSViews.ConfigurationView
 {
-    public partial class ConfigHWBT : MyUserControl, IActivate
+    public partial class ConfigHWBT : MyUserControl, IActivate, IDeactivate
     {
         private static readonly ILog log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);
 
-        private readonly Dictionary<int, int> baudmap = new Dictionary<int, int>
+        private static readonly Dictionary<int, int> baudmap = new Dictionary<int, int>
         {
             {57600, 7},
             {38400, 6},
@@ -25,21 +27,26 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             {4800, 3}
         };
 
+        private bool _busy;
+
         public ConfigHWBT()
         {
             InitializeComponent();
+            BuildPage();
         }
 
         public void Activate()
         {
-            if (MainV2.comPort.BaseStream.IsOpen)
-            {
-                Enabled = false;
-            }
-            Enabled = true;
+            _timer.Start();
+            ShowPort();
         }
 
-        private void BUT_btsettings_Click(object sender, EventArgs e)
+        public void Deactivate()
+        {
+            _timer.Stop();
+        }
+
+        private async void BUT_btsettings_Click(object sender, EventArgs e)
         {
             string[] commands =
             {
@@ -55,66 +62,72 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 "AT+RESET"
             };
 
-            var pass = false;
+            var port = _tried = Port;
+            _busy = true;
+            ShowPort();
+            try
+            {
+                // it takes a while, and says how far it is
+                var progress = new Progress<string>(a => Say(a, StatusTone.Info));
+                if (await Task.Run(() => Configure(port, commands, progress)))
+                    Say(Strings.ProgrammedOK, StatusTone.Done);
+                else
+                    Say("No module has answered. Check its wires, and that nothing is connected to it over Bluetooth.", StatusTone.Error);
+            }
+            catch (Exception ex)
+            {
+                log.Error(ex);
+                Say(Strings.SelectComport + " " + ex.Message, StatusTone.Error);
+            }
 
+            _busy = false;
+            if (!IsDisposed)
+                ShowPort();
+        }
+
+        /// <summary>Looks for the module at each speed it can have, and sends it the commands at the one it answers at.</summary>
+        private static bool Configure(string portName, string[] commands, IProgress<string> progress)
+        {
             foreach (var baud in baudmap)
             {
                 log.Info("Try baud " + baud);
-                try
+                progress.Report($"Looking for it at {baud.Key} baud…");
+                using (var port = new SerialPort(portName, baud.Key))
                 {
-                    using (var port = new SerialPort(MainV2.comPortName, baud.Key))
+                    port.Open();
+
+                    port.Write("AT");
+
+                    Thread.Sleep(1100);
+
+                    port.Write("\r\n");
+
+                    Thread.Sleep(200);
+
+                    var isok = port.ReadExisting();
+
+                    if (isok.Contains("OK"))
                     {
-                        try
+                        log.Info("Valid Answer");
+                        progress.Report($"Found it at {baud.Key} baud. Saving…");
+
+                        foreach (var cmd in commands)
                         {
-                            port.Open();
-                        }
-                        catch (Exception ex)
-                        {
-                            CustomMessageBox.Show(Strings.SelectComport + " " + ex.ToString(), Strings.ERROR);
-                            return;
-                        }
-
-                        port.Write("AT");
-
-                        Thread.Sleep(1100);
-
-                        port.Write("\r\n");
-
-                        Thread.Sleep(200);
-
-                        var isok = port.ReadExisting();
-
-                        if (isok.Contains("OK"))
-                        {
-                            log.Info("Valid Answer");
-
-                            foreach (var cmd in commands)
-                            {
-                                log.Info("Sending " + cmd);
-                                port.Write(cmd);
-                                Thread.Sleep(1000);
-                                log.Info("Resp " + port.ReadExisting());
-                            }
-
-                            pass = true;
-                            break;
+                            log.Info("Sending " + cmd);
+                            port.Write(cmd);
+                            Thread.Sleep(1000);
+                            log.Info("Resp " + port.ReadExisting());
                         }
 
-                        log.Info("No Answer");
-                        Thread.Sleep(1100);
+                        return true;
                     }
-                }
-                catch (Exception)
-                {
-                    CustomMessageBox.Show(Strings.SelectComport + " Invalid port", Strings.ERROR);
-                    return;
+
+                    log.Info("No Answer");
+                    Thread.Sleep(1100);
                 }
             }
 
-            if (!pass)
-                CustomMessageBox.Show(Strings.ErrorSettingParameter, Strings.ERROR);
-            else
-                CustomMessageBox.Show(Strings.ProgrammedOK);
+            return false;
         }
     }
 }
