@@ -356,11 +356,14 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   `MavlinkComboBox` only where the options are all a parameter can be; one with a wider range, or options such as 0.1, is a
   `ChoiceCell` that can be typed in.
 - **Messages and prompts.** `CustomMessageBox`, `InputBox`, `AltInputBox` and `Common.MessageShowAgain` are all an
-  `ExtLibs/Controls/DialogForm`: fill it (`AddContent`, `AddButton`, `AddAtLeft`), theme it, then `LayOut`. The main window themes a
-  form again as it activates (`MainV2.WndProc`, WM_NCACTIVATE), so the dialog's foot keeps what is on it in its own color
-  through any theme pass. The main bar's panel (`panel1`, which the bar fills) comes out shorter than the
-  screen buttons, so `MainV2` gives it their height (`panel1.MinimumSize`): the port boxes' two rows fill 47 px. `SikRadio.csproj` links the files of ExtLibs/Controls it uses one by one, so what `MyButton` or
-  `CustomMessageBox` comes to need goes there too.
+  `ExtLibs/Controls/DialogForm`: fill it (`AddContent`, `AddButton`, `AddAtLeft`), theme it, then `LayOut`. The main
+  window themes a form again as it activates (`MainV2.WndProc`, WM_NCACTIVATE), so the dialog's foot keeps what is on it
+  in its own color through any theme pass. Its text is `MessageText`, a read-only `RichTextBox`, as a read-only
+  `TextBox` paints in Windows' colors whatever its own: it can be selected and copied. Without a title, the window has
+  the app's name. The main bar's panel (`panel1`, which the bar fills) comes out shorter than the screen buttons, so
+  `MainV2` gives it their height (`panel1.MinimumSize`): the port boxes' two rows fill 47 px. `SikRadio.csproj` links
+  the files of ExtLibs/Controls it uses one by one, so what `MyButton` or `CustomMessageBox` comes to need goes there
+  too.
 - **Right-click menus.** `ThemeManager.ApplyThemeTo` gives every `ContextMenuStrip` on what it themes, or given to it, the
   `DropList`'s look (`Controls/ThemedMenuRenderer`), which also fits the room for ticks and pictures to what is in it: a menu made
   later, or shown from code, needs theming or `ThemedMenuRenderer.Apply`. The DATA map's is put in order by
@@ -553,6 +556,9 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   once `Application.Run` returns, starts the app again with `/resetsettings <pid>`; that run waits for the old process
   to exit (it saves its settings as it closes), then, before anything reads `Settings`, `Settings.ResetCurrentConfig`
   keeps the current profile's file as a `.bak` and leaves it empty, so `HandleTDEditionUpgrade` sets up a first run.
+  What goes wrong in `MainV2`'s constructor is shown, then ends the process (`Environment.Exit`): `Application.Exit`
+  before `Application.Run` drops the thread's exception handler, and the half-made window would fail into Windows Forms'
+  own exception dialog.
 - **Updates.** `Update.DoUpdate` hashes the installed files against the release's `checksums.txt` and fetches the
   differing ones out of `TitanPlanner.zip` with `Utilities/UpdateDownload`: it reads the zip's central directory by
   HTTP range, then each changed file's bytes (files near each other in one request) into a `.new` for `Updater.exe`,

@@ -14,7 +14,7 @@ Every part of the screen is of one kind wherever it is, on every page, window an
 
 There is one drop-down list, whatever opens it: the mode picker, the lists on the settings pages, PLAN's table and its tool bar, the connect corner, the Logs tab's Tools. A long one is searched by typing, the item in use is marked, and the right-click menus match it.
 
-Messages and questions are one window too, as wide as their text reads well in, with the main button filled; Ctrl+C copies what one says.
+Messages and questions are one window too, with a title, as wide as their text reads well in, with the main button filled; their text can be selected, and Ctrl+C or a right-click copies it.
 
 Small windows (the link outputs, Follow Me, Moving Base, the status and signing windows, a joystick button's settings) are cards over a bar that says how they are going. Windows made round a map of their own (Survey, Simple Grid, Face Map, Geotag Photos, SIMULATION) have it edge to edge beside a pane of cards, with FLY's imagery, zoom and scale.
 
@@ -431,8 +431,9 @@ Built for air-gapped use. Opened from the **Offline Maps** button next to Find L
 
 # Reliability Fixes Over Upstream
 
-Behaviour that differs from upstream because the fork fixed it:
+Behavior that differs from upstream because the fork fixed it:
 
+- An error while the app starts is shown and the app closes, where upstream opens a half-made window that fails again in Windows' own error box
 - **VTOL Tuning** (upstream's QP Extended Tuning) is listed under Config only for a plane that can hover (`Q_ENABLE`), where upstream lists it for every plane
 - Tuning: a rover's Write Params writes its changes, which went to the vehicle as they were typed (RC9 and RC10 on a copter's too); the pitch and roll lock works from Copter 3.4 on and on quadplanes; Refresh reads planes and rovers; a plane's roll and pitch I max isn't shown a hundredth of what it is; and Copter Basic Tuning has its settings on current firmware
 - A number field keeps its parameter's step each time its page opens, and goes back to the vehicle's value when the vehicle doesn't take one

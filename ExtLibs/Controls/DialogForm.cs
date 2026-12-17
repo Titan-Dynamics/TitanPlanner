@@ -26,13 +26,14 @@ namespace MissionPlanner.Controls
         private readonly DialogFoot _foot = new DialogFoot();
         private readonly List<Control> _content = new List<Control>(), _atLeft = new List<Control>();
         private readonly List<MyButton> _buttons = new List<MyButton>();
-        private Control _text;
+        private readonly MessageText _text;
 
         /// <param name="scrolls">Whether the text is in a box that scrolls and can be copied from; a very long one is anyway.</param>
         public DialogForm(string title, string text, MessageBoxIcon icon = MessageBoxIcon.None, bool scrolls = false)
         {
             _said = (text ?? "").Trim();
-            Text = title;
+            // one without a title of its own has the app's
+            Text = string.IsNullOrEmpty(title) ? Application.ProductName : title;
             Font = TextFont;
             FormBorderStyle = FormBorderStyle.FixedDialog;
             MaximizeBox = MinimizeBox = false;
@@ -40,20 +41,68 @@ namespace MissionPlanner.Controls
             AutoScaleMode = AutoScaleMode.None;
             KeyPreview = true;
 
-            _text = scrolls ? ScrolledText() : new Label {AutoSize = false, UseMnemonic = false, Text = _said};
+            _text = new MessageText(_said) {ScrollBars = scrolls ? RichTextBoxScrollBars.Vertical : RichTextBoxScrollBars.None, Visible = _said.Length > 0};
             Controls.Add(_text);
             if (icon != MessageBoxIcon.None)
                 Controls.Add(_icon = new DialogIcon(icon, this));
             Controls.Add(_foot);
         }
 
-        private Control ScrolledText()
+        /// <summary>
+        /// The text, which can be picked and copied: a box without a box's look, in the window's colors, which the window gives it
+        /// as its own change (<see cref="ShowColors"/>). A rich text box, as a read-only plain one paints in Windows' colors.
+        /// </summary>
+        private sealed class MessageText : RichTextBox
         {
-            return new TextBox
+            public MessageText(string text)
             {
-                ReadOnly = true, Multiline = true, ScrollBars = ScrollBars.Vertical, TabStop = false,
-                Text = _said.Replace("\r\n", "\n").Replace("\n", Environment.NewLine)
-            };
+                ReadOnly = true;
+                Multiline = true;
+                WordWrap = true;
+                DetectUrls = false;
+                // drawn by itself: the theme pass leaves it to the window
+                Tag = "custom";
+                TabStop = false;
+                BorderStyle = BorderStyle.None;
+                Text = text.Replace("\r\n", "\n").Replace("\n", Environment.NewLine);
+                // what is picked, or all of it
+                ContextMenuStrip = new ContextMenuStrip();
+                ContextMenuStrip.Items.Add("Copy", null, (s, e) => Copy(SelectionLength > 0 ? SelectedText : Text));
+            }
+
+            public static void Copy(string text)
+            {
+                try
+                {
+                    Clipboard.SetText(text);
+                }
+                catch (Exception)
+                {
+                    // another program can be holding the clipboard open
+                }
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing)
+                    ContextMenuStrip?.Dispose();
+                base.Dispose(disposing);
+            }
+        }
+
+        // as high as the box itself lays the text out at a width: to the foot of its last line, which a path in an error, broken
+        // where the box breaks it, can make one more than a measure of the text would
+        private int TextHeight(int width)
+        {
+            _text.Width = width;
+            if (!_text.IsHandleCreated)
+                _text.CreateControl();
+            int last = _text.GetLineFromCharIndex(_text.TextLength);
+            int top = _text.GetPositionFromCharIndex(_text.GetFirstCharIndexFromLine(last)).Y;
+            int line = last > 0
+                ? _text.GetPositionFromCharIndex(_text.GetFirstCharIndexFromLine(1)).Y - _text.GetPositionFromCharIndex(0).Y
+                : TextFont.Height + 1;
+            return top + line + 2;
         }
 
         /// <summary>Something under the text, as wide as it: a box to type in, a link. One after another, downward.</summary>
@@ -114,23 +163,19 @@ namespace MissionPlanner.Controls
                 wide = LongWidth;
             wide = Math.Max(wide, Edge + foot - left);
 
-            int most = Screen.FromPoint(MousePosition).WorkingArea.Height * 6 / 10, high = HeightOf(wide);
-            if (high > most && _text is Label)
-            {
-                Controls.Remove(_text);
-                _text.Dispose();
-                Controls.Add(_text = ScrolledText());
-                _text.BackColor = BackColor;
-                _text.ForeColor = ForeColor;
-            }
-
+            ShowColors();
             int y = Edge;
             if (_said.Length > 0)
             {
-                high = _text is Label ? high + 2 : Math.Min(most, high + 24);
+                // a box that scrolls where the text is longer than most of the screen
+                int most = Screen.FromPoint(MousePosition).WorkingArea.Height * 6 / 10, high = TextHeight(wide + 4);
+                if (high > most)
+                    _text.ScrollBars = RichTextBoxScrollBars.Vertical;
+                if (_text.ScrollBars != RichTextBoxScrollBars.None)
+                    high = Math.Min(most, TextHeight(wide + 4) + 24);
                 // a line of it is level with the middle of the icon
                 int lower = _icon != null && high < IconSize ? (IconSize - high) / 2 : 0;
-                _text.SetBounds(InsetOf(_text, left), y + lower, wide + 4, high);
+                _text.SetBounds(left, y + lower, wide + 4, high);
                 y += Math.Max(high + lower, _icon == null ? 0 : IconSize);
             }
 
@@ -168,24 +213,36 @@ namespace MissionPlanner.Controls
         {
             base.OnBackColorChanged(e);
             _foot.BackColor = FootColor;
+            ShowColors();
+        }
+
+        protected override void OnForeColorChanged(EventArgs e)
+        {
+            base.OnForeColorChanged(e);
+            ShowColors();
+        }
+
+        // the text in the window's colors, whatever a theme pass gave it
+        private void ShowColors()
+        {
+            if (_text == null)
+                return;
+            if (_text.BackColor != BackColor)
+                _text.BackColor = BackColor;
+            if (_text.ForeColor != ForeColor)
+                _text.ForeColor = ForeColor;
         }
 
         // as Windows' own message boxes do
         protected override void OnKeyDown(KeyEventArgs e)
         {
             base.OnKeyDown(e);
-            if (e.KeyData != (Keys.Control | Keys.C) || ActiveControl is TextBoxBase || _said.Length == 0)
+            // where part of the text is picked, or what is typed in has the keyboard, that box copies its own
+            if (e.KeyData != (Keys.Control | Keys.C) || _said.Length == 0 ||
+                ActiveControl is TextBoxBase box && (box != _text || box.SelectionLength > 0))
                 return;
 
-            try
-            {
-                Clipboard.SetText(_said);
-            }
-            catch (Exception)
-            {
-                // another program can be holding the clipboard open
-            }
-
+            MessageText.Copy(_said);
             e.Handled = true;
         }
 

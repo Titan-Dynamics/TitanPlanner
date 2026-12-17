@@ -1004,16 +1004,21 @@ namespace MissionPlanner
                 //System.ArgumentException: Font 'Arial' does not support style 'Regular'.
 
                 log.Fatal(e);
-                CustomMessageBox.Show($"{e}\n\n Font Issues? Please install this http://www.microsoft.com/en-us/download/details.aspx?id=16083");
+                Tracking.AddException(e);
+                CustomMessageBox.Show($"{e}\n\n Font Issues? Please install this http://www.microsoft.com/en-us/download/details.aspx?id=16083", Strings.ERROR);
                 //splash.Close();
                 //this.Close();
-                Application.Exit();
+                // not Application.Exit, which leaves this window to be run half made, without the app's handler of what goes
+                // wrong: the process ends, its last events (this one) sent as it does
+                Environment.Exit(1);
             }
             catch (Exception e)
             {
                 log.Fatal(e);
-                CustomMessageBox.Show($"A Major error has occured : {e}");
-                Application.Exit();
+                Tracking.AddException(e);
+                CustomMessageBox.Show($"A major error has occurred: {e}", Strings.ERROR);
+                // as above
+                Environment.Exit(1);
             }
 
             //set first instance display configuration
