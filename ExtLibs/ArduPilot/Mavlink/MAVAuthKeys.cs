@@ -193,7 +193,10 @@ namespace MissionPlanner.Mavlink
         {
             using (var sha = SHA256.Create())
             {
-                var algorithm = new RijndaelManaged { Mode = CipherMode.CBC, Padding = PaddingMode.PKCS7 };
+                // the same cipher as RijndaelManaged, which Windows refuses where FIPS is on
+                var algorithm = Aes.Create();
+                algorithm.Mode = CipherMode.CBC;
+                algorithm.Padding = PaddingMode.PKCS7;
                 algorithm.Key = sha.ComputeHash(Encoding.UTF8.GetBytes("MissionPlanner.AuthKeys.Key:" + id));
                 return algorithm;
             }
