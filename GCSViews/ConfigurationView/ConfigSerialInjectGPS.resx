@@ -331,10 +331,10 @@ Acc: current accuracy of our survey in point
     <value>6</value>
   </data>
   <data name="chk_autoconfig.Text" xml:space="preserve">
-    <value>Automatically Configure Receiver</value>
+    <value>Set up the receiver</value>
   </data>
   <data name="chk_autoconfig.ToolTip" xml:space="preserve">
-    <value>Automatically configure the receiver attached to the selected port to output correction messages.</value>
+    <value>Sets up the receiver on this port to send corrections, as it is connected.</value>
   </data>
   <data name="&gt;&gt;chk_autoconfig.Name" xml:space="preserve">
     <value>chk_autoconfig</value>
@@ -364,12 +364,7 @@ Acc: current accuracy of our survey in point
     <value>0</value>
   </data>
   <data name="label22.Text" xml:space="preserve">
-    <value>At connect the receiver  will start a “survey-in” to determine the GPS precision location.
-The survey-in is finished when the RTCM Base location is no longer changing.
-Based on the location and signal it could take a couple minutes
-
-Once the survey is completed, you are ready to go.
-</value>
+    <value>The receiver measures its own position as it is connected, in a survey of a few minutes. It is done once the base position stops changing.</value>
   </data>
   <data name="&gt;&gt;label22.Name" xml:space="preserve">
     <value>label22</value>
@@ -426,7 +421,7 @@ Once the survey is completed, you are ready to go.
     <value>18</value>
   </data>
   <data name="label21.Text" xml:space="preserve">
-    <value>RTCM Constellation Usage</value>
+    <value>Satellites to send corrections for</value>
   </data>
   <data name="label21.ToolTip" xml:space="preserve">
     <value>Choose what constellations the receiver outputs corrections for. More constellations result in a higher data rate.</value>
@@ -609,7 +604,7 @@ Once the survey is completed, you are ready to go.
     <value>12</value>
   </data>
   <data name="button_septentriortcminterval.Text" xml:space="preserve">
-    <value>Set Interval</value>
+    <value>Set</value>
   </data>
   <data name="&gt;&gt;button_septentriortcminterval.Name" xml:space="preserve">
     <value>button_septentriortcminterval</value>
@@ -639,7 +634,7 @@ Once the survey is completed, you are ready to go.
     <value>0</value>
   </data>
   <data name="label20.Text" xml:space="preserve">
-    <value>RTCM Message Interval (s)</value>
+    <value>Sends them every</value>
   </data>
   <data name="label20.ToolTip" xml:space="preserve">
     <value>Choose how often RTCM messages are output by the receiver. Lower values result in a higher data rate.</value>
@@ -672,7 +667,7 @@ Once the survey is completed, you are ready to go.
     <value>10</value>
   </data>
   <data name="label19.Text" xml:space="preserve">
-    <value>RTCM Message Amount</value>
+    <value>Detail</value>
   </data>
   <data name="label19.ToolTip" xml:space="preserve">
     <value>Choose the amount of detail in the RTCM messages. Higher values result in a higher data rate.</value>
@@ -756,7 +751,7 @@ Once the survey is completed, you are ready to go.
     <value>7</value>
   </data>
   <data name="chk_septentriofixedposition.Text" xml:space="preserve">
-    <value>Fixed Position</value>
+    <value>Fixed position</value>
   </data>
   <data name="chk_septentriofixedposition.ToolTip" xml:space="preserve">
     <value>Enter a fixed position for the base station antenna instead of letting the receiver determine it automatically. This can improve the precision of the corrections.
@@ -790,7 +785,7 @@ Once the survey is completed, you are ready to go.
     <value>8</value>
   </data>
   <data name="label14.Text" xml:space="preserve">
-    <value>Atitude (WGS84)</value>
+    <value>Latitude</value>
   </data>
   <data name="&gt;&gt;label14.Name" xml:space="preserve">
     <value>label14</value>
@@ -841,7 +836,7 @@ Once the survey is completed, you are ready to go.
     <value>3</value>
   </data>
   <data name="label17.Text" xml:space="preserve">
-    <value>Longitude (WGS84)</value>
+    <value>Longitude</value>
   </data>
   <data name="&gt;&gt;label17.Name" xml:space="preserve">
     <value>label17</value>
@@ -871,7 +866,7 @@ Once the survey is completed, you are ready to go.
     <value>5</value>
   </data>
   <data name="label18.Text" xml:space="preserve">
-    <value>Altitude (m)</value>
+    <value>Altitude</value>
   </data>
   <data name="&gt;&gt;label18.Name" xml:space="preserve">
     <value>label18</value>
@@ -901,7 +896,7 @@ Once the survey is completed, you are ready to go.
     <value>6</value>
   </data>
   <data name="button_septentriosetposition.Text" xml:space="preserve">
-    <value>Set Position</value>
+    <value>Set</value>
   </data>
   <data name="&gt;&gt;button_septentriosetposition.Name" xml:space="preserve">
     <value>button_septentriosetposition</value>
@@ -976,10 +971,10 @@ Once the survey is completed, you are ready to go.
     <value>19</value>
   </data>
   <data name="but_restartsvin.Text" xml:space="preserve">
-    <value>Restart</value>
+    <value>Survey Again</value>
   </data>
   <data name="but_restartsvin.ToolTip" xml:space="preserve">
-    <value>Used to save the current base station positon as surveyed</value>
+    <value>Measures the base station's position from the beginning, also in place of a saved one.</value>
   </data>
   <data name="&gt;&gt;but_restartsvin.Name" xml:space="preserve">
     <value>but_restartsvin</value>
@@ -1009,10 +1004,10 @@ Once the survey is completed, you are ready to go.
     <value>12</value>
   </data>
   <data name="chk_m8p_130p.Text" xml:space="preserve">
-    <value>M8P fw 130+/F9P</value>
+    <value>Newer receivers</value>
   </data>
   <data name="chk_m8p_130p.ToolTip" xml:space="preserve">
-    <value>If you base and rover both have ublox firmware 1.30 or above, tick this box</value>
+    <value>Has it send the newer messages (MSM7), with more satellites in them. Both receivers have to know them.</value>
   </data>
   <data name="&gt;&gt;chk_m8p_130p.Name" xml:space="preserve">
     <value>chk_m8p_130p</value>
@@ -1039,10 +1034,10 @@ Once the survey is completed, you are ready to go.
     <value>12</value>
   </data>
   <data name="but_save_basepos.Text" xml:space="preserve">
-    <value>Save Current Position</value>
+    <value>Save Position</value>
   </data>
   <data name="but_save_basepos.ToolTip" xml:space="preserve">
-    <value>Used to save the current base station positon as surveyed</value>
+    <value>Keeps the base station's position, to use it again without a survey.</value>
   </data>
   <data name="&gt;&gt;but_save_basepos.Name" xml:space="preserve">
     <value>but_save_basepos</value>
@@ -1063,25 +1058,25 @@ Once the survey is completed, you are ready to go.
     <value>True</value>
   </metadata>
   <data name="Lat.HeaderText" xml:space="preserve">
-    <value>Lat/ECEFX</value>
+    <value>Latitude</value>
   </data>
   <metadata name="Long.UserAddedColumn" type="System.Boolean, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089">
     <value>True</value>
   </metadata>
   <data name="Long.HeaderText" xml:space="preserve">
-    <value>Long/ECEFY</value>
+    <value>Longitude</value>
   </data>
   <metadata name="Alt.UserAddedColumn" type="System.Boolean, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089">
     <value>True</value>
   </metadata>
   <data name="Alt.HeaderText" xml:space="preserve">
-    <value>Alt/ECEFZ</value>
+    <value>Altitude (m)</value>
   </data>
   <data name="Alt.Width" type="System.Int32, mscorlib">
     <value>77</value>
   </data>
   <data name="BaseName1.HeaderText" xml:space="preserve">
-    <value>Name</value>
+    <value>Saved position</value>
   </data>
   <metadata name="Use.UserAddedColumn" type="System.Boolean, mscorlib, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089">
     <value>True</value>
@@ -1138,7 +1133,7 @@ Once the survey is completed, you are ready to go.
     <value>11</value>
   </data>
   <data name="label2.Text" xml:space="preserve">
-    <value>Time(s)</value>
+    <value>and for at least</value>
   </data>
   <data name="&gt;&gt;label2.Name" xml:space="preserve">
     <value>label2</value>
@@ -1195,11 +1190,10 @@ Once the survey is completed, you are ready to go.
     <value>9</value>
   </data>
   <data name="label1.Text" xml:space="preserve">
-    <value>SurveyIn Acc(m)</value>
+    <value>Position to within</value>
   </data>
   <data name="label1.ToolTip" xml:space="preserve">
-    <value>Both accuracy and duration must be meet in order for the survey in to complete
-ie less than 2 m accuracy, and Greater than 60 seconds of observations</value>
+    <value>The survey is done once the position is as near as this, and it has gone on for at least the time under it.</value>
   </data>
   <data name="&gt;&gt;label1.Name" xml:space="preserve">
     <value>label1</value>
@@ -1556,10 +1550,10 @@ Acc: current accuracy of our survey in point
     <value>38</value>
   </data>
   <data name="chk_sendgga.Text" xml:space="preserve">
-    <value>Send NTRIP GGA? (VRS/Smart)</value>
+    <value>Send the vehicle's position</value>
   </data>
   <data name="chk_sendgga.ToolTip" xml:space="preserve">
-    <value>This depends on the version of Firmware that is on your autopilot, if posible leave it enabled, as the newer message handles data curruption alot better</value>
+    <value>Sends where the vehicle is (NMEA GGA), or home until its GPS has a fix. A service that makes up a base station near you (VRS) needs it.</value>
   </data>
   <data name="&gt;&gt;chk_sendgga.Name" xml:space="preserve">
     <value>chk_sendgga</value>
@@ -1589,10 +1583,10 @@ Acc: current accuracy of our survey in point
     <value>39</value>
   </data>
   <data name="check_sendntripv1.Text" xml:space="preserve">
-    <value>Send NTRIP protocol v1.0 ?</value>
+    <value>NTRIP version 1.0</value>
   </data>
   <data name="check_sendntripv1.ToolTip" xml:space="preserve">
-    <value>Some older NTRIP casters, such as RTKLIB, don't allow NTRIP protocol v2.0. Check the box to get back on Protocol v1.0</value>
+    <value>Older services, such as one of RTKLIB, don't know version 2.0.</value>
   </data>
   <data name="&gt;&gt;check_sendntripv1.Name" xml:space="preserve">
     <value>check_sendntripv1</value>
@@ -1682,7 +1676,7 @@ Acc: current accuracy of our survey in point
     <value>18</value>
   </data>
   <data name="label3.Text" xml:space="preserve">
-    <value>Input data rate</value>
+    <value>Received</value>
   </data>
   <data name="&gt;&gt;label3.Name" xml:space="preserve">
     <value>label3</value>
@@ -1712,7 +1706,7 @@ Acc: current accuracy of our survey in point
     <value>19</value>
   </data>
   <data name="label4.Text" xml:space="preserve">
-    <value>Output data rate</value>
+    <value>Sent to the vehicle</value>
   </data>
   <data name="&gt;&gt;label4.Name" xml:space="preserve">
     <value>label4</value>
@@ -1742,7 +1736,7 @@ Acc: current accuracy of our survey in point
     <value>20</value>
   </data>
   <data name="label5.Text" xml:space="preserve">
-    <value>RTCM Base </value>
+    <value>Base position</value>
   </data>
   <data name="&gt;&gt;label5.Name" xml:space="preserve">
     <value>label5</value>
@@ -1772,7 +1766,7 @@ Acc: current accuracy of our survey in point
     <value>21</value>
   </data>
   <data name="label6.Text" xml:space="preserve">
-    <value>Messages Seen</value>
+    <value>Messages</value>
   </data>
   <data name="&gt;&gt;label6.Name" xml:space="preserve">
     <value>label6</value>
@@ -1917,7 +1911,7 @@ rtcm0000</value>
     <value>27</value>
   </data>
   <data name="label12.Text" xml:space="preserve">
-    <value>Gps</value>
+    <value>GPS</value>
   </data>
   <data name="&gt;&gt;label12.Name" xml:space="preserve">
     <value>label12</value>
@@ -1947,7 +1941,7 @@ rtcm0000</value>
     <value>29</value>
   </data>
   <data name="label13.Text" xml:space="preserve">
-    <value>Glonass</value>
+    <value>GLONASS</value>
   </data>
   <data name="&gt;&gt;label13.Name" xml:space="preserve">
     <value>label13</value>
@@ -2055,7 +2049,7 @@ rtcm0000</value>
     <value>33</value>
   </data>
   <data name="label15.Text" xml:space="preserve">
-    <value>Beidou</value>
+    <value>BeiDou</value>
   </data>
   <data name="&gt;&gt;label15.Name" xml:space="preserve">
     <value>label15</value>

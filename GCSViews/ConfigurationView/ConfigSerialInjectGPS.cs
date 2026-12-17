@@ -83,16 +83,13 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         public ConfigSerialInjectGPS()
         {
             InitializeComponent();
+            BuildPage();
 
             Instance = this;
 
             status_line3 = null;
 
-            CMB_serialport.Items.AddRange(SerialPort.GetPortNames());
-            CMB_serialport.Items.Add("UDP Host");
-            CMB_serialport.Items.Add("UDP Client");
-            CMB_serialport.Items.Add("TCP Client");
-            CMB_serialport.Items.Add("NTRIP");
+            ListSources();
 
             if (threadrun)
             {
@@ -108,6 +105,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             }
             if (Settings.Instance.ContainsKey("SerialInjectGPS_AutoConfigType"))
                 comboBoxConfigType.Text = Settings.Instance["SerialInjectGPS_AutoConfigType"];
+            // without one nothing would be set up
+            if (comboBoxConfigType.SelectedIndex < 0)
+                comboBoxConfigType.SelectedIndex = 0;
             if (Settings.Instance.ContainsKey("SerialInjectGPS_SeptentrioFixedAtitude"))
                 input_septentriofixedatitude.Text = Settings.Instance["SerialInjectGPS_SeptentrioFixedAtitude"];
             if (Settings.Instance.ContainsKey("SerialInjectGPS_SeptentrioFixedLongitude"))
@@ -168,6 +168,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         private void Rtcm3_ObsMessage(object sender, EventArgs e)
         {
+            if (MainV2.instance == null)
+                return;
+
             if (MainV2.instance.IsDisposed)
                 threadrun = false;
 
@@ -177,78 +180,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
                if (obs.Count == 0) return;
 
-               panel1.SuspendLayout();
-
-                // get system controls
-                Func<char, List<VerticalProgressBar2>> ctls = delegate (char sys)
-                 {
-                   return panel1.Controls.OfType<VerticalProgressBar2>()
-                       .Where(ctl => { return ctl.Label.StartsWith(sys + ""); }).ToList();
-               };
-
-                // we need more ctls for this system
-                while (ctls.Invoke(obs[0].sys).Count() < obs.Count)
-                   panel1.Controls.Add(new VerticalProgressBar2()
-                   {
-                       Height = panel1.Height - 30,
-                       Label = obs[0].sys + ""
-                   });
-
-                // we need to remove ctls for this system
-                //while (ctls.Invoke(obs[0].sys).Count() > obs.Count)
-               {
-                   //var list = ctls.Invoke(obs[0].sys);
-                   //panel1.Controls.Remove(list.First());
-               }
-
-               ctls.Invoke(obs[0].sys).ForEach((vp) => vp.Value = 0);
-
-               int width = panel1.Width / panel1.Controls.OfType<VerticalProgressBar2>().Count();
-
-               var tmp = ctls('G');
-               var tmp2 = ctls('R');
-               var tmp3 = ctls('B');
-               var tmp4 = ctls('E');
-               var tmp5 = ctls('Q');
-
-               var start = 0;
-
-               if (obs[0].sys == 'G')
-                   start = 0;
-               if (obs[0].sys == 'R')
-                   start = tmp.Count;
-               if (obs[0].sys == 'B')
-                   start = tmp.Count + tmp2.Count;
-               if (obs[0].sys == 'E')
-                   start = tmp.Count + tmp2.Count + tmp3.Count;
-               if (obs[0].sys == 'Q')
-                   start = tmp.Count + tmp2.Count + tmp3.Count + tmp4.Count;
-
-               // if G 0, if R = G.count (2 system support)
-               var a = start;
-
-               var sysctls = ctls.Invoke(obs[0].sys);
-               var cnt = 0;
-               foreach (var ob in obs)
-               {
-                   var vpb = sysctls[cnt];
-                   vpb.Value = (int)ob.snr;
-                    //vpb.Text = ob.snr.ToString();
-                    vpb.Label = ob.sys + ob.prn.ToString();
-                   vpb.Location = new Point(width * (a + cnt), 0);
-                   vpb.DrawLabel = true;
-                   vpb.Width = width;
-                   vpb.Height = panel1.Height - 30;
-                   vpb.Minimum = 25;
-                   vpb.Maximum = 55;
-                   vpb.minline = 40;
-                   vpb.maxline = 99;
-                   cnt++;
-               }
-
-               ThemeManager.ApplyThemeTo(panel1);
-
-               panel1.ResumeLayout();
+               ShowSatellites(obs);
            }
             );
         }
@@ -302,8 +234,10 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         public async void BUT_connect_Click(object sender, EventArgs e)
         {
+            // it can be trying to open the port again, which Stop ends too
+            bool running = threadrun;
             threadrun = false;
-            if (comPort.IsOpen)
+            if (running || comPort.IsOpen)
             {
                 threadrun = false;
                 comPort.Close();
@@ -367,7 +301,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                     {
                         case "NTRIP":
                             comPort = new CommsNTRIP();
-                            CMB_baudrate.SelectedIndex = 0;
                             if (chk_sendgga.Checked)
                             {
                                 ((CommsNTRIP) comPort).lat = MainV2.comPort.MAV.cs.PlannedHomeLocation.Lat;
@@ -388,15 +321,12 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                             break;
                         case "TCP Client":
                             comPort = new TcpSerial();
-                            CMB_baudrate.SelectedIndex = 0;
                             break;
                         case "UDP Host":
                             comPort = new UdpSerial();
-                            CMB_baudrate.SelectedIndex = 0;
                             break;
                         case "UDP Client":
                             comPort = new UdpSerialConnect();
-                            CMB_baudrate.SelectedIndex = 0;
                             break;
                         default:
                             comPort = new SerialPort();
@@ -552,7 +482,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             msgseen.Clear();
             bytes = 0;
             invalidateRTCMStatus();
-            panel1.Controls.Clear();
+            Heard.Clear();
+            Satellites.Clear();
+            ShowLive();
         }
 
         private async Task ConfigureUnicoreReceiver()
@@ -839,6 +771,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         private static void seenRTCM(int seenmsg)
         {
+            if (KindOf(seenmsg) is string kind)
+                Heard[kind] = DateTime.Now;
+
             if (Instance.IsDisposed || !Instance.IsHandleCreated)
                 return;
 
@@ -1037,7 +972,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                                 Instance.label9.Visible = true;
                                 Instance.label10.Visible = true;
 
-                                Instance.lbl_svin.Text = valid ? "Postion is valid" : "Position is invalid";
+                                Instance.lbl_svin.Text = valid ? "The position is found" : "Finding the position";
                                 if (valid)
                                     Instance.lbl_svin.BackColor = Color.Green;
                                 else
@@ -1046,10 +981,10 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                                 if (!valid)
                                 {
                                     Instance.label7.Text = active
-                                        ? "In Progress"
-                                        : "Complete";
-                                    Instance.label8.Text = "Duration: " + dur;
-                                    Instance.label9.Text = "Observations: " + obs;
+                                        ? "Surveying"
+                                        : "Not surveying";
+                                    Instance.label8.Text = "for " + dur + " s";
+                                    Instance.label9.Text = obs + " readings";
                                 }
                                 else
                                 {
@@ -1057,14 +992,14 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
                                     Utilities.rtcm3.ecef2pos(ubxsvin.getECEF(), ref posllh);
 
-                                    Instance.label7.Text = "Lat/X: " + posllh[0] * MathHelper.rad2deg;
-                                    Instance.label8.Text = "Lng/Y: " + posllh[1] * MathHelper.rad2deg;
-                                    Instance.label9.Text = "Alt/Z: " + posllh[2];
+                                    Instance.label7.Text = (posllh[0] * MathHelper.rad2deg).ToString("0.0000000", CultureInfo.InvariantCulture);
+                                    Instance.label8.Text = (posllh[1] * MathHelper.rad2deg).ToString("0.0000000", CultureInfo.InvariantCulture);
+                                    Instance.label9.Text = posllh[2].ToString("0.00", CultureInfo.InvariantCulture) + " m high";
                                     Instance.label7.Visible = true;
                                     Instance.label8.Visible = true;
                                     Instance.label9.Visible = true;
                                 }
-                                Instance.label10.Text = "Current Acc: " + acc;
+                                Instance.label10.Text = "to within " + acc.ToString("0.00") + " m";
                             }
                             else
                             {
@@ -1185,10 +1120,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         private void CMB_serialport_SelectedIndexChanged(object sender, EventArgs e)
         {
-            if (!CMB_serialport.Text.ToLower().Contains("com"))
-                CMB_baudrate.Enabled = false;
-            else
-                CMB_baudrate.Enabled = true;
+            CMB_baudrate.Enabled = !Network.Contains(CMB_serialport.Text);
         }
 
         private void timer1_Tick(object sender, EventArgs e)
@@ -1208,8 +1140,11 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             updateLabel(String.Format("{0,10} bps", bps),
                 String.Format("{0,10} bps sent", bpsusefull), status_line3,
                 sb.ToString());
+            _received = bps;
+            _sent = bpsusefull;
             bps = 0;
             bpsusefull = 0;
+            ShowLive();
 
             invalidateRTCMStatus();
 
@@ -1246,11 +1181,18 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         public void Activate()
         {
-            myGMAP1.MapProvider = GCSViews.FlightData.mymap.MapProvider;
             myGMAP1.MaxZoom = 24;
             myGMAP1.Zoom = 16;
             myGMAP1.DisableFocusOnMouseEnter = true;
+            // where the DATA map is, until there is a base
+            if (GCSViews.FlightData.mymap != null)
+            {
+                myGMAP1.MapProvider = GCSViews.FlightData.mymap.MapProvider;
+                myGMAP1.Position = GCSViews.FlightData.mymap.Position;
+            }
 
+            ShowReceiver();
+            ShowLive();
             timer1.Start();
         }
 
@@ -1290,6 +1232,13 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             }
         }
 
+        // surveys from now on, and not the saved one
+        private void ForgetBasePos()
+        {
+            basepos = PointLatLngAlt.Zero;
+            Settings.Instance.Remove("base_pos");
+        }
+
         private void but_save_basepos_Click(object sender, EventArgs e)
         {
             if (MainV2.comPort.MAV.cs.Base == null)
@@ -1323,7 +1272,10 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         void updateBasePosDG()
         {
             if (baseposList.Count == 0)
+            {
+                ShowSaved();
                 return;
+            }
 
             //dont trigger on clear
             dg_basepos.RowsRemoved -= dg_basepos_RowsRemoved;
@@ -1335,6 +1287,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 dg_basepos.Rows.Add(pointLatLngAlt.Lat.ToInvariantString(), pointLatLngAlt.Lng.ToInvariantString(), pointLatLngAlt.Alt.ToInvariantString(), pointLatLngAlt.Tag, "Use", "Delete");
             }
 
+            ShowSaved();
             saveBasePosList();
         }
 
@@ -1374,17 +1327,17 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             {
                 if (e.ColumnIndex == Lat.Index)
                 {
-                    baseposList[e.RowIndex].Lat = double.Parse(dg_basepos[e.ColumnIndex, e.RowIndex].Value.ToString());
+                    baseposList[e.RowIndex].Lat = double.Parse(dg_basepos[e.ColumnIndex, e.RowIndex].Value.ToString(), CultureInfo.InvariantCulture);
                 }
 
                 if (e.ColumnIndex == Long.Index)
                 {
-                    baseposList[e.RowIndex].Lng = double.Parse(dg_basepos[e.ColumnIndex, e.RowIndex].Value.ToString());
+                    baseposList[e.RowIndex].Lng = double.Parse(dg_basepos[e.ColumnIndex, e.RowIndex].Value.ToString(), CultureInfo.InvariantCulture);
                 }
 
                 if (e.ColumnIndex == Alt.Index)
                 {
-                    baseposList[e.RowIndex].Alt = double.Parse(dg_basepos[e.ColumnIndex, e.RowIndex].Value.ToString());
+                    baseposList[e.RowIndex].Alt = double.Parse(dg_basepos[e.ColumnIndex, e.RowIndex].Value.ToString(), CultureInfo.InvariantCulture);
                 }
 
                 if (e.ColumnIndex == BaseName1.Index)
@@ -1428,10 +1381,12 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         private void but_restartsvin_Click(object sender, EventArgs e)
         {
-            basepos = PointLatLngAlt.Zero;
+            ForgetBasePos();
             invalidateRTCMStatus();
             updateSVINLabel(false,false,0,0,0);
             msgseen.Clear();
+            ShowLive();
+            _saved.Invalidate();
 
             if (comPort.IsOpen)
             {
@@ -1512,7 +1467,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         {
             try
             {
-                await Utilities.Septentrio.SetBasePosition(comPort, float.Parse(input_septentriofixedatitude.Text), float.Parse(input_septentriofixedlongitude.Text), float.Parse(input_septentriofixedaltitude.Text));
+                // without a receiver it is kept, for when there is one
+                if (comPort.IsOpen)
+                    await Utilities.Septentrio.SetBasePosition(comPort, float.Parse(input_septentriofixedatitude.Text), float.Parse(input_septentriofixedlongitude.Text), float.Parse(input_septentriofixedaltitude.Text));
                 Settings.Instance["SerialInjectGPS_SeptentrioFixedAtitude"] = input_septentriofixedatitude.Text;
                 Settings.Instance["SerialInjectGPS_SeptentrioFixedLongitude"] = input_septentriofixedlongitude.Text;
                 Settings.Instance["SerialInjectGPS_SeptentrioFixedAltitude"] = input_septentriofixedaltitude.Text;
@@ -1520,6 +1477,10 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             {
                 this.LogError("Configuration of fixed position on Septentrio receiver failed");
                 CustomMessageBox.Show("Configuration of fixed position on Septentrio receiver failed.");
+            }
+            catch (FormatException)
+            {
+                CustomMessageBox.Show("Enter the latitude, longitude and altitude first.", Strings.ERROR);
             }
         }
 
@@ -1654,7 +1615,19 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         // Unified handler for all constellation checkbox click events, as they all have the same handling logic.
         private async void chk_septentrioconstellation_Click(object sender, EventArgs e)
         {
-            await UpdateSeptentrioRTCMSettings();
+            // as it connects, it is set up with them
+            if (!comPort.IsOpen)
+                return;
+
+            try
+            {
+                await UpdateSeptentrioRTCMSettings();
+            }
+            catch (Exception ex) when (ex is Utilities.Septentrio.FailedAckException || ex is FormatException || ex is InvalidOperationException)
+            {
+                this.LogError(ex);
+                CustomMessageBox.Show("The Septentrio receiver didn't take the satellites to use.", Strings.ERROR);
+            }
         }
     }
 }

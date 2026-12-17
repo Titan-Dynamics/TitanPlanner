@@ -1231,7 +1231,8 @@ namespace MissionPlanner.Controls
             UpdateContainerWidth();
         }
 
-        private string GetFixTypeString(int fixType)
+        /// <summary>What a GPS fix of MAVLink's is called.</summary>
+        internal static string GetFixTypeString(int fixType)
         {
             switch (fixType)
             {
