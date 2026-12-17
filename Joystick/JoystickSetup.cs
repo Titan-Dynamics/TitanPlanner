@@ -48,21 +48,29 @@ namespace MissionPlanner.Joystick
                 return;
             }
 
+            Window().Show();
+        }
+
+        /// <summary>The window, not shown yet: where it was last, and as big as its page is with all of it side by side.</summary>
+        internal static Form Window()
+        {
             var setup = new JoystickSetup();
             setup.HideTitle();
             var form = setup.ShowUserControl(false);
             if (string.IsNullOrEmpty(form.Text))
                 form.Text = "Joystick";
             openWindow = form;
-            form.MinimumSize = new Size(560, 400);
             form.RestoreStartupLocation();
+            // once the page has what it shows (the Load before this one), as big as all of it, not the size it was left at, and
+            // no smaller than it can be shown
+            form.Load += (s, e) => setup.FitWindow(form);
             form.FormClosing += (s, e) => form.SaveStartupLocation();
             form.FormClosed += (s, e) =>
             {
                 if (openWindow == form)
                     openWindow = null;
             };
-            form.Show();
+            return form;
         }
 
         /// <summary>
@@ -532,7 +540,7 @@ namespace MissionPlanner.Joystick
                 ForAxis = true,
                 Row = channel,
                 Ends = DateTime.Now + AxisDetectTime,
-                Says = "Move it now",
+                Says = MoveIt,
                 Step = (read, buttons) =>
                 {
                     foreach (var value in read)
@@ -552,7 +560,7 @@ namespace MissionPlanner.Joystick
                     if (axis != joystickaxis.None)
                         Change(joy => joy.setAxis(channel, axis));
                     else
-                        SayMissed(true, channel, "Nothing moved");
+                        SayMissed(true, channel, Missed);
                 }
             });
         }
@@ -572,7 +580,7 @@ namespace MissionPlanner.Joystick
             {
                 Row = slot,
                 Ends = DateTime.Now + ButtonDetectTime,
-                Says = "Press it now",
+                Says = PressIt,
                 Step = (read, buttons) =>
                 {
                     if (held == null)
@@ -596,9 +604,12 @@ namespace MissionPlanner.Joystick
 
                     return false;
                 },
-                Expire = () => SayMissed(false, slot, "None pressed")
+                Expire = () => SayMissed(false, slot, Missed)
             });
         }
+
+        // what a Detect button says while it listens, and for a moment when nothing came
+        private const string MoveIt = "Move it", PressIt = "Press it", Missed = "Missed";
 
         // on its button, for a moment
         private void SayMissed(bool forAxis, int row, string what)

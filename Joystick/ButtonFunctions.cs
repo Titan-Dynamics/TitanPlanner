@@ -14,7 +14,7 @@ namespace MissionPlanner.Joystick
         {
             ("Flight", new[]
             {
-                Is(buttonfunction.ChangeMode, "Change the flight mode"),
+                Is(buttonfunction.ChangeMode, "Set flight mode"),
                 Is(buttonfunction.Arm, "Arm"),
                 Is(buttonfunction.Disarm, "Disarm"),
                 Is(buttonfunction.TakeOff, "Take off", "In Guided mode: a copter to 2 m, the others to 20 m")
