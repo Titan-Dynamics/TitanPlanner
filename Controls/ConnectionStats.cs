@@ -37,6 +37,43 @@ namespace MissionPlanner.Controls
         public ConnectionStats()
         {
             InitializeComponent();
+            BuildPage();
+        }
+
+        // the text boxes hold what is counted
+        private void BuildPage()
+        {
+            Func<string> In(TextBox box, string units = "") => () => box.Text.Length == 0 ? "\u2013" : box.Text + units;
+
+            var received = new SettingsCard(groupBox1.Text);
+            received.AddAcross(new ReadingCell(label2.Text, In(txt_BytesPerSecondRx)), new ReadingCell(label5.Text, In(txt_LinkQuality)),
+                new ReadingCell(label8.Text, In(txt_PacketsPerSecond)));
+            received.Add(label1, Cell.Value(In(txt_BytesReceived)));
+            received.Add(label3, Cell.Value(In(txt_PacketsRx)));
+            received.Add(label4, Cell.Value(In(txt_PacketsLost)));
+            received.Add(label10, Cell.Value(() => double.TryParse(txt_MaxPacketInterval.Text, out var ms) ? ms.ToString("0") + " ms" : "\u2013"));
+
+            var sent = new SettingsCard(groupBox2.Text);
+            sent.AddAcross(new ReadingCell(label7.Text, In(txt_BytesPerSecondSent)));
+            sent.Add(label6, Cell.Value(In(txt_BytesSent)));
+            sent.Add(chk_mavlink2.Text, Cell.Of(chk_mavlink2));
+            sent.Add(chk_signing.Text, Cell.Of(chk_signing));
+            sent.Add("Counts and graph", Cell.Of(but_reset));
+
+            foreach (var box in new[] {txt_BytesPerSecondRx, txt_LinkQuality, txt_PacketsPerSecond, txt_BytesReceived, txt_PacketsRx, txt_PacketsLost,
+                txt_MaxPacketInterval})
+                box.TextChanged += (s, e) => received.RefreshLive();
+            txt_BytesPerSecondSent.TextChanged += (s, e) => sent.RefreshLive();
+            txt_BytesSent.TextChanged += (s, e) => sent.RefreshLive();
+
+            zedGraphBytesPerSec.Anchor = AnchorStyles.None;
+            var page = new CardPage {Tight = true, FillsDown = true};
+            page.Add(new CardGrid(240, received, sent) {Tight = true, Shares = new[] {4, 3}}, 0);
+            page.Add(new CardText("Bytes a second", 10.5F, FontStyle.Bold), 14);
+            page.Add(new ControlRow(zedGraphBytesPerSec, 200), 6);
+            Controls.Clear();
+            Controls.Add(page);
+            Size = new Size(560, page.HeightFor(560));
         }
 
         void ConnectionStats_Load(object sender, EventArgs e)
@@ -166,38 +203,61 @@ namespace MissionPlanner.Controls
             // Clear any existing curves
             myPane.CurveList.Clear();
 
-            // Set titles
-            myPane.Title.Text = "Link Bandwidth";
-            myPane.Title.FontSpec.Size = 10;
-            myPane.XAxis.Title.Text = "Time (s)";
-            myPane.XAxis.Title.FontSpec.Size = 9;
-            myPane.YAxis.Title.Text = "Bytes/s";
-            myPane.YAxis.Title.FontSpec.Size = 9;
-
-            // Configure margins for compact display
-            myPane.Margin.All = 0;
+            // its name is over it, and the time needs none
+            myPane.Title.IsVisible = false;
+            myPane.XAxis.Title.IsVisible = false;
+            myPane.YAxis.Title.IsVisible = false;
+            myPane.Margin.All = 4;
+            myPane.IsFontsScaled = false;
+            myPane.Border.IsVisible = false;
             myPane.Legend.IsVisible = true;
-            myPane.Legend.FontSpec.Size = 8;
-            myPane.Legend.Position = LegendPos.TopCenter;
+            myPane.Legend.Border.IsVisible = false;
+            myPane.Legend.Position = LegendPos.Top;
+            foreach (var font in new[] {myPane.Legend.FontSpec, myPane.XAxis.Scale.FontSpec, myPane.YAxis.Scale.FontSpec})
+            {
+                font.Family = Look.Small.FontFamily.Name;
+                font.Size = 11;
+            }
 
-            // Show grid
-            myPane.XAxis.MajorGrid.IsVisible = true;
-            myPane.YAxis.MajorGrid.IsVisible = true;
+            foreach (var axis in new Axis[] {myPane.XAxis, myPane.YAxis})
+            {
+                axis.MajorGrid.IsVisible = true;
+                axis.MajorGrid.DashOff = 0;
+                axis.MinorTic.IsAllTics = false;
+                axis.MajorTic.IsAllTics = false;
+                axis.Scale.MagAuto = false;
+            }
+
+            myPane.XAxis.Scale.Format = "0 s";
 
             // Set initial scale
             myPane.XAxis.Scale.Min = 0;
             myPane.XAxis.Scale.Max = 30;
             myPane.YAxis.Scale.Min = 0;
 
-            // Add RX curve (green)
-            _rxCurve = myPane.AddCurve("RX", _rxBytesPerSecList, Color.LimeGreen, SymbolType.None);
+            _rxCurve = myPane.AddCurve(groupBox1.Text, _rxBytesPerSecList, Look.Accent, SymbolType.None);
             _rxCurve.Line.Width = 2;
 
-            // Add TX curve (orange)
-            _txCurve = myPane.AddCurve("TX", _txBytesPerSecList, Color.Orange, SymbolType.None);
+            _txCurve = myPane.AddCurve(groupBox2.Text, _txBytesPerSecList, Color.FromArgb(0x4F, 0xC3, 0xF7), SymbolType.None);
             _txCurve.Line.Width = 2;
 
+            StyleGraph();
             zedGraphBytesPerSec.AxisChange();
+        }
+
+        // in the colors of the page it is on, over those the theme gives every graph, which can change while it is open
+        private void StyleGraph()
+        {
+            var pane = zedGraphBytesPerSec.GraphPane;
+            Color back = Look.Page, grid = Look.Blend(back, Look.Ink, 0.16);
+            pane.Fill = pane.Chart.Fill = pane.Legend.Fill = new Fill(back);
+            pane.Chart.Border.Color = grid;
+            pane.Legend.FontSpec.FontColor = Look.Ink;
+            foreach (var axis in new Axis[] {pane.XAxis, pane.YAxis})
+            {
+                axis.Color = axis.MajorGrid.Color = grid;
+                axis.Scale.FontSpec.FontColor = Look.Dim(back);
+            }
         }
 
         private void UpdateGraph(RollingPointPairList list, int bytesPerSec)
@@ -217,13 +277,15 @@ namespace MissionPlanner.Controls
             }
 
             // Auto-scale Y axis
+            StyleGraph();
             zedGraphBytesPerSec.AxisChange();
             zedGraphBytesPerSec.Invalidate();
         }
 
         public void StopUpdates()
         {
-            _subscriptionsDisposable.Dispose();
+            // none while it hasn't been shown
+            _subscriptionsDisposable?.Dispose();
         }
 
         private static IObservable<TResult> CombineWithDefault<TSource, TResult>(IObservable<TSource> first,
