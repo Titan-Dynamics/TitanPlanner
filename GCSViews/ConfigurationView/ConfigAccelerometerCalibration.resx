@@ -241,8 +241,7 @@
     <value>70</value>
   </data>
   <data name="label4.Text" xml:space="preserve">
-    <value>Level your Autopilot to set default accelerometer Min/Max (3 axis).
-This will ask you to place your autopilot on each edge.</value>
+    <value>Takes a reading in six positions, one after another: level, on either side, nose down, nose up and on its back. Every flight controller needs it once.</value>
   </data>
   <data name="&gt;&gt;label4.Name" xml:space="preserve">
     <value>label4</value>
@@ -326,7 +325,7 @@ This will ask you to place your autopilot on each edge.</value>
     <value>0</value>
   </data>
   <data name="groupBoxAccelCal.Text" xml:space="preserve">
-    <value>Calibrate Accelerometer (3 Axis)</value>
+    <value>Full calibration</value>
   </data>
   <data name="&gt;&gt;groupBoxAccelCal.Name" xml:space="preserve">
     <value>groupBoxAccelCal</value>
@@ -386,7 +385,7 @@ This will ask you to place your autopilot on each edge.</value>
     <value>1</value>
   </data>
   <data name="groupBoxLevel.Text" xml:space="preserve">
-    <value>Calibrate Level (1 Axis / AHRS Trims)</value>
+    <value>Level</value>
   </data>
   <data name="&gt;&gt;groupBoxLevel.Name" xml:space="preserve">
     <value>groupBoxLevel</value>
@@ -446,7 +445,7 @@ This will ask you to place your autopilot on each edge.</value>
     <value>2</value>
   </data>
   <data name="groupBoxSimple.Text" xml:space="preserve">
-    <value>Simple Accelerometer Calibration (1 Axis)</value>
+    <value>Simple calibration</value>
   </data>
   <data name="&gt;&gt;groupBoxSimple.Name" xml:space="preserve">
     <value>groupBoxSimple</value>
@@ -527,8 +526,7 @@ This will ask you to place your autopilot on each edge.</value>
     <value>85</value>
   </data>
   <data name="label1.Text" xml:space="preserve">
-    <value>Level your Autopilot to set default accelerometer offsets (1 axis/AHRS trims).
-This requires you to place your autopilot flat and level.</value>
+    <value>Sets what the vehicle takes as level. Do it once the flight controller is fixed in place, or when the vehicle drifts or leans: put it in the attitude it flies level in first.</value>
   </data>
   <data name="&gt;&gt;label1.Name" xml:space="preserve">
     <value>label1</value>
@@ -582,8 +580,7 @@ This requires you to place your autopilot flat and level.</value>
     <value>87</value>
   </data>
   <data name="label2.Text" xml:space="preserve">
-    <value>Level your Autopilot to set default accelerometer scale factors for level flight (1 axis).
-This requires you to place your autopilot flat and level.</value>
+    <value>For a vehicle too large to turn on its sides. It is calibrated in its level position only, which is less exact than the full calibration.</value>
   </data>
   <data name="&gt;&gt;label2.Name" xml:space="preserve">
     <value>label2</value>

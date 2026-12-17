@@ -11,7 +11,8 @@ namespace MissionPlanner.Controls
     /// <summary>
     /// A card on a <see cref="CardPage"/>: what something does, with its buttons at the right, or under it where it is
     /// narrow. It can be a numbered step, and have a line on how it went (<see cref="SetResult"/>). What is done in several
-    /// steps on one card goes from each to the next with <see cref="Say"/>.
+    /// steps on one card goes from each to the next with <see cref="Say"/>, or shows what is to be done now in large type
+    /// (<see cref="SetStep"/>).
     /// </summary>
     public sealed class ActionCard : Control, ICardRow
     {
@@ -20,16 +21,21 @@ namespace MissionPlanner.Controls
         private const int StepRoom = Look.StepSize + 14;
         // the least room for the text beside the buttons
         private const int LeastText = 240;
+        private const int Picture = 220;
 
         private static readonly Font TitleFont = new Font("Segoe UI", 10F, FontStyle.Bold);
         private static readonly Font TextFont = new Font("Segoe UI", 9F);
+        // read from where the vehicle is
+        private static readonly Font StepFont = new Font("Segoe UI", 15F, FontStyle.Bold);
+        private static readonly Font StepTextFont = new Font("Segoe UI", 11F);
 
         private readonly Button[] _buttons;
         private Button[] _shown;
         private string _title, _text;
         private int _step;
-        private string _result = "";
+        private string _result = "", _stepName = "", _stepText = "";
         private StatusTone _tone;
+        private Image _stepPicture;
 
         /// <param name="step">Its number among the page's steps, or 0.</param>
         public ActionCard(string title, string text, int step = 0, params Button[] buttons)
@@ -79,6 +85,19 @@ namespace MissionPlanner.Controls
             LayOut();
         }
 
+        /// <summary>
+        /// What is to be done now, for something that takes several steps: its name in large type and a line on how, beside
+        /// a picture of it where there is one. It is under the rest of the card, so the buttons stay where they are. Null
+        /// once there is nothing to do.
+        /// </summary>
+        public void SetStep(string name, string text = null, Image picture = null)
+        {
+            _stepName = name ?? "";
+            _stepText = text ?? "";
+            _stepPicture = picture;
+            LayOut();
+        }
+
         // it can be another height now
         private void LayOut()
         {
@@ -121,20 +140,42 @@ namespace MissionPlanner.Controls
             return _result.Length == 0 ? high : high + 8 + CardText.Measure(_result, TextFont, wide);
         }
 
-        public int HeightFor(int width)
+        // without the step, which is under it
+        private int TopHeight(int width)
         {
             int text = TextHeight(width), buttons = _shown.Length > 0 ? _shown[0].Height : 0;
             return Pad * 2 + (Beside(width) || buttons == 0 ? Math.Max(text, buttons) : text + Pad + buttons);
+        }
+
+        private int StepTextLeft => TextLeft + (_stepPicture == null ? 0 : Picture + Pad);
+
+        // its name and the line on it
+        private (int Name, int Text) StepHeights(int width)
+        {
+            int wide = width - StepTextLeft - Pad;
+            return (CardText.Measure(_stepName, StepFont, wide),
+                _stepText.Length == 0 ? 0 : CardText.Measure(_stepText, StepTextFont, wide) + 6);
+        }
+
+        public int HeightFor(int width)
+        {
+            int top = TopHeight(width);
+            if (_stepName.Length == 0)
+                return top;
+            var step = StepHeights(width);
+            return top + Pad * 2 + Math.Max(step.Name + step.Text, _stepPicture == null ? 0 : Picture);
         }
 
         protected override void OnLayout(LayoutEventArgs e)
         {
             base.OnLayout(e);
             bool beside = Beside(Width);
-            int x = beside || ButtonsInCorner ? Width - Pad - ButtonsWidth : TextLeft;
+            // a card can be higher than it has to be, beside others
+            int x = beside || ButtonsInCorner ? Width - Pad - ButtonsWidth : TextLeft,
+                high = _stepName.Length == 0 ? Height : TopHeight(Width);
             foreach (var button in _shown)
             {
-                button.Location = new Point(x, beside ? (Height - button.Height) / 2 : Height - Pad - button.Height);
+                button.Location = new Point(x, beside ? (high - button.Height) / 2 : high - Pad - button.Height);
                 x += button.Width + Gap;
             }
         }
@@ -177,12 +218,30 @@ namespace MissionPlanner.Controls
             int high = CardText.Measure(_text, TextFont, wide);
             TextRenderer.DrawText(g, _text, TextFont, new Rectangle(x, y, wide, high), LogStyle.Blend(back, ink, 0.75),
                 CardText.Wrapped);
-            if (_result.Length == 0)
-                return;
+            if (_result.Length > 0)
+            {
+                y += high + 8;
+                TextRenderer.DrawText(g, _result, TextFont, new Rectangle(x, y, wide, Height - y),
+                    _tone == StatusTone.Error ? LogStyle.Error : _tone == StatusTone.Warning ? LogStyle.Warning : LogStyle.AccentOn(back),
+                    CardText.Wrapped);
+            }
 
-            y += high + 8;
-            TextRenderer.DrawText(g, _result, TextFont, new Rectangle(x, y, wide, Height - y),
-                _tone == StatusTone.Error ? LogStyle.Error : _tone == StatusTone.Warning ? LogStyle.Warning : LogStyle.AccentOn(back),
+            if (_stepName.Length > 0)
+                PaintStep(g, back, ink);
+        }
+
+        private void PaintStep(Graphics g, Color back, Color ink)
+        {
+            int top = TopHeight(Width);
+            using (var line = new Pen(Look.Line(back)))
+                g.DrawLine(line, Pad, top, Width - Pad, top);
+            if (_stepPicture != null)
+                Look.DrawPicture(g, _stepPicture, new Rectangle(TextLeft, top + Pad, Picture, Picture));
+
+            var step = StepHeights(Width);
+            int x = StepTextLeft, wide = Width - x - Pad, y = top + (Height - top - step.Name - step.Text) / 2;
+            TextRenderer.DrawText(g, _stepName, StepFont, new Rectangle(x, y, wide, step.Name), ink, CardText.Wrapped);
+            TextRenderer.DrawText(g, _stepText, StepTextFont, new Rectangle(x, y + step.Name + 6, wide, step.Text), LogStyle.Blend(back, ink, 0.85),
                 CardText.Wrapped);
         }
     }

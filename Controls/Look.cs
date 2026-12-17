@@ -555,6 +555,18 @@ namespace MissionPlanner.Controls
                 OneLine | TextFormatFlags.PreserveGraphicsTranslateTransform | TextFormatFlags.PreserveGraphicsClipping);
         }
 
+        /// <summary>A picture in the middle of a box, whole and as large as fits in it.</summary>
+        public static void DrawPicture(Graphics g, Image picture, Rectangle box)
+        {
+            float scale = Math.Min(box.Width / (float) picture.Width, box.Height / (float) picture.Height);
+            int wide = (int) (picture.Width * scale), high = (int) (picture.Height * scale);
+            var was = g.Save();
+            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
+            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+            g.DrawImage(picture, new Rectangle(box.X + (box.Width - wide) / 2, box.Y + (box.Height - high) / 2, wide, high));
+            g.Restore(was);
+        }
+
         // without the offset, an edge on a line of pixels is drawn over two, half as strong
         private static void Smoothly(Graphics g, Action draw)
         {
