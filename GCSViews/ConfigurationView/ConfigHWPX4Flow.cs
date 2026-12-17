@@ -1,4 +1,5 @@
 ﻿using MissionPlanner.Controls;
+using MissionPlanner.Controls.Logs;
 using MissionPlanner.Utilities;
 using System;
 using System.Drawing;
@@ -14,18 +15,16 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         public ConfigHWPX4Flow()
         {
-            InitializeComponent();
+            BuildPage();
         }
 
         public void Activate()
         {
-            if (!MainV2.comPort.BaseStream.IsOpen && !MainV2.comPort.logreadmode)
-            {
-                Enabled = false;
+            bool open = MainV2.comPort.BaseStream?.IsOpen == true || MainV2.comPort.logreadmode;
+            but_focusmode.Enabled = open;
+            ShowMode();
+            if (!open)
                 return;
-            }
-
-            Enabled = true;
 
             _flow = new OpticalFlow(MainV2.comPort, MainV2.comPort.sysidcurrent,
                 (byte)MainV2.comPort.compidcurrent);
@@ -33,7 +32,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             // setup bitmap to screen
             _flow.newImage += (s, eh) =>
             {
-                imagebox.Image = eh.Image.ToSKImage().ToBitmap();
+                var image = eh.Image.ToSKImage().ToBitmap();
+                LogStyle.Post(this, () => ShowPicture(image));
             };
         }
 
@@ -41,6 +41,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         {
             focusmode = !focusmode;
             _flow.CalibrationMode(focusmode);
+            ShowMode();
         }
 
         public void Deactivate()
@@ -49,7 +50,18 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             {
                 _flow.CalibrationMode(false);
                 _flow.Close();
+                _flow = null;
             }
+
+            focusmode = false;
+        }
+
+        private void ShowPicture(Image image)
+        {
+            var was = imagebox.Image;
+            imagebox.Image = image;
+            _picture.Visible = true;
+            was?.Dispose();
         }
     }
 }
