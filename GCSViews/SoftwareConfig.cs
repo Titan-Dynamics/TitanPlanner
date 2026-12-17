@@ -290,10 +290,10 @@ namespace MissionPlanner.GCSViews
                 // apply theme before trying to display it
                 ThemeManager.ApplyThemeTo(this);
 
-                // remeber last page accessed
+                // remeber last page accessed, where it is shown: else the start page, as one hidden would leave it blank
                 foreach (BackstageViewPage page in backstageView.Pages)
                 {
-                    if (page.LinkText == lastpagename)
+                    if (page.LinkText == lastpagename && page.Show)
                     {
                         backstageView.ActivatePage(page);
                         break;

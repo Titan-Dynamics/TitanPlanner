@@ -166,13 +166,15 @@ namespace MissionPlanner.GCSViews
                     AddBackstageViewPage(typeof(ConfigParamLoading), Strings.Loading);
             }
 
+            // what opens while not connected, if no page was open before
+            BackstageViewPage firmware = null;
             if (MainV2.DisplayConfiguration.displayInstallFirmware)
             {
                 // if (!Program.WindowsStoreApp)
                 {
                     AddBackstageViewPage(typeof(ConfigFirmwareDisabled), rm.GetString("backstageViewPagefw.Text"),
                         isConnected);
-                    AddBackstageViewPage(typeof(ConfigFirmwareManifest), rm.GetString("backstageViewPagefw.Text"),
+                    firmware = AddBackstageViewPage(typeof(ConfigFirmwareManifest), rm.GetString("backstageViewPagefw.Text"),
                         isDisConnected);
                     // upstream has the older page (ConfigFirmware) here too, as "Install Firmware Legacy"
                 }
@@ -409,6 +411,21 @@ namespace MissionPlanner.GCSViews
                     break;
                 }
             }
+
+            // else Install Firmware, while not connected
+            if (backstageView.SelectedPage == null && firmware != null && firmware.Show)
+                BeginInvoke((Action) delegate
+                {
+                    try
+                    {
+                        if (backstageView.SelectedPage == null)
+                            backstageView.ActivatePage(firmware);
+                    }
+                    catch (Exception ex)
+                    {
+                        log.Error(ex);
+                    }
+                });
 
             ThemeManager.ApplyThemeTo(this);
         }
