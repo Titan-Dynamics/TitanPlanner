@@ -364,6 +364,10 @@ namespace MissionPlanner.Controls
                         m.WParam = (IntPtr) ((long) m.WParam | LVS_EX_DOUBLEBUFFER);
                         m.LParam = (IntPtr) ((long) m.LParam | LVS_EX_DOUBLEBUFFER);
                         break;
+                    case NativeLook.WM_NCPAINT:
+                        base.WndProc(ref m);
+                        NativeLook.PaintCorner(Handle, _list.BackColor);
+                        return;
                     case NativeLook.WM_CTLCOLOREDIT:
                         NativeLook.ColorEditor(ref m);
                         return;
@@ -458,7 +462,7 @@ namespace MissionPlanner.Controls
                         m.Result = (IntPtr) 1;
                         return;
                     case NativeLook.WM_PAINT:
-                        GetClientRect(Handle, out var r);
+                        NativeLook.GetClientRect(Handle, out var r);
                         NativeLook.Paint(Handle, new Size(r.Right, r.Bottom), _look.DrawHeadings);
                         return;
                     case HDM_LAYOUT:
@@ -507,9 +511,6 @@ namespace MissionPlanner.Controls
 
             [DllImport("user32.dll")]
             private static extern bool InvalidateRect(IntPtr hWnd, IntPtr lpRect, bool bErase);
-
-            [DllImport("user32.dll")]
-            private static extern bool GetClientRect(IntPtr hWnd, out NativeLook.RECT lpRect);
         }
 #endif
     }

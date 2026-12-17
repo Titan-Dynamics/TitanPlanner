@@ -230,6 +230,10 @@ namespace MissionPlanner.Controls
                     case NativeLook.WM_ERASEBKGND:
                         m.Result = (IntPtr) 1;
                         return;
+                    case NativeLook.WM_NCPAINT:
+                        base.WndProc(ref m);
+                        NativeLook.PaintCorner(Handle, _tree.BackColor);
+                        return;
                     case NativeLook.WM_CTLCOLOREDIT:
                         NativeLook.ColorEditor(ref m);
                         return;

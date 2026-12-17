@@ -15,7 +15,7 @@ namespace MissionPlanner.Controls
         public static bool IsWindows => Environment.OSVersion.Platform == PlatformID.Win32NT && !Program.MONO;
 
 #if !LIB
-        public const int WM_PAINT = 0x000F, WM_ERASEBKGND = 0x0014, WM_CTLCOLOREDIT = 0x0133, WM_KEYDOWN = 0x0100,
+        public const int WM_PAINT = 0x000F, WM_ERASEBKGND = 0x0014, WM_NCPAINT = 0x0085, WM_KEYDOWN = 0x0100, WM_CTLCOLOREDIT = 0x0133,
             WM_VSCROLL = 0x0115, WM_MOUSEMOVE = 0x0200, WM_LBUTTONDOWN = 0x0201, WM_LBUTTONDBLCLK = 0x0203, WM_MOUSEWHEEL = 0x020A,
             WM_MOUSELEAVE = 0x02A3;
 
@@ -46,6 +46,24 @@ namespace MissionPlanner.Controls
                 draw(buffer.Graphics);
                 buffer.Render();
             }
+        }
+
+        /// <summary>Fills the corner between a window's two scroll bars, which Windows leaves light, after its WM_NCPAINT.</summary>
+        public static void PaintCorner(IntPtr window, Color color)
+        {
+            GetWindowRect(window, out var all);
+            GetClientRect(window, out var inside);
+            var corner = Rectangle.FromLTRB(inside.Right, inside.Bottom, all.Right - all.Left, all.Bottom - all.Top);
+            if (corner.Width <= 0 || corner.Height <= 0)
+                return;
+
+            var dc = GetWindowDC(window);
+            if (dc == IntPtr.Zero)
+                return;
+            using (var g = Graphics.FromHdc(dc))
+            using (var fill = new SolidBrush(color))
+                g.FillRectangle(fill, corner);
+            ReleaseDC(window, dc);
         }
 
         /// <summary>Answers the WM_CTLCOLOREDIT a tree or a list gets for the box a row's name is typed in.</summary>
@@ -89,6 +107,18 @@ namespace MissionPlanner.Controls
 
         [DllImport("user32.dll")]
         public static extern IntPtr SendMessage(IntPtr hWnd, int msg, IntPtr wParam, ref RECT lParam);
+
+        [DllImport("user32.dll")]
+        public static extern bool GetClientRect(IntPtr hWnd, out RECT lpRect);
+
+        [DllImport("user32.dll")]
+        private static extern bool GetWindowRect(IntPtr hWnd, out RECT lpRect);
+
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetWindowDC(IntPtr hWnd);
+
+        [DllImport("user32.dll")]
+        private static extern int ReleaseDC(IntPtr hWnd, IntPtr hdc);
 
         [DllImport("user32.dll")]
         private static extern IntPtr BeginPaint(IntPtr hWnd, ref PAINTSTRUCT lpPaint);
