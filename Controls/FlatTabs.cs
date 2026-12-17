@@ -396,7 +396,8 @@ namespace MissionPlanner.Controls
             right -= 4;
             // on one row until it has a width, not a row for each tab
             bool wrap = Width > 0;
-            int left = 4, x = left, row = 0, padding = TabPadding;
+            // from the strip's left edge, so the open tab meets what is beside it
+            int left = 0, x = left, row = 0, padding = TabPadding;
             var names = _tabs.Select(a => TextRenderer.MeasureText(a.Text ?? "", Font).Width).ToArray();
             if (wrap && _drawsIn && names.Length > 0)
             {
@@ -713,7 +714,7 @@ namespace MissionPlanner.Controls
         private int DropIndexAt(Point p, out Rectangle line)
         {
             int row = Math.Max(0, Math.Min(_rows - 1, (int) Math.Floor(p.Y / (double) _rowHeight)));
-            int index = 0, x = 4;
+            int index = 0, x = 0;
             for (int i = 0; i < _tabs.Count; i++)
             {
                 var r = _tabBounds[i];
