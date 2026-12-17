@@ -243,6 +243,43 @@ namespace MissionPlanner.Controls
             return cell;
         }
 
+        /// <summary>
+        /// A cell for a parameter that is a pin's number: one of those its description has, with the boards they are of, or
+        /// another that is typed in.
+        /// </summary>
+        public static Cell ParamPin(string name)
+        {
+            var firmware = MainV2.comPort.MAV.cs.firmware.ToString();
+            var pins = ParameterMetaDataRepository.GetParameterOptionsInt(name, firmware)
+                .Select(a => a.Key < 0 ? new DropItem(a.Value, a.Key) : new DropItem(a.Key.ToString(), a.Key) {Detail = a.Value}).ToList();
+            int pin = -1;
+            ChoiceCell cell = null;
+
+            void Set(int to)
+            {
+                pin = to;
+                ParamWriteQueue.Write(name, to, ok =>
+                {
+                    if (!ok)
+                        cell.Read();
+                    cell.Surface?.Redraw(cell);
+                });
+            }
+
+            cell = new ChoiceCell(() => pins, () => pin, a => Set((int) a))
+            {
+                Width = 120, ToolTip = Description(name, firmware), _param = name,
+                Typed = a =>
+                {
+                    if (int.TryParse(a.Trim(), out int typed) && typed >= -1 && typed <= 127)
+                        Set(typed);
+                }
+            };
+            cell.Read = () => pin = (int) Math.Round(MainV2.comPort.MAV.param[name]?.Value ?? pin);
+            cell.Read();
+            return cell;
+        }
+
         /// <summary>A parameter's name and what it does, for a tooltip.</summary>
         public static string Description(string name, string firmware)
         {

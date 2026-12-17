@@ -339,6 +339,57 @@ namespace MissionPlanner.Controls
         }
     }
 
+    /// <summary>Something of another kind on a page of cards, in a card under its title: a graph, a camera's picture.</summary>
+    public sealed class CardFrame : Panel, ICardRow
+    {
+        private const int Pad = 16;
+
+        private readonly string _title;
+        private readonly Control _inside;
+        private readonly int _height;
+
+        /// <param name="height">How high what is in it is; its width is the card's.</param>
+        public CardFrame(string title, Control inside, int height)
+        {
+            DoubleBuffered = true;
+            ResizeRedraw = true;
+            _title = title;
+            _inside = inside;
+            _height = height;
+            inside.Dock = DockStyle.None;
+            inside.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            Controls.Add(inside);
+        }
+
+        // what is in it is on the card
+        public override Color BackColor
+        {
+            get { return Look.Surface; }
+            set { }
+        }
+
+        private static int Head => Pad + Look.Title.Height + 8;
+
+        public int HeightFor(int width)
+        {
+            return Head + _height + Pad;
+        }
+
+        protected override void OnLayout(LayoutEventArgs e)
+        {
+            base.OnLayout(e);
+            _inside.Bounds = new Rectangle(Pad, Head, Math.Max(0, Width - Pad * 2), Math.Max(0, Height - Head - Pad));
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            e.Graphics.Clear(Parent?.BackColor ?? Look.Page);
+            Look.DrawCard(e.Graphics, ClientRectangle);
+            TextRenderer.DrawText(e.Graphics, _title, Look.Title, new Rectangle(Pad, Pad, Width - Pad * 2, Look.Title.Height), Look.Ink,
+                CardText.Wrapped);
+        }
+    }
+
     /// <summary>Text on a page of cards, wrapped to its width.</summary>
     public sealed class CardText : Control, ICardRow
     {
