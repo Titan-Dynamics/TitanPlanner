@@ -308,7 +308,9 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   for ones whose rows come and go, `Tiled`, `Shares`; a hidden card gives its room to the others, or with `KeepsColumns`
   leaves them as wide, as for a search), `CardStack` one under another, `CellBar` a bar at a page's foot, `PictureTile` a
   thing to pick by its picture, and `CardFrame` a control of another kind among cards (a map, graph, table or log; in a card
-  of its own given a title). A small window is a `CardWindow` (fill `Page`, then `SetUp` with the bar's buttons; `LinkWindow`
+  of its own given a title, empty for none, and what it is for, where a `SettingsTable` takes the card's colors and grows
+  with its rows). `CardPage.LeastWidth` keeps its rows from going narrower, scrolling sideways (Servo Output's table). A
+  small window is a `CardWindow` (fill `Page`, then `SetUp` with the bar's buttons; `LinkWindow`
   adds a link's port, speed and rate). Where a page's designer file is gone, take upstream's logic for it, not its layout;
   its English .resx keeps the texts under upstream's names, so the translations still apply.
 - **Hardware pages of cards.** Airspeed, Range Finder, Optical Flow, Parachute and GeoFence show only what the type chosen
@@ -347,7 +349,8 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
 - **Messages and prompts.** `CustomMessageBox`, `InputBox`, `AltInputBox` and `Common.MessageShowAgain` are all an
   `ExtLibs/Controls/DialogForm`: fill it (`AddContent`, `AddButton`, `AddAtLeft`), theme it, then `LayOut`. The main window themes a
   form again as it activates (`MainV2.WndProc`, WM_NCACTIVATE), so the dialog's foot keeps what is on it in its own color
-  through any theme pass. `SikRadio.csproj` links the files of ExtLibs/Controls it uses one by one, so what `MyButton` or
+  through any theme pass. The main bar sizes itself to Connect, shorter than its screen buttons, so `MainV2` gives it their
+  height (`MainMenu.MinimumSize`): the port boxes' two rows fill 47 px. `SikRadio.csproj` links the files of ExtLibs/Controls it uses one by one, so what `MyButton` or
   `CustomMessageBox` comes to need goes there too.
 - **Right-click menus.** `ThemeManager.ApplyThemeTo` gives every `ContextMenuStrip` on what it themes, or given to it, the
   `DropList`'s look (`Controls/ThemedMenuRenderer`), which also fits the room for ticks and pictures to what is in it: a menu made
