@@ -27,9 +27,9 @@ namespace MissionPlanner.Controls
 
             _files = new FileBrowser(this, splitContainer1, treeView1, listView1, toolStripStatusLabel1, "Node " + nodeid,
                 async node => await ListFolder(node).ConfigureAwait(true));
-            _files.Add(downloadToolStripMenuItem, Needs.Files, new MyButton(), "Put the files picked on this computer");
+            _files.Add(downloadToolStripMenuItem, Needs.Files, new MyButton(), "Copy the files picked to this computer");
             _files.Add(uploadToolStripMenuItem, Needs.Nothing, new SecondaryButton(),
-                "Put files from this computer in this folder. They can be dropped on the list too.");
+                "Copy files from this computer to this folder. They can be dropped on the list too.");
 
             ThemeManager.ApplyThemeTo(this);
 
@@ -151,7 +151,7 @@ namespace MissionPlanner.Controls
         {
             // later, as what they are dragged from waits for this to return
             var files = e.Data.GetData(DataFormats.FileDrop) as string[];
-            this.BeginInvokeIfRequired(() => UploadFiles(files));
+            BeginInvoke((Action)(() => UploadFiles(files)));
         }
 
         private void DownloadToolStripMenuItem_Click(object sender, EventArgs e)
