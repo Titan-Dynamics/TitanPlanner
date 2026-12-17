@@ -162,10 +162,15 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 r = Rectangle.FromLTRB(r.X + _optionsWidth - Look.CellPad, r.Y, r.Right, r.Bottom);
             }
 
-            var dim = Look.Dim(cell.Back);
             var row = Params.Rows[cell.Row];
-            var choices = row.Cells[Options.Index].Tag as ParamChoices;
-            var name = choices?.NameOf(ParamChoices.Number(row.Cells[Value.Index].Value?.ToString()));
+            DrawOptions(cell, r, row.Cells[Options.Index].Tag as ParamChoices, row.Cells[Value.Index].Value?.ToString());
+        }
+
+        /// <summary>Draws what a parameter's value stands for over what else it can be, or its range, the cell's text.</summary>
+        internal static void DrawOptions(TableCell cell, Rectangle r, ParamChoices choices, string value)
+        {
+            var dim = Look.Dim(cell.Back);
+            var name = choices?.NameOf(ParamChoices.Number(value));
             if (name == null)
             {
                 Look.DrawLines(cell.Graphics, choices?.Listed ?? RangeText(cell.Text), Look.Text, dim, r);

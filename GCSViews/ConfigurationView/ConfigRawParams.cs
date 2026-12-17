@@ -1075,18 +1075,23 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         private void BuildTree()
         {
+            // Get command names from the gridview
+            BuildTree(treeView1, Params.Rows.Cast<DataGridViewRow>().Select(a => a.Cells[Command.Index].Value.ToString()));
+        }
+
+        /// <summary>Fills a tree with parameters in groups, by what their names start with.</summary>
+        internal static void BuildTree(TreeView treeView1, IEnumerable<string> names)
+        {
             treeView1.Nodes.Clear();
             // put in the tree once it is whole, which is quicker
             var all = new TreeNode("All");
             var currentNode = all;
             string currentPrefix = "";
 
-            // Get command names from the gridview
-            List<string> commands = Params.Rows.Cast<DataGridViewRow>().Select(a => a.Cells[Command.Index].Value.ToString())
-                .Distinct().ToList();
+            List<string> commands = names.Distinct().ToList();
 
             // Sort them again (because of the favorites, they may be out of order)
-            commands.Sort(naturalsorter);
+            commands.Sort(new NaturalStringComparer());
 
             for (int i = 0; i < commands.Count; i++)
             {
