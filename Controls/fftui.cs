@@ -5,772 +5,546 @@ using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Text;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 using ZedGraph;
+using Label = System.Windows.Forms.Label;
 
 namespace MissionPlanner.Controls
 {
-    public partial class fftui : Form
+    /// <summary>
+    /// The frequencies in what a flight's gyros and accelerometers measured, a graph for each: from the batches of samples in
+    /// its log, the raw IMU data or the IMU messages, or from a recording of its sound. What is read stays, so the graphs
+    /// are worked out again as a setting is changed.
+    /// </summary>
+    public class fftui : Form
     {
-        public fftui()
+        private enum Source
         {
-            this.DoubleBuffered = true;
-            InitializeComponent();
+            Best,
+            Batches,
+            Raw,
+            Imu
         }
 
-        private void BUT_runwav_Click(object sender, EventArgs e)
+        // the gyros are first in what is read, then as many accelerometers
+        private const int MaxSensors = 6;
+
+        // ms between two readings that is a break in the log, not how long it takes
+        private const int Break = 1000;
+
+        private const int Gap = 8;
+
+        // the messages an IMU's raw data is in: one for all of them, or one each in older logs
+        private static readonly string[] RawTypes = new[] {"ACC", "GYR"}
+            .Concat(Enumerable.Range(1, MaxSensors).SelectMany(a => new[] {"ACC" + a, "GYR" + a})).ToArray();
+
+        /// <summary>What a sensor measured, and how often.</summary>
+        private sealed class Sensor
         {
-            Utilities.FFT2 fft = new FFT2();
+            public string Name;
+            public bool IsGyro;
+            public readonly List<double> X = new List<double>(), Y = new List<double>(), Z = new List<double>();
+            private double _rate, _elapsed, _last;
+            private int _steps;
 
-            using (OpenFileDialog ofd = new OpenFileDialog())
+            /// <summary>Readings a second: as the log says, or as they came.</summary>
+            public double Rate
             {
-                ofd.Filter = "*.wav|*.wav";
+                get { return _rate > 0 ? _rate : _elapsed > 0 ? Math.Round(1000 * _steps / _elapsed, 1) : 0; }
+                set { _rate = value; }
+            }
 
-                ofd.ShowDialog();
-
-                if (!File.Exists(ofd.FileName))
+            /// <param name="time">In ms.</param>
+            public void Add(double time, double x, double y, double z)
+            {
+                double step = time - _last;
+                if (step < 0)
                     return;
 
-                var st = File.OpenRead(ofd.FileName);
-
-                int bins = (int)NUM_bins.Value;
-
-                List<double[]> avg = new List<double[]>
+                if (X.Count > 0 && step < Break)
                 {
-                    new double[1 << bins]
-                };
-                Color[] color = new Color[]
-                    { Color.Red, Color.Green, Color.Black, Color.Violet, Color.Blue, Color.Orange };
-
-                int hz = 8000;
-                InputBox.Show("fft sample rate", "nter source file sample rate", ref hz);
-
-                double[] buffer = new double[1 << bins];
-
-                int a = 0;
-                int samples = 0;
-
-                while (st.Position < st.Length)
-                {
-                    byte[] temp = new byte[2];
-                    var read = st.Read(temp, 0, temp.Length);
-
-                    var val = (double)BitConverter.ToInt16(temp, 0);
-
-                    buffer[a] = val;
-
-                    a++;
-
-                    if (a == (1 << bins))
-                    {
-                        samples++;
-
-                        var fftanswer = fft.rin(buffer, (uint)bins, indB);
-
-                        var freqt = fft.FreqTable(buffer.Length, hz);
-
-                        ZedGraph.PointPairList ppl = new ZedGraph.PointPairList();
-
-                        for (int b = 0; b < fftanswer.Length; b++)
-                        {
-                            ppl.Add(freqt[b], fftanswer[b]);
-                        }
-
-                        double xMin, xMax, yMin, yMax;
-
-                        var curve = new LineItem("FFT", ppl, Color.Red, SymbolType.Diamond);
-
-                        curve.GetRange(out xMin, out xMax, out yMin, out yMax, true, false, zedGraphControl1.GraphPane);
-
-                        zedGraphControl1.GraphPane.XAxis.Title.Text = "Freq Hz";
-                        zedGraphControl1.GraphPane.YAxis.Title.Text = "Amplitude";
-                        zedGraphControl1.GraphPane.Title.Text = "FFT - " + hz;
-                        zedGraphControl1.GraphPane.Y2Axis.IsVisible = true;
-                        zedGraphControl1.GraphPane.CurveList.Clear();
-                        zedGraphControl1.GraphPane.CurveList.Add(curve);
-
-                        for (int b = 0; b < (1 << bins) / 2; b++)
-                        {
-                            avg[0][b] = avg[0][b] * (1.0 - (1.0 / samples)) + fftanswer[b] * (1.0 / samples);
-                        }
-
-                        // 0 out all data befor cutoff
-                        for (int b = 0; b < 1 << bins / 2; b++)
-                        {
-                            if (freqt[b] < (double)NUM_startfreq.Value)
-                            {
-                                avg[0][b] = 0;
-                                continue;
-                            }
-
-                            break;
-                        }
-
-                        ppl = new ZedGraph.PointPairList(freqt, avg[0]);
-                        curve = new LineItem("Avg", ppl, color[1], SymbolType.None) { IsY2Axis = true };
-                        zedGraphControl1.GraphPane.CurveList.Add(curve);
-
-                        zedGraphControl1.AxisChange();
-                        zedGraphControl1.Invalidate();
-
-                        zedGraphControl1.Refresh();
-
-                        // 50% overlap
-                        st.Seek(-(1 << bins) / 2, SeekOrigin.Current);
-                        a = 0;
-                        buffer = new double[buffer.Length];
-                    }
+                    _elapsed += step;
+                    _steps++;
                 }
 
-                tableLayoutPanel1.Controls.Add(zedGraphControl1);
-                SetScale(new[]
-                {
-                    zedGraphControl1
-                });
+                _last = time;
+                X.Add(x);
+                Y.Add(y);
+                Z.Add(z);
             }
         }
 
-        public ZedGraphControl NewZedGraph()
+        /// <summary>A sensor's frequencies: for each of its axes how much there is of each.</summary>
+        private sealed class Spectrum
         {
-            var zedGraphControl1 = new ZedGraphControl();
-            /*   zedGraphControl1.Anchor = ((System.Windows.Forms.AnchorStyles)((((System.Windows.Forms.AnchorStyles.Top | System.Windows.Forms.AnchorStyles.Bottom)
-                       | System.Windows.Forms.AnchorStyles.Left)
-                   | System.Windows.Forms.AnchorStyles.Right))); */
-            zedGraphControl1.IsShowPointValues = true;
-            zedGraphControl1.Location = new System.Drawing.Point(3, 3);
-            zedGraphControl1.Name = "zedGraphControl1";
-            zedGraphControl1.ScrollGrace = 0D;
-            zedGraphControl1.ScrollMaxX = 0D;
-            zedGraphControl1.ScrollMaxY = 0D;
-            zedGraphControl1.ScrollMaxY2 = 0D;
-            zedGraphControl1.ScrollMinX = 0D;
-            zedGraphControl1.ScrollMinY = 0D;
-            zedGraphControl1.ScrollMinY2 = 0D;
-            zedGraphControl1.Size = new System.Drawing.Size(779, 483);
-            zedGraphControl1.TabIndex = 0;
-            zedGraphControl1.PointValueEvent +=
-                new ZedGraph.ZedGraphControl.PointValueHandler(this.zedGraphControl_PointValueEvent);
-            zedGraphControl1.MouseMoveEvent +=
-                new ZedGraph.ZedGraphControl.ZedMouseEventHandler(this.zedGraphControl1_MouseMoveEvent);
+            public string Name;
+            public bool IsGyro;
+            public double Rate;
+            public List<(string Axis, PointPairList Points)> Lines = new List<(string, PointPairList)>();
+        }
 
-            return zedGraphControl1;
+        private sealed class GridPanel : Panel
+        {
+            public GridPanel()
+            {
+                DoubleBuffered = true;
+            }
+        }
+
+        private readonly ComboBox _source = new ComboBox {DropDownStyle = ComboBoxStyle.DropDownList, Width = 150};
+        private readonly ComboBox _samples = new ComboBox {DropDownStyle = ComboBoxStyle.DropDownList, Width = 70};
+        private readonly NumericUpDown NUM_startfreq = new NumericUpDown {Maximum = 1000, Value = 5, Width = 60};
+        private readonly CheckBox chk_mag, _split;
+        private readonly Label _about, _empty;
+        private readonly GridPanel _grid = new GridPanel {Dock = DockStyle.Fill};
+
+        // what was read last, and from which file
+        private List<Sensor> _read = new List<Sensor>();
+        private string _file, _name = "";
+
+        // how many graphs a sensor has, which go side by side
+        private int _perSensor = 1;
+
+        // the graphs are being worked out, or are to be again after that
+        private bool _working, _again;
+
+        double prevMouseX = 0;
+        double prevMouseY = 0;
+
+        public fftui()
+        {
+            Text = "FFT";
+            Font = Look.Text;
+            ClientSize = new Size(1200, 760);
+            MinimumSize = new Size(480, 360);
+            StartPosition = FormStartPosition.CenterScreen;
+            Icon = MainV2.instance?.Icon;
+
+            _source.Items.AddRange(new object[] {"The best there is", "Batch samples", "Raw IMU data", "IMU messages"});
+            _source.SelectedIndex = 0;
+            for (int bins = 8; bins <= 14; bins++)
+                _samples.Items.Add(1 << bins);
+            _samples.SelectedItem = 1024;
+
+            var bar = new GraphBar();
+            bar.AddButton<MyButton>("Open Log", "A log that has batches of IMU samples, raw IMU data or at least IMU messages").Click += (s, e) => OpenLog();
+            bar.AddButton<SecondaryButton>("Open WAV", "A recording of the sound, in 16 bits").Click += BUT_runwav_Click;
+            bar.AddField("Data", _source, toolTip: "Batch samples and raw IMU data have what filters are set by. IMU messages are too few to show more than\n" +
+                                                   "slow vibration.");
+            bar.AddField("Samples", _samples, toolTip: "How many are worked out at a time. More tell close frequencies apart, and fewer even out the noise.");
+            bar.AddField("From", NUM_startfreq, "Hz", "Leaves out what is slower: the vehicle's own movement");
+            chk_mag = bar.AddTick("Magnitude", "How strong each frequency is, in place of decibels");
+            _split = bar.AddTick("Split axes", "A graph for each axis of a sensor");
+            _about = bar.AddText("");
+
+            _empty = new Label
+            {
+                Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, Font = new Font(Look.Text.FontFamily, 11),
+                Text = "Open the log of a flight to see the frequencies of its vibration.\n\n" +
+                       "FFT Setup, under Optional Hardware, has what the vehicle records for it."
+            };
+            _grid.Controls.Add(_empty);
+            _grid.Layout += (s, e) => PlaceGraphs();
+            Controls.Add(_grid);
+            Controls.Add(bar);
+
+            _source.SelectedIndexChanged += (s, e) =>
+            {
+                // it is read again for what is in it besides
+                if (_file != null)
+                    ReadFile(_file);
+            };
+            _samples.SelectedIndexChanged += (s, e) => ShowSpectra();
+            NUM_startfreq.ValueChanged += (s, e) => ShowSpectra();
+            chk_mag.CheckedChanged += (s, e) => ShowSpectra();
+            _split.CheckedChanged += (s, e) => ShowSpectra();
+        }
+
+        protected override void OnLoad(EventArgs e)
+        {
+            ThemeManager.ApplyThemeTo(this);
+            base.OnLoad(e);
+        }
+
+        #region Reading
+
+        private void OpenLog()
+        {
+            using (OpenFileDialog ofd = new OpenFileDialog())
+            {
+                ofd.Filter = "*.log;*.bin|*.log;*.bin;*.BIN;*.LOG";
+
+                if (ofd.ShowDialog(this) == DialogResult.OK)
+                    ReadFile(ofd.FileName);
+            }
+        }
+
+        private async void ReadFile(string name)
+        {
+            var source = (Source) _source.SelectedIndex;
+            await Read(name, () =>
+            {
+                using (var file = new DFLogBuffer(name))
+                    return ReadLog(file, source);
+            });
+            // a recording isn't read for other data
+            _file = name;
+        }
+
+        // away from the window's thread, as a log takes a while
+        private async Task Read(string name, Func<List<Sensor>> read)
+        {
+            Enabled = false;
+            Loading.ShowLoading("Reading " + Path.GetFileName(name), this);
+            string problem = null;
+            try
+            {
+                _read = await Task.Run(read);
+            }
+            catch (Exception ex)
+            {
+                _read = new List<Sensor>();
+                problem = "It couldn't be read: " + ex.Message;
+            }
+            finally
+            {
+                Loading.Close();
+            }
+
+            if (IsDisposed)
+                return;
+            Enabled = true;
+            _name = Path.GetFileName(name);
+            _empty.Text = problem ?? "There is too little in it to work with. Try fewer samples at a time, or other data.";
+            ShowSpectra();
+        }
+
+        private static List<Sensor> ReadLog(DFLogBuffer file, Source source)
+        {
+            var has = file.SeenMessageTypes;
+            if (source == Source.Best)
+                source = has.Contains("ISBH") ? Source.Batches : has.Any(RawTypes.Contains) ? Source.Raw : Source.Imu;
+
+            var alldata = new Sensor[MaxSensors * 2];
+            for (int a = 0; a < alldata.Length; a++)
+                alldata[a] = new Sensor {Name = (a < MaxSensors ? "Gyro " : "Accelerometer ") + (a % MaxSensors + 1), IsGyro = a < MaxSensors};
+
+            if (source == Source.Batches)
+                ReadBatches(file, alldata);
+            else if (source == Source.Raw)
+                ReadRaw(file, alldata);
+            else
+                ReadImu(file, alldata);
+            return alldata.ToList();
+        }
+
+        // a message's time and the three axes of a field, where each type has them
+        private sealed class Fields
+        {
+            private readonly DFLogBuffer _file;
+            private readonly Dictionary<string, int[]> _offsets = new Dictionary<string, int[]>();
+
+            public Fields(DFLogBuffer file)
+            {
+                _file = file;
+            }
+
+            public void Add(DFLog.DFItem item, string field, Sensor to)
+            {
+                if (!_offsets.TryGetValue(item.msgtype + field, out var at))
+                    _offsets[item.msgtype + field] = at = new[] {"TimeUS", field + "X", field + "Y", field + "Z"}
+                        .Select(a => _file.dflog.FindMessageOffset(item.msgtype, a)).ToArray();
+
+                double Number(int offset) => Convert.ToDouble(item.raw[offset], CultureInfo.InvariantCulture);
+                to.Add(Number(at[0]) / 1000.0, Number(at[1]), Number(at[2]), Number(at[3]));
+            }
+        }
+
+        // which of them it is of: the message's instance, or the number its type ends in where each has its own
+        private static int SensorOf(DFLog.DFItem item, string type)
+        {
+            if (!string.IsNullOrEmpty(item.instance))
+                return int.Parse(item.instance, CultureInfo.InvariantCulture);
+            var number = item.msgtype.Substring(type.Length);
+            return number == "" ? 0 : int.Parse(number, CultureInfo.InvariantCulture) - 1;
+        }
+
+        //FMT, 172, 23, ACC1, IIfff, TimeMS,TimeUS,AccX,AccY,AccZ
+        //FMT, 175, 23, GYR1, IIfff, TimeMS,TimeUS,GyrX,GyrY,GyrZ
+        private static void ReadRaw(DFLogBuffer file, Sensor[] alldata)
+        {
+            var fields = new Fields(file);
+            foreach (var item in file.GetEnumeratorType(RawTypes))
+            {
+                if (item.msgtype == null)
+                    continue;
+
+                bool gyro = item.msgtype.StartsWith("GYR");
+                int sensorno = SensorOf(item, "GYR");
+                if (sensorno < MaxSensors)
+                    fields.Add(item, gyro ? "Gyr" : "Acc", alldata[sensorno + (gyro ? 0 : MaxSensors)]);
+            }
         }
 
         //FMT, 131, 43, IMU, IffffffIIf, TimeMS,GyrX,GyrY,GyrZ,AccX,AccY,AccZ,ErrG,ErrA,Temp
         //FMT, 135, 43, IMU2, IffffffIIf, TimeMS,GyrX,GyrY,GyrZ,AccX,AccY,AccZ,ErrG,ErrA,Temp
-        //FMT, 149, 43, IMU3, IffffffIIf, TimeMS,GyrX,GyrY,GyrZ,AccX,AccY,AccZ,ErrG,ErrA,Temp
-
-        //FMT, 172, 23, ACC1, IIfff, TimeMS,TimeUS,AccX,AccY,AccZ
-        //FMT, 173, 23, ACC2, IIfff, TimeMS,TimeUS,AccX,AccY,AccZ
-        //FMT, 174, 23, ACC3, IIfff, TimeMS,TimeUS,AccX,AccY,AccZ
-        //FMT, 175, 23, GYR1, IIfff, TimeMS,TimeUS,GyrX,GyrY,GyrZ
-        //FMT, 176, 23, GYR2, IIfff, TimeMS,TimeUS,GyrX,GyrY,GyrZ
-        //FMT, 177, 23, GYR3, IIfff, TimeMS,TimeUS,GyrX,GyrY,GyrZ
-
-        private void acc1gyr1myButton1_Click(object sender, EventArgs e)
+        private static void ReadImu(DFLogBuffer file, Sensor[] alldata)
         {
-            Utilities.FFT2 fft = new FFT2();
+            var fields = new Fields(file);
+            foreach (var item in file.GetEnumeratorType(new string[] {"IMU", "IMU2", "IMU3"}))
+            {
+                if (item.msgtype == null)
+                    continue;
 
+                int sensorno = SensorOf(item, "IMU");
+                if (sensorno >= MaxSensors)
+                    continue;
+
+                fields.Add(item, "Gyr", alldata[sensorno]);
+                fields.Add(item, "Acc", alldata[sensorno + MaxSensors]);
+            }
+        }
+
+        // a batch is announced with its sensor and rate, and its samples come after in parts
+        private static void ReadBatches(DFLogBuffer file, Sensor[] alldata)
+        {
+            int Ns = 0;
+            Sensor data = null;
+            double multiplier = -1;
+
+            foreach (var item in file.GetEnumeratorType(new string[] {"ISBH", "ISBD"}))
+            {
+                if (item.msgtype == null)
+                    continue;
+
+                if (item.msgtype.StartsWith("ISBH"))
+                {
+                    double Field(string name) => double.Parse(item.items[file.dflog.FindMessageOffset(item.msgtype, name)], CultureInfo.InvariantCulture);
+                    Ns = (int) Field("N");
+                    int instance = (int) Field("instance");
+                    // 0 for an accelerometer and 1 for a gyro
+                    data = instance < MaxSensors ? alldata[instance + (Field("type") == 1 ? 0 : MaxSensors)] : null;
+                    multiplier = Field("mul");
+                    if (data != null)
+                        data.Rate = Field("smp_rate");
+                }
+                else if (item.msgtype.StartsWith("ISBD") && data != null)
+                {
+                    if (Ns != Convert.ToInt32(item.GetRaw("N"), CultureInfo.InvariantCulture))
+                        continue;
+
+                    foreach (var (name, values) in new[] {("x", data.X), ("y", data.Y), ("z", data.Z)})
+                    {
+                        var ua = (BinaryLog.UnionArray) item.raw[file.dflog.FindMessageOffset(item.msgtype, name)];
+                        ua.Shorts.ForEach(aa => { values.Add(aa / multiplier); });
+                    }
+                }
+            }
+        }
+
+        private async void BUT_runwav_Click(object sender, EventArgs e)
+        {
             using (OpenFileDialog ofd = new OpenFileDialog())
             {
-                ofd.Filter = "*.log;*.bin|*.log;*.bin;*.BIN;*.LOG";
+                ofd.Filter = "*.wav|*.wav";
 
-                ofd.ShowDialog();
-
-                if (!File.Exists(ofd.FileName))
+                if (ofd.ShowDialog(this) != DialogResult.OK)
                     return;
 
-                var file = new DFLogBuffer(File.OpenRead(ofd.FileName));
+                _file = null;
+                await Read(ofd.FileName, () => ReadWav(ofd.FileName));
+            }
+        }
 
-                int bins = (int)NUM_bins.Value;
+        // the first channel of a recording
+        private static List<Sensor> ReadWav(string name)
+        {
+            using (var file = new BinaryReader(File.OpenRead(name)))
+            {
+                string Word() => Encoding.ASCII.GetString(file.ReadBytes(4));
+                if (Word() != "RIFF" || file.ReadInt32() == 0 || Word() != "WAVE")
+                    throw new InvalidDataException("it isn't a WAV file.");
 
-                int N = 1 << bins;
-
-                double[] datainGX = new double[N];
-                double[] datainGY = new double[N];
-                double[] datainGZ = new double[N];
-                double[] datainAX = new double[N];
-                double[] datainAY = new double[N];
-                double[] datainAZ = new double[N];
-
-                List<double[]> avg = new List<double[]>
+                var sound = new Sensor {Name = "Sound"};
+                int channels = 1;
+                while (file.BaseStream.Position + 8 <= file.BaseStream.Length)
                 {
-
-                    // 6
-                    new double[N / 2],
-                    new double[N / 2],
-                    new double[N / 2],
-                    new double[N / 2],
-                    new double[N / 2],
-                    new double[N / 2]
-                };
-
-                object[] datas = new object[] { datainGX, datainGY, datainGZ, datainAX, datainAY, datainAZ };
-                string[] datashead = new string[]
-                    { "GYR1-GyrX", "GYR1-GyrY", "GYR1-GyrZ", "ACC1-AccX", "ACC1-AccY", "ACC1-AccZ" };
-                Color[] color = new Color[]
-                    { Color.Red, Color.Green, Color.Black, Color.Violet, Color.Blue, Color.Orange };
-                ZedGraphControl[] ctls = new ZedGraphControl[]
-                {
-                    NewZedGraph(), NewZedGraph(), NewZedGraph(), NewZedGraph(), NewZedGraph(), NewZedGraph()
-                };
-
-                int samplecounta = 0;
-                int samplecountg = 0;
-
-                double lasttime = 0;
-                double timedelta = 0;
-                double[] freqt = null;
-                double samplerate = 0;
-
-                foreach (var item in file.GetEnumeratorType(new string[] { "ACC1", "GYR1" }))
-                {
-                    if (item.msgtype == "ACC1" || item.msgtype == "ACC" && item.instance == "0")
+                    var part = Word();
+                    long length = file.ReadUInt32(), end = file.BaseStream.Position + length + length % 2;
+                    if (part == "fmt ")
                     {
-                        int offsetAX = file.dflog.FindMessageOffset(item.msgtype, "AccX");
-                        int offsetAY = file.dflog.FindMessageOffset(item.msgtype, "AccY");
-                        int offsetAZ = file.dflog.FindMessageOffset(item.msgtype, "AccZ");
-                        int offsetTime = file.dflog.FindMessageOffset(item.msgtype, "TimeUS");
-
-                        double time = double.Parse(item.items[offsetTime],
-                            CultureInfo.InvariantCulture) / 1000.0;
-
-                        timedelta = timedelta * 0.99 + (time - lasttime) * 0.01;
-
-                        // we missed gyro data
-                        if (samplecounta >= N)
-                            continue;
-
-                        datainAX[samplecounta] = double.Parse(item.items[offsetAX],
-                            CultureInfo.InvariantCulture);
-                        datainAY[samplecounta] = double.Parse(item.items[offsetAY],
-                            CultureInfo.InvariantCulture);
-                        datainAZ[samplecounta] = double.Parse(item.items[offsetAZ],
-                            CultureInfo.InvariantCulture);
-
-                        samplecounta++;
-
-                        lasttime = time;
+                        int format = file.ReadInt16();
+                        channels = Math.Max(1, (int) file.ReadInt16());
+                        sound.Rate = file.ReadInt32();
+                        file.ReadBytes(6);
+                        // 1 for plain samples, and -2 for those described further on
+                        if (file.ReadInt16() != 16 || format != 1 && format != -2)
+                            throw new InvalidDataException("only 16-bit recordings can be.");
                     }
-                    else if (item.msgtype == "GYR1" || item.msgtype == "GYR" && item.instance == "0")
+                    else if (part == "data")
                     {
-                        int offsetGX = file.dflog.FindMessageOffset(item.msgtype, "GyrX");
-                        int offsetGY = file.dflog.FindMessageOffset(item.msgtype, "GyrY");
-                        int offsetGZ = file.dflog.FindMessageOffset(item.msgtype, "GyrZ");
-                        int offsetTime = file.dflog.FindMessageOffset(item.msgtype, "TimeUS");
-
-                        double time = double.Parse(item.items[offsetTime],
-                            CultureInfo.InvariantCulture) / 1000.0;
-
-                        // we missed accel data
-                        if (samplecountg >= N)
-                            continue;
-
-                        datainGX[samplecountg] = double.Parse(item.items[offsetGX],
-                            CultureInfo.InvariantCulture);
-                        datainGY[samplecountg] = double.Parse(item.items[offsetGY],
-                            CultureInfo.InvariantCulture);
-                        datainGZ[samplecountg] = double.Parse(item.items[offsetGZ],
-                            CultureInfo.InvariantCulture);
-
-                        samplecountg++;
-                    }
-
-                    if (samplecounta >= N && samplecountg >= N)
-                    {
-                        int inputdataindex = 0;
-
-                        foreach (var itemlist in datas)
-                        {
-                            var fftanswer = fft.rin((double[])itemlist, (uint)bins, indB);
-
-                            for (int b = 0; b < N / 2; b++)
-                            {
-                                avg[inputdataindex][b] += fftanswer[b] * (1.0 / (N / 2.0));
-                            }
-
-                            samplecounta = 0;
-                            samplecountg = 0;
-                            inputdataindex++;
-                        }
-                    }
-                }
-
-                if (freqt == null)
-                {
-                    samplerate = Math.Round(1000 / timedelta, 1);
-                    freqt = fft.FreqTable(N, (int)samplerate);
-                }
-
-                // 0 out all data befor cutoff
-                for (int inputdataindex = 0; inputdataindex < 6; inputdataindex++)
-                {
-                    for (int b = 0; b < N / 2; b++)
-                    {
-                        if (freqt[b] < (double)NUM_startfreq.Value)
-                        {
-                            avg[inputdataindex][b] = 0;
-                            continue;
-                        }
-
+                        var samples = file.ReadBytes((int) Math.Min(length, file.BaseStream.Length - file.BaseStream.Position));
+                        for (int i = 0; i + 1 < samples.Length; i += 2 * channels)
+                            sound.X.Add(BitConverter.ToInt16(samples, i));
                         break;
                     }
+
+                    file.BaseStream.Position = Math.Min(end, file.BaseStream.Length);
                 }
 
-                int controlindex = 0;
-                foreach (var item in avg)
-                {
-                    ZedGraph.PointPairList ppl = new ZedGraph.PointPairList(freqt, item);
-
-                    //double xMin, xMax, yMin, yMax;
-
-                    var curve = new LineItem(datashead[controlindex], ppl, color[controlindex], SymbolType.None);
-
-                    //curve.GetRange(out xMin, out xMax, out yMin, out  yMax, true, false, ctls[c].GraphPane);
-
-                    ctls[controlindex].GraphPane.Legend.IsVisible = false;
-
-                    ctls[controlindex].GraphPane.XAxis.Title.Text = "Freq Hz";
-                    ctls[controlindex].GraphPane.YAxis.Title.Text = "Amplitude";
-                    ctls[controlindex].GraphPane.Title.Text = "FFT " + datashead[controlindex] + " - " +
-                                                              Path.GetFileName(ofd.FileName) + " - " + samplerate +
-                                                              "hz input";
-
-                    ctls[controlindex].GraphPane.CurveList.Clear();
-
-                    ctls[controlindex].GraphPane.CurveList.Add(curve);
-
-                    ctls[controlindex].AxisChange();
-                    ctls[controlindex].Invalidate();
-
-                    ctls[controlindex].Refresh();
-
-                    controlindex++;
-                }
-
-                SetScale(ctls);
+                return new List<Sensor> {sound};
             }
         }
 
+        #endregion
 
+        #region The graphs
 
-        private void BUT_accgyrall_Click(object sender, EventArgs e)
+        // how much there is of each frequency, the mean of as many parts as there are; null for one with less than a part
+        private static Spectrum SpectrumOf(Sensor data, int bins, double from, bool indB)
         {
+            int N = 1 << bins;
+            if (data.X.Count < N || data.Rate <= 0)
+                return null;
+
             Utilities.FFT2 fft = new FFT2();
-            using (
-                OpenFileDialog ofd = new OpenFileDialog())
+            var spectrum = new Spectrum {Name = data.Name, IsGyro = data.IsGyro, Rate = data.Rate};
+            foreach (var (axis, values) in new[] {(data.Y.Count > 0 ? "X" : "", data.X), ("Y", data.Y), ("Z", data.Z)})
             {
-                ofd.Filter = "*.log;*.bin|*.log;*.bin;*.BIN;*.LOG";
+                // a sound has only the first
+                int parts = values.Count / N;
+                if (parts == 0)
+                    continue;
 
-                ofd.ShowDialog();
-
-                if (!File.Exists(ofd.FileName))
-                    return;
-
-                var file = new DFLogBuffer(File.OpenRead(ofd.FileName));
-
-                int bins = (int)NUM_bins.Value;
-
-                int N = 1 << bins;
-
-                Color[] color = new Color[]
-                    { Color.Red, Color.Green, Color.Blue, Color.Black, Color.Violet, Color.Orange };
-                ZedGraphControl[] ctls = new ZedGraphControl[]
+                var samples = values.AsSpan();
+                var avg = new double[N / 2];
+                for (int part = 0; part < parts; part++)
                 {
-                    NewZedGraph(), NewZedGraph(), NewZedGraph(), NewZedGraph(), NewZedGraph(), NewZedGraph()
-                };
-
-                // 3 imus * 2 sets of measurements(gyr/acc)
-                FFT2.datastate[] alldata = new FFT2.datastate[3 * 2];
-                for (int a = 0; a < alldata.Length; a++)
-                    alldata[a] = new FFT2.datastate();
-
-                int offsetAX = 0, offsetAY = 0, offsetAZ = 0, offsetTimeacc = 0;
-                int offsetGX = 0, offsetGY = 0, offsetGZ = 0, offsetTimegyr = 0;
-                int second = DateTime.Now.Second;
-                long linesdone = 0;
-
-                foreach (var item in file.GetEnumeratorType(new string[]
-                             { "ACC1", "GYR1", "ACC2", "GYR2", "ACC3", "GYR3", "ACC4", "GYR4" }))
-                {
-                    linesdone++;
-                    if (second != DateTime.Now.Second)
-                    {
-                        Console.WriteLine(linesdone);
-                        second = DateTime.Now.Second;
-                    }
-
-                    if (item.msgtype == null)
-                    {
-                        continue;
-                    }
-
-                    if (item.msgtype.StartsWith("ACC"))
-                    {
-                        int sensorno = item.instance == ""
-                            ? int.Parse(item.msgtype.Substring(3),
-                                CultureInfo.InvariantCulture) - 1 + 3
-                            : int.Parse(item.instance) + 3;
-                        alldata[sensorno].type = item.msgtype;
-
-                        if (offsetAX == 0)
-                            offsetAX = file.dflog.FindMessageOffset(item.msgtype, "AccX");
-                        if (offsetAY == 0)
-                            offsetAY = file.dflog.FindMessageOffset(item.msgtype, "AccY");
-                        if (offsetAZ == 0)
-                            offsetAZ = file.dflog.FindMessageOffset(item.msgtype, "AccZ");
-                        if (offsetTimeacc == 0)
-                            offsetTimeacc = file.dflog.FindMessageOffset(item.msgtype, "TimeUS");
-
-                        double time = Convert.ToDouble(item.raw[offsetTimeacc],
-                            CultureInfo.InvariantCulture) / 1000.0;
-
-                        if (time < alldata[sensorno].lasttime)
-                            continue;
-
-                        if (time != alldata[sensorno].lasttime)
-                            alldata[sensorno].timedelta = alldata[sensorno].timedelta * 0.99 +
-                                                          (time - alldata[sensorno].lasttime) * 0.01;
-
-                        alldata[sensorno].lasttime = time;
-
-                        alldata[sensorno].datax.Add(Convert.ToDouble(item.raw[offsetAX],
-                            CultureInfo.InvariantCulture));
-                        alldata[sensorno].datay.Add(Convert.ToDouble(item.raw[offsetAY],
-                            CultureInfo.InvariantCulture));
-                        alldata[sensorno].dataz.Add(Convert.ToDouble(item.raw[offsetAZ],
-                            CultureInfo.InvariantCulture));
-                    }
-                    else if (item.msgtype.StartsWith("GYR"))
-                    {
-                        int sensorno = item.instance == ""
-                            ? int.Parse(item.msgtype.Substring(3),
-                                CultureInfo.InvariantCulture) - 1
-                            : int.Parse(item.instance);
-                        alldata[sensorno].type = item.msgtype;
-
-                        if (offsetGX == 0) offsetGX = file.dflog.FindMessageOffset(item.msgtype, "GyrX");
-                        if (offsetGY == 0) offsetGY = file.dflog.FindMessageOffset(item.msgtype, "GyrY");
-                        if (offsetGZ == 0) offsetGZ = file.dflog.FindMessageOffset(item.msgtype, "GyrZ");
-                        if (offsetTimegyr == 0) offsetTimegyr = file.dflog.FindMessageOffset(item.msgtype, "TimeUS");
-
-                        double time = Convert.ToDouble(item.raw[offsetTimegyr],
-                            CultureInfo.InvariantCulture) / 1000.0;
-
-                        if (time < alldata[sensorno].lasttime)
-                            continue;
-
-                        if (time != alldata[sensorno].lasttime)
-                            alldata[sensorno].timedelta = alldata[sensorno].timedelta * 0.99 +
-                                                          (time - alldata[sensorno].lasttime) * 0.01;
-
-                        alldata[sensorno].lasttime = time;
-
-                        alldata[sensorno].datax.Add(Convert.ToDouble(item.raw[offsetGX],
-                            CultureInfo.InvariantCulture));
-                        alldata[sensorno].datay.Add(Convert.ToDouble(item.raw[offsetGY],
-                            CultureInfo.InvariantCulture));
-                        alldata[sensorno].dataz.Add(Convert.ToDouble(item.raw[offsetGZ],
-                            CultureInfo.InvariantCulture));
-                    }
+                    var fftanswer = fft.rin(samples.Slice(N * part, N), (uint) bins, indB);
+                    for (int b = 0; b < avg.Length; b++)
+                        avg[b] += fftanswer[b] / parts;
                 }
 
-                int controlindex = 0;
-
-                foreach (var sensordata in alldata)
+                var points = new PointPairList();
+                for (int b = 0; b < avg.Length; b++)
                 {
-                    if (sensordata.datax.Count <= N)
-                        continue;
-
-                    double samplerate = 0;
-
-                    samplerate = Math.Round(1000 / sensordata.timedelta, 1);
-
-                    double[] freqt = fft.FreqTable(N, (int)samplerate);
-
-                    double[] avgx = new double[N / 2];
-                    double[] avgy = new double[N / 2];
-                    double[] avgz = new double[N / 2];
-
-                    int totalsamples = sensordata.datax.Count;
-                    int count = totalsamples / N;
-                    int done = 0;
-                    while (count > 1) // skip last part
-                    {
-                        var fftanswerx = fft.rin(sensordata.datax.AsSpan().Slice(N * done, N), (uint)bins, indB);
-                        var fftanswery = fft.rin(sensordata.datay.AsSpan().Slice(N * done, N), (uint)bins, indB);
-                        var fftanswerz = fft.rin(sensordata.dataz.AsSpan().Slice(N * done, N), (uint)bins, indB);
-
-                        for (int b = 0; b < N / 2; b++)
-                        {
-                            if (freqt[b] < (double)NUM_startfreq.Value)
-                                continue;
-
-                            avgx[b] += fftanswerx[b] / (done + count);
-                            avgy[b] += fftanswery[b] / (done + count);
-                            avgz[b] += fftanswerz[b] / (done + count);
-                        }
-
-                        count--;
-                        done++;
-                    }
-
-                    ZedGraph.PointPairList pplx = new ZedGraph.PointPairList(freqt, avgx);
-                    ZedGraph.PointPairList pply = new ZedGraph.PointPairList(freqt, avgy);
-                    ZedGraph.PointPairList pplz = new ZedGraph.PointPairList(freqt, avgz);
-
-                    var curvex = new LineItem(sensordata.type + " x", pplx, color[0], SymbolType.None);
-                    var curvey = new LineItem(sensordata.type + " y", pply, color[1], SymbolType.None);
-                    var curvez = new LineItem(sensordata.type + " z", pplz, color[2], SymbolType.None);
-
-                    ctls[controlindex].GraphPane.Legend.IsVisible = true;
-
-                    ctls[controlindex].GraphPane.XAxis.Title.Text = "Freq Hz";
-                    ctls[controlindex].GraphPane.YAxis.Title.Text = "Amplitude";
-                    ctls[controlindex].GraphPane.Title.Text = "FFT " + sensordata.type + " - " +
-                                                              Path.GetFileName(ofd.FileName) + " - " + samplerate +
-                                                              "hz input";
-
-                    ctls[controlindex].GraphPane.CurveList.Clear();
-
-                    ctls[controlindex].GraphPane.CurveList.Add(curvex);
-                    ctls[controlindex].GraphPane.CurveList.Add(curvey);
-                    ctls[controlindex].GraphPane.CurveList.Add(curvez);
-
-                    ctls[controlindex].AxisChange();
-                    ctls[controlindex].Invalidate();
-
-                    ctls[controlindex].GraphPane.XAxis.Scale.Max = samplerate / 2;
-
-                    ctls[controlindex].Refresh();
-
-                    controlindex++;
+                    double freq = b * spectrum.Rate / N;
+                    if (freq >= from)
+                        points.Add(freq, avg[b]);
                 }
 
-                SetScale(ctls);
+                spectrum.Lines.Add((axis, points));
             }
+
+            return spectrum;
         }
 
-        private void SetScale(ZedGraphControl[] ctls)
+        /// <summary>Works the graphs out from what was read, as it is all set now, and shows them.</summary>
+        private async void ShowSpectra()
         {
-            // get the max scale
-            double maxg = 0;
-            double maxa = 0;
-            foreach (var zedGraphControl in ctls)
+            // what is set while they are is done after
+            _again = true;
+            if (_working)
+                return;
+
+            _working = true;
+            while (_again && !IsDisposed)
             {
-                if (zedGraphControl.GraphPane.Title.Text.Contains("GYR"))
+                _again = false;
+                var read = _read;
+                int bins = (int) Math.Round(Math.Log((int) _samples.SelectedItem, 2));
+                double from = (double) NUM_startfreq.Value;
+                bool indB = !chk_mag.Checked;
+                _about.Text = read.Count == 0 ? _name : _name + ", working it out...";
+                var spectra = await Task.Run(() =>
+                    read.AsParallel().AsOrdered().Select(a => SpectrumOf(a, bins, from, indB)).Where(a => a != null).ToList());
+                if (_again || IsDisposed)
+                    continue;
+                _about.Text = _name;
+                ShowGraphs(spectra, indB);
+            }
+
+            _working = false;
+        }
+
+        private void ShowGraphs(List<Spectrum> spectra, bool indB)
+        {
+            var graphs = new List<ThemedGraph>();
+            // ones of the same kind have the same scale, to be told apart by
+            foreach (var kind in spectra.GroupBy(a => a.IsGyro))
+            {
+                var values = kind.SelectMany(a => a.Lines).SelectMany(a => a.Points).Select(a => a.Y).DefaultIfEmpty().ToList();
+                double least = values.Min(), most = values.Max(), room = (most - least) * 0.05;
+                foreach (var spectrum in kind)
                 {
-                    maxg = Math.Max(maxg, zedGraphControl.GraphPane.YAxis.Scale.Max);
-                }
-                else if (zedGraphControl.GraphPane.Title.Text.Contains("ACC"))
-                {
-                    maxa = Math.Max(maxa, zedGraphControl.GraphPane.YAxis.Scale.Max);
+                    if (_split.Checked)
+                        graphs.AddRange(spectrum.Lines.Select((a, i) => NewGraph(spectrum, new[] {a}, i, indB, least - room, most + room)));
+                    else
+                        graphs.Add(NewGraph(spectrum, spectrum.Lines, 0, indB, least - room, most + room));
                 }
             }
 
-            // set the max scale
-            foreach (var zedGraphControl in ctls)
+            _perSensor = _split.Checked ? spectra.Select(a => a.Lines.Count).DefaultIfEmpty(1).Max() : 1;
+            _grid.SuspendLayout();
+            foreach (var old in _grid.Controls.OfType<ThemedGraph>().ToList())
+                old.Dispose();
+            _grid.Controls.AddRange(graphs.ToArray());
+            _empty.Visible = graphs.Count == 0;
+            _grid.ResumeLayout(true);
+        }
+
+        private ThemedGraph NewGraph(Spectrum spectrum, IReadOnlyList<(string Axis, PointPairList Points)> lines, int firstColor, bool indB,
+            double least, double most)
+        {
+            var graph = new ThemedGraph {IsShowPointValues = true};
+            graph.PointValueEvent += zedGraphControl_PointValueEvent;
+            graph.MouseMoveEvent += zedGraphControl1_MouseMoveEvent;
+
+            var pane = graph.GraphPane;
+            pane.Title.Text = spectrum.Name + (lines.Count == 1 && spectrum.Lines.Count > 1 ? " " + lines[0].Axis : "") + ", " +
+                              spectrum.Rate.ToString("0.#") + " samples a second";
+            pane.XAxis.Title.Text = "Frequency (Hz)";
+            pane.YAxis.Title.Text = indB ? "Strength (dB)" : "Strength";
+            pane.Legend.IsVisible = lines.Count > 1;
+            pane.Legend.Position = LegendPos.InsideTopRight;
+            for (int i = 0; i < lines.Count; i++)
             {
-                if (zedGraphControl.GraphPane.Title.Text.Contains("GYR"))
-                {
-                    zedGraphControl.GraphPane.YAxis.Scale.Max = maxg;
-                }
-                else if (zedGraphControl.GraphPane.Title.Text.Contains("ACC"))
-                {
-                    zedGraphControl.GraphPane.YAxis.Scale.Max = maxa;
-                }
-
-                var h = (tableLayoutPanel1.Height - 30) / 2;
-                var w = (tableLayoutPanel1.Width - 30) / 3; //(ctls.Length / 2);
-
-                zedGraphControl.Size = new Size((int)(w), (int)(h));
-
-                if (!tableLayoutPanel1.Controls.Contains(zedGraphControl))
-                    tableLayoutPanel1.Controls.Add(zedGraphControl);
+                // the legend has a line of its own: ZedGraph writes statistics to the name of one that is drawn
+                var color = GraphLook.Lines[firstColor + i];
+                pane.CurveList.Add(new LineItem(lines[i].Axis, new PointPairList(), color, SymbolType.None) {Line = {Width = 2}});
+                var curve = new LineItem("", lines[i].Points, color, SymbolType.None) {Tag = lines[i].Axis, Line = {Width = 1.5f, IsAntiAlias = true}};
+                curve.Label.IsVisible = false;
+                pane.CurveList.Add(curve);
             }
 
-            ThemeManager.ApplyThemeTo(tableLayoutPanel1);
+            pane.XAxis.Scale.Min = 0;
+            pane.XAxis.Scale.Max = spectrum.Rate / 2;
+            pane.YAxis.Scale.Min = least;
+            pane.YAxis.Scale.Max = most;
+            return graph;
+        }
 
-            tableLayoutPanel1.Invalidate();
+        // each near the shape that shows it best, in all of the window
+        private void PlaceGraphs()
+        {
+            var graphs = _grid.Controls.OfType<ThemedGraph>().ToList();
+            var area = Rectangle.Inflate(_grid.ClientRectangle, -Gap, -Gap);
+            int columns = MultiPlotGrid.Columns(graphs.Count / _perSensor, area.Size, Gap, MultiPlotGrid.TargetAspect * _perSensor) * _perSensor;
+            var cells = MultiPlotGrid.Cells(graphs.Count, area, columns, Gap);
+            for (int i = 0; i < graphs.Count; i++)
+            {
+                graphs[i].Bounds = cells[i];
+                // as many numbers along it as there is room for now
+                graphs[i].AxisChange();
+            }
         }
 
         private string zedGraphControl_PointValueEvent(ZedGraphControl sender, GraphPane pane, CurveItem curve, int iPt)
         {
-            return String.Format("{0} hz/{1} rpm", curve[iPt].X, curve[iPt].X * 60.0);
+            return string.Format("{0} {1:0.#} Hz, {2:0} rpm", curve.Tag, curve[iPt].X, curve[iPt].X * 60.0).Trim();
         }
-
-        private void but_fftimu13_Click(object sender, EventArgs e)
-        {
-            Utilities.FFT2 fft = new FFT2();
-            using (
-                OpenFileDialog ofd = new OpenFileDialog())
-            {
-                ofd.Filter = "*.log;*.bin|*.log;*.bin;*.BIN;*.LOG";
-
-                ofd.ShowDialog();
-
-                if (!File.Exists(ofd.FileName))
-                    return;
-
-                var file = new DFLogBuffer(File.OpenRead(ofd.FileName));
-
-                int bins = (int)NUM_bins.Value;
-
-                int N = 1 << bins;
-
-                Color[] color = new Color[]
-                    { Color.Red, Color.Green, Color.Blue, Color.Black, Color.Violet, Color.Orange };
-                ZedGraphControl[] ctls = new ZedGraphControl[]
-                {
-                    NewZedGraph(), NewZedGraph(), NewZedGraph(), NewZedGraph(), NewZedGraph(), NewZedGraph()
-                };
-
-                // 3 imus * 2 sets of measurements(gyr/acc)
-                FFT2.datastate[] alldata = new FFT2.datastate[3 * 2];
-                for (int a = 0; a < alldata.Length; a++)
-                    alldata[a] = new FFT2.datastate();
-
-                foreach (var item in file.GetEnumeratorType(new string[] { "IMU", "IMU2", "IMU3" }))
-                {
-                    if (item.msgtype == null)
-                    {
-                        continue;
-                    }
-
-                    if (item.msgtype.StartsWith("IMU"))
-                    {
-                        int sensorno = 0;
-                        if (item.msgtype == "IMU")
-                            sensorno = 0;
-                        if (item.msgtype == "IMU2")
-                            sensorno = 1;
-                        if (item.msgtype == "IMU3")
-                            sensorno = 2;
-
-                        alldata[sensorno + 3].type = item.msgtype + " ACC";
-
-                        int offsetAX = file.dflog.FindMessageOffset(item.msgtype, "AccX");
-                        int offsetAY = file.dflog.FindMessageOffset(item.msgtype, "AccY");
-                        int offsetAZ = file.dflog.FindMessageOffset(item.msgtype, "AccZ");
-                        int offsetTime = file.dflog.FindMessageOffset(item.msgtype, "TimeUS");
-
-                        double time = double.Parse(item.items[offsetTime],
-                            CultureInfo.InvariantCulture) / 1000.0;
-
-                        if (time != alldata[sensorno + 3].lasttime)
-                            alldata[sensorno + 3].timedelta = alldata[sensorno + 3].timedelta * 0.99 +
-                                                              (time - alldata[sensorno + 3].lasttime) * 0.01;
-
-                        alldata[sensorno + 3].lasttime = time;
-
-                        alldata[sensorno + 3].datax.Add(double.Parse(item.items[offsetAX],
-                            CultureInfo.InvariantCulture));
-                        alldata[sensorno + 3].datay.Add(double.Parse(item.items[offsetAY],
-                            CultureInfo.InvariantCulture));
-                        alldata[sensorno + 3].dataz.Add(double.Parse(item.items[offsetAZ],
-                            CultureInfo.InvariantCulture));
-
-                        //gyro
-                        alldata[sensorno].type = item.msgtype + " GYR";
-
-                        int offsetGX = file.dflog.FindMessageOffset(item.msgtype, "GyrX");
-                        int offsetGY = file.dflog.FindMessageOffset(item.msgtype, "GyrY");
-                        int offsetGZ = file.dflog.FindMessageOffset(item.msgtype, "GyrZ");
-
-                        if (time != alldata[sensorno].lasttime)
-                            alldata[sensorno].timedelta = alldata[sensorno].timedelta * 0.99 +
-                                                          (time - alldata[sensorno].lasttime) * 0.01;
-
-                        alldata[sensorno].lasttime = time;
-
-                        alldata[sensorno].datax.Add(double.Parse(item.items[offsetGX],
-                            CultureInfo.InvariantCulture));
-                        alldata[sensorno].datay.Add(double.Parse(item.items[offsetGY],
-                            CultureInfo.InvariantCulture));
-                        alldata[sensorno].dataz.Add(double.Parse(item.items[offsetGZ],
-                            CultureInfo.InvariantCulture));
-                    }
-                }
-
-                int controlindex = 0;
-
-                foreach (var sensordata in alldata)
-                {
-                    if (sensordata.datax.Count <= N)
-                        continue;
-
-                    double samplerate = 0;
-
-                    samplerate = Math.Round(1000 / sensordata.timedelta, 1);
-
-                    double[] freqt = fft.FreqTable(N, (int)samplerate);
-
-                    double[] avgx = new double[N / 2];
-                    double[] avgy = new double[N / 2];
-                    double[] avgz = new double[N / 2];
-
-                    int totalsamples = sensordata.datax.Count;
-                    int count = totalsamples / N;
-                    int done = 0;
-                    while (count > 1) // skip last part
-                    {
-                        var fftanswerx = fft.rin(sensordata.datax.AsSpan().Slice(N * done, N), (uint)bins, indB);
-                        var fftanswery = fft.rin(sensordata.datay.AsSpan().Slice(N * done, N), (uint)bins, indB);
-                        var fftanswerz = fft.rin(sensordata.dataz.AsSpan().Slice(N * done, N), (uint)bins, indB);
-
-                        for (int b = 0; b < N / 2; b++)
-                        {
-                            if (freqt[b] < (double)NUM_startfreq.Value)
-                                continue;
-
-                            avgx[b] += fftanswerx[b] / (done + count);
-                            avgy[b] += fftanswery[b] / (done + count);
-                            avgz[b] += fftanswerz[b] / (done + count);
-                        }
-
-                        count--;
-                        done++;
-                    }
-
-                    ZedGraph.PointPairList pplx = new ZedGraph.PointPairList(freqt, avgx);
-                    ZedGraph.PointPairList pply = new ZedGraph.PointPairList(freqt, avgy);
-                    ZedGraph.PointPairList pplz = new ZedGraph.PointPairList(freqt, avgz);
-
-                    var curvex = new LineItem(sensordata.type + " x", pplx, color[0], SymbolType.None);
-                    var curvey = new LineItem(sensordata.type + " y", pply, color[1], SymbolType.None);
-                    var curvez = new LineItem(sensordata.type + " z", pplz, color[2], SymbolType.None);
-
-                    ctls[controlindex].GraphPane.Legend.IsVisible = true;
-
-                    ctls[controlindex].GraphPane.XAxis.Title.Text = "Freq Hz";
-                    ctls[controlindex].GraphPane.YAxis.Title.Text = "Amplitude";
-                    ctls[controlindex].GraphPane.Title.Text = "FFT " + sensordata.type + " - " +
-                                                              Path.GetFileName(ofd.FileName) + " - " + samplerate +
-                                                              "hz input";
-
-                    ctls[controlindex].GraphPane.CurveList.Clear();
-
-                    ctls[controlindex].GraphPane.CurveList.Add(curvex);
-                    ctls[controlindex].GraphPane.CurveList.Add(curvey);
-                    ctls[controlindex].GraphPane.CurveList.Add(curvez);
-
-                    ctls[controlindex].AxisChange();
-                    ctls[controlindex].Invalidate();
-
-                    ctls[controlindex].GraphPane.XAxis.Scale.Max = samplerate / 2;
-
-                    ctls[controlindex].Refresh();
-
-                    controlindex++;
-                }
-
-                SetScale(ctls);
-            }
-        }
-
-        double prevMouseX = 0;
-        double prevMouseY = 0;
-        private bool indB = true;
 
         private bool zedGraphControl1_MouseMoveEvent(ZedGraphControl sender, MouseEventArgs e)
         {
@@ -786,198 +560,6 @@ namespace MissionPlanner.Controls
             return false;
         }
 
-        private void but_ISBH_Click(object sender, EventArgs e)
-        {
-            Utilities.FFT2 fft = new FFT2();
-            using (
-                OpenFileDialog ofd = new OpenFileDialog())
-            {
-                ofd.Filter = "*.log;*.bin|*.log;*.bin;*.BIN;*.LOG";
-
-                ofd.ShowDialog();
-
-                if (!File.Exists(ofd.FileName))
-                    return;
-
-                var file = new DFLogBuffer(File.OpenRead(ofd.FileName));
-
-                int bins = (int)NUM_bins.Value;
-
-                int N = 1 << bins;
-
-                Color[] color = new Color[]
-                    { Color.Red, Color.Green, Color.Blue, Color.Black, Color.Violet, Color.Orange };
-
-                // 3 imus * 2 sets of measurements(gyr/acc)
-                FFT2.datastate[] alldata = new FFT2.datastate[6 * 2];
-                for (int a = 0; a < alldata.Length; a++)
-                    alldata[a] = new FFT2.datastate();
-
-                // state cache
-                int Ns = 0;
-                int type = 0;
-                int instance = 0;
-                int sensorno = 0;
-                double multiplier = -1;
-
-                int offsetX = 0, offsetY = 0, offsetZ = 0, offsetTime = 0;
-
-                foreach (var item in file.GetEnumeratorType(new string[] { "ISBH", "ISBD" }))
-                {
-                    if (item.msgtype == null)
-                    {
-                        continue;
-                    }
-
-                    if (item.msgtype.StartsWith("ISBH"))
-                    {
-                        Ns = int.Parse(item.items[file.dflog.FindMessageOffset(item.msgtype, "N")],
-                            CultureInfo.InvariantCulture);
-                        type = int.Parse(item.items[file.dflog.FindMessageOffset(item.msgtype, "type")],
-                            CultureInfo.InvariantCulture);
-                        instance = int.Parse(item.items[file.dflog.FindMessageOffset(item.msgtype, "instance")],
-                            CultureInfo.InvariantCulture);
-
-                        sensorno = type * 6 + instance;
-
-                        alldata[sensorno].sample_rate = double.Parse(
-                            item.items[file.dflog.FindMessageOffset(item.msgtype, "smp_rate")],
-                            CultureInfo.InvariantCulture);
-
-                        multiplier = double.Parse(
-                            item.items[file.dflog.FindMessageOffset(item.msgtype, "mul")],
-                            CultureInfo.InvariantCulture);
-
-                        if (type == 0)
-                            alldata[sensorno].type = "ACC" + instance.ToString();
-                        if (type == 1)
-                            alldata[sensorno].type = "GYR" + instance.ToString();
-
-                    }
-                    else if (item.msgtype.StartsWith("ISBD"))
-                    {
-                        if (sensorno >= alldata.Length)
-                            continue;
-
-                        var Nsdata = Convert.ToInt32(item.GetRaw("N"),
-                            CultureInfo.InvariantCulture);
-
-                        if (Ns != Nsdata)
-                            continue;
-
-                        if (offsetX == 0) offsetX = file.dflog.FindMessageOffset(item.msgtype, "x");
-                        if (offsetY == 0) offsetY = file.dflog.FindMessageOffset(item.msgtype, "y");
-                        if (offsetZ == 0) offsetZ = file.dflog.FindMessageOffset(item.msgtype, "z");
-                        if (offsetTime == 0) offsetTime = file.dflog.FindMessageOffset(item.msgtype, "TimeUS");
-
-                        double time = Convert.ToDouble(item.raw[offsetTime],
-                            CultureInfo.InvariantCulture) / 1000.0;
-
-                        if (time < alldata[sensorno].lasttime)
-                            continue;
-
-                        if (time != alldata[sensorno].lasttime)
-                            alldata[sensorno].timedelta = alldata[sensorno].timedelta * 0.99 +
-                                                          (time - alldata[sensorno].lasttime) * 0.01;
-
-                        alldata[sensorno].lasttime = time;
-
-                        var ua = (BinaryLog.UnionArray)item.raw[offsetX];
-                        ua.Shorts.ForEach(aa => { alldata[sensorno].datax.Add(aa / multiplier); });
-                        ua = (BinaryLog.UnionArray)item.raw[offsetY];
-                        ua.Shorts.ForEach(aa => { alldata[sensorno].datay.Add(aa / multiplier); });
-                        ua = (BinaryLog.UnionArray)item.raw[offsetZ];
-                        ua.Shorts.ForEach(aa => { alldata[sensorno].dataz.Add(aa / multiplier); });
-                    }
-                }
-
-                int controlindex = 0;
-                tableLayoutPanel1.Controls.Clear();
-
-                foreach (var sensordata in alldata)
-                {
-                    if (sensordata.datax.Count <= N)
-                        continue;
-
-                    double samplerate = 0;
-
-                    samplerate = sensordata.sample_rate; // Math.Round(1000 / sensordata.timedelta, 1);
-
-                    double[] freqt = fft.FreqTable(N, (int)samplerate);
-
-                    double[] avgx = new double[N / 2];
-                    double[] avgy = new double[N / 2];
-                    double[] avgz = new double[N / 2];
-
-                    int totalsamples = sensordata.datax.Count;
-                    int count = totalsamples / N;
-                    int done = 0;
-                    while (count > 1) // skip last part
-                    {
-                        var fftanswerx = fft.rin(sensordata.datax.AsSpan().Slice(N * done, N), (uint)bins, indB);
-                        var fftanswery = fft.rin(sensordata.datay.AsSpan().Slice(N * done, N), (uint)bins, indB);
-                        var fftanswerz = fft.rin(sensordata.dataz.AsSpan().Slice(N * done, N), (uint)bins, indB);
-
-                        for (int b = 0; b < N / 2; b++)
-                        {
-                            if (freqt[b] < (double)NUM_startfreq.Value)
-                                continue;
-
-                            avgx[b] += fftanswerx[b] / (done + count);
-                            avgy[b] += fftanswery[b] / (done + count);
-                            avgz[b] += fftanswerz[b] / (done + count);
-                        }
-
-                        count--;
-                        done++;
-                    }
-
-                    ZedGraph.PointPairList pplx = new ZedGraph.PointPairList(freqt, avgx);
-                    ZedGraph.PointPairList pply = new ZedGraph.PointPairList(freqt, avgy);
-                    ZedGraph.PointPairList pplz = new ZedGraph.PointPairList(freqt, avgz);
-
-                    var curvex = new LineItem(sensordata.type + " x", pplx, color[0], SymbolType.None);
-                    var curvey = new LineItem(sensordata.type + " y", pply, color[1], SymbolType.None);
-                    var curvez = new LineItem(sensordata.type + " z", pplz, color[2], SymbolType.None);
-
-                    var ctl = NewZedGraph();
-
-                    tableLayoutPanel1.Controls.Add(ctl);
-
-                    ctl.GraphPane.Legend.IsVisible = true;
-
-                    ctl.GraphPane.XAxis.Title.Text = "Freq Hz";
-                    ctl.GraphPane.YAxis.Title.Text = "Amplitude";
-                    ctl.GraphPane.Title.Text = "FFT " + sensordata.type + " - " +
-                                               Path.GetFileName(ofd.FileName) + " - " + samplerate +
-                                               "hz input";
-
-                    ctl.GraphPane.CurveList.Clear();
-
-                    ctl.GraphPane.CurveList.Add(curvex);
-                    ctl.GraphPane.CurveList.Add(curvey);
-                    ctl.GraphPane.CurveList.Add(curvez);
-
-                    ctl.AxisChange();
-                    ctl.Invalidate();
-
-                    ctl.GraphPane.XAxis.Scale.Max = samplerate / 2;
-
-                    ctl.Refresh();
-                }
-
-                SetScale(tableLayoutPanel1.Controls.OfType<ZedGraphControl>().ToArray());
-            }
-        }
-
-        private void chk_mag_CheckedChanged(object sender, EventArgs e)
-        {
-            indB = !chk_mag.Checked;
-        }
-
-        private void fftui_Resize(object sender, EventArgs e)
-        {
-            SetScale(tableLayoutPanel1.Controls.OfType<ZedGraphControl>().ToArray());
-        }
+        #endregion
     }
 }

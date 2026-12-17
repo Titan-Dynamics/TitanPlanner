@@ -36,8 +36,11 @@ namespace MissionPlanner.Utilities
 
                 double sample_rate = -1;
 
+                // each axis has its own
+                var key = cb.GetHashCode() + " " + sensor + " " + sensorno + " " + field;
+
                 (double time, double d)[] data = new (double time, double d)[0];
-                if (!cache.TryGetValue(cb.GetHashCode() + sensorno + "" + sensor, out cachedata))
+                if (!cache.TryGetValue(key, out cachedata))
                 {
                     int Ns = -1;
                     int type1 = -1;
@@ -100,7 +103,7 @@ namespace MissionPlanner.Utilities
 
                                 return new (double time, double d)[0];
                             }).ToArray();
-                    cache.Set(cb.GetHashCode() + sensorno + "" + sensor, (sample_rate, data),
+                    cache.Set(key, (sample_rate, data),
                         new MemoryCacheEntryOptions()
                         {
                             AbsoluteExpirationRelativeToNow = System.TimeSpan.FromMinutes(10)
@@ -222,7 +225,8 @@ namespace MissionPlanner.Utilities
                         data[c++] = Convert.ToDouble(a.GetRaw(field));
                     }
 
-                    timedelta = timedelta * 0.99 + ((timeusvalueend - timeusvalue)) * 0.01;
+                    // from the first one on: smoothed up from nothing, a short log would have too high a rate, and frequencies
+                    timedelta = done == 0 ? timeusvalueend - timeusvalue : timedelta * 0.99 + ((timeusvalueend - timeusvalue)) * 0.01;
 
                     var fftanswerz = fft.rin(data, (uint)bins);
 

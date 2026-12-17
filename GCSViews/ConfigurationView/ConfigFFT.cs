@@ -1,167 +1,116 @@
-﻿using log4net;
-using MissionPlanner.Controls;
+﻿using MissionPlanner.Controls;
 using MissionPlanner.Utilities;
-using System;
-using System.Reflection;
+using System.Drawing;
+using System.Linq;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
 namespace MissionPlanner.GCSViews.ConfigurationView
 {
+    /// <summary>
+    /// What the vehicle records of its vibration, to find the frequencies its filters are to take out, and the windows that show
+    /// them from a log.
+    /// </summary>
     public class ConfigFFT : MyUserControl, IActivate, IDeactivate
     {
-        private MavlinkCheckBoxBitMask INS_LOG_BAT_MASK;
-        private RangeControl INS_LOG_BAT_CNT;
-        private MyButton but_fft;
-        private MavlinkCheckBoxBitMask LOG_BITMASK;
-        private GroupBox groupBox1;
-        private GroupBox groupBox2;
-        private static readonly ILog Log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);
         /*
-        INS_LOG_BAT_CNT is just the number of samples taken. Must be at least 
+        INS_LOG_BAT_CNT is just the number of samples taken. Must be at least
         twice the frequency you're interested in.
         INS_LOG_BAT_MASK is the mask of the IMUs to be logged into the match.
             With only one IMU a value of "1" will be OK.
         */
 
+        private readonly SettingsCard _batches = new SettingsCard("What is recorded",
+            "Batches of an IMU's samples, as they are too many to have all of them in the log. Reboot the vehicle after a change.");
+        private readonly CardWarning _cannot = new CardWarning {Mild = true};
+        private readonly ActionCard _clash;
+        private readonly Timer _timer = new Timer {Interval = 500};
+
+        private static string Firmware => MainV2.comPort.MAV.cs.firmware.ToString();
+
         public ConfigFFT()
         {
-            InitializeComponent();
-
-            if (!MainV2.comPort.MAV.param.ContainsKey("INS_LOG_BAT_CNT"))
+            // wide enough for a few of the options that are on
+            Cell Options(string name)
             {
-                Enabled = false;
-                return;
+                var cell = Cell.Param(name);
+                cell.Width = 340;
+                return cell;
             }
 
-            var inc = 32.0;
-            ParameterMetaDataRepository.GetParameterIncrement("INS_LOG_BAT_CNT",
-                ref inc, MainV2.comPort.MAV.cs.firmware.ToString());
+            _batches.Add("IMUs", Options("INS_LOG_BAT_MASK")).WithHint("With none there are no batches");
+            _batches.Add("Samples in a batch", Cell.Param("INS_LOG_BAT_CNT")).WithHint("More tell close frequencies apart");
+            _batches.Add("How they are taken", Options("INS_LOG_BAT_OPT")).WithHint("At the sensor's own rate, and before or after the filters");
+            _batches.Add("The rest of the log", Options("LOG_BITMASK")).WithHint("What else the vehicle records");
 
-            INS_LOG_BAT_CNT.setup("INS_LOG_BAT_CNT", ParameterMetaDataRepository.GetParameterMetaData("INS_LOG_BAT_CNT",
-                    ParameterMetaDataConstants.Description, MainV2.comPort.MAV.cs.firmware.ToString()),
-                ParameterMetaDataRepository.GetParameterMetaData("INS_LOG_BAT_CNT",
-                    ParameterMetaDataConstants.DisplayName, MainV2.comPort.MAV.cs.firmware.ToString()), (float)inc, 1,
-                32, 1024 * 4, MainV2.comPort.MAV.param["INS_LOG_BAT_CNT"].ToString());
+            _clash = new ActionCard("The log is too full for batches",
+                "Fast or raw IMU data is recorded as well, which leaves no room for them.", 0,
+                ActionCard.Button<SecondaryButton>("Turn It Off", TurnOffClash)) {Tint = () => Look.Warning};
 
-            INS_LOG_BAT_CNT.ValueChanged += RangeControl1OnValueChanged;
+            var page = new CardPage("FFT Setup",
+                "Finds the frequencies a vehicle vibrates at, such as its propellers', for the filters to take out.");
+            page.Add(_cannot, 20);
+            page.Add(_batches, 20);
+            page.Add(_clash);
+            page.Add(new CardGrid(380,
+                new ActionCard("Frequencies", "After a flight, open its log: a graph for each gyro and accelerometer of how strong each frequency is.", 0,
+                    ActionCard.Button<MyButton>("FFT", () => new fftui().Show())),
+                new ActionCard("Frequencies over the flight", "The same as a picture over time, to see which go up and down with the throttle.", 0,
+                    ActionCard.Button<SecondaryButton>("Spectrogram", () => new SpectrogramUI().Show()))));
 
-            INS_LOG_BAT_MASK.setup("INS_LOG_BAT_MASK", MainV2.comPort.MAV.param);
-
-            LOG_BITMASK.setup("LOG_BITMASK", MainV2.comPort.MAV.param);
-        }
-
-        private void RangeControl1OnValueChanged(object sender, string name, string value)
-        {
-            MainV2.comPort.setParam(name, double.Parse(value));
+            Name = "ConfigFFT";
+            Size = new Size(1000, 600);
+            Controls.Add(page);
+            // what is changed here is written a little later
+            _timer.Tick += (s, e) => ShowClash();
         }
 
         public void Activate()
         {
-            if (!MainV2.comPort.MAV.param.ContainsKey("INS_LOG_BAT_CNT"))
-            {
-                Enabled = false;
-                return;
-            }
+            bool can = MainV2.comPort.MAV.param.ContainsKey("INS_LOG_BAT_CNT");
+            _batches.Visible = can;
+            _cannot.Text = can ? "" : "This vehicle's firmware can't record batches of IMU samples. A log with raw IMU data shows the frequencies too.";
+            _batches.ReadParams();
+            ShowClash();
+            _timer.Start();
         }
 
         public void Deactivate()
         {
+            _timer.Stop();
             MainV2.comPort.giveComport = false;
         }
 
-        private void InitializeComponent()
+        // the log's options that go with batches badly, as the vehicle's parameters name them
+        private static long ClashingBits()
         {
-            this.INS_LOG_BAT_MASK = new MissionPlanner.Controls.MavlinkCheckBoxBitMask();
-            this.INS_LOG_BAT_CNT = new MissionPlanner.Controls.RangeControl();
-            this.but_fft = new MissionPlanner.Controls.MyButton();
-            this.LOG_BITMASK = new MissionPlanner.Controls.MavlinkCheckBoxBitMask();
-            this.groupBox1 = new System.Windows.Forms.GroupBox();
-            this.groupBox2 = new System.Windows.Forms.GroupBox();
-            this.groupBox1.SuspendLayout();
-            this.groupBox2.SuspendLayout();
-            this.SuspendLayout();
-            // 
-            // INS_LOG_BAT_MASK
-            // 
-            this.INS_LOG_BAT_MASK.Enabled = false;
-            this.INS_LOG_BAT_MASK.Location = new System.Drawing.Point(6, 138);
-            this.INS_LOG_BAT_MASK.Name = "INS_LOG_BAT_MASK";
-            this.INS_LOG_BAT_MASK.ParamName = null;
-            this.INS_LOG_BAT_MASK.Size = new System.Drawing.Size(604, 115);
-            this.INS_LOG_BAT_MASK.TabIndex = 3;
-            this.INS_LOG_BAT_MASK.Value = 0F;
-            // 
-            // INS_LOG_BAT_CNT
-            // 
-            this.INS_LOG_BAT_CNT.DescriptionText = "Description";
-            this.INS_LOG_BAT_CNT.DisplayScale = 1F;
-            this.INS_LOG_BAT_CNT.Increment = 1F;
-            this.INS_LOG_BAT_CNT.LabelText = "Label";
-            this.INS_LOG_BAT_CNT.Location = new System.Drawing.Point(6, 19);
-            this.INS_LOG_BAT_CNT.MaxRange = 10F;
-            this.INS_LOG_BAT_CNT.MinRange = 0F;
-            this.INS_LOG_BAT_CNT.Name = "INS_LOG_BAT_CNT";
-            this.INS_LOG_BAT_CNT.Size = new System.Drawing.Size(604, 108);
-            this.INS_LOG_BAT_CNT.TabIndex = 4;
-            this.INS_LOG_BAT_CNT.Value = "0";
-            // 
-            // but_fft
-            // 
-            this.but_fft.Location = new System.Drawing.Point(629, 13);
-            this.but_fft.Name = "but_fft";
-            this.but_fft.Size = new System.Drawing.Size(75, 23);
-            this.but_fft.TabIndex = 5;
-            this.but_fft.Text = "FFT";
-            this.but_fft.UseVisualStyleBackColor = true;
-            this.but_fft.Click += new System.EventHandler(this.but_fft_Click);
-            // 
-            // LOG_BITMASK
-            // 
-            this.LOG_BITMASK.Enabled = false;
-            this.LOG_BITMASK.Location = new System.Drawing.Point(6, 19);
-            this.LOG_BITMASK.Name = "LOG_BITMASK";
-            this.LOG_BITMASK.ParamName = null;
-            this.LOG_BITMASK.Size = new System.Drawing.Size(604, 154);
-            this.LOG_BITMASK.TabIndex = 6;
-            this.LOG_BITMASK.Value = 0F;
-            // 
-            // groupBox1
-            // 
-            this.groupBox1.Controls.Add(this.INS_LOG_BAT_CNT);
-            this.groupBox1.Controls.Add(this.INS_LOG_BAT_MASK);
-            this.groupBox1.Location = new System.Drawing.Point(7, 3);
-            this.groupBox1.Name = "groupBox1";
-            this.groupBox1.Size = new System.Drawing.Size(616, 264);
-            this.groupBox1.TabIndex = 8;
-            this.groupBox1.TabStop = false;
-            this.groupBox1.Text = "FFT Setup";
-            // 
-            // groupBox2
-            // 
-            this.groupBox2.Controls.Add(this.LOG_BITMASK);
-            this.groupBox2.Location = new System.Drawing.Point(7, 273);
-            this.groupBox2.Name = "groupBox2";
-            this.groupBox2.Size = new System.Drawing.Size(616, 179);
-            this.groupBox2.TabIndex = 9;
-            this.groupBox2.TabStop = false;
-            this.groupBox2.Text = "Please ensure IMU_RAW and IMU_FAST are turned off to use FFT";
-            // 
-            // ConfigFFT
-            // 
-            this.Controls.Add(this.groupBox2);
-            this.Controls.Add(this.but_fft);
-            this.Controls.Add(this.groupBox1);
-            this.Name = "ConfigFFT";
-            this.Size = new System.Drawing.Size(710, 455);
-            this.groupBox1.ResumeLayout(false);
-            this.groupBox2.ResumeLayout(false);
-            this.ResumeLayout(false);
-
+            return ParameterMetaDataRepository.GetParameterBitMaskInt("LOG_BITMASK", Firmware)
+                .Where(a => Regex.IsMatch(a.Value, "(fast|raw).?imu|imu.?(fast|raw)", RegexOptions.IgnoreCase)).Aggregate(0L, (a, b) => a | 1L << b.Key);
         }
 
-        private void but_fft_Click(object sender, EventArgs e)
+        private void ShowClash()
         {
-            new fftui().Show();
+            var logged = MainV2.comPort.MAV.param["LOG_BITMASK"];
+            _clash.Visible = logged != null && ((long) logged.Value & ClashingBits()) != 0 &&
+                             (MainV2.comPort.MAV.param["INS_LOG_BAT_MASK"]?.Value ?? 0) != 0;
+        }
+
+        private void TurnOffClash()
+        {
+            var logged = MainV2.comPort.MAV.param["LOG_BITMASK"];
+            if (logged != null)
+                ParamWriteQueue.Write("LOG_BITMASK", (long) logged.Value & ~ClashingBits(), ok =>
+                {
+                    if (!IsDisposed)
+                        _batches.ReadParams();
+                });
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                _timer.Dispose();
+            base.Dispose(disposing);
         }
     }
 }
