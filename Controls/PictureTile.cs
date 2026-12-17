@@ -27,7 +27,7 @@ namespace MissionPlanner.Controls
 
         /// <param name="height">The picture's height.</param>
         public PictureTile(string name, string about, Image picture, int height = 88)
-            : this(name, about, (g, box, back, ink) => DrawWhole(g, picture, box), height)
+            : this(name, about, (g, box, back, ink) => Look.DrawPicture(g, picture, box), height)
         {
         }
 
@@ -74,16 +74,6 @@ namespace MissionPlanner.Controls
         public int HeightFor(int width)
         {
             return Pad + _picture + 10 + NameFont.Height + 2 + TextFont.Height + (_note == null ? 0 : 6 + TextFont.Height) + Pad;
-        }
-
-        // whole, and as large as its box
-        private static void DrawWhole(Graphics g, Image picture, Rectangle box)
-        {
-            var scale = Math.Min((float) box.Width / picture.Width, (float) box.Height / picture.Height);
-            var size = new Size((int) (picture.Width * scale), (int) (picture.Height * scale));
-            g.InterpolationMode = InterpolationMode.HighQualityBicubic;
-            g.PixelOffsetMode = PixelOffsetMode.HighQuality;
-            g.DrawImage(picture, box.X + (box.Width - size.Width) / 2, box.Y + (box.Height - size.Height) / 2, size.Width, size.Height);
         }
 
         protected override void OnPaint(PaintEventArgs e)

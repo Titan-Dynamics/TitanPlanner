@@ -74,8 +74,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             _options.AddColumn("Channel", 134).AddColumn("Position", 110, 35).AddColumn("Function", 160, 65);
 
             var page = new CardPage("Flight Modes", "The mode each position of the transmitter's mode switch selects, and what its other channels do.");
-            CardGrid left = CardGrid.Column(_switch, _modes, _simple), right = CardGrid.Column(_optionsHead, _options),
-                both = new CardGrid(470, left, right);
+            CardStack left = new CardStack(_switch, _modes, _simple), right = new CardStack(_optionsHead, _options);
+            var both = new CardGrid(470, left, right);
             page.Add(both, 20);
             Controls.Clear();
             Controls.Add(page);

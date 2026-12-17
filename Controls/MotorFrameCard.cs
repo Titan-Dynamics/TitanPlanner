@@ -114,8 +114,7 @@ namespace MissionPlanner.Controls
         // it can be another height now
         private void Fit()
         {
-            for (var parent = Parent; parent is ICardRow || parent is CardPage; parent = parent.Parent)
-                parent.PerformLayout();
+            CardPage.LayOutAround(this);
             Invalidate();
         }
 
