@@ -26,6 +26,7 @@ namespace MissionPlanner.GeoRef
         public Georefimage()
         {
             InitializeComponent();
+            BuildPage();
 
             CHECK_AMSLAlt_Use.Checked = true;
             PANEL_TIME_OFFSET.Enabled = false;
@@ -44,6 +45,8 @@ namespace MissionPlanner.GeoRef
             myGMAP1.Overlays.Add(overlay);
 
             myGMAP1.OnMarkerClick += MyGMAP1_OnMarkerClick;
+
+            ThemeManager.ApplyThemeTo(this);
         }
 
         private void MyGMAP1_OnMarkerClick(GMapMarker item, object ei)
@@ -142,10 +145,11 @@ namespace MissionPlanner.GeoRef
             string dirPictures = TXT_jpgdir.Text;
             string logFilePath = TXT_logfile.Text;
 
-            if (!File.Exists(logFilePath))
+            if (!File.Exists(logFilePath) || !Directory.Exists(dirPictures))
+            {
+                AppendText("Choose the flight's log and the folder its photos are in first.\n");
                 return;
-            if (!Directory.Exists(dirPictures))
-                return;
+            }
 
             float seconds = 0;
             if (selectedProcessingMode == PROCESSING_MODE.TIME_OFFSET)
@@ -282,7 +286,7 @@ namespace MissionPlanner.GeoRef
 
             if (georef.picturesInfo == null)
             {
-                AppendText("no valid matchs");
+                AppendText("No photo was matched with the log.\n");
                 return;
             }
 
@@ -304,18 +308,18 @@ namespace MissionPlanner.GeoRef
                 else if (georef.useAMSLAlt)
                 {
                     georef.WriteCoordinatesToImage(picInfo.Path, picInfo.Lat, picInfo.Lon,
-                        double.Parse(txt_basealt.Text) + picInfo.AltAMSL, TXT_jpgdir.Text, AppendText);
+                        picInfo.AltAMSL, TXT_jpgdir.Text, AppendText);
                 }
-                // use relalt
+                // use relalt, over its base
                 else
                 {
-                    georef.WriteCoordinatesToImage(picInfo.Path, picInfo.Lat, picInfo.Lon, picInfo.RelAlt,
+                    georef.WriteCoordinatesToImage(picInfo.Path, picInfo.Lat, picInfo.Lon, double.Parse(txt_basealt.Text) + picInfo.RelAlt,
                         TXT_jpgdir.Text,
                         AppendText);
                 }
             }
 
-            AppendText("GeoTagging FINISHED \n\n");
+            AppendText("The photos are tagged: they are in " + geoTagFolder + "\n\n");
         }
 
         private void BUT_networklinkgeoref_Click(object sender, EventArgs e)
