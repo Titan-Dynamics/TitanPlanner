@@ -20,7 +20,7 @@ namespace MissionPlanner.Controls
 
         // the designer's width, which the menu bar was made for, and two rows of boxes in its height
         private const int DesignWidth = 238;
-        private const int RowHeight = 21;
+        private const int RowHeight = 22;
         private const int RowGap = 3;
         private bool ready, arranging;
 
