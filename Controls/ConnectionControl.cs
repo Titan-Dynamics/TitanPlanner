@@ -1,5 +1,7 @@
 ﻿using MissionPlanner.Comms;
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Drawing;
 using MissionPlanner.Utilities;
 using System.Windows.Forms;
@@ -187,6 +189,7 @@ namespace MissionPlanner.Controls
 
             int selectidx = -1;
 
+            var all = new List<port_sysid>();
             foreach (var port in MainV2.Comports.ToArray())
             {
                 var list = port.MAVlist.GetRawIDS();
@@ -199,12 +202,19 @@ namespace MissionPlanner.Controls
                     if (temp.compid == (int)MAVLink.MAV_COMPONENT.MAV_COMP_ID_MISSIONPLANNER)
                         continue;
 
-                    var idx = cmb_sysid.Items.Add(temp);
+                    all.Add(temp);
+                }
+            }
 
-                    if (temp.port == MainV2.comPort && temp.sysid == MainV2.comPort.sysidcurrent && temp.compid == MainV2.comPort.compidcurrent)
-                    {
-                        selectidx = idx;
-                    }
+            // by the vehicles' numbers, then their components', the links' order where those are alike: not as they were first
+            // heard, which a swarm's are from the last
+            foreach (var temp in all.OrderBy(a => a.sysid).ThenBy(a => a.compid))
+            {
+                var idx = cmb_sysid.Items.Add(temp);
+
+                if (temp.port == MainV2.comPort && temp.sysid == MainV2.comPort.sysidcurrent && temp.compid == MainV2.comPort.compidcurrent)
+                {
+                    selectidx = idx;
                 }
             }
 
@@ -292,9 +302,33 @@ namespace MissionPlanner.Controls
                             mavComponentString =
                                 temp.compid + " " + temp.port.MAVlist[temp.sysid, temp.compid].VersionString;
                     }
-                    e.Value = temp.port.BaseStream.PortName + "-" + temp.sysid + "-" + mavComponentString.Replace("_", " ");
+                    // the vehicle's number first, where there are several, then what of it and on which link
+                    var several = cmb_sysid.Items.Cast<port_sysid>().Select(a => a.sysid).Distinct().Skip(1).Any();
+                    e.Value = (several ? temp.sysid + " \u00B7 " : "") + Words(mavComponentString) + " \u00B7 " +
+                              temp.port.BaseStream.PortName;
                 }
             }
+        }
+
+        private static readonly HashSet<string> Acronyms = new HashSet<string>
+            {"ADSB", "CAN", "ESC", "GCS", "GPS", "IMU", "ODID", "OSD", "RC", "TXRX", "UART", "UAV", "UDP", "VTOL"};
+
+        // an enum's name, such as FIXED_WING, as Fixed wing, but for acronyms and numbers; one written otherwise as it is
+        private static string Words(string name)
+        {
+            if (name.Any(char.IsLower))
+                return name.Replace('_', ' ');
+            var words = name.Replace('_', ' ').Split(new[] {' '}, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < words.Length; i++)
+            {
+                var word = words[i];
+                if (Acronyms.Contains(word.ToUpperInvariant()) || word.Any(char.IsDigit))
+                    continue;
+                word = word.ToLowerInvariant();
+                words[i] = i == 0 ? char.ToUpperInvariant(word[0]) + word.Substring(1) : word;
+            }
+
+            return string.Join(" ", words);
         }
     }
 }
