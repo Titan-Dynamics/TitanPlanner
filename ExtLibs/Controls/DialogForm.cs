@@ -143,7 +143,7 @@ namespace MissionPlanner.Controls
             }
 
             ClientSize = new Size(left + wide + Edge, y + Edge + ButtonHeight + Gap * 2);
-            _foot.BackColor = Flat.Blend(BackColor, Flat.InkOn(BackColor), 0.05);
+            _foot.BackColor = FootColor;
             _foot.SetBounds(0, ClientSize.Height - ButtonHeight - Gap * 2, ClientSize.Width, ButtonHeight + Gap * 2);
 
             int x = ClientSize.Width - Edge;
@@ -157,10 +157,17 @@ namespace MissionPlanner.Controls
             x = Edge;
             foreach (var control in _atLeft)
             {
-                control.BackColor = _foot.BackColor;
                 control.Location = new Point(x, Gap + (ButtonHeight - control.Height) / 2);
                 x += control.Width + ButtonGap;
             }
+        }
+
+        private Color FootColor => Flat.Blend(BackColor, Flat.InkOn(BackColor), 0.05);
+
+        protected override void OnBackColorChanged(EventArgs e)
+        {
+            base.OnBackColorChanged(e);
+            _foot.BackColor = FootColor;
         }
 
         // as Windows' own message boxes do
@@ -184,9 +191,29 @@ namespace MissionPlanner.Controls
 
         private Color Accent => _buttons.FirstOrDefault(a => !a.Quiet)?.BGGradTop ?? Flat.InkOn(BackColor);
 
-        /// <summary>The bar the buttons are on, a little off the window's color.</summary>
+        /// <summary>The bar the buttons are on, a little off the window's color, which what is put on it keeps.</summary>
         private sealed class DialogFoot : Panel
         {
+            protected override void OnControlAdded(ControlEventArgs e)
+            {
+                base.OnControlAdded(e);
+                e.Control.BackColorChanged += Keep;
+            }
+
+            protected override void OnBackColorChanged(EventArgs e)
+            {
+                base.OnBackColorChanged(e);
+                foreach (Control control in Controls)
+                    Keep(control, e);
+            }
+
+            // the theme gives a tick the page's color, and is given again to a dialog as it opens
+            private void Keep(object sender, EventArgs e)
+            {
+                var control = (Control) sender;
+                if (control.BackColor != BackColor)
+                    control.BackColor = BackColor;
+            }
         }
 
         /// <summary>What kind of message it is: a disc with a mark on it.</summary>

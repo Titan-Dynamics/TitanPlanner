@@ -8,7 +8,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         protected override void BeforeFirstLoad()
         {
             Common.MessageShowAgain("AM32 Configurator",
-                "Make sure to disconnect from Mission Planner before using AM32 configurator.");
+                "Disconnect TitanPlanner from the vehicle before using the AM32 configurator.");
         }
     }
 }
