@@ -389,10 +389,7 @@ namespace MissionPlanner.Controls
             };
         }
 
-        /// <summary>
-        /// A text box as tall as the dropdowns, its text centred. The theme takes text boxes' borders off, which leaves
-        /// them only a line of text tall; this draws the box's background around it.
-        /// </summary>
+        /// <summary>A text box in a field as tall as the dropdowns, its text in the middle.</summary>
         private class InputHost : Panel
         {
             private const int Inset = 5;
@@ -402,10 +399,20 @@ namespace MissionPlanner.Controls
             public InputHost(TextBox box, int height)
             {
                 Box = box;
+                DoubleBuffered = true;
+                ResizeRedraw = true;
                 box.BorderStyle = BorderStyle.None;
                 box.BackColorChanged += (sender, e) => Invalidate();
+                box.GotFocus += (sender, e) => Invalidate();
+                box.LostFocus += (sender, e) => Invalidate();
                 Height = height;
                 Controls.Add(box);
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                e.Graphics.Clear(Look.Behind(this));
+                Look.DrawField(e.Graphics, ClientRectangle, BackColor, false, Box.Focused, Box.Enabled);
             }
 
             // always the text box's, whatever the theme gives the panel

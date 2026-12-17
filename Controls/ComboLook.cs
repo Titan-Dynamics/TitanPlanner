@@ -39,7 +39,7 @@ namespace MissionPlanner.Controls
         private const int WM_PAINT = 0x000F, WM_ERASEBKGND = 0x0014, WM_PRINTCLIENT = 0x0318, WM_SETFOCUS = 0x0007,
             WM_KILLFOCUS = 0x0008, WM_ENABLE = 0x000A, WM_SETTEXT = 0x000C, WM_KEYDOWN = 0x0100, WM_CHAR = 0x0102,
             WM_SYSKEYDOWN = 0x0104, WM_LBUTTONDOWN = 0x0201, WM_LBUTTONUP = 0x0202, WM_LBUTTONDBLCLK = 0x0203,
-            WM_SETREDRAW = 0x000B, CB_RESETCONTENT = 0x014B, CB_SETCURSEL = 0x014E, CB_SHOWDROPDOWN = 0x014F,
+            WM_SETREDRAW = 0x000B, EM_SETMARGINS = 0x00D3, CB_RESETCONTENT = 0x014B, CB_SETCURSEL = 0x014E, CB_SHOWDROPDOWN = 0x014F,
             CB_GETDROPPEDSTATE = 0x0157;
 
         private static readonly ConditionalWeakTable<ComboBox, ComboLook> All = new ConditionalWeakTable<ComboBox, ComboLook>();
@@ -50,19 +50,27 @@ namespace MissionPlanner.Controls
         private DropList _list;
         private List<string> _shown;
         private bool _hover;
+        private TypedWindow _typed;
 
         private ComboLook(ComboBox combo, Func<object, string> text)
         {
             _combo = combo;
             _text = text ?? combo.GetItemText;
-            combo.HandleCreated += (s, e) => AssignHandle(combo.Handle);
+            combo.HandleCreated += (s, e) => Take();
             combo.MouseEnter += (s, e) => SetHover(true);
             combo.MouseLeave += (s, e) => SetHover(false);
             combo.Disposed += (s, e) => _watch.Dispose();
             // ones that come and go while it is open, as the serial ports do
             _watch.Tick += (s, e) => Follow();
             if (combo.IsHandleCreated)
-                AssignHandle(combo.Handle);
+                Take();
+        }
+
+        private void Take()
+        {
+            AssignHandle(_combo.Handle);
+            // kept here, as it lets go of its window once nothing has it
+            _typed = Typed ? new TypedWindow(this, PartsOf(Handle).hwndItem) : null;
         }
 
         /// <summary>Gives it to a combo box, once however often it is asked.</summary>
@@ -264,24 +272,7 @@ namespace MissionPlanner.Controls
                         return;
                     }
 
-                    var paint = new PAINTSTRUCT();
-                    var dc = BeginPaint(Handle, ref paint);
-                    try
-                    {
-                        if (dc != IntPtr.Zero && _combo.ClientSize.Width > 0 && _combo.ClientSize.Height > 0)
-                        {
-                            using (var buffer = BufferedGraphicsManager.Current.Allocate(dc, _combo.ClientRectangle))
-                            {
-                                Paint(buffer.Graphics);
-                                buffer.Render();
-                            }
-                        }
-                    }
-                    finally
-                    {
-                        EndPaint(Handle, ref paint);
-                    }
-
+                    WindowPaint.Buffered(Handle, _combo.ClientSize, Paint);
                     return;
 
                 // Windows draws it at once as these change it, not as it is asked to paint
@@ -306,10 +297,12 @@ namespace MissionPlanner.Controls
             base.WndProc(ref m);
         }
 
+        private Color Fill => _combo.Enabled ? _combo.BackColor : Look.Blend(Around, _combo.BackColor, 0.5);
+
         private void Paint(Graphics g)
         {
             var r = _combo.ClientRectangle;
-            var fill = _combo.Enabled ? _combo.BackColor : Look.Blend(Around, _combo.BackColor, 0.5);
+            var fill = Fill;
             if (Typed)
                 g.ExcludeClip(TextArea());
 
@@ -331,26 +324,47 @@ namespace MissionPlanner.Controls
         }
 
         // what it is on, at its corners
-        private Color Around
-        {
-            get
-            {
-                for (var on = _combo.Parent; on != null; on = on.Parent)
-                {
-                    if (on.BackColor.A == 255)
-                        return on.BackColor;
-                }
-
-                return Look.Page;
-            }
-        }
+        private Color Around => Look.Behind(_combo);
 
         private Rectangle TextArea()
         {
+            var at = PartsOf(Handle).rcItem;
+            return Rectangle.FromLTRB(at.Left, at.Top, at.Right, at.Bottom);
+        }
+
+        private static COMBOBOXINFO PartsOf(IntPtr combo)
+        {
             var info = new COMBOBOXINFO {cbSize = Marshal.SizeOf(typeof(COMBOBOXINFO))};
-            if (!GetComboBoxInfo(Handle, ref info))
-                return Rectangle.Empty;
-            return Rectangle.FromLTRB(info.rcItem.Left, info.rcItem.Top, info.rcItem.Right, info.rcItem.Bottom);
+            GetComboBoxInfo(combo, ref info);
+            return info;
+        }
+
+        /// <summary>The text box in one that is typed in. Windows has it white once it is disabled.</summary>
+        private sealed class TypedWindow : NativeWindow
+        {
+            private readonly ComboLook _look;
+
+            public TypedWindow(ComboLook look, IntPtr edit)
+            {
+                _look = look;
+                if (edit == IntPtr.Zero)
+                    return;
+                AssignHandle(edit);
+                // its text starts where the others' does
+                SendMessage(edit, EM_SETMARGINS, (IntPtr) 1, (IntPtr) 3);
+            }
+
+            protected override void WndProc(ref Message m)
+            {
+                var combo = _look._combo;
+                if (m.Msg == WM_PAINT && !combo.Enabled)
+                {
+                    WindowPaint.Buffered(Handle, _look.TextArea().Size, g => ControlLook.PaintOff(g, Handle, combo.Text, combo.Font, _look.Fill, false));
+                    return;
+                }
+
+                base.WndProc(ref m);
+            }
         }
 
         #region Windows
@@ -359,18 +373,6 @@ namespace MissionPlanner.Controls
         private struct RECT
         {
             public int Left, Top, Right, Bottom;
-        }
-
-        [StructLayout(LayoutKind.Sequential)]
-        private struct PAINTSTRUCT
-        {
-            public IntPtr hdc;
-            public bool fErase;
-            public RECT rcPaint;
-            public bool fRestore, fIncUpdate;
-
-            [MarshalAs(UnmanagedType.ByValArray, SizeConst = 32)]
-            public byte[] rgbReserved;
         }
 
         [StructLayout(LayoutKind.Sequential)]
@@ -384,12 +386,6 @@ namespace MissionPlanner.Controls
             public IntPtr hwndItem;
             public IntPtr hwndList;
         }
-
-        [DllImport("user32.dll")]
-        private static extern IntPtr BeginPaint(IntPtr hWnd, ref PAINTSTRUCT lpPaint);
-
-        [DllImport("user32.dll")]
-        private static extern bool EndPaint(IntPtr hWnd, ref PAINTSTRUCT lpPaint);
 
         [DllImport("user32.dll")]
         private static extern bool GetComboBoxInfo(IntPtr hWnd, ref COMBOBOXINFO pcbi);

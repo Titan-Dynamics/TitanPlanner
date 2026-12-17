@@ -150,10 +150,9 @@ namespace MissionPlanner.Joystick
             //
             // expo_ch
             //
-            this.expo_ch.BorderStyle = System.Windows.Forms.BorderStyle.None;
-            this.expo_ch.Location = new System.Drawing.Point(335, 8);
+            this.expo_ch.Location = new System.Drawing.Point(335, 4);
             this.expo_ch.Name = "expo_ch";
-            this.expo_ch.Size = new System.Drawing.Size(100, 13);
+            this.expo_ch.Size = new System.Drawing.Size(100, 20);
             this.expo_ch.TabIndex = 59;
             this.expo_ch.Text = "0";
             this.expo_ch.TextChanged += new System.EventHandler(this.expo_ch_TextChanged);

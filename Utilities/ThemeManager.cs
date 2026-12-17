@@ -616,14 +616,14 @@ namespace MissionPlanner.Utilities
         }
 
         /// <summary>
-        /// Styles a button that should not draw the eye, such as a destructive one, on the page's background with the
-        /// page's text colour and the button border. ApplyThemeTo leaves it alone (IgnoreTheme).
+        /// Styles a button that should not draw the eye, such as a destructive one, as a chip of the page's background with
+        /// the page's text color. ApplyThemeTo leaves it alone (IgnoreTheme).
         /// </summary>
         public static void ApplyPlainButtonTheme(MyButton but)
         {
             but.IgnoreTheme = true;
-            but.BGGradTop = BGColor;
-            but.BGGradBot = BGColor;
+            but.BGGradTop = Look.Blend(BGColor, TextColor, 0.09);
+            but.BGGradBot = but.BGGradTop;
             but.TextColor = TextColor;
             but.TextColorNotEnabled = ButtonTextColorNotEnabled;
             but.Outline = ButBorder;
@@ -649,6 +649,7 @@ namespace MissionPlanner.Utilities
             ApplyScrollBarTheme(control);
             ThemeMenus(control);
             ThemeDropDowns(control);
+            ThemeControls(control);
 
             // Apply Windows dark mode and icon to title bar if this is a form
             if (control is Form form)
@@ -689,6 +690,14 @@ namespace MissionPlanner.Utilities
 
             foreach (Control child in control.Controls)
                 ThemeDropDowns(child);
+        }
+
+        // and the other standard controls have their own part of the look
+        private static void ThemeControls(Control control)
+        {
+            ControlLook.Apply(control);
+            foreach (Control child in control.Controls)
+                ThemeControls(child);
         }
 
         public static Color getQvNumberColor()
@@ -1243,14 +1252,16 @@ mc:Ignorable=""d""
                     ctl.BackColor = ControlBGColor;
                     ctl.ForeColor = TextColor;
                     TextBox txt = (TextBox)ctl;
-                    txt.BorderStyle = BorderStyle.None;
+                    if (!ControlLook.Works)
+                        txt.BorderStyle = BorderStyle.None;
                 }
                 else if (ctl.GetType() == typeof(DomainUpDown))
                 {
                     ctl.BackColor = ControlBGColor;
                     ctl.ForeColor = TextColor;
                     DomainUpDown txt = (DomainUpDown)ctl;
-                    txt.BorderStyle = BorderStyle.None;
+                    if (!ControlLook.Works)
+                        txt.BorderStyle = BorderStyle.None;
                 }
                 else if (ctl.GetType() == typeof(GroupBox) || ctl.GetType() == typeof(UserControl))
                 {
@@ -1404,8 +1415,8 @@ mc:Ignorable=""d""
                     ctl.ForeColor = TextColor;
                     LinkLabel LNK = (LinkLabel)ctl;
                     LNK.ActiveLinkColor = TextColor;
-                    LNK.LinkColor = TextColor;
-                    LNK.VisitedLinkColor = TextColor;
+                    LNK.LinkColor = Look.AccentOn(BGColor);
+                    LNK.VisitedLinkColor = Look.AccentOn(BGColor);
                 }
                 else if (ctl.GetType() == typeof(BackstageView))
                 {
@@ -1561,7 +1572,7 @@ mc:Ignorable=""d""
                 }
                 else if (ctl.GetType() == typeof(Button))
                 {
-                    ctl.ForeColor = Color.Black;
+                    ctl.ForeColor = ButtonTextColor;
                     ctl.BackColor = ButBG;
                 }
                 else if (ctl is MyButton but)
@@ -1583,14 +1594,17 @@ mc:Ignorable=""d""
                     ctl.BackColor = BGColorTextBox;             //sets the BG colour of text boxes to specified colour
                     ctl.ForeColor = TextColor;
                     TextBox txt = (TextBox)ctl;
-                    txt.BorderStyle = BorderStyle.None;
+                    // drawn as a field's edge (ControlLook), in the size the box was laid out in
+                    if (!ControlLook.Works)
+                        txt.BorderStyle = BorderStyle.None;
                 }
                 else if (ctl.GetType() == typeof(DomainUpDown))
                 {
                     ctl.BackColor = ControlBGColor;
                     ctl.ForeColor = TextColor;
                     DomainUpDown txt = (DomainUpDown)ctl;
-                    txt.BorderStyle = BorderStyle.None;
+                    if (!ControlLook.Works)
+                        txt.BorderStyle = BorderStyle.None;
                 }
                 else if (ctl.GetType() == typeof(GroupBox) || ctl.GetType() == typeof(UserControl))
                 {
@@ -1749,8 +1763,8 @@ mc:Ignorable=""d""
                     ctl.ForeColor = TextColor;
                     LinkLabel LNK = (LinkLabel)ctl;
                     LNK.ActiveLinkColor = TextColor;
-                    LNK.LinkColor = TextColor;
-                    LNK.VisitedLinkColor = TextColor;
+                    LNK.LinkColor = Look.AccentOn(BGColor);
+                    LNK.VisitedLinkColor = Look.AccentOn(BGColor);
                 }
                 else if (ctl.GetType() == typeof(BackstageView))
                 {

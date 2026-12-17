@@ -18,7 +18,7 @@ namespace MissionPlanner.Controls
         private TextBox _textBox;
         private string _placeholderText = "";
         private Color _placeholderColor = Color.Gray;
-        private Color _borderColor = Color.Gray;
+        private bool _hover;
         private bool _showingPlaceholder = true;
 
         [Category("Appearance")]
@@ -78,7 +78,7 @@ namespace MissionPlanner.Controls
             // Set up the panel
             this.Height = 28;
             this.DoubleBuffered = true;
-            this.SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint, true);
+            this.SetStyle(ControlStyles.OptimizedDoubleBuffer | ControlStyles.AllPaintingInWmPaint | ControlStyles.ResizeRedraw, true);
 
             // Create inner textbox
             _textBox = new TextBox
@@ -118,6 +118,14 @@ namespace MissionPlanner.Controls
 
             this.Controls.Add(_textBox);
 
+            // the theme gives the text box its color, and the field is in it too
+            _textBox.BackColorChanged += (s, e) => Invalidate();
+            foreach (var part in new Control[] {this, _textBox})
+            {
+                part.MouseEnter += (s, e) => SetHover();
+                part.MouseLeave += (s, e) => SetHover();
+            }
+
             // Apply theme
             ApplyTheme();
         }
@@ -151,7 +159,13 @@ namespace MissionPlanner.Controls
 
             int textHeight = _textBox.PreferredHeight;
             int y = (this.ClientSize.Height - textHeight) / 2;
-            _textBox.SetBounds(4, y, this.ClientSize.Width - 8, textHeight);
+            _textBox.SetBounds(Look.CellPad, y, this.ClientSize.Width - Look.CellPad * 2, textHeight);
+        }
+
+        private void SetHover()
+        {
+            _hover = ClientRectangle.Contains(PointToClient(MousePosition));
+            Invalidate();
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -159,12 +173,8 @@ namespace MissionPlanner.Controls
             base.OnPaint(e);
 
             var g = e.Graphics;
-
-            // Draw border
-            using (var pen = new Pen(_borderColor, 1))
-            {
-                g.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
-            }
+            g.Clear(Look.Behind(this));
+            Look.DrawField(g, ClientRectangle, _textBox.BackColor, _hover, _textBox.Focused, Enabled);
 
             // Draw placeholder if showing
             if (_showingPlaceholder && !string.IsNullOrEmpty(_placeholderText))
@@ -174,8 +184,8 @@ namespace MissionPlanner.Controls
                                         TextFormatFlags.EndEllipsis |
                                         TextFormatFlags.NoPadding;
 
-                Rectangle rect = new Rectangle(4, 0, Width - 8, Height);
-                TextRenderer.DrawText(g, _placeholderText, Font, rect, _placeholderColor, BackColor, flags);
+                Rectangle rect = new Rectangle(Look.CellPad, 0, Width - Look.CellPad * 2, Height);
+                TextRenderer.DrawText(g, _placeholderText, Font, rect, _placeholderColor, flags);
             }
         }
 
@@ -220,11 +230,9 @@ namespace MissionPlanner.Controls
         /// </summary>
         public void ApplyTheme()
         {
-            this.BackColor = ThemeManager.ControlBGColor;
-            _textBox.BackColor = ThemeManager.ControlBGColor;
+            _textBox.BackColor = ThemeManager.BGColorTextBox;
             _textBox.ForeColor = ThemeManager.TextColor;
-            _placeholderColor = Color.FromArgb(128, ThemeManager.TextColor);
-            _borderColor = Color.FromArgb(80, ThemeManager.TextColor);
+            _placeholderColor = Look.Blend(_textBox.BackColor, ThemeManager.TextColor, 0.5);
             Invalidate();
         }
 
