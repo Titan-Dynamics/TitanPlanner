@@ -23,6 +23,10 @@ namespace MissionPlanner.Controls
         {
             InitializeComponent();
 
+            // clear of the gauge beside it
+            label3.MaximumSize = new Size(88, 0);
+            label3.Top = BUT_savecsv.Bottom + 4;
+
             CreateChart(zg1, "Raw Sensors", "Time", "Raw Data");
 
             MissionPlanner.Utilities.Tracking.AddPage(this.GetType().ToString(), this.Text);
@@ -50,7 +54,7 @@ namespace MissionPlanner.Controls
             myCurve = myPane.AddCurve("Accel Y", list2, Color.Green, SymbolType.None);
             myCurve = myPane.AddCurve("Accel Z", list3, Color.SandyBrown, SymbolType.None);
             myCurve = myPane.AddCurve("Gyro X", list4, Color.Blue, SymbolType.None);
-            myCurve = myPane.AddCurve("Gyro Y", list5, Color.Black, SymbolType.None);
+            myCurve = myPane.AddCurve("Gyro Y", list5, Color.Goldenrod, SymbolType.None);
             myCurve = myPane.AddCurve("Gyro Z", list6, Color.Violet, SymbolType.None);
 
 
