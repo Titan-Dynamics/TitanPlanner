@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -109,11 +110,49 @@ namespace MissionPlanner.Controls
                 {
                     lock (_can)
                     {
+                        if (!Answers())
+                            throw new TimeoutException("it doesn't answer. Many nodes have no files.");
                         cache = _can.FileGetDirectoryEntrys(_nodeid, FullPath);
                     }
                 }).ConfigureAwait(true);
                 return cache.Where(a => a.isDirectory && a.Name != "." && a.Name != "..")
                     .Select(a => new DirectoryInfo(a.FullName, _can, _nodeid)).ToArray();
+            }
+
+            // whether the node says anything of the folder: the library goes on asking one that doesn't, for a thousand files
+            private bool Answers()
+            {
+                using (var heard = new ManualResetEventSlim())
+                {
+                    DroneCAN.DroneCAN.MessageRecievedDel listen = (frame, msg, id) =>
+                    {
+                        if (frame.SourceNode == _nodeid && msg is DroneCAN.DroneCAN.uavcan_protocol_file_GetDirectoryEntryInfo_res)
+                            heard.Set();
+                    };
+                    var first = new DroneCAN.DroneCAN.uavcan_protocol_file_GetDirectoryEntryInfo_req
+                    {
+                        directory_path = new DroneCAN.DroneCAN.uavcan_protocol_file_Path
+                            {path = Encoding.ASCII.GetBytes(FullPath), path_len = (byte)FullPath.Length},
+                        entry_index = 0
+                    };
+
+                    _can.MessageReceived += listen;
+                    try
+                    {
+                        for (int i = 0; i < 3; i++)
+                        {
+                            _can.WriteToStreamSLCAN(_can.PackageMessageSLCAN(_nodeid, 30, _can.TransferID++, first));
+                            if (heard.Wait(1500))
+                                return true;
+                        }
+
+                        return false;
+                    }
+                    finally
+                    {
+                        _can.MessageReceived -= listen;
+                    }
+                }
             }
 
             public async Task<IEnumerable<DroneCAN.DroneCAN.DroneCANFileInfo>> GetFiles()

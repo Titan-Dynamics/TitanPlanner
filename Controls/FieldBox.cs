@@ -75,6 +75,9 @@ namespace MissionPlanner.Controls
                 Size = new Size(wide + Pad * 2, FieldHeight);
                 choice.Visible = false;
                 choice.SelectedIndexChanged += (s, e) => Invalidate();
+                // what can't be changed for now
+                Enabled = choice.Enabled;
+                choice.EnabledChanged += (s, e) => Enabled = choice.Enabled;
             }
         }
 
@@ -87,7 +90,7 @@ namespace MissionPlanner.Controls
             bool active = _box != null ? _box.Focused : Focused;
             g.Clear(Parent?.BackColor ?? ThemeManager.BGColor);
 
-            Look.DrawField(g, ClientRectangle, back, _hover, active);
+            Look.DrawField(g, ClientRectangle, back, _hover, active, Enabled);
             TextRenderer.DrawText(g, _name, NameFont, new Rectangle(Pad, NameTop, Width - Pad, 13),
                 active ? Look.AccentOn(back) : Look.Dim(back), Look.OneLine);
             if (_choice == null)
@@ -95,8 +98,8 @@ namespace MissionPlanner.Controls
 
             var value = new Rectangle(0, ValueTop, Width, 16);
             TextRenderer.DrawText(g, _choice.GetItemText(_choice.SelectedItem), Font,
-                new Rectangle(Pad, value.Y, Width - Pad - Look.ArrowRoom, value.Height), ink, Look.OneLine);
-            Look.DrawListArrow(g, value, back, _hover || active);
+                new Rectangle(Pad, value.Y, Width - Pad - Look.ArrowRoom, value.Height), Enabled ? ink : Look.Off(back), Look.OneLine);
+            Look.DrawListArrow(g, value, back, _hover || active, Enabled);
         }
 
         protected override void OnMouseEnter(EventArgs e)
@@ -165,6 +168,12 @@ namespace MissionPlanner.Controls
                 _choice.SelectedIndex--;
             else if (e.KeyCode == Keys.Down && _choice.SelectedIndex < _choice.Items.Count - 1)
                 _choice.SelectedIndex++;
+        }
+
+        protected override void OnEnabledChanged(EventArgs e)
+        {
+            base.OnEnabledChanged(e);
+            Invalidate();
         }
 
         protected override void OnGotFocus(EventArgs e)

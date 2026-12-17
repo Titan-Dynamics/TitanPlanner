@@ -387,7 +387,9 @@ namespace MissionPlanner.Controls
 
             if (_searches)
             {
-                Search(_typed + typed);
+                // no search starts with a space, which can be the one that pressed the button the list is of
+                if (typed != ' ' || _typed.Length > 0)
+                    Search(_typed + typed);
                 return;
             }
 

@@ -32,6 +32,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             InitializeComponent();
 
             uAVCANModelBindingSource.DataSource = allnodes;
+            BuildPage();
         }
 
         List<DroneCANModel> allnodes = new List<DroneCANModel>();
@@ -43,8 +44,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             timer.Tick += Timer_Tick;
             timer.Start();
 
-            cmb_interfacetype.DataSource = Enum.GetValues(typeof(ConnectionTypes));
-
             cmb_networkinterface.DataSource = System.Net.NetworkInformation.NetworkInterface.GetAllNetworkInterfaces()
                 .Where(inter => inter.SupportsMulticast &&
                     inter.OperationalStatus == System.Net.NetworkInformation.OperationalStatus.Up &&
@@ -54,17 +53,14 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             cmb_networkinterface.DisplayMember = "Description";
 
+            ChooseWay();
+
             this.SetCheckboxFromConfig("dronecan_updatecheck", CHK_checkupdate);
-            
         }
 
         private void Timer_Tick(object sender, EventArgs e)
         {
-            if (_updatePending)
-            {
-                _updatePending = false;
-                uAVCANModelBindingSource.ResetBindings(false);
-            }
+            ShowNodes();
         }
 
         public enum ConnectionTypes
@@ -89,16 +85,27 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         private void StartMavlinkCAN(byte bus = 1)
         {
+            if (!MainV2.comPort.BaseStream.IsOpen)
+            {
+                CustomMessageBox.Show(Strings.PleaseConnect);
+                return;
+            }
+
             BusInUse = bus;
-            but_filter.Enabled = true;
+            int run = connection;
 
             Task.Run(() =>
             {
                 // allows old instance to exit
                 Thread.Sleep(1000);
+                // disconnected meanwhile
+                if (run != connection)
+                    return;
                 mavlinkCANRun = true;
+                // it can have one from before
+                SendFilter();
                 // send every second, timeout is in 5 seconds
-                while (mavlinkCANRun)
+                while (mavlinkCANRun && run == connection)
                 {
                     try
                     {
@@ -168,7 +175,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             };
 
             // mavlink to slcan
-            MainV2.comPort.SubscribeToPacketType(MAVLink.MAVLINK_MSG_ID.CAN_FRAME, (m) =>
+            Func<MAVLink.MAVLinkMessage, bool> received = (m) =>
             {
                 if (m.msgid == (uint)MAVLink.MAVLINK_MSG_ID.CAN_FRAME)
                 {
@@ -198,21 +205,22 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 }
 
                 return true;
-            }, MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, true);
+            };
+            foreach (var type in new[] { MAVLink.MAVLINK_MSG_ID.CAN_FRAME, MAVLink.MAVLINK_MSG_ID.CANFD_FRAME })
+                MainV2.comPort.SubscribeToPacketType(type, received, MainV2.comPort.sysidcurrent,
+                    (byte)MainV2.comPort.compidcurrent, true);
 
             SetupSLCanPort(port);
         }
 
         public void startslcan(byte canport)
         {
-            but_filter.Enabled = false;
-
             try
             {
                 if (!MainV2.comPort.BaseStream.IsOpen)
                 {
                     if (CustomMessageBox.Show(
-                            "You are not currently connected via mavlink. Please make sure the device is already in slcan mode or this is the slcan serialport.",
+                            "No vehicle is connected over MAVLink, so the port chosen at the top of the window is opened for SLCAN. It has to be an SLCAN adapter, or an autopilot that is in SLCAN mode already.",
                             "SLCAN", CustomMessageBox.MessageBoxButtons.OKCancel) != CustomMessageBox.DialogResult.OK)
                         return;
                 }
@@ -224,8 +232,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                         "CAN_SLCAN_CPORT", canport, true);
                     if (cport == 0)
                     {
-                        CustomMessageBox.Show("Reboot required" + " after setting CPORT. Please reboot!",
-                            Strings.ERROR);
+                        CustomMessageBox.Show(
+                            "SLCAN is on now, but the autopilot has to be rebooted before it can be used. Reboot it, then connect here again.",
+                            "SLCAN");
                         return;
                     }
 
@@ -298,23 +307,21 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             if (can == null)
                 can = new DroneCAN.DroneCAN();
 
-            can.SourceNode = 127;
+            can.SourceNode = OwnNode;
 
             can.NodeAdded += (id, msg) =>
             {
                 this.BeginInvoke((Action)delegate
                 {
-                    allnodes.Add(new DroneCANModel()
+                    AddNode(new DroneCANModel()
                     {
                         ID = id,
                         Name = "?",
-                        Health = msg.health.ToString(),
-                        Mode = msg.mode.ToString(),
+                        Health = HealthOf(msg.health),
+                        Mode = ModeOf(msg.mode),
                         Uptime = TimeSpan.FromSeconds(msg.uptime_sec),
                         VSC = msg.vendor_specific_status_code
                     });
-
-                    uAVCANModelBindingSource.ResetBindings(false);
                 });
             };
 
@@ -346,18 +353,24 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 can.LogFile = Settings.Instance.LogDir + Path.DirectorySeparatorChar +
                               DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss") + ".can";
 
-            var prd = new ProgressReporterDialogue();
-            prd.UpdateProgressAndStatus(-1, "Trying to connect");
-            prd.DoWork += sender => can.StartSLCAN(port.BaseStream);
-            prd.btnCancel.Click += (sender, args) =>
+            var started = false;
+            using (var prd = new PlainWorkDialog("Connecting to the CAN bus"))
             {
-                prd.doWorkArgs.CancelAcknowledged = true;
-                port.Close();
-            };
-            prd.RunBackgroundOperationAsync();
+                prd.DoWork += sender =>
+                {
+                    can.StartSLCAN(port.BaseStream);
+                    started = true;
+                };
+                prd.doWorkArgs.CancelRequestChanged += (sender, args) =>
+                {
+                    prd.doWorkArgs.CancelAcknowledged = true;
+                    port.Close();
+                };
+                prd.RunBackgroundOperationAsync();
 
-            if (prd.doWorkArgs.CancelRequested || prd.doWorkArgs.ErrorMessage != null)
-                return;
+                if (!started || prd.doWorkArgs.CancelRequested)
+                    return;
+            }
 
             can.SetupFileServer();
 
@@ -369,7 +382,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 {
                     var ns = msg as DroneCAN.DroneCAN.uavcan_protocol_NodeStatus;
 
-                    var nodes = allnodes.Where((a) => a.ID == frame.SourceNode);
+                    var nodes = NodesOf(frame.SourceNode);
 
                     if (nodes.Count() > 0 && nodes.First().Name == "?")
                     {
@@ -385,60 +398,17 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
                     foreach (var item in nodes)
                     {
-                        switch (ns.health)
-                        {
-                            case (byte)DroneCAN.DroneCAN.uavcan_protocol_NodeStatus
-                                .UAVCAN_PROTOCOL_NODESTATUS_HEALTH_OK:
-                                item.Health = "OK";
-                                break;
-                            case (byte)DroneCAN.DroneCAN.uavcan_protocol_NodeStatus
-                                .UAVCAN_PROTOCOL_NODESTATUS_HEALTH_WARNING:
-                                item.Health = "WARNING";
-                                break;
-                            case (byte)DroneCAN.DroneCAN.uavcan_protocol_NodeStatus
-                                .UAVCAN_PROTOCOL_NODESTATUS_HEALTH_ERROR:
-                                item.Health = "ERROR";
-                                break;
-                            case (byte)DroneCAN.DroneCAN.uavcan_protocol_NodeStatus
-                                .UAVCAN_PROTOCOL_NODESTATUS_HEALTH_CRITICAL:
-                                item.Health = "CRITICAL";
-                                break;
-                        }
-
-                        switch (ns.mode)
-                        {
-                            case (byte)DroneCAN.DroneCAN.uavcan_protocol_NodeStatus
-                                .UAVCAN_PROTOCOL_NODESTATUS_MODE_OPERATIONAL:
-                                item.Mode = "OPERATIONAL";
-                                break;
-                            case (byte)DroneCAN.DroneCAN.uavcan_protocol_NodeStatus
-                                .UAVCAN_PROTOCOL_NODESTATUS_MODE_INITIALIZATION:
-                                item.Mode = "INITIALIZATION";
-                                break;
-                            case (byte)DroneCAN.DroneCAN.uavcan_protocol_NodeStatus
-                                .UAVCAN_PROTOCOL_NODESTATUS_MODE_MAINTENANCE:
-                                item.Mode = "MAINTENANCE";
-                                break;
-                            case (byte)DroneCAN.DroneCAN.uavcan_protocol_NodeStatus
-                                .UAVCAN_PROTOCOL_NODESTATUS_MODE_SOFTWARE_UPDATE:
-                                item.Mode = "SOFTWARE_UPDATE";
-                                break;
-                            case (byte)DroneCAN.DroneCAN.uavcan_protocol_NodeStatus
-                                .UAVCAN_PROTOCOL_NODESTATUS_MODE_OFFLINE:
-                                item.Mode = "OFFLINE";
-                                break;
-                        }
-
+                        item.Health = HealthOf(ns.health);
+                        item.Mode = ModeOf(ns.mode);
                         item.Uptime = TimeSpan.FromSeconds(ns.uptime_sec);
+                        item.LastHeard = DateTime.Now;
                     }
-
-                    _updatePending = true;
                 }
                 else if (msg.GetType() == typeof(DroneCAN.DroneCAN.uavcan_protocol_GetNodeInfo_res))
                 {
                     var gnires = msg as DroneCAN.DroneCAN.uavcan_protocol_GetNodeInfo_res;
 
-                    var nodes = allnodes.Where((a) => a.ID == frame.SourceNode);
+                    var nodes = NodesOf(frame.SourceNode);
 
                     foreach (var item in nodes)
                     {
@@ -453,8 +423,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                         item.RawMsg = gnires;
                         item.VSC = gnires.status.vendor_specific_status_code;
                     }
-
-                    _updatePending = true;
                 }
                 else if (msg.GetType() == typeof(DroneCAN.DroneCAN.uavcan_protocol_debug_LogMessage))
                 {
@@ -466,7 +434,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                         {
                             frame.SourceNode, debug.level.value,
                             ASCIIEncoding.ASCII.GetString(debug.source, 0, debug.source_len),
-                            ASCIIEncoding.ASCII.GetString(debug.text, 0, debug.text_len)
+                            ASCIIEncoding.ASCII.GetString(debug.text, 0, debug.text_len),
+                            DateTime.Now.ToString("HH:mm:ss")
                         });
                         if (DGDebug.Rows.Count > 100)
                         {
@@ -474,16 +443,24 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                         }
                     });
                 }
+                else
+                {
+                    TakeStatistics(frame.SourceNode, msg);
+                }
             };
+
+            isListening = true;
         }
 
         DroneCAN.DroneCAN can = new DroneCAN.DroneCAN();
-        private bool _updatePending;
         private Timer timer;
         private TcpListener listener;
         private bool mavlinkCANRun;
         private byte BusInUse;
         private bool isConnected = false;
+        // whether the connection asked for has come about, and which one it is, for what an older one left running to end
+        private bool isListening;
+        private volatile int connection;
 
         private void myDataGridView1_CellClick(object sender, DataGridViewCellEventArgs e)
         {
@@ -503,180 +480,156 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             }
         }
 
-        private void FirmwareUpdate(byte nodeID, bool beta = false)
+        private void FirmwareUpdate(byte nodeID, bool beta = false, bool fromFile = false)
         {
-            ProgressReporterDialogue prd = new ProgressReporterDialogue();
-            DroneCAN.DroneCAN.FileSendProgressArgs filesend = (id, file, percent) =>
+            if (!can.NodeInfo.ContainsKey(nodeID))
             {
-                prd.UpdateProgressAndStatus((int)percent, id + " " + file);
-            };
-            can.FileSendProgress += filesend;
-            var devicename = can.GetNodeName(nodeID);
-            var hwversion =
-                double.Parse(
-                    can.NodeInfo[nodeID].hardware_version.major + "." + can.NodeInfo[nodeID].hardware_version.minor,
+                CustomMessageBox.Show("Node " + nodeID + " hasn't said what it is yet. Try again in a moment.", "Update Firmware");
+                return;
+            }
+
+            var bus = can;
+            var devicename = bus.GetNodeName(nodeID);
+            var hwversion = fromFile
+                ? 0
+                : double.Parse(
+                    bus.NodeInfo[nodeID].hardware_version.major + "." + bus.NodeInfo[nodeID].hardware_version.minor,
                     CultureInfo.InvariantCulture);
 
-            if (CustomMessageBox.Show("Do you want to search the internet for an update?", "Update",
-                    CustomMessageBox.MessageBoxButtons.YesNo) == CustomMessageBox.DialogResult.Yes)
+            string file = null;
+            if (fromFile)
             {
-                var url = can.LookForUpdate(devicename, hwversion, beta);
-                APFirmware.FirmwareInfo manifestfw = null;
-
-                if (url == string.Empty)
+                using (var fd = new OpenFileDialog {RestoreDirectory = true, Filter = "Firmware (*.bin;*.apj)|*.bin;*.apj"})
                 {
-                    var options = APFirmware.Manifest.Firmware.Where(a => a.MavFirmwareVersionType == (beta ? APFirmware.RELEASE_TYPES.BETA.ToString() : APFirmware.RELEASE_TYPES.OFFICIAL.ToString()) &&
+                    if (fd.ShowDialog() != DialogResult.OK)
+                        return;
+                    file = fd.FileName;
+                }
+            }
+
+            var taken = false;
+            using (var prd = new PlainWorkDialog("Updating node " + nodeID))
+            {
+                var cancel = new CancellationTokenSource();
+                DroneCAN.DroneCAN.FileSendProgressArgs filesend = (id, name, percent) =>
+                {
+                    if (id == nodeID)
+                        prd.UpdateProgressAndStatus((int)percent, "Sending the firmware to " + devicename);
+                };
+                DroneCAN.DroneCAN.FileSendCompleteArgs sent = (id, name) => taken |= id == nodeID;
+
+                prd.DoWork += dialogue =>
+                {
+                    if (!fromFile)
+                    {
+                        dialogue.UpdateProgressAndStatus(-1, "Looking for firmware for " + devicename);
+                        file = DownloadFirmware(bus, devicename, hwversion, beta);
+                        if (file == null)
+                        {
+                            dialogue.doWorkArgs.ErrorMessage = Strings.UpdateNotFound;
+                            return;
+                        }
+                    }
+                    else if (file.ToLower().EndsWith(".apj"))
+                    {
+                        var image = px4uploader.Firmware.ProcessFirmware(file).imagebyte;
+                        file = Path.GetTempFileName();
+                        File.WriteAllBytes(file, image);
+                    }
+
+                    if (cancel.IsCancellationRequested)
+                        return;
+
+                    dialogue.UpdateProgressAndStatus(-1, "Asking " + devicename + " to take it");
+                    bus.Update(nodeID, devicename, hwversion, file, cancel.Token);
+                    // the library gives up after a minute without saying so
+                    if (!taken && !cancel.IsCancellationRequested)
+                        dialogue.doWorkArgs.ErrorMessage = "The node didn't take the firmware.";
+                };
+                prd.doWorkArgs.CancelRequestChanged += (sender, args) =>
+                {
+                    prd.doWorkArgs.CancelAcknowledged = true;
+                    cancel.Cancel();
+                };
+
+                bus.FileSendProgress += filesend;
+                bus.FileSendComplete += sent;
+                try
+                {
+                    prd.RunBackgroundOperationAsync();
+                }
+                finally
+                {
+                    bus.FileSendProgress -= filesend;
+                    bus.FileSendComplete -= sent;
+                }
+            }
+
+            // what it runs now is asked for again, as it doesn't say so by itself
+            var node = allnodes.FirstOrDefault(a => a.ID == nodeID);
+            if (taken && node != null)
+            {
+                node.Name = "?";
+                node.NewFirmware = null;
+            }
+        }
+
+        // the newest there is for a node, as a file here, or null where there is none
+        private static string DownloadFirmware(DroneCAN.DroneCAN bus, string devicename, double hwversion, bool beta)
+        {
+            var url = bus.LookForUpdate(devicename, hwversion, beta);
+            APFirmware.FirmwareInfo manifestfw = null;
+
+            if (url == string.Empty)
+            {
+                // there already, but for a page opened as the app starts
+                APFirmware.GetList();
+                manifestfw = APFirmware.Manifest?.Firmware.FirstOrDefault(a => a.MavFirmwareVersionType == (beta ? APFirmware.RELEASE_TYPES.BETA.ToString() : APFirmware.RELEASE_TYPES.OFFICIAL.ToString()) &&
                     a.VehicleType == "AP_Periph" && (a.Format == "bin" || a.Format == "zip") &&
                     a.MavType == "CAN_PERIPHERAL" &&
                     devicename.EndsWith(a.Platform));
-                    manifestfw = options.First();
-                    url = manifestfw?.Url.ToString();
-                }
-
-                if (url != string.Empty)
-                {
-                    try
-                    {
-                        var cancel = new CancellationTokenSource();
-
-                        prd.DoWork += dialogue =>
-                        {
-                            prd.UpdateProgressAndStatus(5, "Download FW");
-                            var tempfile = Path.GetTempFileName();
-                            Download.getFilefromNet(url, tempfile);
-
-                            if(url.ToLower().EndsWith(".zip"))
-                            {
-                                var tempdir = Path.Combine(Path.GetDirectoryName(tempfile), DateTime.Now.Ticks.ToString());
-                                System.IO.Compression.ZipFile.ExtractToDirectory(tempfile, tempdir);
-
-                                tempfile = Path.Combine(tempdir, manifestfw.FirmwareName);
-                            }
-
-                            DroneCAN.DroneCAN.FileSendCompleteArgs file = (p, s) =>
-                            {
-                                prd.UpdateProgressAndStatus(100, "File send complete");
-                            };
-                            DroneCAN.DroneCAN.FileSendProgressArgs fileprog = (n, f, p) =>
-                            {
-                                prd.UpdateProgressAndStatus((int)p, f);
-                            };
-                            can.FileSendComplete += file;
-                            can.FileSendProgress += fileprog;
-
-                            try
-                            {
-                                can.Update(nodeID, devicename, hwversion, tempfile, cancel.Token);
-                            }
-                            catch (Exception)
-                            {
-                                throw;
-                            }
-                            finally
-                            {
-                                can.FileSendComplete -= file;
-                                can.FileSendProgress -= fileprog;
-                            }
-
-                            return;
-                        };
-
-                        prd.btnCancel.Click += (sender, args) =>
-                        {
-                            prd.doWorkArgs.CancelAcknowledged = true;
-                            cancel.Cancel();
-                        };
-
-                        prd.RunBackgroundOperationAsync();
-                    }
-                    catch (Exception ex)
-                    {
-                        CustomMessageBox.Show(ex.Message, Strings.ERROR);
-                    }
-                }
-                else
-                {
-                    CustomMessageBox.Show(Strings.UpdateNotFound, Strings.UpdateNotFound);
-                }
+                if (manifestfw == null)
+                    return null;
+                url = manifestfw.Url.ToString();
             }
-            else
+
+            var tempfile = Path.GetTempFileName();
+            if (!Download.getFilefromNet(url, tempfile))
+                throw new Exception("The firmware couldn't be downloaded from " + url);
+
+            if (url.ToLower().EndsWith(".zip"))
             {
-                FileDialog fd = new OpenFileDialog();
-                fd.RestoreDirectory = true;
-                fd.Filter = "*.bin;*.apj|*.bin;*.apj";
-                var dia = fd.ShowDialog();
+                var tempdir = Path.Combine(Path.GetDirectoryName(tempfile), DateTime.Now.Ticks.ToString());
+                System.IO.Compression.ZipFile.ExtractToDirectory(tempfile, tempdir);
 
-                if (fd.CheckFileExists && dia == DialogResult.OK)
-                {
-                    DroneCAN.DroneCAN.FileSendCompleteArgs file = (p, s) =>
-                    {
-                        prd.UpdateProgressAndStatus(100, "File send complete");
-                    };
-                    DroneCAN.DroneCAN.FileSendProgressArgs fileprog = (n, f, p) =>
-                    {
-                        prd.UpdateProgressAndStatus((int)p, f);
-                    };
-                    can.FileSendComplete += file;
-                    can.FileSendProgress += fileprog;
-
-                    try
-                    {
-                        if (fd.FileName.ToLower().EndsWith(".apj"))
-                        {
-                            var fw = px4uploader.Firmware.ProcessFirmware(fd.FileName);
-                            var tmp = Path.GetTempFileName();
-                            File.WriteAllBytes(tmp, fw.imagebyte);
-                            fd.FileName = tmp;
-                        }
-
-                        var cancel = new CancellationTokenSource();
-
-                        prd.DoWork += dialogue =>
-                        {
-                            can.Update(nodeID,
-                                devicename, 0,
-                                fd.FileName, cancel.Token);
-
-                            return;
-                        };
-
-                        prd.btnCancel.Click += (sender, args) =>
-                        {
-                            prd.doWorkArgs.CancelAcknowledged = true;
-                            cancel.Cancel();
-                        };
-
-                        prd.RunBackgroundOperationAsync();
-                    }
-                    catch (Exception ex)
-                    {
-                        CustomMessageBox.Show(ex.Message, Strings.ERROR);
-                    }
-                    finally
-                    {
-                        can.FileSendComplete -= file;
-                        can.FileSendProgress -= fileprog;
-                    }
-                }
+                tempfile = Path.Combine(tempdir, manifestfw.FirmwareName);
             }
 
-            can.FileSendProgress -= filesend;
-            prd.Dispose();
+            return tempfile;
         }
 
         private void GetParameters(byte nodeID)
         {
-            IProgressReporterDialogue prd = new ProgressReporterDialogue();
-            List<DroneCAN.DroneCAN.uavcan_protocol_param_GetSet_res> paramlist =
-                new List<DroneCAN.DroneCAN.uavcan_protocol_param_GetSet_res>();
-            prd.doWorkArgs.ForceExit = true;
-            prd.doWorkArgs.CancelRequestChanged += (sender2, args) => { prd.doWorkArgs.CancelAcknowledged = true; };
-            prd.DoWork += dialogue => { paramlist = can.GetParameters(nodeID); };
-            prd.UpdateProgressAndStatus(-1, Strings.GettingParams);
-            prd.RunBackgroundOperationAsync();
+            List<DroneCAN.DroneCAN.uavcan_protocol_param_GetSet_res> paramlist = null;
+            using (var prd = new PlainWorkDialog("Parameters of node " + nodeID))
+            {
+                prd.doWorkArgs.ForceExit = true;
+                prd.doWorkArgs.CancelRequestChanged += (sender2, args) => { prd.doWorkArgs.CancelAcknowledged = true; };
+                prd.DoWork += dialogue => { paramlist = can.GetParameters(nodeID); };
+                prd.UpdateProgressAndStatus(-1, Strings.GettingParams);
+                prd.RunBackgroundOperationAsync();
 
-            if (!prd.doWorkArgs.CancelRequested)
-                new DroneCANParams(can, nodeID, paramlist).ShowUserControl();
+                if (prd.doWorkArgs.CancelRequested || paramlist == null)
+                    return;
+            }
+
+            if (paramlist.Count == 0)
+            {
+                CustomMessageBox.Show("Node " + nodeID + " sent no parameters. It may have none.", "Parameters");
+                return;
+            }
+
+            new DroneCANParams(can, nodeID, paramlist).ShowUserControl();
         }
 
         public void Deactivate()
@@ -687,24 +640,32 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         public void Disconnect()
         {
+            connection++;
             mavlinkCANRun = false;
-            try
-            {
-                if (listener != null)
-                    listener.Stop();
-            }
-            catch
-            {
-            }
-
-            listener = null;
+            StopForwarding();
             can?.Stop(chk_canonclose.Checked);
             can = null;
 
             cmb_interfacetype.Enabled = true;
             cmb_networkinterface.Enabled = true;
             but_connect.Text = "Connect";
-            isConnected = false;
+            isConnected = isListening = false;
+            ShowWay();
+        }
+
+        private void StopForwarding()
+        {
+            var old = listener;
+            // none first, for its thread to know that it was stopped
+            listener = null;
+            old?.Stop();
+            menu_passthrough.Checked = menu_passthrough4.Checked = false;
+        }
+
+        private void ForwardingFailed(Exception exception)
+        {
+            this.InvokeIfRequired(StopForwarding);
+            CustomMessageBox.Show("The GPS isn't reached over TCP any more: " + exception.Message, Strings.ERROR);
         }
 
         private void myDataGridView1_RowsAdded(object sender, DataGridViewRowsAddedEventArgs e)
@@ -724,44 +685,27 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             new DroneCANInspector(can).Show();
         }
 
-        private void myDataGridView1_RowEnter(object sender, DataGridViewCellEventArgs e)
-        {
-            var id = myDataGridView1[iDDataGridViewTextBoxColumn.Index, e.RowIndex].Value.ToString();
-
-            var node = allnodes.First(a => a.ID.ToString() == id);
-
-            //uAVCANModelBindingSource.ResetItem(e.RowIndex);
-
-            this.BeginInvoke((Action)delegate
-            {
-                //var index = uAVCANModelBindingSource.Find("ID", id);
-                //uAVCANModelBindingSource.Position = index;
-            });
-        }
-
         private void menu_passthrough_Click(object sender, EventArgs e)
         {
             if (listener != null)
             {
-                menu_passthrough.Checked = false;
-                listener.Stop();
-                CustomMessageBox.Show("Stop", "Disabled forwarding");
-                listener = null;
+                StopForwarding();
+                CustomMessageBox.Show("The GPS isn't reached over TCP any more.", "GPS Over TCP");
                 return;
             }
 
             var port = 500;
-            if (InputBox.Show("Enter TCP Port", "Enter TCP Port", ref port) == DialogResult.OK)
+            if (InputBox.Show("GPS Over TCP", "The TCP port for the program to connect to", ref port) == DialogResult.OK)
             {
                 menu_passthrough.Checked = true;
+                var mine = listener = new TcpListener(IPAddress.Any, port);
 
                 Task.Run(() =>
                 {
                     try
                     {
 
-                        listener = new TcpListener(IPAddress.Any, port);
-                        listener.Start(1);
+                        mine.Start(1);
 
                         int tcpbps = 0;
                         int rtcmbps = 0;
@@ -770,7 +714,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
                         while (true)
                         {
-                            var client = listener.AcceptTcpClient();
+                            var client = mine.AcceptTcpClient();
                             client.NoDelay = true;
 
                             var st = client.GetStream();
@@ -816,7 +760,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
                             try
                             {
-                                while (true)
+                                while (listener == mine)
                                 {
                                     if (client.Available > 0)
                                     {
@@ -856,14 +800,22 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                     }
                     catch (Exception exception)
                     {
-                        CustomMessageBox.Show(Strings.ERROR, "Forwarder problem " + exception.ToString());
-                        if (listener != null)
-                            listener.Stop();
-                        listener = null;
-                        this.InvokeIfRequired(() => { menu_passthrough.Checked = true; });
+                        // unless it was stopped
+                        if (listener == mine)
+                            ForwardingFailed(exception);
                     }
                 });
             }
+        }
+
+        private void menu_files_Click(object sender, EventArgs e)
+        {
+            new DroneCANFileUI(can, Picked.ID) {Text = "Files on node " + Picked.ID}.ShowUserControl();
+        }
+
+        private void menu_updatefile_Click(object sender, EventArgs e)
+        {
+            FirmwareUpdate(Picked.ID, fromFile: true);
         }
 
         private void menu_update_Click(object sender, EventArgs e)
@@ -880,8 +832,22 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         private void menu_restart_Click(object sender, EventArgs e)
         {
-            can.RestartNode(byte.Parse(myDataGridView1.CurrentRow.Cells[iDDataGridViewTextBoxColumn.Index].Value
-                .ToString()));
+            var node = byte.Parse(myDataGridView1.CurrentRow.Cells[iDDataGridViewTextBoxColumn.Index].Value
+                .ToString());
+            var bus = can;
+            // it waits for the answer
+            Task.Run(() =>
+            {
+                try
+                {
+                    if (!bus.RestartNode(node))
+                        CustomMessageBox.Show("Node " + node + " didn't restart.", "Restart");
+                }
+                catch (Exception ex)
+                {
+                    CustomMessageBox.Show(ex.Message, Strings.ERROR);
+                }
+            });
         }
 
         private void menu_updatebeta_Click(object sender, EventArgs e)
@@ -898,105 +864,20 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         private void but_filter_Click(object sender, EventArgs e)
         {
-            List<ushort> defaultfilter = new List<ushort>
+            DropList list = null;
+            list = DropList.Open(but_filter, but_filter.ClientRectangle, FilterChoices(), null, choice =>
             {
-                (UInt16)0,
-                DroneCAN.DroneCAN.uavcan_protocol_NodeStatus.UAVCAN_PROTOCOL_NODESTATUS_DT_ID,
-                DroneCAN.DroneCAN.uavcan_protocol_GetNodeInfo_req.UAVCAN_PROTOCOL_GETNODEINFO_REQ_DT_ID,
-                DroneCAN.DroneCAN.uavcan_protocol_RestartNode_req.UAVCAN_PROTOCOL_RESTARTNODE_REQ_DT_ID,
-                DroneCAN.DroneCAN.uavcan_protocol_param_GetSet_req.UAVCAN_PROTOCOL_PARAM_GETSET_REQ_DT_ID,
-                DroneCAN.DroneCAN.uavcan_protocol_param_ExecuteOpcode_req.UAVCAN_PROTOCOL_PARAM_EXECUTEOPCODE_REQ_DT_ID,
-                DroneCAN.DroneCAN.uavcan_protocol_file_BeginFirmwareUpdate_req
-                    .UAVCAN_PROTOCOL_FILE_BEGINFIRMWAREUPDATE_REQ_DT_ID,
-                DroneCAN.DroneCAN.uavcan_protocol_file_Read_req.UAVCAN_PROTOCOL_FILE_READ_REQ_DT_ID,
-                DroneCAN.DroneCAN.uavcan_protocol_file_GetInfo_req.UAVCAN_PROTOCOL_FILE_GETINFO_REQ_DT_ID,
-                DroneCAN.DroneCAN.uavcan_protocol_dynamic_node_id_Allocation
-                    .UAVCAN_PROTOCOL_DYNAMIC_NODE_ID_ALLOCATION_DT_ID,
-                DroneCAN.DroneCAN.uavcan_protocol_debug_LogMessage.UAVCAN_PROTOCOL_DEBUG_LOGMESSAGE_DT_ID,
-            };
-
-            var list = DroneCAN.DroneCAN.MSG_INFO.Select(a => (a.msgid, a.type.Name)).OrderBy(a => a.Name.ToLower());
-
-            var paneltop = new Panel() { Width = (int)(320 * 2.3), Height = 600 };
-
-            var panel = new FlowLayoutPanel() { Text = "DroneCAN Messages", AutoScroll = true, Dock = DockStyle.Fill };
-
-            paneltop.Controls.Add(panel);
-
-            var cball = new CheckBox() { Text = "ALL", Width = 320 };
-            cball.CheckedChanged += (s, e2) =>
-            {
-                // update custom
-                MAVLink.mavlink_can_filter_modify_t filter2 = new MAVLink.mavlink_can_filter_modify_t(
-                    defaultfilter.ToArray().MakeSize(16), (byte)MainV2.comPort.sysidcurrent,
-                    (byte)MainV2.comPort.compidcurrent, BusInUse, (byte)MAVLink.CAN_FILTER_OP.CAN_FILTER_REPLACE, 0);
-
-                if (mavlinkCANRun)
-                {
-                    try
-                    {
-                        MainV2.comPort.sendPacket(filter2, MainV2.comPort.sysidcurrent,
-                            (byte)MainV2.comPort.compidcurrent);
-                    }
-                    catch (Exception ex)
-                    {
-                        Console.WriteLine(ex.ToString());
-                    }
-                }
-            };
-            panel.Controls.Add(cball);
-
-            panel.Controls.AddRange(list.Select(a =>
-            {
-                var cb = new CheckBox()
-                { Name = a.Name, Text = a.Name, Checked = defaultfilter.Contains(a.msgid), Width = 320 };
-                cb.CheckedChanged += (s, e2) =>
-                {
-                    if (cb.Checked)
-                    {
-                        if (!defaultfilter.Contains(a.msgid))
-                            defaultfilter.Add(a.msgid);
-                    }
-                    else
-                    {
-                        defaultfilter.Remove(a.msgid);
-                    }
-
-                    // update custom
-                    MAVLink.mavlink_can_filter_modify_t filter2 = new MAVLink.mavlink_can_filter_modify_t(
-                        defaultfilter.ToArray().MakeSize(16), (byte)MainV2.comPort.sysidcurrent,
-                        (byte)MainV2.comPort.compidcurrent, BusInUse, (byte)MAVLink.CAN_FILTER_OP.CAN_FILTER_REPLACE,
-                        (byte)defaultfilter.Count());
-
-                    if (mavlinkCANRun)
-                    {
-                        try
-                        {
-                            MainV2.comPort.sendPacket(filter2, MainV2.comPort.sysidcurrent,
-                                (byte)MainV2.comPort.compidcurrent);
-                        }
-                        catch (Exception ex)
-                        {
-                            Console.WriteLine(ex.ToString());
-                        }
-                    }
-                };
-                return cb;
-            }).ToArray());
-
-            var frm = paneltop.ShowUserControl();
-
-            frm.Invalidate();
+                TakeChoice(choice);
+                list.SetItems(FilterChoices(), null);
+            });
         }
 
         private void menu_passthrough4_Click(object sender, EventArgs e)
         {
             if (listener != null)
             {
-                menu_passthrough4.Checked = false;
-                listener.Stop();
-                CustomMessageBox.Show("Stop", "Disabled forwarding");
-                listener = null;
+                StopForwarding();
+                CustomMessageBox.Show("The GPS isn't reached over TCP any more.", "GPS Over TCP");
                 return;
             }
 
@@ -1006,25 +887,25 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             var baudrate = 230400;
             var target_node =
                 byte.Parse(myDataGridView1.CurrentRow.Cells[iDDataGridViewTextBoxColumn.Index].Value.ToString());
-            if (InputBox.Show("Enter TCP Port", "Enter TCP Port", ref port) != DialogResult.OK)
+            if (InputBox.Show("GPS Over TCP", "The TCP port for the program to connect to", ref port) != DialogResult.OK)
             {
                 return;
             }
 
-            if (InputBox.Show("Enter Baudrate", "Enter Baudrate", ref baudrate) != DialogResult.OK)
+            if (InputBox.Show("GPS Over TCP", "The baud rate to run the GPS at", ref baudrate) != DialogResult.OK)
             {
                 return;
             }
 
             menu_passthrough4.Checked = true;
+            var mine = listener = new TcpListener(IPAddress.Any, port);
 
             Task.Run(() =>
             {
                 try
                 {
 
-                    listener = new TcpListener(IPAddress.Any, port);
-                    listener.Start(1);
+                    mine.Start(1);
 
                     int tcpbps = 0;
                     int tunnelbps = 0;
@@ -1069,7 +950,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
                     while (true)
                     {
-                        using (var client = listener.AcceptTcpClient())
+                        using (var client = mine.AcceptTcpClient())
                         {
                             client.NoDelay = true;
 
@@ -1115,7 +996,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                                     var lastsend = DateTime.MinValue;
                                     while (client.Connected)
                                     {
-                                        if (listener == null)
+                                        if (listener != mine)
                                         {
                                             if (can != null)
                                                 can.MessageReceived -= mrd;
@@ -1200,276 +1081,11 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 }
                 catch (Exception exception)
                 {
-                    CustomMessageBox.Show(Strings.ERROR, "Forwarder problem " + exception.ToString());
-                    if (listener != null)
-                        listener.Stop();
-                    listener = null;
-                    this.InvokeIfRequired(() => { menu_passthrough4.Checked = true; });
+                    // unless it was stopped
+                    if (listener == mine)
+                        ForwardingFailed(exception);
                 }
             });
-        }
-
-        public class CanStats : dronecan_protocol_CanStats
-        {
-            public int NodeID { get; set; }
-
-            public CanStats(byte NodeID, dronecan_protocol_CanStats data)
-            {
-                this.NodeID = NodeID;
-
-                busoff_errors = data.busoff_errors;
-                rx_errors = data.rx_errors;
-                @interface = data.@interface;
-                tx_requests = data.tx_requests;
-                tx_rejected = data.tx_rejected;
-                tx_overflow = data.tx_overflow;
-                tx_success = data.tx_success;
-                tx_timedout = data.tx_timedout;
-                tx_abort = data.tx_abort;
-                rx_overflow = data.rx_overflow;
-                rx_received = data.rx_received;
-            }
-
-            public new byte @interface
-            {
-                get { return base.@interface; }
-                set { base.@interface = value; }
-            }
-
-            public new uint tx_requests
-            {
-                get { return base.tx_requests; }
-                set { base.tx_requests = value; }
-            }
-
-            public new ushort tx_rejected
-            {
-                get { return base.tx_rejected; }
-                set { base.tx_rejected = value; }
-            }
-
-            public new ushort tx_overflow
-            {
-                get { return base.tx_overflow; }
-                set { base.tx_overflow = value; }
-            }
-
-            public new ushort tx_success
-            {
-                get { return base.tx_success; }
-                set { base.tx_success = value; }
-            }
-
-            public new ushort tx_timedout
-            {
-                get { return base.tx_timedout; }
-                set { base.tx_timedout = value; }
-            }
-
-            public new ushort tx_abort
-            {
-                get { return base.tx_abort; }
-                set { base.tx_abort = value; }
-            }
-
-            public new uint rx_received
-            {
-                get { return base.rx_received; }
-                set { base.rx_received = value; }
-            }
-
-            public new ushort rx_overflow
-            {
-                get { return base.rx_overflow; }
-                set { base.rx_overflow = value; }
-            }
-
-            public new ushort rx_errors
-            {
-                get { return base.rx_errors; }
-                set { base.rx_errors = value; }
-            }
-
-            public new ushort busoff_errors
-            {
-                get { return base.busoff_errors; }
-                set { base.busoff_errors = value; }
-            }
-        }
-
-        public class Stats : dronecan_protocol_Stats
-        {
-            public int NodeID { get; set; }
-
-            public Stats(byte NodeID, dronecan_protocol_Stats data) : base()
-            {
-                this.NodeID = NodeID;
-                tx_frames = data.tx_frames;
-                tx_errors = data.tx_errors;
-                rx_frames = data.rx_frames;
-                rx_error_oom = data.rx_error_oom;
-                rx_error_internal = data.rx_error_internal;
-                rx_error_missed_start = data.rx_error_missed_start;
-                rx_error_bad_crc = data.rx_error_bad_crc;
-                rx_error_wrong_toggle = data.rx_error_wrong_toggle;
-                rx_error_short_frame = data.rx_error_short_frame;
-                rx_ignored_wrong_address = data.rx_ignored_wrong_address;
-                rx_ignored_not_wanted = data.rx_ignored_not_wanted;
-                rx_ignored_unexpected_tid = data.rx_ignored_unexpected_tid;
-            }
-
-            public new uint tx_frames
-            {
-                get { return base.tx_frames; }
-                set { base.tx_frames = value; }
-            }
-
-            public new ushort tx_errors
-            {
-                get { return base.tx_errors; }
-                set { base.tx_errors = value; }
-            }
-
-            public new uint rx_frames
-            {
-                get { return base.rx_frames; }
-                set { base.rx_frames = value; }
-            }
-
-            public new ushort rx_error_oom
-            {
-                get { return base.rx_error_oom; }
-                set { base.rx_error_oom = value; }
-            }
-
-            public new ushort rx_error_internal
-            {
-                get { return base.rx_error_internal; }
-                set { base.rx_error_internal = value; }
-            }
-
-            public new ushort rx_error_missed_start
-            {
-                get { return base.rx_error_missed_start; }
-                set { base.rx_error_missed_start = value; }
-            }
-
-            public new ushort rx_error_wrong_toggle
-            {
-                get { return base.rx_error_wrong_toggle; }
-                set { base.rx_error_wrong_toggle = value; }
-            }
-
-            public new ushort rx_error_short_frame
-            {
-                get { return base.rx_error_short_frame; }
-                set { base.rx_error_short_frame = value; }
-            }
-
-            public new ushort rx_error_bad_crc
-            {
-                get { return base.rx_error_bad_crc; }
-                set { base.rx_error_bad_crc = value; }
-            }
-
-            public new ushort rx_ignored_wrong_address
-            {
-                get { return base.rx_ignored_wrong_address; }
-                set { base.rx_ignored_wrong_address = value; }
-            }
-
-            public new ushort rx_ignored_not_wanted
-            {
-                get { return base.rx_ignored_not_wanted; }
-                set { base.rx_ignored_not_wanted = value; }
-            }
-
-            public new ushort rx_ignored_unexpected_tid
-            {
-                get { return base.rx_ignored_unexpected_tid; }
-                set { base.rx_ignored_unexpected_tid = value; }
-            }
-        }
-
-        private void but_stats_Click(object sender, EventArgs e)
-        {
-            DataGridView dgvcanstats = new DataGridView();
-            dgvcanstats.AutoGenerateColumns = true;
-
-            DataGridView dgvstats = new DataGridView();
-            dgvstats.AutoGenerateColumns = true;
-
-            var list1 = new BindingList<CanStats>();
-            var list2 = new BindingList<Stats>();
-
-            DroneCAN.DroneCAN.MessageRecievedDel mrd = (frame, msg, id) =>
-            {
-                if (frame.MsgTypeID == DroneCAN.DroneCAN.dronecan_protocol_CanStats.DRONECAN_PROTOCOL_CANSTATS_DT_ID)
-                {
-                    var data = msg as dronecan_protocol_CanStats;
-                    var d1 = new CanStats(frame.SourceNode, data);
-                    this.BeginInvoke(new Action(() =>
-                    {
-                        if (list1.Any(a => a.@interface == d1.@interface && a.NodeID == frame.SourceNode))
-                            list1[list1.IndexOf(
-                                list1.First(a => a.@interface == d1.@interface && a.NodeID == frame.SourceNode))] = d1;
-                        else
-                        {
-
-                            list1.Add(d1);
-
-                        }
-                    }));
-                }
-                else if (frame.MsgTypeID == DroneCAN.DroneCAN.dronecan_protocol_Stats.DRONECAN_PROTOCOL_STATS_DT_ID)
-                {
-                    var data = msg as dronecan_protocol_Stats;
-                    var d1 = new Stats(frame.SourceNode, data);
-                    this.BeginInvoke(new Action(() =>
-                    {
-                        if (list2.Any(a => a.NodeID == frame.SourceNode))
-                            list2[list2.IndexOf(list2.First(a => a.NodeID == frame.SourceNode))] = d1;
-                        else
-                        {
-                            list2.Add(d1);
-                        }
-                    }));
-                }
-            };
-
-
-            Panel p = new Panel()
-            {
-                Width = (int)(Screen.PrimaryScreen.WorkingArea.Width / 1.2),
-                Height = (int)(Screen.PrimaryScreen.WorkingArea.Height / 1.2)
-            };
-            dgvcanstats.Width = p.Width;
-            dgvcanstats.Height = p.Height / 2;
-            dgvstats.Width = p.Width;
-            dgvstats.Height = p.Height / 2;
-            dgvstats.Location = new Point(0, p.Height / 2);
-            dgvcanstats.Anchor = AnchorStyles.Top | AnchorStyles.Left | AnchorStyles.Right;
-            dgvstats.Anchor = AnchorStyles.Left | AnchorStyles.Right | AnchorStyles.Bottom;
-
-            p.Controls.Add(dgvcanstats);
-            p.Controls.Add(dgvstats);
-            var frm = p.ShowUserControl();
-            frm.Text = "Stats";
-            frm.StartPosition = FormStartPosition.CenterScreen;
-
-            can.MessageReceived += mrd;
-
-            var bs1 = new BindingSource();
-            bs1.DataSource = list1;
-            dgvcanstats.DataSource = bs1;
-
-            var bs2 = new BindingSource();
-            bs2.DataSource = list2;
-            dgvstats.DataSource = bs2;
-
-            frm.Refresh();
-
-            frm.Closing += (o, args) => { can.MessageReceived -= mrd; };
         }
 
         private void but_mcast1_Click(object sender, EventArgs e)
@@ -1512,16 +1128,15 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         {
             if (inter == null)
             {
-                CustomMessageBox.Show("No network interfaces found");
+                CustomMessageBox.Show("No network adapter that is up can do multicast.", Strings.ERROR);
                 return;
             }
             BusInUse = bus;
-            but_filter.Enabled = false;
 
             var p = inter.Supports(NetworkInterfaceComponent.IPv4) ? inter.GetIPProperties().GetIPv4Properties() : null;
             if (p == null)
             {
-                CustomMessageBox.Show("No IPv4 properties found");
+                CustomMessageBox.Show("This network adapter has no IPv4 address.", Strings.ERROR);
                 return;
             }
 
@@ -1579,12 +1194,13 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             };
 
             mavlinkCANRun = true;
+            int run = connection;
 
             Task.Run(() =>
             {
                 IPEndPoint source = new IPEndPoint(IPAddress.Any, 0);
 
-                while (mavlinkCANRun)
+                while (mavlinkCANRun && run == connection)
                 {
                     try
                     {
@@ -1629,6 +1245,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                         Console.WriteLine(ex.ToString());
                     }
                 }
+
+                udpport.Close();
             });
 
             SetupSLCanPort(port);
@@ -1648,17 +1266,21 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             if (selected == null)
             {
-                CustomMessageBox.Show("Please select an interface type");
+                CustomMessageBox.Show("Choose what to connect by first.");
                 return;
             }
 
+            Settings.Instance["dronecan_interface"] = selected.ToString();
+
             // Reset the table of nodes
-            myDataGridView1.Rows.Clear();
+            lock (allnodes)
+                myDataGridView1.Rows.Clear();
 
             cmb_interfacetype.Enabled = false;
             cmb_networkinterface.Enabled = false;
             but_connect.Text = "Disconnect";
             isConnected = true;
+            connection++;
 
             var type = (ConnectionTypes)selected;
 
@@ -1680,23 +1302,17 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                     StartmcastCAN(1, (NetworkInterface)cmb_networkinterface.SelectedValue);
                     break;
             }
+
+            // it has said why not
+            if (!isListening)
+                Disconnect();
+            else
+                ShowWay();
         }
 
         private void cmb_interfacetype_SelectedIndexChanged(object sender, EventArgs e)
         {
-            switch ((ConnectionTypes)cmb_interfacetype.SelectedValue)
-            {
-                case ConnectionTypes.SLCAN:
-                case ConnectionTypes.MAVLinkCAN1:
-                case ConnectionTypes.MAVLinkCAN2:
-                    cmb_networkinterface.Visible = false;
-                    break;
-
-                case ConnectionTypes.MCastCan1:
-                case ConnectionTypes.MCastCan2:
-                    cmb_networkinterface.Visible = true;
-                    break;
-            }
+            ShowWay();
         }
 
         private void CHK_checkupdate_CheckedChanged(object sender, EventArgs e)
@@ -1748,7 +1364,10 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             ).FirstOrDefault();
             if (option != default(APFirmware.FirmwareInfo))
             {
-                Common.MessageShowAgain("New firmware", "New firmware for " + devicename + " " + option.MavFirmwareVersion + " " + option.GitSha + "\nUpdate bellow");
+                var node = allnodes.FirstOrDefault(a => a.ID == nodeid);
+                if (node != null)
+                    node.NewFirmware = option.MavFirmwareVersion.ToString();
+                Common.MessageShowAgain("New firmware", "There is newer firmware for " + devicename + ": " + option.MavFirmwareVersion + " " + option.GitSha + "\nPick node " + nodeid + " and press Update to have it.");
             }
         }
     }

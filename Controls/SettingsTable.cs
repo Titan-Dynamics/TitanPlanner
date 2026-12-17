@@ -225,6 +225,12 @@ namespace MissionPlanner.Controls
             return _rows.FindIndex(a => a.Visible && !a.IsHeading && y >= a.Top && y < a.Top + RowHeight);
         }
 
+        private bool HasNumbers(Column column)
+        {
+            int index = _columns.IndexOf(column);
+            return _rows.Any(a => index < a.Cells.Length && a.Cells[index].Any(b => b is NumberCell));
+        }
+
         // the headings stay at the top as the rows scroll under them
         private int HeadTop => Parent is ScrollableControl ? Math.Max(0, Math.Min(-Top, Height - Look.HeaderHeight - RowHeight)) : 0;
 
@@ -289,10 +295,10 @@ namespace MissionPlanner.Controls
             foreach (var column in _columns.Where(a => a.Width > 0))
             {
                 // over numbers it ends where they do, before their arrows
-                bool right = column.Side == TextFormatFlags.Right;
+                bool arrows = column.Side == TextFormatFlags.Right && HasNumbers(column);
                 Look.DrawText(g, column.Name, Look.Strong, Look.Blend(back, Look.Ink, 0.72),
-                    new Rectangle(column.Left, HeadTop, column.Width - (right ? NumberCell.StepperWidth : 0), Look.HeaderHeight),
-                    column.Side, right ? 0 : Look.CellPad);
+                    new Rectangle(column.Left, HeadTop, column.Width - (arrows ? NumberCell.StepperWidth : 0), Look.HeaderHeight),
+                    column.Side, arrows ? 0 : Look.CellPad);
             }
         }
     }
