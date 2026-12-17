@@ -12,7 +12,7 @@ namespace MissionPlanner.Controls
     /// A card on a <see cref="CardPage"/>: what something does, with its buttons at the right, or under it where it is
     /// narrow. It can be a numbered step, and have a line on how it went (<see cref="SetResult"/>). What is done in several
     /// steps on one card goes from each to the next with <see cref="Say"/>, or shows what is to be done now in large type
-    /// (<see cref="SetStep"/>).
+    /// (<see cref="SetStep"/>). It can have more in it under the rest (<see cref="Body"/>).
     /// </summary>
     public sealed class ActionCard : Control, ICardRow
     {
@@ -36,6 +36,7 @@ namespace MissionPlanner.Controls
         private string _result = "", _stepName = "", _stepText = "";
         private StatusTone _tone;
         private Image _stepPicture;
+        private Control _body;
 
         /// <param name="step">Its number among the page's steps, or 0.</param>
         public ActionCard(string title, string text, int step = 0, params Button[] buttons)
@@ -96,6 +97,30 @@ namespace MissionPlanner.Controls
             _stepText = text ?? "";
             _stepPicture = picture;
             LayOut();
+        }
+
+        /// <summary>
+        /// What is in the card under its text and buttons, as wide as the card is inside (a control that says how high it is
+        /// for a width, <see cref="ICardRow"/>); null for nothing.
+        /// </summary>
+        public Control Body
+        {
+            get { return _body; }
+            set
+            {
+                if (_body != null)
+                    Controls.Remove(_body);
+                _body = value;
+                if (value != null)
+                    Controls.Add(value);
+                LayOut();
+            }
+        }
+
+        // with the room under it
+        private int BodyHeight(int width)
+        {
+            return _body is ICardRow row && _body.Visible ? row.HeightFor(Math.Max(1, width - Pad * 2)) + Pad : 0;
         }
 
         // it can be another height now
@@ -159,7 +184,7 @@ namespace MissionPlanner.Controls
 
         public int HeightFor(int width)
         {
-            int top = TopHeight(width);
+            int top = TopHeight(width) + BodyHeight(width);
             if (_stepName.Length == 0)
                 return top;
             var step = StepHeights(width);
@@ -172,12 +197,15 @@ namespace MissionPlanner.Controls
             bool beside = Beside(Width);
             // a card can be higher than it has to be, beside others
             int x = beside || ButtonsInCorner ? Width - Pad - ButtonsWidth : TextLeft,
-                high = _stepName.Length == 0 ? Height : TopHeight(Width);
+                high = _stepName.Length == 0 && _body == null ? Height : TopHeight(Width);
             foreach (var button in _shown)
             {
                 button.Location = new Point(x, beside ? (high - button.Height) / 2 : high - Pad - button.Height);
                 x += button.Width + Gap;
             }
+
+            if (_body != null)
+                _body.Bounds = new Rectangle(Pad, TopHeight(Width), Math.Max(1, Width - Pad * 2), Math.Max(0, BodyHeight(Width) - Pad));
         }
 
         protected override void OnEnabledChanged(EventArgs e)
@@ -211,7 +239,7 @@ namespace MissionPlanner.Controls
             int x = TextLeft, y = Pad, wide = TextWidth(Width);
             // a title alone goes level with the buttons beside it
             if (_step == 0 && string.IsNullOrEmpty(_text) && _result.Length == 0 && Beside(Width))
-                y = Math.Max(Pad, ((_stepName.Length == 0 ? Height : TopHeight(Width)) - TitleFont.Height) / 2);
+                y = Math.Max(Pad, ((_stepName.Length == 0 && _body == null ? Height : TopHeight(Width)) - TitleFont.Height) / 2);
 
             if (_step > 0)
                 Look.DrawStep(g, new Point(Pad, Pad - 3), _step, back, Enabled);
@@ -235,7 +263,7 @@ namespace MissionPlanner.Controls
 
         private void PaintStep(Graphics g, Color back, Color ink)
         {
-            int top = TopHeight(Width);
+            int top = TopHeight(Width) + BodyHeight(Width);
             using (var line = new Pen(Look.Line(back)))
                 g.DrawLine(line, Pad, top, Width - Pad, top);
             if (_stepPicture != null)

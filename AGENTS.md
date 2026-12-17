@@ -435,11 +435,12 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   (`COMPASS_DEV_ID`s), not by `COMPASS_PRIO`, so `ReadIfMoved` asks for the places again before an orientation is
   written. ArduPilot refuses to calibrate after a `COMPASS_PRIO` change until it is rebooted, and doesn't arm once a
   calibration has been started until then.
-- **Accel and Radio Calibration.** Both show their steps with `ActionCard` (`SetStep`, `Say`). The vehicle asks for
-  each accelerometer position every second and goes on repeating how the last calibration ended, so an end counts only
-  once a position has been asked for. `ConfigRadioInput` runs its calibration from the page's timer (`Step`), in place
-  of upstream's `DoEvents` loop and dialogs; `RCStickControl` shows where the vehicle takes a stick to be: pitch has
-  more at the bottom, and a reversed channel is the other way round.
+- **Accel and Radio Calibration.** Both are `ActionCard`s: Accel lights the position asked for in a grid in the card's
+  `Body`, and Radio says each step (`Say`). The vehicle asks for each accelerometer position every second and goes on
+  repeating how the last calibration ended, so an end counts only once a position has been asked for. `ConfigRadioInput`
+  runs its calibration from the page's timer (`Step`), in place of upstream's `DoEvents` loop and dialogs;
+  `RCStickControl` shows where the vehicle takes a stick to be: pitch has more at the bottom, and a reversed channel is
+  the other way round.
 - **Battery Monitor.** `ConfigBatteryMonitoring` is a page of `BatteryCard`s, one class for any battery by its
   parameters' prefix. Upstream has the same logic twice (`ConfigBatteryMonitoring`, and `ConfigBatteryMonitoring2`,
   unused here): take its changes to `BatteryCard`, whose `Modules` and `Autopilots` tables are in the order of the

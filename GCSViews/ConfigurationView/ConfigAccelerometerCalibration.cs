@@ -171,7 +171,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 return;
 
             pos = position;
-            ShowPosition(pos, "Hold it still, then press \"" + BUT_calib_accell.Text + "\".");
+            ShowPosition(pos);
             BUT_calib_accell.Enabled = true;
             // for Enter or Space to confirm this one too
             if (_keyboard)
