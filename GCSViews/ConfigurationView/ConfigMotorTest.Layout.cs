@@ -23,7 +23,10 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         private Control[] _parts;
         private CardGrid _grid;
         private CardText _none;
-        private CellBar _bar;
+        private CellRow _bar;
+
+        // what is going on, or went wrong, beside the Stop; nothing while there is nothing to say
+        private string _status;
         // the motor that was spun to find out which one turns, while that is asked
         private MotorOutput _asked;
         private Dictionary<int, string> _functions = new Dictionary<int, string>();
@@ -39,7 +42,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             duration.Units = "s";
             _test = new SettingsCard("Test");
             _test.Add(label1, throttle).WithHint("Start low: most motors turn at 5 to 10 %");
-            _test.Add(label3, duration).WithHint("A motor stops by itself after this");
+            _test.Add(label3, duration);
             _test.Add("All motors",
                 TestButton(btnTestAll, () => motors.Count > 1 && motors.All(Spins), () => but_TestAll(this, EventArgs.Empty)),
                 TestButton(btnTestSequence, () => _run.IsInOrder(DateTime.UtcNow), () => but_TestAllSeq(this, EventArgs.Empty)))
@@ -76,21 +79,23 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             page.Add(_none, 20);
             _parts = new Control[] {page, _grid, left, right};
 
-            _bar = new CellBar(page,
-                new ButtonCell(() => "Spin Again", () => SpinMotor(_asked)) {VisibleWhen = () => _asked != null},
-                new ButtonCell(() => "Cancel", EndAsking) {VisibleWhen = () => _asked != null},
+            // at the bottom of the page
+            _bar = new CellRow(
                 new ButtonCell(() => btnStopAll.Text, () => but_StopAll(this, EventArgs.Empty))
                 {
                     Tone = ButtonTone.Stop, Width = 200,
                     ToolTipWhen = () => KeyboardShortcuts.Label("Stop every motor now", GetType(), nameof(StopByKey))
-                });
+                },
+                new ButtonCell(() => "Spin Again", () => SpinMotor(_asked)) {VisibleWhen = () => _asked != null},
+                new ButtonCell(() => "Cancel", EndAsking) {VisibleWhen = () => _asked != null},
+                new ValueCell(() => _status ?? "") {Live = true, Ink = () => _wrong ? Look.Error : Look.Dim(Look.Page)});
+            page.Add(_bar, 16);
 
             // its text is set as the frame is found
             FrameClass.Parent = null;
             Controls.Clear();
             panel1.Dispose();
             Controls.Add(page);
-            Controls.Add(_bar);
 
             _timer.Tick += (s, e) => ShowRun();
             Disposed += (s, e) => _timer.Dispose();
@@ -267,13 +272,13 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 _test.Invalidate();
             }
 
-            _bar.Wrong = _wrong;
-            _bar.Text = _wrong ? _said
+            _status = _wrong ? _said
                 : _stopping ? "Stopping"
                 : _asked != null ? $"Servo {_asked.ServoChannel} was spun. Which motor turned? Press This One at it" +
                                    (_frame.Frame == null ? "" : ", or click it on the drawing") + ", and the outputs are set to match."
                 : running ? Spinning(spinning)
-                : _said ?? "A motor stops by itself when its time is up. Esc stops them all.";
+                : _said;
+            _bar.RefreshLive();
         }
 
         private string Spinning(List<MotorOutput> spinning)
