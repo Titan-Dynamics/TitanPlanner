@@ -553,7 +553,8 @@ namespace MissionPlanner.Utilities
         /// </summary>
         /// <param name="original">The original image to recolor</param>
         /// <returns>A new image with accent pixels recolored to BannerColor2</returns>
-        public static Image RecolorMenuIcon(Image original, int targetSize = 32)
+        /// <param name="color">What its colored parts become: the banner's second color unless given another.</param>
+        public static Image RecolorMenuIcon(Image original, int targetSize = 32, Color? color = null)
         {
             if (original == null)
                 return null;
@@ -600,8 +601,9 @@ namespace MissionPlanner.Utilities
                         continue;
                     }
 
-                    // Recolor to BannerColor2, preserving alpha
-                    result.SetPixel(x, y, Color.FromArgb(pixel.A, BannerColor2.R, BannerColor2.G, BannerColor2.B));
+                    // Recolor to BannerColor2 (or the color given), preserving alpha
+                    var tint = color ?? BannerColor2;
+                    result.SetPixel(x, y, Color.FromArgb(pixel.A, tint.R, tint.G, tint.B));
                 }
             }
 

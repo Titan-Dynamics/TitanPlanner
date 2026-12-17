@@ -55,6 +55,20 @@ namespace MissionPlanner
             LogManager.GetLogger(System.Reflection.MethodBase.GetCurrentMethod().DeclaringType);
 
         public static menuicons displayicons; //do not initialize to allow update of custom icons
+
+        // the connect button's plug, apart to connect and together to disconnect, colored as the screens' icons are, but for
+        // the disconnecting one's red
+        private static Image ConnectIcon(bool connected)
+        {
+            var plug = displayicons == null
+                ? connected ? Properties.Resources.light_disconnect_icon : Properties.Resources.light_connect_icon
+                : connected ? displayicons.disconnect : displayicons.connect;
+            var icon = ThemeManager.RecolorMenuIcon(plug, 32, connected ? Look.Error : (Color?) null);
+            plug?.Dispose();
+            if (icon != null)
+                icon.Tag = connected ? "Disconnect" : "Connect";
+            return icon;
+        }
         public static string running_directory = Settings.GetRunningDirectory();
 
         public abstract class menuicons
@@ -1310,7 +1324,7 @@ namespace MissionPlanner
             MenuInitConfig.Image = ThemeManager.RecolorMenuIcon(Properties.Resources.icon_setup);
             MenuSimulation.Image = ThemeManager.RecolorMenuIcon(Properties.Resources.icon_sitl);
             MenuConfigTune.Image = ThemeManager.RecolorMenuIcon(Properties.Resources.icon_config);
-            MenuConnect.Image = displayicons.connect;
+            MenuConnect.Image = ConnectIcon(comPort?.BaseStream?.IsOpen == true);
             MenuHelp.Image = ThemeManager.RecolorMenuIcon(displayicons.help);
 
 
@@ -1778,7 +1792,7 @@ namespace MissionPlanner
             {
             }
 
-            this.MenuConnect.Image = global::MissionPlanner.Properties.Resources.light_connect_icon;
+            this.MenuConnect.Image = ConnectIcon(false);
         }
 
         /// <summary>
@@ -2135,7 +2149,7 @@ namespace MissionPlanner
                     HUD.Custom.src = MainV2.comPort.MAV.cs;
 
                     // set connected icon
-                    this.MenuConnect.Image = displayicons.disconnect;
+                    this.MenuConnect.Image = ConnectIcon(true);
                 });
             }
             catch (Exception ex)
@@ -2924,7 +2938,7 @@ namespace MissionPlanner
                     {
                         this.BeginInvoke((MethodInvoker) delegate
                         {
-                            this.MenuConnect.Image = displayicons.disconnect;
+                            this.MenuConnect.Image = ConnectIcon(true);
                             this.MenuConnect.Image.Tag = "Disconnect";
                             this.MenuConnect.Text = Strings.DISCONNECTc;
                             _connectionControl.IsConnected(true);
@@ -2937,7 +2951,7 @@ namespace MissionPlanner
                     {
                         this.BeginInvoke((MethodInvoker) delegate
                         {
-                            this.MenuConnect.Image = displayicons.connect;
+                            this.MenuConnect.Image = ConnectIcon(false);
                             this.MenuConnect.Image.Tag = "Connect";
                             this.MenuConnect.Text = Strings.CONNECTc;
                             _connectionControl.IsConnected(false);
