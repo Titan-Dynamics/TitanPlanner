@@ -90,6 +90,13 @@ namespace MissionPlanner.Controls
             return Places(RowWidth(width)).Select(a => a.Bounds.Bottom).DefaultIfEmpty(Edge).Max() + Edge;
         }
 
+        /// <summary>How big it is with its rows this wide and all of it showing, for a window as big as its page.</summary>
+        public Size SizeFor(int rowsWidth)
+        {
+            int width = Math.Max(rowsWidth, LeastWidth) + Edge * 2;
+            return new Size(width, HeightFor(width));
+        }
+
         /// <summary>A section's name, over its rows.</summary>
         public void AddHeading(string text)
         {
@@ -145,8 +152,8 @@ namespace MissionPlanner.Controls
             for (int i = 0; i < _rows.Count; i++)
             {
                 var control = _rows[i].Control;
-                // one the page has hidden; while the page itself is, they all say they are
-                if (Visible && !control.Visible)
+                // one the page has hidden; while the page itself is, they all say they are, so the title is gone by what it knows
+                if (Visible && !control.Visible || i < _titles && !_showsTitle)
                     continue;
                 // the title and what it is for, clear of the corner's
                 int wide = i < _titles && _corner != null ? width - _corner.Width - Edge : width;
@@ -329,8 +336,11 @@ namespace MissionPlanner.Controls
         {
             var cards = Shown;
             int columns = ColumnsIn(width, cards.Count);
-            bool shared = Shares != null && columns == cards.Count;
-            int Left(int column) => shared ? (width + Gap) * Shares.Take(column).Sum() / Shares.Sum() : column * (width + Gap) / columns;
+            // each card shown with its own share, which a hidden one's room goes to the rest by
+            var shares = Shares != null && Shares.Length == _cards.Length && columns == cards.Count
+                ? cards.Select(a => Shares[Array.IndexOf(_cards, a)]).ToArray()
+                : null;
+            int Left(int column) => shares != null ? (width + Gap) * shares.Take(column).Sum() / shares.Sum() : column * (width + Gap) / columns;
             Rectangle Place(Control card, int column, int top)
             {
                 int wide = Left(column + 1) - Gap - Left(column);
