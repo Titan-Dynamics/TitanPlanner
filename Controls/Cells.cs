@@ -577,13 +577,20 @@ namespace MissionPlanner.Controls
                         return;
                     combo.SelectedIndex = (int) a;
                     Raise(combo, "OnSelectionChangeCommitted", EventArgs.Empty);
-                }) {_text = () => combo.SelectedIndex >= 0 ? combo.GetItemText(combo.SelectedItem) : combo.Text, _combo = combo};
+                }) {_text = () => combo.SelectedIndex >= 0 ? combo.GetItemText(combo.SelectedItem) : Unlisted(combo), _combo = combo};
             combo.SelectedIndexChanged += cell.Changed;
             combo.DataSourceChanged += cell.Changed;
             return cell;
         }
 
         private ComboBox _combo;
+
+        // a parameter's value that its description doesn't have, as of a newer firmware, shows as the number it is
+        private static string Unlisted(ComboBox combo)
+        {
+            var param = combo is MavlinkComboBox own && own.ParamName != null ? MainV2.comPort.MAV.param[own.ParamName] : null;
+            return combo.Text.Length > 0 || param == null ? combo.Text : param.Value.ToString(CultureInfo.CurrentCulture);
+        }
 
         /// <summary>In the strong font, for a table's main column.</summary>
         public bool Strong { get; set; }
@@ -995,26 +1002,46 @@ namespace MissionPlanner.Controls
         }
     }
 
-    /// <summary>The options of a parameter that can have several: those it has, and a list of ticks to change them.</summary>
+    /// <summary>
+    /// The options of a parameter that can have several, or of a number whose bits they are: those it has, and a list of ticks
+    /// to change them.
+    /// </summary>
     public sealed class BitsCell : Cell
     {
-        private readonly string _name;
         private readonly List<KeyValuePair<int, string>> _options;
+        private readonly Func<long> _get;
+        private readonly Action<long> _set;
+
+        public BitsCell(List<KeyValuePair<int, string>> options, Func<long> get, Action<long> set)
+        {
+            _options = options;
+            _get = get;
+            _set = set;
+        }
 
         public BitsCell(string name)
         {
-            _name = name;
             _options = ParameterMetaDataRepository.GetParameterBitMaskInt(name, MainV2.comPort.MAV.cs.firmware.ToString());
+            long value = 0;
+            _get = () => value;
+            _set = a =>
+            {
+                value = a;
+                ParamWriteQueue.Write(name, Signed(value, MainV2.comPort.MAV.param[name]?.TypeAP ?? MAVLink.MAV_PARAM_TYPE.INT32), ok =>
+                {
+                    if (!ok)
+                        Read();
+                    Surface?.Redraw(this);
+                }, 400);
+            };
             Read = () =>
             {
-                var param = MainV2.comPort.MAV.param[_name];
+                var param = MainV2.comPort.MAV.param[name];
                 if (param != null)
-                    _value = (long) Math.Round(param.Value);
+                    value = (long) Math.Round(param.Value);
             };
             Read();
         }
-
-        private long _value;
 
         /// <summary>What is said of none of them.</summary>
         public string None { get; set; } = "None";
@@ -1023,8 +1050,9 @@ namespace MissionPlanner.Controls
         {
             get
             {
-                var on = _options.Where(a => (_value & (1L << a.Key)) != 0).Select(a => a.Value).ToList();
-                return on.Count == 0 ? None : string.Join(", ", on);
+                long now = _get();
+                var on = _options.Where(a => (now & (1L << a.Key)) != 0).Select(a => a.Value).ToList();
+                return on.Count > 0 ? string.Join(", ", on) : now == 0 ? None : now.ToString();
             }
         }
 
@@ -1038,23 +1066,18 @@ namespace MissionPlanner.Controls
         {
             var back = PaintField(g, r, look);
             TextRenderer.DrawText(g, Text, Look.Text, new Rectangle(r.X + Look.CellPad, r.Y, Math.Max(0, r.Width - Look.CellPad - Look.ArrowRoom), r.Height),
-                Look.Blend(back, InkOn(back), _value == 0 ? 0.5 : 1), Look.OneLine);
+                Look.Blend(back, InkOn(back), _get() == 0 ? 0.5 : 1), Look.OneLine);
             if (Enabled)
                 Look.DrawListArrow(g, r, back, look.Hover || look.Focused || look.RowLit && !look.Boxed);
         }
 
         protected internal override void Activate(Rectangle r)
         {
-            DropList.Open(Surface, r, _options.Select(a => new DropItem(a.Value, a.Key) {Ticked = (_value & (1L << a.Key)) != 0}), null, a =>
+            long now = _get();
+            DropList.Open(Surface, r, _options.Select(a => new DropItem(a.Value, a.Key) {Ticked = (now & (1L << a.Key)) != 0}), null, a =>
             {
                 long bit = 1L << (int) a.Value;
-                _value = a.Ticked == true ? _value | bit : _value & ~bit;
-                ParamWriteQueue.Write(_name, Signed(_value), ok =>
-                {
-                    if (!ok)
-                        Read();
-                    Surface?.Redraw(this);
-                }, 400);
+                _set(a.Ticked == true ? _get() | bit : _get() & ~bit);
                 Surface?.Redraw(this);
             });
         }
@@ -1064,11 +1087,6 @@ namespace MissionPlanner.Controls
         {
             return type == MAVLink.MAV_PARAM_TYPE.INT8 ? (sbyte) value : type == MAVLink.MAV_PARAM_TYPE.INT16 ? (short) value
                 : type == MAVLink.MAV_PARAM_TYPE.INT32 ? (int) value : value;
-        }
-
-        private double Signed(long value)
-        {
-            return Signed(value, MainV2.comPort.MAV.param[_name]?.TypeAP ?? MAVLink.MAV_PARAM_TYPE.INT32);
         }
     }
 }

@@ -23,6 +23,9 @@ namespace MissionPlanner.Controls
         /// <summary>Tinted in a color to point it out, such as the mode in use; null for not.</summary>
         public Func<Color?> Mark { get; set; }
 
+        /// <summary>Fainter while it is neither pointed at nor being set, as what isn't in use is; null for never.</summary>
+        public Func<bool> FaintWhen { get; set; }
+
         public object Tag { get; set; }
 
         internal bool Visible => VisibleWhen == null || VisibleWhen();
@@ -111,8 +114,16 @@ namespace MissionPlanner.Controls
             LayOut();
         }
 
+        // one with nothing in it, such as a setting none of the rows has, isn't there
+        private bool Shows(Column column)
+        {
+            int index = _columns.IndexOf(column);
+            var rows = _rows.Where(a => a.Visible).ToList();
+            return rows.Count == 0 || rows.Any(a => index < a.Cells.Length && a.Cells[index].Any(b => b.Visible));
+        }
+
         /// <summary>The narrowest it can be, and how high its rows are.</summary>
-        public int LeastWidth => _columns.Sum(a => a.Least);
+        public int LeastWidth => _columns.Where(Shows).Sum(a => a.Least);
 
         public int FullHeight => Look.HeaderHeight + Math.Max(1, _rows.Count(a => a.Visible)) * RowHeight + 1;
 
@@ -124,11 +135,15 @@ namespace MissionPlanner.Controls
 
         protected override IEnumerable<Place> PlacesFor(int width)
         {
-            int least = Math.Max(1, LeastWidth), room = Math.Max(0, width - least), shares = Math.Max(1, _columns.Sum(a => a.Share));
+            var shown = _columns.Where(Shows).ToList();
+            int least = Math.Max(1, shown.Sum(a => a.Least)), room = Math.Max(0, width - least), shares = Math.Max(1, shown.Sum(a => a.Share));
             int x = 0, given = 0, before = 0;
             foreach (var column in _columns)
             {
                 column.Left = x;
+                column.Width = 0;
+                if (!shown.Contains(column))
+                    continue;
                 // rounded by where each ends, so they come to the whole
                 int to = given + column.Share, after = before + column.Least;
                 // in a page narrower than they are, each gives up some of its least
@@ -224,6 +239,14 @@ namespace MissionPlanner.Controls
             }
 
             PaintCells(g, e.ClipRectangle);
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                if (!_rows[i].Visible || _rows[i].FaintWhen?.Invoke() != true || i == HoverRow || i == CurrentRow)
+                    continue;
+                using (var veil = new SolidBrush(Color.FromArgb(140, BackOf(i))))
+                    g.FillRectangle(veil, 0, _rows[i].Top, Width, RowHeight - 1);
+            }
+
             if (!string.IsNullOrEmpty(EmptyText) && !_rows.Any(a => a.Visible))
                 Look.DrawText(g, EmptyText, Look.Text, Look.Dim(Look.Page), new Rectangle(0, Look.HeaderHeight, Width, RowHeight), pad: 12);
             if (e.ClipRectangle.Top < HeadTop + Look.HeaderHeight)
@@ -235,7 +258,7 @@ namespace MissionPlanner.Controls
             var back = Look.Surface;
             using (var fill = new SolidBrush(back))
                 g.FillRectangle(fill, 0, HeadTop, Width, Look.HeaderHeight);
-            foreach (var column in _columns)
+            foreach (var column in _columns.Where(a => a.Width > 0))
                 Look.DrawText(g, column.Name, Look.Strong, Look.Blend(back, Look.Ink, 0.72),
                     new Rectangle(column.Left, HeadTop, column.Width, Look.HeaderHeight), column.Side,
                     column.Side == TextFormatFlags.Right ? NumberCell.StepperWidth : Look.CellPad);
