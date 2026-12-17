@@ -18,7 +18,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         private readonly ComboBox _releases = new ComboBox();
         private readonly CardWarning _warning = new CardWarning();
         private readonly StatusCard _status = new StatusCard();
-        private FirmwareTile[] _tiles;
+        private PictureTile[] _tiles;
         private ActionCard _allFirmware;
         private SegmentBox _releaseBox;
 
@@ -72,9 +72,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             ResumeLayout(false);
         }
 
-        private FirmwareTile Tile(string name, string covers, APFirmware.MAV_TYPE type, System.Drawing.Image picture)
+        private PictureTile Tile(string name, string covers, APFirmware.MAV_TYPE type, System.Drawing.Image picture)
         {
-            var tile = new FirmwareTile(name, covers, picture) {Tag = type, Enabled = false};
+            var tile = new PictureTile(name, covers, picture) {Tag = type, Enabled = false, Note = ""};
             tile.Click += (s, e) => Install(tile);
             return tile;
         }
