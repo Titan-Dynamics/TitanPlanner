@@ -28,6 +28,9 @@ namespace MissionPlanner.Controls
 
         public object Tag { get; set; }
 
+        // a section's name, across all the columns
+        internal bool IsHeading;
+
         internal bool Visible => VisibleWhen == null || VisibleWhen();
     }
 
@@ -87,6 +90,14 @@ namespace MissionPlanner.Controls
                 cell.Surface = this;
             _rows.Add(row);
             return row;
+        }
+
+        /// <summary>A section's name over the rows added after it, up to the next one. It is there while one of them is.</summary>
+        public void AddHeading(string text)
+        {
+            var heading = AddRow(new ValueCell(() => text) {Strong = true});
+            heading.IsHeading = true;
+            heading.VisibleWhen = () => _rows.SkipWhile(a => a != heading).Skip(1).TakeWhile(a => !a.IsHeading).Any(a => a.Visible);
         }
 
         private Cell[] CellsOf(object what, int column)
@@ -166,6 +177,13 @@ namespace MissionPlanner.Controls
                 row.Top = row.Visible ? y : -1;
                 if (!row.Visible)
                     continue;
+                if (row.IsHeading)
+                {
+                    yield return new Place {Cell = row.Cells[0][0], At = new Rectangle(0, y, width, RowHeight - 1), Row = i};
+                    y += RowHeight;
+                    continue;
+                }
+
                 for (int j = 0; j < Math.Min(_columns.Count, row.Cells.Length); j++)
                 {
                     if (_columns[j].Width == 0)
@@ -202,7 +220,7 @@ namespace MissionPlanner.Controls
 
         protected override int RowAt(int y)
         {
-            return _rows.FindIndex(a => a.Visible && y >= a.Top && y < a.Top + RowHeight);
+            return _rows.FindIndex(a => a.Visible && !a.IsHeading && y >= a.Top && y < a.Top + RowHeight);
         }
 
         // the headings stay at the top as the rows scroll under them
@@ -218,6 +236,8 @@ namespace MissionPlanner.Controls
 
         private Color BackOf(int index)
         {
+            if (_rows[index].IsHeading)
+                return Look.Blend(Look.Page, Look.Surface, 0.5);
             var mark = _rows[index].Mark?.Invoke();
             var back = Look.Row(Look.Page, index == HoverRow, index == CurrentRow);
             return mark == null ? back : Look.Blend(back, mark.Value, 0.3);

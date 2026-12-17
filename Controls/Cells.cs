@@ -476,6 +476,9 @@ namespace MissionPlanner.Controls
         /// <summary>Without the zeros its decimals end in, for a factor that can have many.</summary>
         public bool Trimmed { get; set; }
 
+        /// <summary>At its field's left, as the text of a choice is, for a column that has both.</summary>
+        public bool Left { get; set; }
+
         // NaN is none yet, as for what is to be measured
         private string Text => _number != null
             ? _number.Value.ToString((_number.ThousandsSeparator ? "N" : "F") + _number.DecimalPlaces, CultureInfo.CurrentCulture)
@@ -489,7 +492,7 @@ namespace MissionPlanner.Controls
 
         protected internal override string EditText => Text;
 
-        protected internal override bool EditOnRight => true;
+        protected internal override bool EditOnRight => !Left;
 
         private static Rectangle Steppers(Rectangle r)
         {
@@ -517,15 +520,17 @@ namespace MissionPlanner.Controls
             }
 
             if (!look.Editing)
-                TextRenderer.DrawText(g, Text, Look.Text, Rectangle.FromLTRB(r.X + 4, r.Y, right, r.Bottom), InkOn(back),
-                    Look.OneLine | TextFormatFlags.Right);
+                TextRenderer.DrawText(g, Text, Look.Text, Rectangle.FromLTRB(r.X + Start, r.Y, right, r.Bottom), InkOn(back),
+                    Look.OneLine | (Left ? TextFormatFlags.Left : TextFormatFlags.Right));
         }
+
+        private int Start => Left ? Look.CellPad : 4;
 
         /// <summary>Where it is typed in, leaving its units and arrows.</summary>
         internal Rectangle EditRoom(Rectangle r)
         {
             int right = r.Right - StepperWidth - (string.IsNullOrEmpty(Units) ? 0 : Look.WidthOf(Units, Look.Small) + 4);
-            return Rectangle.FromLTRB(r.X + 4, r.Y, right, r.Bottom);
+            return Rectangle.FromLTRB(r.X + Start, r.Y, right, r.Bottom);
         }
 
         protected internal override Cursor CursorAt(Rectangle r, Point at)
@@ -770,7 +775,9 @@ namespace MissionPlanner.Controls
 
         protected internal override void Paint(Graphics g, Rectangle r, CellLook look)
         {
-            var box = string.IsNullOrEmpty(Text) && !look.Boxed ? r : new Rectangle(r.X, r.Y, Box, r.Height);
+            // in a table one with text starts where the column's other texts do
+            var box = string.IsNullOrEmpty(Text) && !look.Boxed ? r
+                : new Rectangle(r.X + (look.Boxed ? 0 : Look.CellPad - (Box - 14) / 2), r.Y, Box, r.Height);
             if (Radio)
                 Look.DrawRadio(g, box, _get() == true, look.Back, Enabled);
             else
