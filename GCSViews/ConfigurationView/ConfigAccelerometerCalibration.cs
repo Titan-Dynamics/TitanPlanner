@@ -71,7 +71,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 _confirmed = DateTime.UtcNow;
                 BUT_calib_accell.Enabled = false;
                 if (Positions.ContainsKey(pos))
-                    ShowPosition(pos, "Hold it still…");
+                    ShowPosition(pos);
                 return;
             }
 
@@ -90,7 +90,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 _full.SetResult(null);
                 ShowRunning(_full);
                 BUT_calib_accell.Text = Strings.Click_when_Done;
-                ShowStep("Keep the vehicle still");
                 _watch.Start();
 
                 if (!_port.doCommand(_port.sysidcurrent, (byte)_port.compidcurrent, MAVLink.MAV_CMD.PREFLIGHT_CALIBRATION, 0, 0, 0, 0, 1, 0, 0))

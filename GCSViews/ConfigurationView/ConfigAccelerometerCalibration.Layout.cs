@@ -119,7 +119,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         /// </summary>
         private sealed class PositionGrid : Control, ICardRow
         {
-            private const int Gap = 8, Pad = 8, PictureHeight = 110;
+            private const int Gap = 12, Pad = 18, PictureHeight = 150, NameGap = 8;
 
             // gray, and faint
             private static readonly ColorMatrix Faint = new ColorMatrix(new[]
@@ -160,7 +160,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 }
             }
 
-            private static int TileHeight => Pad + PictureHeight + 6 + Look.Text.Height + Pad;
+            private static int TileHeight => Pad + PictureHeight + NameGap + Look.Text.Height + Pad;
 
             public int HeightFor(int width)
             {
@@ -191,7 +191,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                     if (_pictures[i] != null)
                         DrawPicture(g, _pictures[i], _content[i], box, lit);
                     TextRenderer.DrawText(g, _names[i], lit ? Look.Strong : Look.Text,
-                        new Rectangle(tile.X, box.Bottom + 6, tile.Width, Look.Text.Height),
+                        new Rectangle(tile.X, box.Bottom + NameGap, tile.Width, Look.Text.Height),
                         lit ? Look.Ink : Look.Blend(back, Look.Ink, 0.45),
                         TextFormatFlags.HorizontalCenter | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
                 }
