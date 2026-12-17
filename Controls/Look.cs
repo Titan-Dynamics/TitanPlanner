@@ -268,6 +268,62 @@ namespace MissionPlanner.Controls
                 TextRenderer.DrawText(g, text, Text, r, live ? Ink : Off(back), OneLine | TextFormatFlags.HorizontalCenter);
         }
 
+        /// <summary>
+        /// A slider: its track, with what it can be between marked on it in the accent, and its thumb. All are parts of the
+        /// track, from its start (0) to its end (1).
+        /// </summary>
+        /// <param name="from">Where what it can be starts and ends, or NaN for a plain track.</param>
+        /// <param name="ticks">How many marks there are along it, or 0.</param>
+        public static void DrawSlider(Graphics g, Rectangle r, double at, Color back, bool lit, bool enabled = true,
+            double from = double.NaN, double to = double.NaN, int ticks = 0)
+        {
+            var track = SliderTrack(r);
+            int y = r.Y + r.Height / 2;
+            int X(double part) => track.X + (int) Math.Round(track.Width * Math.Max(0, Math.Min(1, part)));
+
+            using (var line = new SolidBrush(Blend(back, Ink, enabled ? 0.22 : 0.1)))
+            {
+                g.FillRectangle(line, track.X, y, track.Width + 1, 2);
+                for (int i = 0; i < ticks; i++)
+                    g.FillRectangle(line, X(i / (double) Math.Max(1, ticks - 1)), y - 3, 1, 8);
+            }
+
+            if (!enabled)
+                return;
+
+            if (!double.IsNaN(from) && !double.IsNaN(to))
+            {
+                using (var range = new SolidBrush(Blend(back, Accent, 0.6)))
+                    g.FillRectangle(range, X(Math.Min(from, to)), y - 1, X(Math.Max(from, to)) - X(Math.Min(from, to)) + 1, 4);
+            }
+
+            using (var thumb = new SolidBrush(lit ? Accent : Ink))
+                g.FillRectangle(thumb, X(at) - 3, y - 8, 7, 18);
+        }
+
+        /// <summary>The part of a slider's room its thumb's middle goes along.</summary>
+        public static Rectangle SliderTrack(Rectangle r)
+        {
+            return Rectangle.Inflate(r, -CellPad - 6, 0);
+        }
+
+        /// <summary>One of a choice of which only one can be on, as a round tick box.</summary>
+        public static void DrawRadio(Graphics g, Rectangle cell, bool on, Color back, bool enabled = true)
+        {
+            const float size = 14;
+            var r = new RectangleF(cell.X + (cell.Width - size) / 2f, cell.Y + (cell.Height - size) / 2f, size, size);
+            var color = !enabled ? Blend(back, Ink, 0.2) : on ? Accent : Blend(back, Ink, 0.5);
+            Smoothly(g, () =>
+            {
+                using (var pen = new Pen(color, on ? 2 : 1.5f))
+                    g.DrawEllipse(pen, r.X + 1, r.Y + 1, r.Width - 2, r.Height - 2);
+                if (!on)
+                    return;
+                using (var dot = new SolidBrush(color))
+                    g.FillEllipse(dot, r.X + 4, r.Y + 4, r.Width - 8, r.Height - 8);
+            });
+        }
+
         /// <summary>A card: rounded, in the controls' color, with a faint edge, unless given others.</summary>
         public static void DrawCard(Graphics g, Rectangle r, Color? fill = null, Color? edge = null)
         {
