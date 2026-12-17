@@ -8,22 +8,24 @@ using MissionPlanner.Utilities;
 
 namespace MissionPlanner.GCSViews
 {
-    // the screen as a map to put home on, the vehicles to start under it and cards beside it: the designer's controls hold the
-    // values, off the screen
+    // the screen as a map to put home on, and beside it the vehicles to start over cards for home, the options and swarms: the
+    // designer's controls hold the values, off the screen
     public partial class SITL
     {
         private void BuildPage()
         {
-            var page = new CardPage {Tight = true};
-            page.Add(HomeCard(), 0);
-            page.Add(OptionsCard(), 8);
-            page.Add(SwarmCard(), 8);
-
+            // two by two in the pane's width
             var vehicles = new CardGrid(150, Tile(label4, "Quad, hexa, octa", Resources.FW_icons_2013_logos_04, pictureBoxquad_Click),
                 Tile(label6, "Fixed wing", Resources.APM_airframes_001, pictureBoxplane_Click),
                 Tile(label5, "Car", Resources.rover_11, pictureBoxrover_Click),
                 Tile(label3, "Traditional", Resources.APM_airframes_08, pictureBoxheli_Click)) {Tight = true};
-            WindowMap.LayOut(this, myGMAP1, page, under: vehicles);
+
+            var page = new CardPage {Tight = true};
+            page.Add(vehicles, 0);
+            page.Add(HomeCard(), 8);
+            page.Add(OptionsCard(), 8);
+            page.Add(SwarmCard(), 8);
+            WindowMap.LayOut(this, myGMAP1, page);
         }
 
         private static PictureTile Tile(Control name, string what, Image picture, EventHandler start)
@@ -40,8 +42,10 @@ namespace MissionPlanner.GCSViews
             var heading = (NumberCell) Cell.Of(NUM_heading);
             heading.Units = "°";
             card.Add(label1, heading);
-            card.AddAcross(Cell.Of(findLoc, 0, "Goes to a place or an address"), Cell.Of(addCustomLoc, 0, "Adds home as it is now to the locations, under a name you give"),
-                Cell.Of(removeCustomLoc, 0, "Takes the location shown off the list"));
+            var find = (ButtonCell) Cell.Of(findLoc, 0, "Goes to a place or an address");
+            var add = (ButtonCell) Cell.Of(addCustomLoc, 0, "Adds home as it is now to the locations, under a name you give");
+            find.Tone = add.Tone = ButtonTone.Main;
+            card.AddAcross(find, add, Cell.Of(removeCustomLoc, 0, "Takes the location shown off the list"));
             return card;
         }
 
