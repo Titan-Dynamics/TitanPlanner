@@ -62,6 +62,9 @@ namespace MissionPlanner.Controls
         /// <summary>Set in under the row before it, as it goes with it.</summary>
         public bool Indented { get; set; }
 
+        /// <summary>Its name is in the titles' font, for a row that is all of its card.</summary>
+        public bool Titled { get; set; }
+
         internal bool Visible => (VisibleWhen == null || VisibleWhen()) && (Cells.Length == 0 || Cells.Any(a => a.Visible));
 
         /// <summary>Sets <see cref="Hint"/>, for a row as it is added.</summary>
@@ -177,7 +180,7 @@ namespace MissionPlanner.Controls
             return Pad + (row.Step ? StepRoom : !row.Indented ? 0 : _rows.Any(a => a.Step) ? StepRoom : Indent);
         }
 
-        private static Font NameFont(SettingsRow row) => row.Step ? Look.Strong : Look.Text;
+        private static Font NameFont(SettingsRow row) => row.Titled ? Look.Title : row.Step ? Look.Strong : Look.Text;
 
         private static Font HintFont(SettingsRow row) => row.Step ? Look.Text : Look.Small;
 
