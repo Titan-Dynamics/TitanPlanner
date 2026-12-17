@@ -12,6 +12,9 @@ namespace MissionPlanner.Controls
                 return cp;
             }
         }
+
+        protected override bool Upright => true;
+
         protected override void WndProc(ref Message m)
         {
             base.WndProc(ref m);

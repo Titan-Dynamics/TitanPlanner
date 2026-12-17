@@ -6,7 +6,6 @@ using System.Data;
 using System.Linq;
 using System.Text;
 using System.Windows.Forms;
-using System.Drawing.Drawing2D;
 
 namespace MissionPlanner.Controls
 {
@@ -102,26 +101,13 @@ namespace MissionPlanner.Controls
             int delta = Maximum - Minimum;
             if (delta == 0)
                 delta = 100;
-            int position = (int)((Value / (float)delta) * this.Width);
+            double at = (Value - Minimum) / (double)delta;
+            var back = Flat.Behind(this);
 
-            Rectangle outside = new Rectangle(new Point(1, 1), new System.Drawing.Size(this.Width - 2, this.Height - 2));
-
-            LinearGradientBrush linear = new LinearGradientBrush(outside, BGGradTop, BGGradBot, LinearGradientMode.Vertical);
-
-            Rectangle progressdone = new Rectangle(new Point(1, 1), new System.Drawing.Size(position, this.Height - 2));
-
-            if (Style == ProgressBarStyle.Marquee)
-                progressdone = new Rectangle(new Point(position, 1), new System.Drawing.Size(BarSize, this.Height - 2));
-
-            if (this.Width > 4 && this.Height > 4)
-            {
-                // fill the background
-                e.Graphics.FillRectangle(new SolidBrush(BackColor), outside);
-                // draw the progress
-                e.Graphics.FillRectangle(linear, progressdone);
-                // draw the outside
-                e.Graphics.DrawRectangle(new Pen(Outline, 1), new Rectangle(0, 0, this.Width - 1, this.Height - 1));
-            }
+            // flat, in the top one of its colors, or a piece of it gliding along
+            Flat.DrawBar(e.Graphics, ClientRectangle, Style == ProgressBarStyle.Marquee ? at : 0,
+                Style == ProgressBarStyle.Marquee ? at + BarSize / (double)Math.Max(1, Width) : at,
+                Flat.Blend(back, Flat.InkOn(back), 0.08), Color.FromArgb(255, BGGradTop));
         }
 
         protected override void OnPaintBackground(PaintEventArgs pevent)
