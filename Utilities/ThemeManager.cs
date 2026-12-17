@@ -689,9 +689,14 @@ namespace MissionPlanner.Utilities
 
                     ComboLook.Apply(box);
                     break;
+                // one that draws its own nodes or items is left to that
                 case TreeView tree when tree.DrawMode == TreeViewDrawMode.Normal:
                     if (NativeLook.IsWindows)
                         TreeLook.Apply(tree);
+                    break;
+                case ListView list when list.GetType() == typeof(ListView) && list.View == View.Details && !list.OwnerDraw:
+                    if (NativeLook.IsWindows)
+                        ListLook.Apply(list);
                     break;
                 default:
                     ControlLook.Apply(control);
