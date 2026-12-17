@@ -21,7 +21,8 @@ namespace MissionPlanner.Controls
     /// </summary>
     public sealed class CardPage : Panel
     {
-        private const int MaxWidth = 1000;
+        /// <summary>How wide a page's rows are at most, so they read easily on a wide screen.</summary>
+        internal const int MaxWidth = 1000;
 
         private readonly List<(Control Control, int Gap)> _rows = new List<(Control, int)>();
         private readonly Control _corner;

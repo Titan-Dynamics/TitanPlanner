@@ -32,14 +32,16 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             Name = "ConfigRadioOutput";
             Size = new System.Drawing.Size(1076, 537);
 
-            // the table is as wide as the page, and scrolls where it is higher, or the page is too narrow for it
+            // the table is as wide as the page up to a page of cards' width, or as narrow as its columns go, and scrolls where it
+            // is higher, or the page is too narrow for it
             _table.AddColumn("#", 48, 0, TextFormatFlags.HorizontalCenter).AddColumn("Position", 120, 22)
                 .AddColumn("Reverse", 72, 0, TextFormatFlags.HorizontalCenter).AddColumn("Function", 150, 26)
                 .AddColumn("Min", 84, 0, TextFormatFlags.Right).AddColumn("", 150, 52).AddColumn("Trim", 84, 0, TextFormatFlags.Right)
                 .AddColumn("Max", 92, 0, TextFormatFlags.Right).AddColumn("Equidistant", 118).AddColumn("Test", 4 * TestWidth + 8);
             var host = new Panel {Dock = DockStyle.Fill, AutoScroll = true};
             host.Controls.Add(_table);
-            host.ClientSizeChanged += (sender, e) => _table.Width = Math.Max(_table.LeastWidth, host.ClientSize.Width);
+            host.ClientSizeChanged += (sender, e) =>
+                _table.Width = Math.Max(_table.LeastWidth, Math.Min(CardPage.MaxWidth, host.ClientSize.Width));
             Controls.Add(host);
             _timer.Tick += timer1_Tick;
 
