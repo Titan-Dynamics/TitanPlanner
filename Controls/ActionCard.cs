@@ -57,8 +57,7 @@ namespace MissionPlanner.Controls
             _result = result ?? "";
             _tone = tone;
             // it can be another height now
-            for (var parent = Parent; parent is CardGrid || parent is CardPage; parent = parent.Parent)
-                parent.PerformLayout();
+            CardPage.LayOutAround(this);
             Invalidate();
         }
 

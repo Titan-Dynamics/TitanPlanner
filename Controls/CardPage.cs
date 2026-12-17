@@ -15,31 +15,44 @@ namespace MissionPlanner.Controls
     }
 
     /// <summary>
-    /// A Setup page of cards (Install Firmware, Security): its title, what it is for, and rows under them
-    /// (<see cref="ActionCard"/>, <see cref="CardGrid"/>), no wider than is easy to read. It scrolls where they don't fit.
-    /// Its rows draw themselves in the theme's colors.
+    /// A page of cards: its title, what it is for, and rows under them (<see cref="ActionCard"/>, <see cref="SettingsCard"/>,
+    /// <see cref="CardGrid"/>), no wider than is easy to read. It scrolls where they don't fit. Its rows draw themselves in the
+    /// theme's colors. A pane beside others is one too (<see cref="Tight"/>).
     /// </summary>
     public sealed class CardPage : Panel
     {
         private const int MaxWidth = 1000;
-        private const int Edge = 24;
 
         private readonly List<(Control Control, int Gap)> _rows = new List<(Control, int)>();
         private readonly Control _corner;
+        private readonly int _titles;
 
+        /// <param name="title">Its title, or null for a pane that has it elsewhere, as a tab does.</param>
         /// <param name="corner">A control at the right of the title, or null.</param>
-        public CardPage(string title, string about, Control corner = null)
+        public CardPage(string title = null, string about = null, Control corner = null)
         {
             DoubleBuffered = true;
             AutoScroll = true;
             Dock = DockStyle.Fill;
 
-            Add(new CardText(title, 15F, FontStyle.Bold), 0);
-            Add(new CardText(about, 9.5F, dim: true), 4);
+            if (title != null)
+                Add(new CardText(title, 15F, FontStyle.Bold), 0);
+            if (about != null)
+                Add(new CardText(about, 9.5F, dim: true), 4);
+            _titles = _rows.Count;
             _corner = corner;
             if (corner != null)
                 Controls.Add(corner);
         }
+
+        /// <summary>For a pane beside others, not a page: as wide as that is, with less space around its rows.</summary>
+        public bool Tight { get; set; }
+
+        private int Edge => Tight ? 8 : 24;
+
+        /// <summary>From where to where its rows go across it.</summary>
+        internal (int Left, int Right) Across =>
+            (Edge, Edge + Math.Max(300, Math.Min(Tight ? int.MaxValue : MaxWidth, ClientSize.Width - Edge * 2)));
 
         /// <summary>A section's name, over its rows.</summary>
         public void AddHeading(string text)
@@ -73,7 +86,14 @@ namespace MissionPlanner.Controls
 
         protected override void OnLayout(LayoutEventArgs e)
         {
-            int width = Math.Max(300, Math.Min(MaxWidth, ClientSize.Width - Edge * 2));
+            // not while it is being filled, before it is on anything
+            if (Parent == null)
+            {
+                base.OnLayout(e);
+                return;
+            }
+
+            int width = Across.Right - Across.Left;
             int y = Edge;
             for (int i = 0; i < _rows.Count; i++)
             {
@@ -82,7 +102,7 @@ namespace MissionPlanner.Controls
                 if (Visible && !control.Visible)
                     continue;
                 // the title and what it is for, clear of the corner's
-                int wide = i < 2 && _corner != null ? width - _corner.Width - Edge : width;
+                int wide = i < _titles && _corner != null ? width - _corner.Width - Edge : width;
                 int high = ((ICardRow) control).HeightFor(wide);
                 // one with nothing to say takes no room
                 y += high > 0 ? _rows[i].Gap : 0;
@@ -98,15 +118,78 @@ namespace MissionPlanner.Controls
                 AutoScrollMinSize = room;
             base.OnLayout(e);
         }
+
+        /// <summary>Has what a row is in lay itself out again, up to the page: it can be another height now.</summary>
+        internal static void LayOutAround(Control row)
+        {
+            for (var parent = row.Parent; parent is ICardRow || parent is CardPage; parent = parent.Parent)
+                parent.PerformLayout();
+        }
     }
 
-    /// <summary>Cards side by side, all of a width and each row's of a height, in as many columns as fit.</summary>
+    /// <summary>Cards one under another, as one column of a <see cref="CardGrid"/>. The last reaches down to the column's end.</summary>
+    public sealed class CardStack : Panel, ICardRow
+    {
+        private readonly Control[] _cards;
+
+        public CardStack(params Control[] cards)
+        {
+            DoubleBuffered = true;
+            _cards = cards;
+            Controls.AddRange(cards);
+            foreach (var card in cards)
+                card.VisibleChanged += (s, e) =>
+                {
+                    if (Visible)
+                        CardPage.LayOutAround(card);
+                };
+        }
+
+        /// <summary>For a pane beside others, not a page: less space between them.</summary>
+        public bool Tight { get; set; }
+
+        // where each goes in the width, and down to a height; while the stack itself is hidden they all say they are
+        private IEnumerable<(Control Card, Rectangle At)> Places(int width, int height = 0)
+        {
+            var shown = _cards.Where(a => !Visible || a.Visible).Select(a => (Card: a, High: ((ICardRow) a).HeightFor(width)))
+                .Where(a => a.High > 0).ToList();
+            int y = 0;
+            for (int i = 0; i < shown.Count; i++)
+            {
+                int high = i == shown.Count - 1 ? Math.Max(shown[i].High, height - y) : shown[i].High;
+                yield return (shown[i].Card, new Rectangle(0, y, width, high));
+                y += high + (Tight ? 8 : 12);
+            }
+        }
+
+        public int HeightFor(int width)
+        {
+            return Places(width).Select(a => a.At.Bottom).DefaultIfEmpty().Max();
+        }
+
+        protected override void OnLayout(LayoutEventArgs e)
+        {
+            if (Parent != null)
+            {
+                foreach (var (card, at) in Places(Width, Height))
+                    card.Bounds = at;
+            }
+
+            base.OnLayout(e);
+        }
+    }
+
+    /// <summary>
+    /// Cards side by side, in as many columns as fit: in rows of one height whose columns divide the cards, so none is left
+    /// under a full row; or as tiles (<see cref="Tiled"/>), or each as high as it is itself (<see cref="Packed"/>).
+    /// </summary>
     public sealed class CardGrid : Panel, ICardRow
     {
-        private const int Gap = 12;
+        // the most a packed card is drawn out by to end with those beside it
+        private const int Near = 80;
 
         private readonly int _least;
-        private readonly Control[] _cards;
+        private Control[] _cards;
 
         /// <param name="least">The least width of a card.</param>
         public CardGrid(int least, params Control[] cards)
@@ -117,33 +200,109 @@ namespace MissionPlanner.Controls
             Controls.AddRange(cards);
         }
 
-        // where each goes in the width; its columns divide the cards, for no row of one under a full one
+        /// <summary>For tiles: as many across as fit, however many there are, and what is over in a short last row.</summary>
+        public bool Tiled { get; set; }
+
+        /// <summary>
+        /// For cards of settings, which come and go, and tables: each as high as it is and under the shortest column so far.
+        /// Ones side by side that end near each other still end together, so the next line up.
+        /// </summary>
+        public bool Packed { get; set; }
+
+        /// <summary>For a pane beside others, not a page: less space between them.</summary>
+        public bool Tight { get; set; }
+
+        /// <summary>How the width is shared where all the cards are in one row: a share for each, or null for all the same.</summary>
+        public int[] Shares { get; set; }
+
+        private int Gap => Tight ? 8 : 12;
+
+        /// <summary>Puts others in place of its cards.</summary>
+        public void SetCards(params Control[] cards)
+        {
+            var old = _cards;
+            _cards = cards;
+            SuspendLayout();
+            Controls.Clear();
+            Controls.AddRange(cards);
+            foreach (var card in old)
+                card.Dispose();
+            ResumeLayout(true);
+            CardPage.LayOutAround(this);
+        }
+
+        private int ColumnsIn(int width)
+        {
+            int columns = Math.Max(1, (width + Gap) / (_least + Gap));
+            if (Tiled)
+                return columns;
+            columns = Math.Max(1, Math.Min(_cards.Length, columns));
+            while (!Packed && _cards.Length % columns != 0)
+                columns--;
+            return columns;
+        }
+
+        // where each goes in the width
         private IEnumerable<(Control Card, Rectangle At)> Places(int width)
         {
-            int columns = Math.Max(1, Math.Min(_cards.Length, (width + Gap) / (_least + Gap)));
-            while (_cards.Length % columns != 0)
-                columns--;
+            int columns = ColumnsIn(width);
+            bool shared = Shares != null && columns == _cards.Length;
+            int Left(int column) => shared ? (width + Gap) * Shares.Take(column).Sum() / Shares.Sum() : column * (width + Gap) / columns;
+            Rectangle Place(Control card, int column, int top)
+            {
+                int wide = Left(column + 1) - Gap - Left(column);
+                return new Rectangle(Left(column), top, wide, ((ICardRow) card).HeightFor(wide));
+            }
 
-            int Left(int column) => column * (width + Gap) / columns;
+            if (Packed)
+            {
+                var ends = new int[columns];
+                for (int i = 0; i < _cards.Length; i += columns)
+                {
+                    var row = new List<(Control Card, int Column, Rectangle At)>();
+                    foreach (var card in _cards.Skip(i).Take(columns))
+                    {
+                        int column = Enumerable.Range(0, columns).Where(a => row.All(b => b.Column != a)).OrderBy(a => ends[a]).First();
+                        row.Add((card, column, Place(card, column, ends[column])));
+                    }
+
+                    int last = row.Max(a => a.At.Bottom);
+                    foreach (var (card, column, at) in row)
+                    {
+                        int bottom = last - at.Bottom <= Near ? last : at.Bottom;
+                        ends[column] = bottom + Gap;
+                        yield return (card, Rectangle.FromLTRB(at.Left, at.Top, at.Right, bottom));
+                    }
+                }
+
+                yield break;
+            }
+
             int y = 0;
             for (int i = 0; i < _cards.Length; i += columns)
             {
-                int high = _cards.Skip(i).Take(columns).Max(a => ((ICardRow) a).HeightFor(Left(1) - Gap));
-                for (int j = 0; j < columns; j++)
-                    yield return (_cards[i + j], new Rectangle(Left(j), y, Left(j + 1) - Gap - Left(j), high));
+                var row = _cards.Skip(i).Take(columns).Select((a, j) => (Card: a, At: Place(a, j, y))).ToList();
+                int high = row.Max(a => a.At.Height);
+                foreach (var (card, at) in row)
+                    yield return (card, new Rectangle(at.X, at.Y, at.Width, high));
                 y += high + Gap;
             }
         }
 
         public int HeightFor(int width)
         {
-            return Places(width).Max(a => a.At.Bottom);
+            return Places(width).Select(a => a.At.Bottom).DefaultIfEmpty().Max();
         }
 
         protected override void OnLayout(LayoutEventArgs e)
         {
-            foreach (var (card, at) in Places(Width))
-                card.Bounds = at;
+            // not while it is being filled, before it is on a page
+            if (Parent != null)
+            {
+                foreach (var (card, at) in Places(Width))
+                    card.Bounds = at;
+            }
+
             base.OnLayout(e);
         }
     }
@@ -171,9 +330,27 @@ namespace MissionPlanner.Controls
             return Measure(Text, Font, width);
         }
 
+        protected override void OnTextChanged(EventArgs e)
+        {
+            base.OnTextChanged(e);
+            CardPage.LayOutAround(this);
+            Invalidate();
+        }
+
+        // kept, as a page measures its texts over and over while it is laid out, and each takes a while
+        private static readonly Dictionary<(string, Font, int), int> Measured = new Dictionary<(string, Font, int), int>();
+
+        // measured for something to draw on, as they are drawn: without it they are given room at their sides
+        private static readonly Graphics Ruler = Graphics.FromImage(new Bitmap(1, 1));
+
         internal static int Measure(string text, Font font, int width)
         {
-            return TextRenderer.MeasureText(text, font, new Size(Math.Max(1, width), int.MaxValue), Wrapped).Height;
+            if (Measured.TryGetValue((text, font, width), out int high))
+                return high;
+            if (Measured.Count > 5000)
+                Measured.Clear();
+            return Measured[(text, font, width)] =
+                TextRenderer.MeasureText(Ruler, text, font, new Size(Math.Max(1, width), int.MaxValue), Wrapped).Height;
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -185,10 +362,13 @@ namespace MissionPlanner.Controls
         }
     }
 
-    /// <summary>A warning on a page of cards: its text in a box outlined and tinted in red. None while it is empty.</summary>
+    /// <summary>A warning on a page of cards: its text in a box outlined and tinted in a color. None while it is empty.</summary>
     public sealed class CardWarning : Control, ICardRow
     {
         private const int Pad = 12;
+
+        /// <summary>In amber in place of red, for something to know rather than to put right.</summary>
+        public bool Mild { get; set; }
 
         public CardWarning()
         {
@@ -206,14 +386,15 @@ namespace MissionPlanner.Controls
         protected override void OnTextChanged(EventArgs e)
         {
             base.OnTextChanged(e);
-            Parent?.PerformLayout();
+            CardPage.LayOutAround(this);
             Invalidate();
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
             var page = Parent?.BackColor ?? ThemeManager.BGColor;
-            ActionCard.PaintCard(e.Graphics, this, LogStyle.Error, LogStyle.Blend(page, LogStyle.Error, 0.16));
+            var color = Mild ? LogStyle.Warning : LogStyle.Error;
+            ActionCard.PaintCard(e.Graphics, this, color, LogStyle.Blend(page, color, 0.16));
             TextRenderer.DrawText(e.Graphics, Text, Font, new Rectangle(Pad, Pad, Width - Pad * 2, Height - Pad * 2),
                 ThemeManager.TextColor, CardText.Wrapped);
         }

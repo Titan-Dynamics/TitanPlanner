@@ -75,8 +75,7 @@ namespace MissionPlanner.Controls
                 _places = PlacesFor(Width).ToList();
                 _shape = Shape();
                 // it can be another height now
-                for (var parent = Parent; parent is CardGrid || parent is CardPage; parent = parent.Parent)
-                    parent.PerformLayout();
+                CardPage.LayOutAround(this);
             }
             finally
             {
