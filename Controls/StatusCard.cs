@@ -25,7 +25,7 @@ namespace MissionPlanner.Controls
         // what is in it is drawn on the card
         public override Color BackColor
         {
-            get { return ThemeManager.ControlBGColor; }
+            get { return Look.Surface; }
             set { }
         }
 

@@ -365,7 +365,7 @@ namespace MissionPlanner.Controls
                 case StatusTone.Done:
                     return Look.AccentOn(back);
                 default:
-                    return Look.Blend(back, Look.Ink, off ? 0.35 : row.Step ? 0.66 : 0.6);
+                    return off ? Look.Blend(back, Look.Ink, 0.35) : Look.Dim(back);
             }
         }
 

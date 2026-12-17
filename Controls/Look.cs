@@ -77,10 +77,14 @@ namespace MissionPlanner.Controls
 
         #region Colors
 
-        /// <summary>A page's, and a card's, a bar's or a heading's on it.</summary>
+        /// <summary>A page's.</summary>
         public static Color Page => ThemeManager.BGColor;
 
-        public static Color Surface => ThemeManager.ControlBGColor;
+        /// <summary>
+        /// A card's, and a bar's or a heading's on the page: halfway from the page's to the theme's for controls, which is too
+        /// light for text of less weight to read well on.
+        /// </summary>
+        public static Color Surface => Blend(Page, ThemeManager.ControlBGColor, 0.5);
 
         /// <summary>Text.</summary>
         public static Color Ink => ThemeManager.TextColor;
@@ -548,7 +552,7 @@ namespace MissionPlanner.Controls
             return Math.Max(20, WidthOf(text, Small) + 6);
         }
 
-        /// <summary>A card: rounded, in the controls' color, with a faint edge, unless given others.</summary>
+        /// <summary>A card: rounded, in the cards' color, with a faint edge, unless given others.</summary>
         public static void DrawCard(Graphics g, Rectangle r, Color? fill = null, Color? edge = null)
         {
             var color = fill ?? Surface;

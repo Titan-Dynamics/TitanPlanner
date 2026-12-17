@@ -115,7 +115,7 @@ namespace MissionPlanner.Controls
         // its buttons' corners show what is under them
         public override Color BackColor
         {
-            get { return Tint == null ? ThemeManager.ControlBGColor : Look.Blend(Parent?.BackColor ?? Look.Page, Tint(), 0.16); }
+            get { return Tint == null ? Look.Surface : Look.Blend(Parent?.BackColor ?? Look.Page, Tint(), 0.16); }
             set { }
         }
 
@@ -186,10 +186,10 @@ namespace MissionPlanner.Controls
             Invalidate();
         }
 
-        // a card's shape: rounded, in the controls' color, with a faint edge, unless given others
+        // a card's shape: rounded, in the cards' color, with a faint edge, unless given others
         internal static Color PaintCard(Graphics g, Control card, Color? edge = null, Color? color = null)
         {
-            var back = color ?? ThemeManager.ControlBGColor;
+            var back = color ?? Look.Surface;
             g.Clear(card.Parent?.BackColor ?? ThemeManager.BGColor);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             using (var path = LogStyle.Rounded(new RectangleF(0.5f, 0.5f, card.Width - 1, card.Height - 1), 8))

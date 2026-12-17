@@ -80,7 +80,7 @@ namespace MissionPlanner.Controls
         {
             var g = e.Graphics;
             bool lit = Enabled && (_hover || (Focused && ShowFocusCues));
-            var surface = ThemeManager.ControlBGColor;
+            var surface = Look.Surface;
             var back = ActionCard.PaintCard(g, this, lit || _picked ? MapButton.Accent : (Color?) null,
                 _picked ? LogStyle.Blend(surface, MapButton.Accent, lit ? 0.22 : 0.16)
                 : lit ? LogStyle.Blend(surface, ThemeManager.TextColor, 0.06) : surface);
