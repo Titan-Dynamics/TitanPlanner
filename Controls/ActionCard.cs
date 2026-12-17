@@ -10,7 +10,8 @@ namespace MissionPlanner.Controls
 {
     /// <summary>
     /// A card on a <see cref="CardPage"/>: what something does, with its buttons at the right, or under it where it is
-    /// narrow. It can be a numbered step, and have a line on how it went (<see cref="SetResult"/>).
+    /// narrow. It can be a numbered step, and have a line on how it went (<see cref="SetResult"/>). What is done in several
+    /// steps on one card goes from each to the next with <see cref="Say"/>.
     /// </summary>
     public sealed class ActionCard : Control, ICardRow
     {
@@ -23,9 +24,10 @@ namespace MissionPlanner.Controls
         private static readonly Font TitleFont = new Font("Segoe UI", 10F, FontStyle.Bold);
         private static readonly Font TextFont = new Font("Segoe UI", 9F);
 
-        private readonly string _title, _text;
-        private readonly int _step;
         private readonly Button[] _buttons;
+        private Button[] _shown;
+        private string _title, _text;
+        private int _step;
         private string _result = "";
         private StatusTone _tone;
 
@@ -38,8 +40,25 @@ namespace MissionPlanner.Controls
             _title = title;
             _text = text;
             _step = step;
-            _buttons = buttons;
+            _buttons = _shown = buttons;
             Controls.AddRange(buttons);
+        }
+
+        /// <summary>
+        /// Its buttons are in its bottom right corner, where the last of them stays as its text and the others change.
+        /// </summary>
+        public bool ButtonsInCorner { get; set; }
+
+        /// <summary>Has it say the next of several steps, with the buttons for that: some of those it was made with.</summary>
+        public void Say(string title, string text, int step, params Button[] buttons)
+        {
+            _title = title;
+            _text = text;
+            _step = step;
+            _shown = buttons;
+            foreach (var button in _buttons)
+                button.Visible = buttons.Contains(button);
+            LayOut();
         }
 
         /// <summary>A button as wide as the cards' others.</summary>
@@ -53,9 +72,17 @@ namespace MissionPlanner.Controls
         /// <summary>How it went, under what it does; empty for nothing.</summary>
         public void SetResult(string result, StatusTone tone = StatusTone.Done)
         {
+            if (_result == (result ?? "") && _tone == tone)
+                return;
             _result = result ?? "";
             _tone = tone;
-            // it can be another height now
+            LayOut();
+        }
+
+        // it can be another height now
+        private void LayOut()
+        {
+            PerformLayout();
             CardPage.LayOutAround(this);
             Invalidate();
         }
@@ -75,11 +102,11 @@ namespace MissionPlanner.Controls
 
         private int TextLeft => Pad + (_step > 0 ? StepRoom : 0);
 
-        private int ButtonsWidth => _buttons.Sum(a => a.Width) + Gap * Math.Max(0, _buttons.Length - 1);
+        private int ButtonsWidth => _shown.Sum(a => a.Width) + Gap * Math.Max(0, _shown.Length - 1);
 
         private bool Beside(int width)
         {
-            return _buttons.Length > 0 && width - TextLeft - Pad * 2 - ButtonsWidth >= LeastText;
+            return _shown.Length > 0 && !ButtonsInCorner && width - TextLeft - Pad * 2 - ButtonsWidth >= LeastText;
         }
 
         private int TextWidth(int width)
@@ -96,7 +123,7 @@ namespace MissionPlanner.Controls
 
         public int HeightFor(int width)
         {
-            int text = TextHeight(width), buttons = _buttons.Length > 0 ? _buttons[0].Height : 0;
+            int text = TextHeight(width), buttons = _shown.Length > 0 ? _shown[0].Height : 0;
             return Pad * 2 + (Beside(width) || buttons == 0 ? Math.Max(text, buttons) : text + Pad + buttons);
         }
 
@@ -104,8 +131,8 @@ namespace MissionPlanner.Controls
         {
             base.OnLayout(e);
             bool beside = Beside(Width);
-            int x = beside ? Width - Pad - ButtonsWidth : TextLeft;
-            foreach (var button in _buttons)
+            int x = beside || ButtonsInCorner ? Width - Pad - ButtonsWidth : TextLeft;
+            foreach (var button in _shown)
             {
                 button.Location = new Point(x, beside ? (Height - button.Height) / 2 : Height - Pad - button.Height);
                 x += button.Width + Gap;
