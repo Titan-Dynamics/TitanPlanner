@@ -181,7 +181,7 @@ namespace MissionPlanner.GCSViews
                                 start = AddBackstageViewPage(typeof(ConfigArduplane), Strings.BasicTuning);
                             }
 
-                            if (MainV2.DisplayConfiguration.displayExtendedTuning)
+                            if (MainV2.DisplayConfiguration.displayExtendedTuning && isQuadPlane)
                             {
                                 AddBackstageViewPage(typeof(ConfigArducopter), "QP " + Strings.ExtendedTuning);
                             }

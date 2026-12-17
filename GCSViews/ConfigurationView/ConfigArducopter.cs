@@ -48,7 +48,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             else
             {
                 Enabled = false;
-                tuning.ShowNone("These settings are a copter's, or a plane's that can hover.");
+                tuning.ShowNone("");
                 return;
             }
 

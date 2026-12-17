@@ -43,7 +43,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             else
             {
                 Enabled = false;
-                tuning.ShowNone("These settings are a plane's.");
+                tuning.ShowNone("");
                 return;
             }
 
