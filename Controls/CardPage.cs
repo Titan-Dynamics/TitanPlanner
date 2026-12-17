@@ -59,9 +59,12 @@ namespace MissionPlanner.Controls
         /// <summary>From where to where its rows go across it.</summary>
         internal (int Left, int Right) Across => (Edge, Edge + RowWidth(ClientSize.Width));
 
+        /// <summary>How narrow its rows go at least, a table's columns' width: it scrolls sideways where it is narrower.</summary>
+        public int LeastWidth { get; set; }
+
         private int RowWidth(int width)
         {
-            return Math.Max(300, Math.Min(MostWidth > 0 ? MostWidth : Tight ? int.MaxValue : MaxWidth, width - Edge * 2));
+            return Math.Max(Math.Max(300, LeastWidth), Math.Min(MostWidth > 0 ? MostWidth : Tight ? int.MaxValue : MaxWidth, width - Edge * 2));
         }
 
         /// <summary>How high it is with all of its rows, at a width, for a window that is as high as its page.</summary>
@@ -154,7 +157,7 @@ namespace MissionPlanner.Controls
             if (_corner != null)
                 _corner.Location = new Point(Edge + width - _corner.Width + AutoScrollPosition.X, Edge - 4 + AutoScrollPosition.Y);
 
-            var room = new Size(0, end + Edge);
+            var room = new Size(LeastWidth > 0 ? LeastWidth + Edge * 2 : 0, end + Edge);
             if (AutoScrollMinSize != room)
                 AutoScrollMinSize = room;
         }
@@ -372,23 +375,27 @@ namespace MissionPlanner.Controls
     }
 
     /// <summary>
-    /// Something of another kind among cards (a map, a graph, a picture, a table, a log) as a row of a page or beside the cards
-    /// of a grid: as high as it is given, or as its place in a grid is. Given a title, it is in a card under that.
+    /// Something of another kind among cards (a map, graph, picture, table or log) as a row of a page or beside the cards of a
+    /// grid: as high as it is given, or as a row of a page is (a table, as its rows come and go), or as its place in a grid is.
+    /// Given a title, empty for none, it is in a card under that and what it is for.
     /// </summary>
     public sealed class CardFrame : Panel, ICardRow
     {
         private const int Pad = 16;
 
-        private readonly string _title;
+        private readonly string _title, _about;
         private readonly Control _inside;
         private readonly int _height;
 
-        /// <param name="height">How high what is in it is; its width is the frame's.</param>
-        public CardFrame(Control inside, int height, string title = null)
+        /// <param name="height">How high what is in it is, where it isn't a row of a page itself; its width is the frame's.</param>
+        /// <param name="title">The card's title: null for no card, and empty for a card without one.</param>
+        /// <param name="about">What is in it, under the title.</param>
+        public CardFrame(Control inside, int height, string title = null, string about = null)
         {
             DoubleBuffered = true;
             ResizeRedraw = true;
             _title = title;
+            _about = about;
             _inside = inside;
             _height = height;
             inside.Dock = DockStyle.None;
@@ -396,28 +403,40 @@ namespace MissionPlanner.Controls
             Controls.Add(inside);
         }
 
-        private bool Carded => _title != null;
+        /// <summary>Whether it is a card, which what is in it is on.</summary>
+        internal bool Carded => _title != null;
 
-        // what is in a card is on it
         public override Color BackColor
         {
             get { return Carded ? Look.Surface : Parent?.BackColor ?? Look.Page; }
             set { }
         }
 
-        private int Head => Carded ? Pad + Look.Title.Height + 8 : 0;
+        private int Head(int width)
+        {
+            if (!Carded)
+                return 0;
+            int y = Pad;
+            if (_title.Length > 0)
+                y += Look.Title.Height + 4;
+            if (!string.IsNullOrEmpty(_about))
+                y += CardText.Measure(_about, Look.Text, Math.Max(1, width - Pad * 2)) + 4;
+            return y > Pad ? y + 8 : y;
+        }
 
         private int Around => Carded ? Pad : 0;
 
         public int HeightFor(int width)
         {
-            return Head + _height + Around;
+            int inside = _inside is ICardRow row ? row.HeightFor(Math.Max(1, width - Around * 2)) : _height;
+            return Head(width) + inside + Around;
         }
 
         protected override void OnLayout(LayoutEventArgs e)
         {
             base.OnLayout(e);
-            _inside.Bounds = new Rectangle(Around, Head, Math.Max(0, Width - Around * 2), Math.Max(0, Height - Head - Around));
+            int head = Head(Width);
+            _inside.Bounds = new Rectangle(Around, head, Math.Max(0, Width - Around * 2), Math.Max(0, Height - head - Around));
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -428,10 +447,19 @@ namespace MissionPlanner.Controls
                 return;
             }
 
-            e.Graphics.Clear(Parent?.BackColor ?? Look.Page);
-            Look.DrawCard(e.Graphics, ClientRectangle);
-            TextRenderer.DrawText(e.Graphics, _title, Look.Title, new Rectangle(Pad, Pad, Width - Pad * 2, Look.Title.Height), Look.Ink,
-                CardText.Wrapped);
+            var g = e.Graphics;
+            g.Clear(Parent?.BackColor ?? Look.Page);
+            Look.DrawCard(g, ClientRectangle);
+            int y = Pad, wide = Math.Max(1, Width - Pad * 2);
+            if (_title.Length > 0)
+            {
+                TextRenderer.DrawText(g, _title, Look.Title, new Rectangle(Pad, y, wide, Look.Title.Height), Look.Ink, CardText.Wrapped);
+                y += Look.Title.Height + 4;
+            }
+
+            if (!string.IsNullOrEmpty(_about))
+                TextRenderer.DrawText(g, _about, Look.Text, new Rectangle(Pad, y, wide, CardText.Measure(_about, Look.Text, wide)),
+                    Look.Dim(Look.Surface), CardText.Wrapped);
         }
     }
 

@@ -242,12 +242,18 @@ namespace MissionPlanner.Controls
             Invalidate();
         }
 
+        // what it is on: the page, or the card it is in
+        private Color Ground => Parent is CardFrame frame && frame.Carded ? Look.Surface : Look.Page;
+
+        // its headings' bar: the cards' color on a page, a little off a card's
+        private Color HeadBack => Parent is CardFrame frame && frame.Carded ? Look.Blend(Look.Surface, Look.Ink, 0.05) : Look.Surface;
+
         private Color BackOf(int index)
         {
             if (_rows[index].IsHeading)
-                return Look.Blend(Look.Page, Look.Surface, 0.5);
+                return Look.Blend(Ground, HeadBack, 0.5);
             var mark = _rows[index].Mark?.Invoke();
-            var back = Look.Row(Look.Page, index == HoverRow, index == CurrentRow);
+            var back = Look.Row(Ground, index == HoverRow, index == CurrentRow);
             return mark == null ? back : Look.Blend(back, mark.Value, 0.3);
         }
 
@@ -256,7 +262,7 @@ namespace MissionPlanner.Controls
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
-            g.Clear(Look.Page);
+            g.Clear(Ground);
             for (int i = 0; i < _rows.Count; i++)
             {
                 var row = _rows[i];
@@ -264,7 +270,7 @@ namespace MissionPlanner.Controls
                     continue;
                 using (var fill = new SolidBrush(BackOf(i)))
                     g.FillRectangle(fill, 0, row.Top, Width, RowHeight);
-                using (var line = new Pen(Look.Line(Look.Page)))
+                using (var line = new Pen(Look.Line(Ground)))
                     g.DrawLine(line, 0, row.Top + RowHeight - 1, Width, row.Top + RowHeight - 1);
                 if (i != CurrentRow)
                     continue;
@@ -282,14 +288,14 @@ namespace MissionPlanner.Controls
             }
 
             if (!string.IsNullOrEmpty(EmptyText) && !_rows.Any(a => a.Visible))
-                Look.DrawText(g, EmptyText, Look.Text, Look.Dim(Look.Page), new Rectangle(0, Look.HeaderHeight, Width, RowHeight), pad: 12);
+                Look.DrawText(g, EmptyText, Look.Text, Look.Dim(Ground), new Rectangle(0, Look.HeaderHeight, Width, RowHeight), pad: 12);
             if (e.ClipRectangle.Top < HeadTop + Look.HeaderHeight)
                 DrawHead(g);
         }
 
         private void DrawHead(Graphics g)
         {
-            var back = Look.Surface;
+            var back = HeadBack;
             using (var fill = new SolidBrush(back))
                 g.FillRectangle(fill, 0, HeadTop, Width, Look.HeaderHeight);
             foreach (var column in _columns.Where(a => a.Width > 0))

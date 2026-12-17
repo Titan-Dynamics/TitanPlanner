@@ -131,9 +131,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                        " before you test a failsafe: the motors can start on their own."
             }, 16);
             page.Add(new CardGrid(400, battery, new CardStack(radio, ground)));
-            page.AddHeading("Radio and servos now");
-            page.Add(new CardText("The mark on the throttle is where the radio counts as lost.", 9.5F, dim: true), 4);
-            page.Add(_live);
+            page.Add(new CardFrame(_live, 0, "Radio and servos now", "The mark on the throttle is where the radio counts as lost."));
             Controls.Add(page);
         }
 
