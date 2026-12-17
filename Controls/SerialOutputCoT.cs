@@ -2,6 +2,7 @@
 using MissionPlanner.Utilities;
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.Globalization;
 using System.Linq;
 using System.Net;
@@ -9,7 +10,7 @@ using System.Windows.Forms;
 
 namespace MissionPlanner.Controls
 {
-    public partial class SerialOutputCoT : Form
+    public partial class SerialOutputCoT : LinkWindow
     {
         enum Mode
         {
@@ -76,6 +77,7 @@ namespace MissionPlanner.Controls
         public SerialOutputCoT()
         {
             InitializeComponent();
+            BuildWindow();
 
             CMB_serialport.Items.Add(new ModeItem { Mode = Mode.TakMulticast, Text = Strings.CotModeTakMulticast });
             CMB_serialport.Items.Add(new ModeItem { Mode = Mode.UdpClient, Text = Strings.CotModeUdpClient });
@@ -90,6 +92,37 @@ namespace MissionPlanner.Controls
             LBL_status.Text = Strings.CotNotSending;
 
             MissionPlanner.Utilities.Tracking.AddPage(this.GetType().ToString(), this.Text);
+        }
+
+        private void BuildWindow()
+        {
+            var connection = new SettingsCard("Connection");
+            connection.Add("Send over", Cell.Of(CMB_serialport));
+            connection.Add(label_host, Cell.Of(TB_host));
+            connection.Add(label_port, Cell.Of(TB_port));
+            connection.Add(label_option, Cell.Of(CMB_adapter), Cell.Of(CMB_listen), Cell.Of(CMB_baudrate));
+
+            var every = (NumberCell) Cell.Of(updateRate_numericUpDown);
+            every.Units = "s";
+            var sent = new SettingsCard("What is sent");
+            sent.Add(label_type, Cell.Of(TB_xml_type)).WithHint("What the vehicles are shown as");
+            sent.Add(label2, every);
+            sent.Add("Additional details", Cell.Of(CB_advancedMode)).WithHint("Such as the callsign, from the table below");
+            sent.Add("Indented", Cell.Of(chk_indent)).WithHint("Easier to read, and a little longer");
+
+            myDataGridView1.RowHeadersWidth = 28;
+            myDataGridView1.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.Fill;
+            Page.Add(new CardGrid(340, connection, sent) {Tight = true}, 0);
+            Page.Add(new CardText("Vehicles", 10.5F, FontStyle.Bold), 14);
+            Page.Add(new CardText("What each is called, by its system ID. One that isn't here is called NOsysid and its ID. Select a row and " +
+                                  "press Delete to take it out.", 9F, dim: true), 2);
+            Page.Add(new ControlRow(myDataGridView1, 124), 8);
+            Page.Add(new CardText("Last sent", 10.5F, FontStyle.Bold), 14);
+            Page.Add(new ControlRow(TB_output, 130), 8);
+            Page.FillsDown = true;
+            SetUp(780, Cell.Of(BTN_clear_TB), ConnectCell(BUT_connect));
+            LBL_status.TextChanged += (s, e) => Say(LBL_status.Text);
+            Say(LBL_status.Text);
         }
 
         private void SerialOutputCoT_Load(object sender, EventArgs e)

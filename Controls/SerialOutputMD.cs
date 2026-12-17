@@ -1,11 +1,12 @@
 ﻿using MissionPlanner.Comms;
 using MissionPlanner.Utilities;
 using System;
+using System.Globalization;
 using System.Windows.Forms;
 
 namespace MissionPlanner.Controls
 {
-    public partial class SerialOutputMD : Form
+    public partial class SerialOutputMD : LinkWindow
     {
         System.Threading.Thread t12;
         static bool threadrun = false;
@@ -15,8 +16,11 @@ namespace MissionPlanner.Controls
         public SerialOutputMD()
         {
             InitializeComponent();
+            BuildWindow();
 
-            CMB_serialport.DataSource = SerialPort.GetPortNames();
+            CMB_serialport.Items.AddRange(SerialPort.GetPortNames());
+            Remember(CMB_serialport, "SerialOutputMD_port");
+            Remember(CMB_baudrate, "SerialOutputMD_baud", "57600");
 
             if (threadrun)
             {
@@ -24,6 +28,17 @@ namespace MissionPlanner.Controls
             }
 
             MissionPlanner.Utilities.Tracking.AddPage(this.GetType().ToString(), this.Text);
+        }
+
+        private void BuildWindow()
+        {
+            var card = new SettingsCard(null, "Sends the vehicle's position, speed and attitude on a serial port as a microdrones aircraft does, for " +
+                                              "what only knows those. It goes on after this window is closed.");
+            card.Add("Send to", PortCell(CMB_serialport));
+            card.Add("Baud rate", BaudCell(CMB_baudrate, CMB_serialport));
+            Page.Add(card, 0);
+            SetUp(440, ConnectCell(BUT_connect));
+            KeepShowing(() => Say(threadrun ? "Sending to " + comPort.PortName : "Not sending"));
         }
 
         private void BUT_connect_Click(object sender, EventArgs e)
@@ -70,6 +85,8 @@ namespace MissionPlanner.Controls
                     Name = "Nmea output"
                 };
                 t12.Start();
+
+                BUT_connect.Text = Strings.Stop;
             }
         }
 
@@ -122,7 +139,7 @@ namespace MissionPlanner.Controls
                     int week, seconds;
                     GetGPSTime(out week, out seconds);
 
-                    writeline(string.Format("#4,{0},{1},{2},{3},", counter / 10, seconds, week, 25));
+                    writeline(string.Format(CultureInfo.InvariantCulture, "#4,{0},{1},{2},{3},", counter / 10, seconds, week, 25));
 
                     //    writeline("#4,counter/2,111732000,1595,0,");
 
@@ -131,24 +148,24 @@ namespace MissionPlanner.Controls
                     GetGeo(out x, out y, out z, MainV2.comPort.MAV.cs.lat, MainV2.comPort.MAV.cs.lng,
                         MainV2.comPort.MAV.cs.alt);
 
-                    writeline(string.Format("#5,{0},{1},{2},{3},{4},", x * 100, y * 100, z * 100,
+                    writeline(string.Format(CultureInfo.InvariantCulture, "#5,{0},{1},{2},{3},{4},", x * 100, y * 100, z * 100,
                         MainV2.comPort.MAV.cs.gpshdop + 0.01, MainV2.comPort.MAV.cs.satcount));
 
-                    writeline(string.Format("#6,{0},{1},{2},{3},",
+                    writeline(string.Format(CultureInfo.InvariantCulture, "#6,{0},{1},{2},{3},",
                         MainV2.comPort.MAV.cs.groundspeed * Math.Sin(MainV2.comPort.MAV.cs.groundcourse * MathHelper.deg2rad),
                         MainV2.comPort.MAV.cs.groundspeed * Math.Cos(MainV2.comPort.MAV.cs.groundcourse * MathHelper.deg2rad),
                         MainV2.comPort.MAV.cs.verticalspeed, 2));
 
-                    writeline(string.Format("#7,{0},{1},{2},", MainV2.comPort.MAV.cs.roll * MathHelper.deg2rad,
+                    writeline(string.Format(CultureInfo.InvariantCulture, "#7,{0},{1},{2},", MainV2.comPort.MAV.cs.roll * MathHelper.deg2rad,
                         MainV2.comPort.MAV.cs.pitch * MathHelper.deg2rad, MainV2.comPort.MAV.cs.yaw * MathHelper.deg2rad));
 
-                    writeline(string.Format("#8,{0},{1},{2},", MainV2.comPort.MAV.cs.alt, MainV2.comPort.MAV.cs.alt,
+                    writeline(string.Format(CultureInfo.InvariantCulture, "#8,{0},{1},{2},", MainV2.comPort.MAV.cs.alt, MainV2.comPort.MAV.cs.alt,
                         MainV2.comPort.MAV.cs.press_temp));
 
-                    writeline(string.Format("#9,{0},{1},{2},", MainV2.comPort.MAV.cs.mx, MainV2.comPort.MAV.cs.my,
+                    writeline(string.Format(CultureInfo.InvariantCulture, "#9,{0},{1},{2},", MainV2.comPort.MAV.cs.mx, MainV2.comPort.MAV.cs.my,
                         MainV2.comPort.MAV.cs.mz));
 
-                    //  writeline(string.Format("#10,{0},{1},{2},", 1.354,-1.549,0.972));
+                    //  writeline(string.Format(CultureInfo.InvariantCulture, "#10,{0},{1},{2},", 1.354,-1.549,0.972));
 
                     System.Threading.Thread.Sleep(100);
                     counter++;
@@ -171,11 +188,11 @@ namespace MissionPlanner.Controls
         {
             DateTime datum = new DateTime(1980, 1, 6, 0, 0, 0, DateTimeKind.Utc);
 
-            TimeSpan ts = DateTime.Now - datum;
+            TimeSpan ts = DateTime.UtcNow - datum;
 
             weeknumber = ((int)ts.TotalDays / 7);
 
-            ts = DateTime.Now - GetFromGps(weeknumber, 0);
+            ts = DateTime.UtcNow - GetFromGps(weeknumber, 0);
 
             seconds = (int)ts.TotalSeconds;
         }

@@ -74,7 +74,7 @@
             this.label1.Name = "label1";
             this.label1.Size = new System.Drawing.Size(92, 13);
             this.label1.TabIndex = 3;
-            this.label1.Text = "Detected Streams";
+            this.label1.Text = "Camera's stream";
             // 
             // label2
             // 
@@ -83,7 +83,7 @@
             this.label2.Name = "label2";
             this.label2.Size = new System.Drawing.Size(97, 13);
             this.label2.TabIndex = 4;
-            this.label2.Text = "GStreamer Pipeline";
+            this.label2.Text = "GStreamer pipeline";
             // 
             // VideoStreamSelector
             // 
@@ -96,7 +96,7 @@
             this.Controls.Add(this.but_launch);
             this.Controls.Add(this.cmb_detectedstreams);
             this.Name = "VideoStreamSelector";
-            this.Text = "VideoStreamSelector";
+            this.Text = "Video Stream";
             this.ResumeLayout(false);
             this.PerformLayout();
 

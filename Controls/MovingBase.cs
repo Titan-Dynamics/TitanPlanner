@@ -8,7 +8,7 @@ using MissionPlanner.Utilities;
 
 namespace MissionPlanner.Controls
 {
-    public partial class MovingBase : Form
+    public partial class MovingBase : LinkWindow
     {
         System.Threading.Thread t12;
         static bool threadrun = false;
@@ -26,6 +26,7 @@ namespace MissionPlanner.Controls
             Instance = this;
 
             InitializeComponent();
+            BuildWindow();
 
             CMB_serialport.Items.AddRange(SerialPort.GetPortNames());
             CMB_serialport.Items.Add("TCP Host - 14551");
@@ -33,7 +34,9 @@ namespace MissionPlanner.Controls
             CMB_serialport.Items.Add("UDP Host - 14551");
             CMB_serialport.Items.Add("UDP Client");
 
-            CMB_updaterate.SelectedItem = updaterate;
+            Remember(CMB_serialport, "MovingBase_port");
+            Remember(CMB_baudrate, "MovingBase_baud", "9600");
+            Remember(CMB_updaterate, "MovingBase_rate", "1hz");
 
             CHK_updateRallyPnt.Checked = updaterallypnt;
 
@@ -42,7 +45,6 @@ namespace MissionPlanner.Controls
                 BUT_connect.Text = Strings.Stop;
                 CMB_baudrate.Text = comPort.BaudRate.ToString();
                 CMB_serialport.Text = comPort.PortName;
-                CMB_updaterate.Text = updaterate.ToString();
             }
 
             MissionPlanner.Utilities.Tracking.AddPage(
@@ -50,9 +52,32 @@ namespace MissionPlanner.Controls
                 System.Reflection.MethodBase.GetCurrentMethod().Name);
         }
 
+        private void BuildWindow()
+        {
+            LBL_location.Text = "None yet";
+            var card = new SettingsCard(null, "Shows on the map where this computer is, from a GPS plugged into it. The vehicle's home stays where it " +
+                                              "is. It goes on after this window is closed.");
+            card.Add("GPS on", PortCell(CMB_serialport));
+            card.Add("Baud rate", BaudCell(CMB_baudrate, CMB_serialport));
+            card.Add("How often", RateCell(CMB_updaterate)).WithHint("No more often than the GPS gives a position");
+            card.Add("GPS position", Cell.Of(LBL_location));
+            card.Add("Its height over home", Cell.Of(chk_relalt)).WithHint("Rather than over sea level").Indented = true;
+            card.Add("Take the first rally point along", Cell.Of(CHK_updateRallyPnt))
+                .WithHint("Every 5 seconds, for a plane to return to where you are");
+            Page.Add(card, 0);
+            SetUp(460, ConnectCell(BUT_connect));
+            KeepShowing(() => Say(!threadrun ? "Not showing"
+                : gotolocation.Lat == 0 && gotolocation.Lng == 0 ? "Waiting for the GPS to have a position" : "On the map, " + gotolocation.Tag));
+        }
+
         private void BUT_connect_Click(object sender, EventArgs e)
         {
-            if (comPort.IsOpen)
+            // else a port picked after it isn't opened
+            listener?.Stop();
+            listener = null;
+
+            // also while it still waits for the GPS to connect
+            if (threadrun || comPort.IsOpen)
             {
                 threadrun = false;
                 comPort.Close();
@@ -116,6 +141,9 @@ namespace MissionPlanner.Controls
                     return;
                 }
 
+                // not the last one's
+                gotolocation.Lat = gotolocation.Lng = 0;
+                threadrun = true;
                 t12 = new System.Threading.Thread(new System.Threading.ThreadStart(mainloop))
                 {
                     IsBackground = true,
@@ -153,7 +181,6 @@ namespace MissionPlanner.Controls
 
             StreamWriter sw = new StreamWriter(Settings.GetUserDataDirectory() + "MovingBase.txt");
 
-            threadrun = true;
             while (threadrun)
             {
                 try
@@ -195,7 +222,7 @@ namespace MissionPlanner.Controls
 
                         gotolocation.Alt = double.Parse(items[9], CultureInfo.InvariantCulture);
 
-                        gotolocation.Tag = "Sats " + items[7] + " hdop " + items[8];
+                        gotolocation.Tag = items[7] + " satellites, HDOP " + items[8];
                     }
 
 
@@ -268,8 +295,8 @@ namespace MissionPlanner.Controls
                     (MethodInvoker)
                         delegate
                         {
-                            Instance.LBL_location.Text = gotolocation.Lat + " " + gotolocation.Lng + " " +
-                                                         gotolocation.Alt + " " + gotolocation.Tag;
+                            Instance.LBL_location.Text = plla.lat.ToString("0.000000") + ", " + plla.lng.ToString("0.000000") + ", " +
+                                                         (plla.alt * CurrentState.multiplieralt).ToString("0.0") + " " + CurrentState.AltUnit;
                         }
                     );
             }
@@ -317,7 +344,7 @@ namespace MissionPlanner.Controls
         {
             try
             {
-                updaterate = float.Parse(CMB_updaterate.Text.Replace("hz", ""));
+                updaterate = HzOf(CMB_updaterate.Text);
             }
             catch
             {
