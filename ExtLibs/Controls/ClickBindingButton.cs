@@ -23,6 +23,8 @@ namespace MissionPlanner.Controls
         // Backup of the outline color so we can paint it red when listening for a key
         private Color _OutlineBackup;
 
+        protected override Color EdgeColor => isListening ? _Outline : Color.Empty;
+
         // The prompt text that is displayed when listening for input and nothing has been pressed yet
         public string Prompt = "Click a mouse button... (Esc to cancel)";
 
