@@ -84,7 +84,7 @@ namespace MissionPlanner.Controls
     /// </summary>
     public sealed class SettingsCard : CellSurface, ICardRow
     {
-        private const int CellGap = 8, StepPad = 10, Indent = 22, StepRoom = Look.StepSize + 14;
+        private const int CellGap = 8, StepPad = 10, Indent = 22, StepRoom = Look.StepSize + 14, PictureHeight = 64;
 
         private readonly List<SettingsRow> _rows = new List<SettingsRow>();
         private string _title, _about;
@@ -130,6 +130,11 @@ namespace MissionPlanner.Controls
                 LayOut();
             }
         }
+
+        /// <summary>A picture of what it is about, at the right of its title; null for none.</summary>
+        public Image Picture { get; set; }
+
+        private Size PictureSize => Picture == null ? Size.Empty : new Size(Picture.Width * PictureHeight / Picture.Height, PictureHeight);
 
         public SettingsRow Add(string name, params Cell[] cells)
         {
@@ -186,13 +191,17 @@ namespace MissionPlanner.Controls
 
         protected override Color BackOf(Place place) => Look.Surface;
 
+        // what the title and the line under it have, beside the picture
+        private int HeadWidth(int width) => width - Pad * 2 - (Picture == null ? 0 : PictureSize.Width + Pad);
+
         private int HeadHeight(int width)
         {
             int high = 0;
             if (!string.IsNullOrEmpty(_title))
                 high += TitleFont.Height + 3;
             if (!string.IsNullOrEmpty(_about))
-                high += CardText.Measure(_about, Look.Text, width - Pad * 2) + 3;
+                high += CardText.Measure(_about, Look.Text, HeadWidth(width)) + 3;
+            high = Math.Max(high, PictureSize.Height);
             return high == 0 ? RowPad : Pad + high + (Tight ? 2 : 4);
         }
 
@@ -316,7 +325,9 @@ namespace MissionPlanner.Controls
             g.Clear(Parent?.BackColor ?? Look.Page);
             Look.DrawCard(g, ClientRectangle);
 
-            int y = Pad, wide = Width - Pad * 2;
+            int y = Pad, wide = HeadWidth(Width);
+            if (Picture != null)
+                Look.DrawPicture(g, Picture, new Rectangle(new Point(Width - Pad - PictureSize.Width, Pad), PictureSize));
             if (!string.IsNullOrEmpty(_title))
             {
                 TextRenderer.DrawText(g, _title, TitleFont, new Rectangle(Pad, y, wide, TitleFont.Height),
