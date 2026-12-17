@@ -184,7 +184,7 @@
     <value>14</value>
   </data>
   <data name="label25.Text" xml:space="preserve">
-    <value>Dist between lines:</value>
+    <value>Line spacing</value>
   </data>
   <data name="&gt;&gt;label25.Name" xml:space="preserve">
     <value>label25</value>
@@ -238,7 +238,7 @@
     <value>9</value>
   </data>
   <data name="label33.Text" xml:space="preserve">
-    <value>No of Strips:</value>
+    <value>Lines</value>
   </data>
   <data name="&gt;&gt;label33.Name" xml:space="preserve">
     <value>label33</value>
@@ -319,7 +319,7 @@
     <value>1</value>
   </data>
   <data name="label23.Text" xml:space="preserve">
-    <value>Distance: </value>
+    <value>Distance</value>
   </data>
   <data name="&gt;&gt;label23.Name" xml:space="preserve">
     <value>label23</value>
@@ -346,7 +346,7 @@
     <value>0</value>
   </data>
   <data name="label22.Text" xml:space="preserve">
-    <value>Area: </value>
+    <value>Area</value>
   </data>
   <data name="&gt;&gt;label22.Name" xml:space="preserve">
     <value>label22</value>
@@ -403,7 +403,7 @@
     <value>64</value>
   </data>
   <data name="label24.Text" xml:space="preserve">
-    <value>Speed (est)</value>
+    <value>Flying speed</value>
   </data>
   <data name="&gt;&gt;label24.Name" xml:space="preserve">
     <value>label24</value>
@@ -454,7 +454,7 @@
     <value>24</value>
   </data>
   <data name="label3.Text" xml:space="preserve">
-    <value>Spacing inline [m]</value>
+    <value>Distance between them</value>
   </data>
   <data name="&gt;&gt;label3.Name" xml:space="preserve">
     <value>label3</value>
@@ -535,7 +535,7 @@
     <value>7</value>
   </data>
   <data name="label4.Text" xml:space="preserve">
-    <value>Angle [deg]</value>
+    <value>Line direction</value>
   </data>
   <data name="&gt;&gt;label4.Name" xml:space="preserve">
     <value>label4</value>
@@ -628,7 +628,7 @@
     <value>11</value>
   </data>
   <data name="label6.Text" xml:space="preserve">
-    <value>StartFrom</value>
+    <value>Start from</value>
   </data>
   <data name="&gt;&gt;label6.Name" xml:space="preserve">
     <value>label6</value>
@@ -655,7 +655,7 @@
     <value>8</value>
   </data>
   <data name="BUT_Accept.Text" xml:space="preserve">
-    <value>Accept</value>
+    <value>Add to Mission</value>
   </data>
   <data name="&gt;&gt;BUT_Accept.Name" xml:space="preserve">
     <value>BUT_Accept</value>
@@ -736,7 +736,7 @@
     <value>3</value>
   </data>
   <data name="label2.Text" xml:space="preserve">
-    <value>Line spacing [m]</value>
+    <value>Line spacing</value>
   </data>
   <data name="&gt;&gt;label2.Name" xml:space="preserve">
     <value>label2</value>
@@ -808,7 +808,7 @@
     <value>9</value>
   </data>
   <data name="label5.Text" xml:space="preserve">
-    <value>OverShoot [m]</value>
+    <value>Overshoot</value>
   </data>
   <data name="&gt;&gt;label5.Name" xml:space="preserve">
     <value>label5</value>
@@ -832,7 +832,7 @@
     <value>61</value>
   </data>
   <data name="groupBox6.Text" xml:space="preserve">
-    <value>Simple Options</value>
+    <value>Lines</value>
   </data>
   <data name="&gt;&gt;groupBox6.Name" xml:space="preserve">
     <value>groupBox6</value>
@@ -862,7 +862,7 @@
     <value>10</value>
   </data>
   <data name="CHK_internals.Text" xml:space="preserve">
-    <value>Internals</value>
+    <value>Waypoints along the lines</value>
   </data>
   <data name="&gt;&gt;CHK_internals.Name" xml:space="preserve">
     <value>CHK_internals</value>
@@ -892,7 +892,7 @@
     <value>12</value>
   </data>
   <data name="chk_grid.Text" xml:space="preserve">
-    <value>Grid</value>
+    <value>Lines</value>
   </data>
   <data name="&gt;&gt;chk_grid.Name" xml:space="preserve">
     <value>chk_grid</value>
@@ -922,7 +922,7 @@
     <value>11</value>
   </data>
   <data name="chk_markers.Text" xml:space="preserve">
-    <value>Markers</value>
+    <value>Waypoints</value>
   </data>
   <data name="&gt;&gt;chk_markers.Name" xml:space="preserve">
     <value>chk_markers</value>
@@ -976,7 +976,7 @@
     <value>2</value>
   </data>
   <data name="groupBox4.Text" xml:space="preserve">
-    <value>Display</value>
+    <value>On the map</value>
   </data>
   <data name="&gt;&gt;groupBox4.Name" xml:space="preserve">
     <value>groupBox4</value>
@@ -1048,7 +1048,7 @@
     <value>1008, 537</value>
   </data>
   <data name="$this.Text" xml:space="preserve">
-    <value>Grid</value>
+    <value>Simple Grid</value>
   </data>
   <data name="&gt;&gt;$this.Name" xml:space="preserve">
     <value>GridUI</value>

@@ -1,6 +1,7 @@
 ﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Linq;
 using System.Reflection;
 using System.Windows.Forms;
 using GeoAPI.CoordinateSystems;
@@ -33,6 +34,7 @@ namespace MissionPlanner.SimpleGrid
             this.plugin = plugin;
 
             InitializeComponent();
+            BuildPage();
 
             map.MapProvider = plugin.Host.FDMapType;
 
@@ -64,15 +66,13 @@ namespace MissionPlanner.SimpleGrid
 
         void loadsettings()
         {
-            if (plugin.Host.config.ContainsKey("simplegrid_camera"))
+            if (plugin.Host.config.ContainsKey("simplegrid_alt"))
             {
-                
                 loadsetting("simplegrid_alt", NUM_altitude);
 
                 loadsetting("simplegrid_dist", NUM_Distance);
                 loadsetting("simplegrid_overshoot1", NUM_overshoot);
                 loadsetting("simplegrid_overshoot2", NUM_overshoot2);
-
             }
         }
 
@@ -306,7 +306,10 @@ namespace MissionPlanner.SimpleGrid
 
             if (grid.Count == 0)
             {
+                map.HoldInvalidation = false;
                 map.ZoomAndCenterMarkers("polygons");
+                map.Invalidate();
+                ShowResults();
                 return;
             }
 
@@ -351,7 +354,8 @@ namespace MissionPlanner.SimpleGrid
 
             Console.WriteLine("Poly Dist " + wppoly.Distance);
 
-            lbl_area.Text = calcpolygonarea(plugin.Host.FPDrawnPolygon.Points).ToString("#") + " m^2";
+            double area = calcpolygonarea(list.Select(x => (PointLatLng) x).ToList());
+            lbl_area.Text = area < 1e4 ? area.ToString("0") + " m²" : area < 1e6 ? (area / 1e4).ToString("0.##") + " ha" : (area / 1e6).ToString("0.##") + " km²";
 
             lbl_distance.Text = wppoly.Distance.ToString("0.##") + " km";
 
@@ -362,7 +366,7 @@ namespace MissionPlanner.SimpleGrid
                 map.HoldInvalidation = false;
 
             map.ZoomAndCenterMarkers("polygons");
-
+            ShowResults();
         }
 
         double calcpolygonarea(List<PointLatLng> polygon)
@@ -452,7 +456,7 @@ namespace MissionPlanner.SimpleGrid
             }
             else
             {
-                CustomMessageBox.Show("Bad Grid", "Error");
+                CustomMessageBox.Show("There are no lines to fly: none crosses the area.", Strings.ERROR);
             }
         }
 
