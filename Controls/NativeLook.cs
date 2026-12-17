@@ -20,20 +20,27 @@ namespace MissionPlanner.Controls
             WM_MOUSELEAVE = 0x02A3;
 
         /// <summary>Answers a window's WM_PAINT with what draws all of it, through a buffer.</summary>
-        public static void Paint(IntPtr window, Size size, Action<Graphics> draw)
+        /// <param name="keep">A part left as it is, such as a child window's that isn't clipped from it.</param>
+        public static void Paint(IntPtr window, Size size, Action<Graphics> draw, Rectangle keep = default(Rectangle))
         {
             var paint = new PAINTSTRUCT();
             var dc = BeginPaint(window, ref paint);
             try
             {
-                if (dc != IntPtr.Zero)
-                    Paint(dc, new Rectangle(Point.Empty, size), draw);
+                if (dc == IntPtr.Zero)
+                    return;
+                if (keep.Width > 0 && keep.Height > 0)
+                    ExcludeClipRect(dc, keep.Left, keep.Top, keep.Right, keep.Bottom);
+                Paint(dc, new Rectangle(Point.Empty, size), draw);
             }
             finally
             {
                 EndPaint(window, ref paint);
             }
         }
+
+        [DllImport("gdi32.dll")]
+        private static extern int ExcludeClipRect(IntPtr dc, int left, int top, int right, int bottom);
 
         /// <param name="dc">What to draw on, as Windows hands it.</param>
         public static void Paint(IntPtr dc, Rectangle r, Action<Graphics> draw)

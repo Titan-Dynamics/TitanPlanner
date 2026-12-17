@@ -261,16 +261,9 @@ namespace MissionPlanner.Controls
 
                     break;
                 case NativeLook.WM_PAINT:
-                    if (Typed)
-                    {
-                        // round the text box in it
-                        base.WndProc(ref m);
-                        using (var g = Graphics.FromHwnd(Handle))
-                            Paint(g);
-                        return;
-                    }
-
-                    NativeLook.Paint(Handle, _combo.ClientSize, Paint);
+                    // all of it drawn here: where Windows drew one that is typed in first, its own look showed for a moment as
+                    // the pointer came over it. The text box in that one is a window of its own, left to draw itself
+                    NativeLook.Paint(Handle, _combo.ClientSize, Paint, Typed ? TextArea() : Rectangle.Empty);
                     return;
 
                 // Windows draws it at once as these change it, not as it is asked to paint
