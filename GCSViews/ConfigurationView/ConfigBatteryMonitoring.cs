@@ -27,6 +27,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         private readonly Timer _timer = new Timer {Interval = 250};
         private List<BatteryCard> _batteries = new List<BatteryCard>();
         private CardPage _cards;
+        private CellBar _alert;
         private string _shown;
         private DateTime? _rebooted;
 
@@ -64,10 +65,12 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             if (_batteries.Count > 0)
                 _cards.Add(new CardGrid(LeastCard, _batteries.Select(a => (Control) a.Card).ToArray()) {Packed = true}, 20);
 
-            _cards.Add(AlertCard());
-
             ThemeManager.ApplyThemeTo(_cards);
             Controls.Add(_cards);
+            // under the page
+            var wasAlert = _alert;
+            Controls.Add(_alert = AlertBar(_cards));
+            wasAlert?.Dispose();
             if (was == null)
                 return;
             _cards.AutoScrollPosition = new Point(0, -was.AutoScrollPosition.Y);
@@ -170,23 +173,18 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         #region Alert
 
-        private static SettingsCard AlertCard()
+        // along the page's foot: whether this computer says when battery 1 is low, and below what (what it says is under
+        // speech in the Planner settings)
+        private static CellBar AlertBar(CardPage page)
         {
-            var card = new SettingsCard("Low battery alert", "What the vehicle does when its battery is low is set on Failsafe.");
-            card.Add(BatteryCard.Text("CHK_speechbattery"), Cell.Tick(() => Alerts, SetAlert))
-                .WithHint("This computer says it for battery 1, every 30 seconds while it is low");
-            AddAlert(card, "Below", Threshold("speechbatteryvolt", 0.1, 1, "V"));
-            AddAlert(card, "Or with less left than", Threshold("speechbatterypercent", 1, 0, "%"));
-            AddAlert(card, "What it says", new TextCell(() => Settings.Instance["speechbattery"], a => Settings.Instance["speechbattery"] = a)
-                {Width = 360, ToolTip = "{batv} is said as the voltage, and {batp} as the percentage left"});
-            return card;
-        }
-
-        private static void AddAlert(SettingsCard card, string name, Cell cell)
-        {
-            var row = card.Add(name, cell);
-            row.Indented = true;
-            row.VisibleWhen = () => Alerts;
+            var tick = new TickCell(() => Alerts, SetAlert) {Text = "Say when the battery is low", ToolTip = "Every 30 seconds while it is"};
+            var below = Threshold("speechbatteryvolt", 0.1, 1, "V");
+            below.ToolTip = "Below this voltage";
+            var left = Threshold("speechbatterypercent", 1, 0, "%");
+            left.ToolTip = "Or with less than this left";
+            below.Width = left.Width = 96;
+            below.VisibleWhen = left.VisibleWhen = () => Alerts;
+            return new CellBar(page, tick, below, left) {Height = 44};
         }
 
         private static NumberCell Threshold(string setting, double step, int decimals, string units)
