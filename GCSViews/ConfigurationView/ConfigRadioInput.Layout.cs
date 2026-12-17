@@ -77,7 +77,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 ButtonOf<SecondaryButton>("BUT_BindDSM8", BUT_Bindradiodsm8_Click));
 
             var page = new CardPage("Radio Calibration", "Calibrate the transmitter's sticks and switches");
-            page.Add(new CardGrid(380, _calibrate, new CardGrid(180, stickLeft, stickRight)), 20);
+            // the sticks, and the calibration at their right
+            page.Add(new CardGrid(380, new CardGrid(180, stickLeft, stickRight), _calibrate), 20);
             page.Add(_table, 10);
             page.Add(_bind);
 
