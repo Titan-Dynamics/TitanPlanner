@@ -247,14 +247,14 @@ namespace MissionPlanner.GCSViews
 
                     if (MainV2.DisplayConfiguration.displayPlannerSettings)
                     {
-                        AddBackstageViewPage(typeof(ConfigPlanner), Strings.Planner);
+                        AddBackstageViewPage(typeof(ConfigPlanner), "TitanPlanner");
                     }
                 }
                 else
                 {
                     if (MainV2.DisplayConfiguration.displayPlannerSettings)
                     {
-                        start = AddBackstageViewPage(typeof(ConfigPlanner), Strings.Planner);
+                        start = AddBackstageViewPage(typeof(ConfigPlanner), "TitanPlanner");
                     }
                 }
 
