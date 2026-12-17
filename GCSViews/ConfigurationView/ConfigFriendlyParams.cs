@@ -1,160 +1,121 @@
-﻿using log4net;
-using MissionPlanner.Controls;
-using MissionPlanner.Utilities;
-using System;
+﻿using System;
 using System.Collections.Generic;
-using System.Drawing;
+using System.ComponentModel;
 using System.Globalization;
 using System.Linq;
 using System.Reflection;
-using System.Text;
-using System.Threading.Tasks;
-using System.Timers;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
+using log4net;
+using MissionPlanner.Controls;
+using MissionPlanner.Controls.Logs;
+using MissionPlanner.Joystick;
+using MissionPlanner.Utilities;
 
 namespace MissionPlanner.GCSViews.ConfigurationView
 {
+    /// <summary>
+    /// Config's Standard Params page: the vehicle's parameters by what they are for, each with its name in plain words, what it
+    /// does and its value, to look through or search. Advanced Params is the same with the rest of them
+    /// (<see cref="ParameterMode"/>). Each is written as it is changed, with an Undo back to what it was as the page opened.
+    /// </summary>
     [KeyboardShortcutScope("Parameter pages", 3)]
-    public partial class ConfigFriendlyParams : MyUserControl, IActivate
+    public class ConfigFriendlyParams : MyUserControl, IActivate, IDeactivate
     {
-        string searchfor = "";
+        private static readonly ILog log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);
 
-        private void BUT_Find_Click(object sender, EventArgs e)
+        private const string All = "All groups", Favorites = "Favorites", Other = "Other settings";
+
+        // what the first part of a parameter's name stands for, without the number in one there are several of
+        private static readonly Dictionary<string, string> Groups = new Dictionary<string, string>
         {
-            InputBox.TextChanged += InputBox_TextChanged;
-            if (InputBox.Show("Search For", "Enter a single word to search for", ref searchfor) == DialogResult.OK)
-            {
-                filterList(searchfor);
-            }
-            else
-            {
-                filterList("");
-            }
+            {"ACRO", "Acro mode"}, {"ADSB", "ADS-B"}, {"AFS", "Advanced failsafe"}, {"AHRS", "Attitude and heading"}, {"AIRSPEED", "Airspeed"},
+            {"ALT", "Altitude"}, {"ARMING", "Arming"}, {"AROT", "Autorotation"}, {"ARSPD", "Airspeed sensors"}, {"ATC", "Attitude control"},
+            {"AUTOLAND", "Autoland mode"}, {"AUTOTUNE", "Autotune"}, {"AVD", "Avoiding aircraft"}, {"AVOID", "Avoiding obstacles"},
+            {"BAL", "Balance bot"}, {"BARO", "Barometers"}, {"BATT", "Batteries"}, {"BCN", "Beacons"}, {"BRD", "Flight controller"},
+            {"BTN", "Buttons"}, {"CAM", "Cameras"}, {"CAN", "CAN bus"}, {"CHUTE", "Parachute"}, {"CIRCLE", "Circle mode"},
+            {"COMPASS", "Compasses"}, {"CRASH", "Crash detection"}, {"CRUISE", "Cruise"}, {"DID", "Remote ID"}, {"DOCK", "Dock mode"},
+            {"DSPOILER", "Differential spoilers"}, {"EAHRS", "External AHRS"}, {"EFI", "Engine sensors"}, {"EK2", "EKF2, the position estimate"},
+            {"EK3", "EKF3, the position estimate"}, {"ESC", "ESC telemetry"}, {"FBWB", "Fly by wire B mode"}, {"FENCE", "Geofence"},
+            {"FFT", "Vibration analysis in flight"}, {"FHLD", "Flow hold mode"}, {"FILT", "Filters"}, {"FLAP", "Flaps"}, {"FLOW", "Optical flow"},
+            {"FLTMODE", "Flight modes"}, {"FOLL", "Follow mode"}, {"FRAME", "Frame"}, {"FRSKY", "FrSky telemetry"}, {"FS", "Failsafe"},
+            {"FSTRATE", "Fast rate loop"}, {"FWD", "Forward motor's battery"}, {"GEN", "Generator"}, {"GNDEFF", "Ground effect"}, {"GPS", "GPS"},
+            {"GRIP", "Gripper"}, {"GROUND", "Ground steering"}, {"GUID", "Guided mode"}, {"GUIDED", "Guided mode"}, {"H", "Helicopter"},
+            {"ICE", "Combustion engine"}, {"IM", "Collective stick"}, {"INS", "Accelerometers and gyros"}, {"JS", "Joystick"},
+            {"KFF", "Feedforward mixes"}, {"LAND", "Landing"}, {"LGR", "Landing gear"}, {"LOG", "Logs"}, {"LOIT", "Loiter mode"},
+            {"MAN", "Manual mode"}, {"MAV", "MAVLink"}, {"MIS", "Missions"}, {"MIXING", "Elevon and V-tail mixing"}, {"MNT", "Camera gimbals"},
+            {"MODE", "Flight modes"}, {"MOT", "Motors"}, {"MSP", "MSP"}, {"NAVL", "Navigation"}, {"NET", "Network"}, {"NMEA", "NMEA output"},
+            {"NTF", "Lights and buzzer"}, {"OA", "Path planning"}, {"OSD", "OSD"}, {"PHLD", "Position hold mode"}, {"PILOT", "Pilot's sticks"},
+            {"PLDP", "Payload place"}, {"PLND", "Precision landing"}, {"PRX", "Proximity sensors"}, {"PSC", "Position control"},
+            {"PTCH", "Pitch control"}, {"PTCH2SRV", "Pitch control"}, {"Q", "VTOL"}, {"RALLY", "Rally points"}, {"RC", "Radio channels"},
+            {"RCMAP", "Radio channel order"}, {"RELAY", "Relays"}, {"RLL", "Roll control"}, {"RLL2SRV", "Roll control"}, {"RNGFND", "Rangefinders"},
+            {"RPM", "RPM sensors"}, {"RSSI", "Radio signal strength"}, {"RTL", "Return to launch"}, {"SAIL", "Sailing"}, {"SCHED", "Main loop"},
+            {"SCR", "Scripting"}, {"SERIAL", "Serial ports"}, {"SERVO", "Servo outputs"}, {"SID", "System identification"}, {"SIM", "Simulator"},
+            {"SOAR", "Soaring"}, {"SPRAY", "Sprayer"}, {"SRTL", "Smart RTL"}, {"STAT", "Statistics"}, {"STEER2SRV", "Ground steering"},
+            {"SURFTRAK", "Surface tracking"}, {"TCAL", "Temperature calibration"}, {"TECS", "Speed and height control"},
+            {"TEMP", "Temperature sensors"}, {"TERRAIN", "Terrain"}, {"THR", "Throttle"}, {"THROW", "Throw mode"}, {"TKOFF", "Takeoff"},
+            {"TUNE", "Tuning with a knob"}, {"TURN", "Turning"}, {"VISO", "Visual odometry"}, {"VTX", "Video transmitter"},
+            {"WENC", "Wheel encoders"}, {"WINCH", "Winch"}, {"WP", "Waypoints"}, {"WPNAV", "Waypoints"}, {"WVANE", "Weathervaning"},
+            {"YAW2SRV", "Yaw control"}, {"ZIGZ", "ZigZag mode"}
+        };
+
+        private sealed class Listed
+        {
+            public string Param, Prefix, Group, Text;
+            public ListedSetting Setting;
         }
 
-        private void InputBox_TextChanged(object sender, EventArgs e)
-        {
-            var textbox = sender as TextBox;
+        private readonly SettingsList _list = new SettingsList();
+        private readonly PlaceholderTextBox _search = new PlaceholderTextBox();
+        private readonly ChoiceBox _group = new ChoiceBox {Items = new object[] {All}, SelectedItem = All};
+        private readonly SecondaryButton BUT_rerequestparams = new SecondaryButton();
+        private List<Listed> _listed = new List<Listed>();
+        // what each was as the page opened
+        private readonly Dictionary<string, double> _was = new Dictionary<string, double>();
+        private MAVLinkInterface _port;
 
-            searchfor = textbox.Text;
-
-            _filterTimer.Elapsed -= FilterTimerOnElapsed;
-            _filterTimer.Stop();
-            _filterTimer.Interval = 500;
-            _filterTimer.Elapsed += FilterTimerOnElapsed;
-            _filterTimer.Start();
-        }
-
-        private readonly System.Timers.Timer _filterTimer = new System.Timers.Timer();
-
-        private void FilterTimerOnElapsed(object sender, ElapsedEventArgs elapsedEventArgs)
-        {
-            _filterTimer.Stop();
-            Invoke((Action)delegate
-            {
-                filterList(searchfor);
-            });
-        }
-
-        void filterList(string searchfor)
-        {
-            if (searchfor.Length >= 2 || searchfor.Length == 0)
-            {
-                y = 10;
-                flowLayoutPanel1.Enabled = false;
-                flowLayoutPanel1.SuspendLayout();
-
-                foreach (Control ctl in flowLayoutPanel1.Controls)
-                {
-                    if (ctl.GetType() == typeof(RangeControl))
-                    {
-                        var rng = (RangeControl)ctl;
-                        if (rng.LabelText.ToLower().Contains(searchfor.ToLower()) ||
-                            rng.DescriptionText.ToLower().Contains(searchfor.ToLower()))
-                        {
-                            ctl.Visible = true;
-                            //ctl.Location = new Point(ctl.Location.X, y);
-                            y += ctl.Height;
-                        }
-                        else
-                        {
-                            ctl.Visible = false;
-                        }
-                    }
-                    else if (ctl.GetType() == typeof(ValuesControl))
-                    {
-                        var vctl = (ValuesControl)ctl;
-                        if (vctl.LabelText.ToLower().Contains(searchfor.ToLower()) ||
-                            vctl.DescriptionText.ToLower().Contains(searchfor.ToLower()))
-                        {
-                            ctl.Visible = true;
-                            //ctl.Location = new Point(ctl.Location.X, y);
-                            y += ctl.Height;
-                        }
-                        else
-                        {
-                            ctl.Visible = false;
-                        }
-                    }
-                    else if (ctl.GetType() == typeof(MavlinkCheckBoxBitMask))
-                    {
-                        var bctl = (MavlinkCheckBoxBitMask)ctl;
-                        if (bctl.label1.Text.ToLower().Contains(searchfor.ToLower()) ||
-                            bctl.myLabel1.Text.ToLower().Contains(searchfor.ToLower()))
-                        {
-                            ctl.Visible = true;
-                            //ctl.Location = new Point(ctl.Location.X, y);
-                            y += ctl.Height;
-                        }
-                        else
-                        {
-                            ctl.Visible = false;
-                        }
-                    }
-                }
-
-                flowLayoutPanel1.ResumeLayout();
-                flowLayoutPanel1.Enabled = true;
-            }
-        }
-
-        #region Class Fields
-
-        private static readonly ILog log =
-            LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);
-
-        private Dictionary<string, string> _params = new Dictionary<string, string>();
-        private readonly Dictionary<string, string> _params_changed = new Dictionary<string, string>();
-
-        #endregion
-
-        #region Properties
-
-        /// <summary>
-        ///     Gets or sets the parameter mode.
-        /// </summary>
-        /// <value>
-        ///     The parameter mode.
-        /// </value>
-        public string ParameterMode { get; set; }
-
-        private int y = 10;
-
-        #endregion
-
-        #region Constructor
+        /// <summary>Which parameters it has, as their description says who they are for: standard or advanced.</summary>
+        public string ParameterMode { get; set; } = ParameterMetaDataConstants.Standard;
 
         public ConfigFriendlyParams()
         {
-            InitializeComponent();
-            flowLayoutPanel1.Height = Height;
+            Name = "ConfigFriendlyParams";
+            Size = new System.Drawing.Size(1076, 640);
 
-            Resize += this_Resize;
-
+            var texts = new ComponentResourceManager(typeof(ConfigFriendlyParams));
+            _search.PlaceholderText = texts.GetString("BUT_Find.Text");
+            _search.Size = new System.Drawing.Size(300, Look.FieldHeight);
+            _group.Size = new System.Drawing.Size(230, Look.FieldHeight);
+            BUT_rerequestparams.Text = texts.GetString("BUT_rerequestparams.Text");
             BUT_rerequestparams.Click += BUT_rerequestparams_Click;
-            BUT_writePIDS.Click += BUT_writePIDS_Click;
+            int gap = (FieldBox.FieldHeight - Look.FieldHeight) / 2;
+            foreach (var field in new Control[] {_search, _group})
+            {
+                field.Font = Look.Text;
+                // the first in line with the cards
+                field.Margin = new Padding(field == _search ? 16 : 0, gap, 12, gap);
+            }
 
-            ParameterMode = ParameterMode = ParameterMetaDataConstants.Standard;
+            var bar = new ToolBarRow {Dock = DockStyle.Top};
+            bar.AddSettings(_search, _group, ToolBarRow.Button(BUT_rerequestparams));
+            Controls.Add(bar);
+            Controls.Add(_list);
+            _list.BringToFront();
+
+            _search.TextChanged += (s, e) => ShowFound(false);
+            _group.SelectedItemChanged += (s, e) => ShowFound(false);
+            Disposed += (s, e) => Deactivate();
+        }
+
+        private bool IsAdvanced => ParameterMode == ParameterMetaDataConstants.Advanced;
+
+        private static MAVLink.MAVLinkParamList Param => MainV2.comPort.MAV.param;
+
+        private static string Firmware => MainV2.comPort.MAV.cs.firmware.ToString();
+
+        private static string Describe(string name, string what)
+        {
+            return ParameterMetaDataRepository.GetParameterMetaData(name, what, Firmware) ?? "";
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -166,424 +127,214 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         [KeyboardShortcut(Keys.Control | Keys.S, "Write the changed parameters")]
         private void ShortcutWrite()
         {
-            BUT_writePIDS_Click(null, null);
+            // they are as they are changed, but for the one still being typed
+            _list.GoTo(null);
+            ParamWriteQueue.Flush();
         }
 
-        #endregion
-
-        #region Events
-
-        /// <summary>
-        ///     Handles the Click event of the BUT_writePIDS control.
-        /// </summary>
-        /// <param name="sender">The source of the event.</param>
-        /// <param name="e">The <see cref="System.EventArgs" /> instance containing the event data.</param>
-        protected void BUT_writePIDS_Click(object sender, EventArgs e)
-        {
-            var errorThrown = false;
-
-            var list = _params_changed.Keys.ToList();
-
-            // set enable last
-            list.SortENABLE();
-
-            list.ForEach(x =>
-            {
-                try
-                {
-                    MainV2.comPort.setParam(x, float.Parse(_params_changed[x], CultureInfo.InvariantCulture));
-                }
-                catch
-                {
-                    errorThrown = true;
-                    CustomMessageBox.Show(string.Format(Strings.ErrorSetValueFailed, x), Strings.ERROR);
-                }
-            });
-            if (!errorThrown)
-            {
-                _params_changed.Clear();
-            }
-        }
-
-        /// <summary>
-        ///     Handles the Click event of the BUT_rerequestparams control.
-        /// </summary>
-        /// <param name="sender">The source of the event.</param>
-        /// <param name="e">The <see cref="System.EventArgs" /> instance containing the event data.</param>
-        protected void BUT_rerequestparams_Click(object sender, EventArgs e)
-        {
-            if (!MainV2.comPort.BaseStream.IsOpen)
-                return;
-
-            if (DialogResult.OK ==  Common.MessageShowAgain("Refresh Params", Strings.WarningUpdateParamList, true))
-            {
-                ((Control)sender).Enabled = false;
-
-                try
-                {
-                    MainV2.comPort.getParamList();
-                }
-                catch (Exception ex)
-                {
-                    log.Error("Exception getting param list", ex);
-                    CustomMessageBox.Show(Strings.ErrorReceivingParams, Strings.ERROR);
-                }
-
-
-                ((Control)sender).Enabled = true;
-
-                Activate();
-            }
-        }
-
-        /// <summary>
-        ///     Handles the Resize event of the this control.
-        /// </summary>
-        /// <param name="sender">The source of the event.</param>
-        /// <param name="e">The <see cref="System.EventArgs" /> instance containing the event data.</param>
-        protected void this_Resize(object sender, EventArgs e)
-        {
-            flowLayoutPanel1.Height = Height - 50;
-        }
-
-        /// <summary>
-        ///     Handles the Load event of the ConfigRawParamsV2 control.
-        /// </summary>
-        /// <param name="sender">The source of the event.</param>
-        /// <param name="e">The <see cref="System.EventArgs" /> instance containing the event data.</param>
         public void Activate()
         {
-            y = 10;
+            if (_port == null)
+            {
+                _port = MainV2.comPort;
+                _port.ParamListChanged += ParamListChanged;
+                MAVLinkInterface.ParamWritten += ParamWritten;
+            }
 
-            Console.WriteLine("Activate " + DateTime.Now.ToString("ss.fff"));
-            BindParamList();
-            Console.WriteLine("Activate Done " + DateTime.Now.ToString("ss.fff"));
+            _search.ApplyTheme();
+            BUT_rerequestparams.Enabled = MainV2.comPort.BaseStream.IsOpen;
+            _list.SetTitle(IsAdvanced ? Strings.AdvancedParams : Strings.StandardParams, (IsAdvanced
+                ? "For tuning and special setups." : "What most vehicles need set.") + " Each change is written to the vehicle as you make it.");
+            _was.Clear();
+            ReadList(false);
+        }
+
+        public void Deactivate()
+        {
+            if (_port == null)
+                return;
+            _port.ParamListChanged -= ParamListChanged;
+            MAVLinkInterface.ParamWritten -= ParamWritten;
+            _port = null;
+            ParamWriteQueue.Flush();
+        }
+
+        // a whole list has come, as after a refresh; from the link's thread
+        private void ParamListChanged(object sender, EventArgs e)
+        {
+            LogStyle.Post(this, () =>
+            {
+                if (_port != null)
+                    ReadList(true);
+            });
+        }
+
+        // a changed one has its Undo; from the link's thread
+        private void ParamWritten(string name)
+        {
+            LogStyle.Post(this, _list.LayOut);
+        }
+
+        private void BUT_rerequestparams_Click(object sender, EventArgs e)
+        {
+            if (!MainV2.comPort.BaseStream.IsOpen || MainV2.comPort.MAV.cs.armed &&
+                Common.MessageShowAgain("Refresh Params", Strings.WarningUpdateParamList, true) != DialogResult.OK)
+                return;
+
+            BUT_rerequestparams.Enabled = false;
+            try
+            {
+                // which says so once it has them (ParamListChanged)
+                MainV2.comPort.getParamList();
+            }
+            catch (Exception ex)
+            {
+                log.Error("Exception getting param list", ex);
+                CustomMessageBox.Show(Strings.ErrorReceivingParams, Strings.ERROR);
+            }
+
+            BUT_rerequestparams.Enabled = true;
+        }
+
+        #region The list
+
+        /// <summary>The parameters the vehicle has that this page is for, in their groups.</summary>
+        private void ReadList(bool stay)
+        {
+            var favorites = new HashSet<string>(Settings.Instance.GetList("fav_params"));
+            _listed.Clear();
+            foreach (var name in Param.Keys.ToList())
+            {
+                var now = Param[name];
+                var title = Describe(name, ParameterMetaDataConstants.DisplayName);
+                var user = Describe(name, ParameterMetaDataConstants.User);
+                if (now == null || title.Length == 0 || user != ParameterMode && !(IsAdvanced && user.Length == 0))
+                    continue;
+
+                if (!_was.ContainsKey(name))
+                    _was[name] = now.Value;
+                _listed.Add(ToList(name, title, favorites.Contains(name)));
+            }
+
+            // one by itself has no group of its own
+            foreach (var group in _listed.GroupBy(a => a.Group).Where(a => a.Key != Favorites && a.Count() == 1))
+                group.First().Group = Other;
+
+            // the first of several before the numbered ones: BATT_ and then BATT2_
+            var order = new ConfigRawParams.NaturalStringComparer();
+            _listed = _listed.OrderBy(a => a.Group == Favorites ? 0 : a.Group == Other ? 2 : 1).ThenBy(a => a.Group, StringComparer.CurrentCultureIgnoreCase)
+                .ThenBy(a => a.Param.Replace('_', ' '), order).ToList();
+
+            _group.Items = new object[] {All}.Concat(_listed.Select(a => a.Group).Distinct()).ToArray();
+            if (!_group.Items.Contains(_group.SelectedItem))
+                _group.SelectedItem = All;
+            ShowFound(stay);
+        }
+
+        private Listed ToList(string name, string title, bool favorite)
+        {
+            var about = Regex.Replace(Describe(name, ParameterMetaDataConstants.Description), @"\s+", " ").Trim();
+            if (ParameterMetaDataRepository.GetParameterRebootRequired(name, Firmware))
+                about += (about.Length == 0 ? "" : about.EndsWith(".") ? " " : ". ") + "Takes effect after a restart.";
+
+            var prefix = PrefixOf(name);
+            var group = favorite ? Favorites : Groups.TryGetValue(prefix, out var known) ? known : prefix;
+            return new Listed
+            {
+                Param = name, Prefix = prefix, Group = group, Text = string.Join(" ", title, name, about, group),
+                Setting = new ListedSetting {Name = title, Detail = name, About = about, Make = () => CellsOf(name)}
+            };
+        }
+
+        private static string PrefixOf(string name)
+        {
+            var prefix = name.Split('_')[0];
+            if (Groups.ContainsKey(prefix))
+                return prefix;
+            var bare = prefix.TrimEnd('0', '1', '2', '3', '4', '5', '6', '7', '8', '9');
+            // after the ninth of them they have letters, as RNGFNDA
+            var lettered = bare.Length > 1 ? bare.Substring(0, bare.Length - 1) : bare;
+            return !Groups.ContainsKey(bare) && Groups.ContainsKey(lettered) ? lettered : bare;
+        }
+
+        /// <summary>Shows those of the group chosen that have every word looked for in their name, parameter or description.</summary>
+        private void ShowFound(bool stay)
+        {
+            var words = _search.Text.Split(new[] {' '}, StringSplitOptions.RemoveEmptyEntries);
+            var group = Equals(_group.SelectedItem, All) ? null : (string) _group.SelectedItem;
+            var found = _listed.Where(a => (group == null || a.Group == group) &&
+                                           words.All(b => a.Text.IndexOf(b, StringComparison.OrdinalIgnoreCase) >= 0));
+
+            _list.EmptyText = _listed.Count == 0 ? "Connect to a vehicle to see its settings."
+                : group != null ? "Nothing in " + group + " matches."
+                : "Nothing matches. " + (IsAdvanced ? Strings.StandardParams : Strings.AdvancedParams) + " and the " + Strings.FullParameterList +
+                  " have the vehicle's other parameters.";
+            _list.Fill(found.GroupBy(a => a.Group).Select(a => new ListedGroup(a.Key,
+                Groups.ContainsValue(a.Key) ? string.Join(", ", a.Select(b => b.Prefix).Distinct()) : null, a.Select(b => b.Setting))), stay);
         }
 
         #endregion
 
-        #region Methods
+        #region A parameter's cells
 
-        /// <summary>
-        ///     Sorts the param list.
-        /// </summary>
-        private void FilterParamList()
+        private Cell[] CellsOf(string name)
         {
-            // Clear list
-            _params.Clear();
-            var locker = new object();
+            var value = Cell.Param(name);
+            double least = 0, most = 0;
+            bool ranged = ParameterMetaDataRepository.GetParameterRange(name, ref least, ref most, Firmware);
+            // what it does is on the row
+            value.ToolTip = ranged && value is ChoiceCell choice && choice.Typed != null
+                ? "Or type a number from " + Short(least) + " to " + Short(most) : null;
+            if (Describe(name, ParameterMetaDataConstants.ReadOnly).Equals("True", StringComparison.OrdinalIgnoreCase))
+                value.EnabledWhen = () => false;
 
-            // When the parameter list is changed, re sort the list for our View's purposes
-            Parallel.ForEach(MainV2.comPort.MAV.param.Keys, x =>
+            // wide enough for all of a small one's decimals
+            if (value is NumberCell number)
+                number.Width = Math.Min(180, Math.Max(number.Wanted, Look.WidthOf(number.Shows, Look.Text) + Look.WidthOf(number.Units, Look.Small) + 40));
+
+            var undo = Cell.Button("Undo", () => Undo(name, value));
+            undo.VisibleWhen = () => Param[name] != null && _was.TryGetValue(name, out var was) && Param[name].Value != was;
+            undo.ToolTipWhen = () => "Back to " + TextOf(name, _was[name]);
+
+            if (!ranged || !(value is NumberCell))
+                return new[] {undo, value};
+
+            bool Outside()
             {
-                var displayName = ParameterMetaDataRepository.GetParameterMetaData(x.ToString(),
-                    ParameterMetaDataConstants.DisplayName, MainV2.comPort.MAV.cs.firmware.ToString());
-                var parameterMode = ParameterMetaDataRepository.GetParameterMetaData(x.ToString(),
-                    ParameterMetaDataConstants.User, MainV2.comPort.MAV.cs.firmware.ToString());
+                // kept as a float, it isn't quite what it is written as
+                double now = Math.Round(Param[name]?.Value ?? least, 5);
+                return now < least || now > most;
+            }
 
-                // If we have a friendly display name AND
-                if (!string.IsNullOrEmpty(displayName) &&
-                    // The user type is equal to the ParameterMode specified at class instantiation OR
-                    ((!string.IsNullOrEmpty(parameterMode) && parameterMode == ParameterMode) ||
-                     // The user type is empty and this is in Advanced mode
-                     string.IsNullOrEmpty(parameterMode) && ParameterMode == ParameterMetaDataConstants.Advanced))
-                {
-                    lock (locker)
-                        _params.Add(x.ToString(), displayName);
-                }
+            return new[]
+            {
+                undo, new ValueCell(() => Short(least) + " to " + Short(most))
+                    {Ink = () => Outside() ? Look.Warning : Look.Blend(Look.Surface, Look.Ink, 0.45)},
+                value
+            };
+        }
+
+        private void Undo(string name, Cell value)
+        {
+            ParamWriteQueue.Write(name, _was[name], ok =>
+            {
+                // scrolled away meanwhile, it has another by now
+                if (value.Control?.IsDisposed != true)
+                    value.Read();
+                if (!IsDisposed)
+                    _list.LayOut();
             });
         }
 
-        /// <summary>
-        ///     Binds the param list.
-        /// </summary>
-        private void BindParamList()
+        private static string Short(double value)
         {
-            Console.WriteLine("BindParamList " + DateTime.Now.ToString("ss.fff"));
-
-            try
-            {
-                FilterParamList();
-                Console.WriteLine("Sorted " + DateTime.Now.ToString("ss.fff"));
-            }
-            catch
-            {
-            }
-
-            flowLayoutPanel1.VerticalScroll.Value = 0;
-
-            var toadd = new List<Control>();
-
-            var favlist = Settings.Instance.GetList("fav_params");
-
-            Parallel.ForEach(_params, x =>
-            {
-                AddControl(x, toadd);
-                Console.WriteLine("add ctl " + x.Key + " " + DateTime.Now.ToString("ss.fff"));
-            });
-
-            // sort and favs
-            toadd = toadd.OrderBy(x =>
-            {
-                if (favlist.Contains(x.Name))
-                    return "0" + x.Name;
-                return x.Name;
-            }).ToList();
-
-            flowLayoutPanel1.Visible = false;
-            flowLayoutPanel1.Controls.AddRange(toadd.ToArray());
-            flowLayoutPanel1.Visible = true;
-
-            Console.WriteLine("Add done" + DateTime.Now.ToString("ss.fff"));
+            return value.ToString("0.######", CultureInfo.CurrentCulture);
         }
 
-        private object locker = new object();
-
-        private void AddControl(KeyValuePair<string, string> x, List<Control> toadd) //, ref int ypos)
+        private static string TextOf(string name, double value)
         {
-            if (!string.IsNullOrEmpty(x.Key))
-            {
-                try
-                {
-                    var controlAdded = false;
-
-                    var value = (MainV2.comPort.MAV.param[x.Key].Value).ToString("0.###");
-
-                    var items = flowLayoutPanel1.Controls.Find(x.Key, false);
-                    if (items.Length > 0)
-                    {
-                        if (items[0].GetType() == typeof(RangeControl))
-                        {
-                            ((RangeControl)items[0]).ValueChanged -= Control_ValueChanged;
-                            ((RangeControl)items[0]).DeAttachEvents();
-                            ((RangeControl)items[0]).Value = value;
-                            ThemeManager.ApplyThemeTo(((RangeControl)items[0]));
-                            ((RangeControl)items[0]).AttachEvents();
-                            ((RangeControl)items[0]).ValueChanged += Control_ValueChanged;
-                            return;
-                        }
-                        if (items[0].GetType() == typeof(ValuesControl))
-                        {
-                            ((ValuesControl)items[0]).ValueChanged -= Control_ValueChanged;
-                            ((ValuesControl)items[0]).Value = value;
-                            ((ValuesControl)items[0]).ValueChanged += Control_ValueChanged;
-                            return;
-                        }
-                        if (items[0].GetType() == typeof(MavlinkCheckBoxBitMask))
-                        {
-                            ((MavlinkCheckBoxBitMask)items[0]).ValueChanged -= Control_ValueChanged;
-                            ((MavlinkCheckBoxBitMask)items[0]).Value = Convert.ToSingle(value);
-                            ((MavlinkCheckBoxBitMask)items[0]).ValueChanged += Control_ValueChanged;
-                            return;
-                        }
-                    }
-
-                    var description = ParameterMetaDataRepository.GetParameterMetaData(x.Key,
-                        ParameterMetaDataConstants.Description, MainV2.comPort.MAV.cs.firmware.ToString());
-                    var displayName = x.Value + " (" + x.Key + ")";
-                    var units = ParameterMetaDataRepository.GetParameterMetaData(x.Key, ParameterMetaDataConstants.Units,
-                        MainV2.comPort.MAV.cs.firmware.ToString());
-
-                    // If this is a range
-                    var rangeRaw = ParameterMetaDataRepository.GetParameterMetaData(x.Key,
-                        ParameterMetaDataConstants.Range, MainV2.comPort.MAV.cs.firmware.ToString());
-                    var incrementRaw = ParameterMetaDataRepository.GetParameterMetaData(x.Key,
-                        ParameterMetaDataConstants.Increment, MainV2.comPort.MAV.cs.firmware.ToString());
-
-                    if (!string.IsNullOrEmpty(rangeRaw) && !string.IsNullOrEmpty(incrementRaw))
-                    {
-                        float increment, intValue;
-                        float.TryParse(incrementRaw, NumberStyles.Float, CultureInfo.InvariantCulture, out increment);
-                        // this is in local culture
-                        float.TryParse(value, out intValue);
-
-                        var rangeParts = rangeRaw.Split(' ');
-                        if (rangeParts.Count() == 2 && increment > 0)
-                        {
-                            float lowerRange;
-                            float.TryParse(rangeParts[0], NumberStyles.Float, CultureInfo.InvariantCulture,
-                                out lowerRange);
-                            float upperRange;
-                            float.TryParse(rangeParts[1], NumberStyles.Float, CultureInfo.InvariantCulture,
-                                out upperRange);
-
-                            float displayscale = 1;
-
-                            //    var rangeControl = new RangeControl();
-
-                            if (units.ToLower() == "centi-degrees")
-                            {
-                                //Console.WriteLine(x.Key + " scale");
-                                displayscale = 100;
-                                units = "Degrees (Scaled)";
-                                increment /= 100;
-                            }
-                            else if (units.ToLower() == "centimeters")
-                            {
-                                //Console.WriteLine(x.Key + " scale");
-                                //  displayscale = 100;
-                                //  units = "Meters (Scaled)";
-                                //  increment /= 100;
-                            }
-
-                            var desc = FitDescriptionText(units, description, flowLayoutPanel1.Width);
-
-                            var rangeControl = new RangeControl(x.Key, desc, displayName, increment, displayscale,
-                                lowerRange, upperRange, value);
-
-                            rangeControl.Width = flowLayoutPanel1.Width - 50;
-
-                            //Console.WriteLine("{0} {1} {2} {3} {4}", x.Key, increment, lowerRange, upperRange, value);
-
-                            ThemeManager.ApplyThemeTo(rangeControl);
-
-                            if (intValue < lowerRange)
-                                rangeControl.NumericUpDownControl.BackColor = Color.Orange;
-
-                            if (intValue > upperRange)
-                                rangeControl.NumericUpDownControl.BackColor = Color.Orange;
-
-                            rangeControl.AttachEvents();
-
-                            rangeControl.ValueChanged += Control_ValueChanged;
-
-                            // set pos
-                         //   rangeControl.Location = new Point(0, y);
-                            // add control - let it autosize height
-                            lock(locker)
-                                toadd.Add(rangeControl);
-                            // add height for next control
-                            y += rangeControl.Height;
-
-                            controlAdded = true;
-                        }
-                    }
-
-                    // try bitmask next
-                    if (!controlAdded)
-                    {
-                        var availableBitMask = ParameterMetaDataRepository.GetParameterBitMaskInt(x.Key,
-                            MainV2.comPort.MAV.cs.firmware.ToString());
-                        if (availableBitMask.Count > 0)
-                        {
-                            var bitmask = new MavlinkCheckBoxBitMask();
-                            bitmask.Name = x.Key;
-                            bitmask.setup(x.Key, MainV2.comPort.MAV.param);
-
-                            bitmask.myLabel1.Text = displayName;
-                            bitmask.label1.Text = FitDescriptionText(units, description, flowLayoutPanel1.Width - 50);
-                            bitmask.Width = flowLayoutPanel1.Width - 50;
-
-                            ThemeManager.ApplyThemeTo(bitmask);
-
-                            // set pos
-                            //bitmask.Location = new Point(0, y);
-                            // add control - let it autosize height
-                            lock (locker)
-                                toadd.Add(bitmask);
-                            // add height for next control
-                            y += bitmask.Height;
-
-                            bitmask.ValueChanged += Control_ValueChanged;
-
-                            controlAdded = true;
-                        }
-                    }
-
-                    if (!controlAdded)
-                    {
-                        // If this is a subset of values
-                        var availableValuesRaw = ParameterMetaDataRepository.GetParameterMetaData(x.Key,
-                            ParameterMetaDataConstants.Values, MainV2.comPort.MAV.cs.firmware.ToString());
-                        if (!string.IsNullOrEmpty(availableValuesRaw))
-                        {
-                            var availableValues = availableValuesRaw.Split(',');
-                            if (availableValues.Any())
-                            {
-                                var valueControl = new ValuesControl();
-                                valueControl.Width = flowLayoutPanel1.Width - 50;
-                                valueControl.Name = x.Key;
-                                valueControl.DescriptionText = FitDescriptionText(units, description,
-                                    flowLayoutPanel1.Width);
-                                valueControl.LabelText = displayName;
-
-                                ThemeManager.ApplyThemeTo(valueControl);
-
-                                var splitValues = new List<KeyValuePair<string, string>>();
-                                // Add the values to the ddl
-                                foreach (var val in availableValues)
-                                {
-                                    var valParts = val.Split(':');
-                                    splitValues.Add(new KeyValuePair<string, string>(valParts[0].Trim(),
-                                        (valParts.Length > 1) ? valParts[1].Trim() : valParts[0].Trim()));
-                                }
-                                ;
-                                valueControl.ComboBoxControl.DisplayMember = "Value";
-                                valueControl.ComboBoxControl.ValueMember = "Key";
-                                valueControl.ComboBoxControl.DataSource = splitValues;
-                                valueControl.ComboBoxControl.SelectedValue = value;
-
-                                valueControl.ValueChanged += Control_ValueChanged;
-
-                                // set pos
-                                //valueControl.Location = new Point(0, y);
-                                // add control - let it autosize height
-                                lock (locker)
-                                    toadd.Add(valueControl);
-                                // add height for next control
-                                y += valueControl.Height;
-                            }
-                        }
-                    }
-                } // if there is an error simply dont show it, ie bad pde file, bad scale etc
-                catch (Exception ex)
-                {
-                    log.Error(ex);
-                }
-            }
-        }
-
-        private void Control_ValueChanged(object Sender, string name, string value)
-        {
-            _params_changed[name] = value;
-        }
-
-        /// <summary>
-        ///     Fits the description text.
-        /// </summary>
-        /// <param name="units">The units.</param>
-        /// <param name="description">The description.</param>
-        /// <returns></returns>
-        private string FitDescriptionText(string units, string description, int width)
-        {
-            var returnDescription = new StringBuilder();
-
-            if (!string.IsNullOrEmpty(units))
-            {
-                returnDescription.Append(string.Format(Strings.Units, units, Environment.NewLine));
-            }
-
-            if (!string.IsNullOrEmpty(description))
-            {
-                returnDescription.Append(Strings.Desc);
-                //returnDescription.Append(description);
-                //return returnDescription.ToString();
-
-                var descriptionParts = description.Split(' ');
-                for (var i = 0; i < descriptionParts.Length; i++)
-                {
-                    // what we are adding to the string
-                    var appendtext = string.Format("{0} ", descriptionParts[i]);
-                    returnDescription.Append(appendtext);
-
-                    if (i != 0 && i % (width / 40) == 0)
-                    {
-                        returnDescription.Append(Environment.NewLine);
-                    }
-                }
-            }
-
-            return returnDescription.ToString();
+            return ParameterMetaDataRepository.GetParameterOptionsInt(name, Firmware).Where(a => a.Key == value).Select(a => a.Value).FirstOrDefault() ??
+                   Short(value);
         }
 
         #endregion
