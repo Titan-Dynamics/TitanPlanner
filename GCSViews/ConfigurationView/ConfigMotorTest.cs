@@ -19,9 +19,11 @@ namespace MissionPlanner.GCSViews.ConfigurationView
     [KeyboardShortcutScope("Motor Setup", 5)]
     public partial class ConfigMotorTest : MyUserControl, IActivate, IDeactivate
     {
-        // Motor function values in ArduPilot (33 = Motor1, 34 = Motor2, etc.)
+        // Motor function values in ArduPilot (33 = Motor1 to 40 = Motor8, 82 = Motor9 to 85 = Motor12)
         private const int MOTOR_FUNCTION_BASE = 33;
-        private const int MAX_SERVO_CHANNELS = 16;
+        private const int MOTOR9_FUNCTION_BASE = 82;
+        // a vehicle has 16, or these where SERVO_32_ENABLE is on
+        private const int MAX_SERVO_CHANNELS = 32;
 
         public ConfigMotorTest()
         {
@@ -91,7 +93,15 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             public string Letter => ((char)('A' + MotorIndex - 1)).ToString();
 
-            public int Function => MOTOR_FUNCTION_BASE + MotorNumber - 1;
+            public int Function => MotorNumber <= 8 ? MOTOR_FUNCTION_BASE + MotorNumber - 1 : MOTOR9_FUNCTION_BASE + MotorNumber - 9;
+        }
+
+        /// <summary>The number of the motor a function is of, or 0.</summary>
+        private static int MotorOf(int function)
+        {
+            return function >= MOTOR_FUNCTION_BASE && function < MOTOR_FUNCTION_BASE + 8 ? function - MOTOR_FUNCTION_BASE + 1
+                : function >= MOTOR9_FUNCTION_BASE && function < MOTOR9_FUNCTION_BASE + 4 ? function - MOTOR9_FUNCTION_BASE + 9
+                : 0;
         }
 
         public void Activate()
@@ -161,7 +171,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         private Dictionary<int, int> GetMotorAssignments()
         {
-            // Returns a dictionary mapping motor test order (1-12) to servo channel (1-16)
+            // Returns a dictionary mapping motor test order (1-12) to servo channel (1-32)
             // Uses the motor_layout to map test order -> motor number -> servo channel
             var assignments = new Dictionary<int, int>();
 
@@ -172,13 +182,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 string paramName = $"SERVO{servo}_FUNCTION";
                 if (MainV2.comPort.MAV.param.ContainsKey(paramName))
                 {
-                    int funcValue = (int)MainV2.comPort.MAV.param[paramName].Value;
-                    // Motor1 = 33, Motor2 = 34, etc.
-                    if (funcValue >= MOTOR_FUNCTION_BASE && funcValue < MOTOR_FUNCTION_BASE + 12)
-                    {
-                        int motorNum = funcValue - MOTOR_FUNCTION_BASE + 1;
+                    int motorNum = MotorOf((int)MainV2.comPort.MAV.param[paramName].Value);
+                    if (motorNum > 0)
                         motorToServo[motorNum] = servo;
-                    }
                 }
             }
 
@@ -260,7 +266,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             // what else it drives would go without a word
             int onTarget = newServoChannel > 0 ? FunctionOf(newServoChannel) : 0;
-            if (onTarget != 0 && !IsMotor(onTarget) && CustomMessageBox.Show(
+            if (onTarget != 0 && MotorOf(onTarget) == 0 && CustomMessageBox.Show(
                     $"Servo {newServoChannel} is set to {NameOf(onTarget)}. Put motor {motor.Letter} on it instead?", "Motor Setup",
                     MessageBoxButtons.YesNo) != (int)DialogResult.Yes)
                 return;
@@ -290,7 +296,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 int existingFunctionOnTargetServo = FunctionOf(newServoChannel);
 
                 // Check if target servo is already assigned to another motor
-                bool targetHasMotorFunction = IsMotor(existingFunctionOnTargetServo);
+                bool targetHasMotorFunction = MotorOf(existingFunctionOnTargetServo) > 0;
 
                 if (currentServoForThisMotor > 0)
                 {
@@ -301,11 +307,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 // Set the new servo to this motor function
                 await SetFunction(newServoChannel, motor.Function);
             }, $"Motor {motor.Letter} is on " + (newServoChannel > 0 ? $"Servo {newServoChannel} now. Spin it to check." : "no output now."));
-        }
-
-        private static bool IsMotor(int function)
-        {
-            return function >= MOTOR_FUNCTION_BASE && function < MOTOR_FUNCTION_BASE + 12;
         }
 
         private static int FunctionOf(int servo)

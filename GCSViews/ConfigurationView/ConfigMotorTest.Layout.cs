@@ -159,7 +159,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         private List<DropItem> OutputsFor(MotorOutput motor)
         {
             var outputs = new List<DropItem> {new DropItem("Not assigned", 0)};
-            for (int servo = 1; servo <= MAX_SERVO_CHANNELS; servo++)
+            foreach (int servo in Enumerable.Range(1, MAX_SERVO_CHANNELS).Where(a => MainV2.comPort.MAV.param.ContainsKey($"SERVO{a}_FUNCTION")))
             {
                 int function = FunctionOf(servo);
                 outputs.Add(new DropItem("Servo " + servo, servo) {Detail = function == 0 || function == motor.Function ? null : NameOf(function)});
