@@ -1,97 +1,76 @@
 ﻿using MissionPlanner.Controls;
-using System;
 using System.Collections.Generic;
-using System.ComponentModel;
-using System.Data;
-using System.Drawing;
 using System.Linq;
-using System.Text;
-using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace MissionPlanner.GCSViews.ConfigurationView
 {
     public partial class ConfigGPSOrder : MyUserControl, IActivate
     {
+        // the node set to be each of the two GPSs, 0 for whichever answers first
+        private static readonly string[] Override = {"GPS1_CAN_OVRIDE", "GPS2_CAN_OVRIDE"};
+
+        // the node each is now (GPS_CAN_NODEID1/2 on older firmware)
+        private static readonly string[][] Detected =
+            {new[] {"GPS1_CAN_NODEID", "GPS_CAN_NODEID1"}, new[] {"GPS2_CAN_NODEID", "GPS_CAN_NODEID2"}};
+
+        // what is on its way to the vehicle: it shows at once
+        private readonly Dictionary<string, int> _writing = new Dictionary<string, int>();
+
         public ConfigGPSOrder()
         {
-            InitializeComponent();
+            BuildPage();
         }
 
         public void Activate()
         {
-            if (!MainV2.comPort.MAV.param.ContainsKey("GPS1_CAN_OVRIDE"))
-            {
-                this.Enabled = false;
-                return;
-            }
-
-            // get the detected id's (GPS_CAN_NODEID1/2 on older firmware)
-            var id1 = MainV2.comPort.MAV.param[new[] { "GPS1_CAN_NODEID", "GPS_CAN_NODEID1" }];
-            var id2 = MainV2.comPort.MAV.param[new[] { "GPS2_CAN_NODEID", "GPS_CAN_NODEID2" }];
-            if (id1 == null || id2 == null)
-            {
-                this.Enabled = false;
-                return;
-            }
-
-            // get the override id's
-            var id1ovr = MainV2.comPort.MAV.param["GPS1_CAN_OVRIDE"];
-            var id2ovr = MainV2.comPort.MAV.param["GPS2_CAN_OVRIDE"];
-
-            var list = new List<GPSCAN>();
-
-            if (id1ovr.Value != 0)
-                list.Add(new GPSCAN() {Order = 1, NodeID = (int) id1ovr.Value, Name = "GPS Override 1"});
-            if (id2ovr.Value != 0)
-                list.Add(new GPSCAN() {Order = 2, NodeID = (int) id2ovr.Value, Name = "GPS Override 2"});
-            if (id1.Value != 0 && id1.Value != id1ovr.Value && id1.Value != id2ovr.Value)
-                list.Add(new GPSCAN() {Order = 98, NodeID = (int) id1.Value, Name = "GPS Detect 1"});
-            if (id2.Value != 0 && id2.Value != id1ovr.Value && id2.Value != id2ovr.Value)
-                list.Add(new GPSCAN() {Order = 99, NodeID = (int) id2.Value, Name = "GPS Detect 2"});
-
-            var bs = new BindingSource();
-            bs.DataSource = list;
-            myDataGridView1.DataSource = bs;
+            ShowOrder();
         }
 
-        public class GPSCAN
+        private static bool Has(int gps)
         {
-            public int Order { get; set; }
-
-            public string Name { get; set; } = "GPS";
-
-            public int NodeID { get; set; }
+            return MainV2.comPort.MAV.param.ContainsKey(Override[gps]);
         }
 
-        private void myDataGridView1_CellContentClick(object sender, DataGridViewCellEventArgs e)
+        private int Set(int gps)
         {
-            // a heading
-            if (e.RowIndex < 0)
+            return _writing.TryGetValue(Override[gps], out int node) ? node : PageParams.Whole(Override[gps]);
+        }
+
+        private static int Found(int gps)
+        {
+            return PageParams.Whole(Detected[gps]);
+        }
+
+        /// <summary>The nodes there are to pick from: those set and those that have answered.</summary>
+        private IEnumerable<int> Nodes()
+        {
+            return new[] {Set(0), Set(1), Found(0), Found(1)}.Where(a => a != 0).Distinct().OrderBy(a => a);
+        }
+
+        private void Pick(int gps, int node)
+        {
+            int other = 1 - gps, was = Set(gps);
+            if (node == was)
                 return;
+            // one node can't be both, so they change places
+            if (node != 0 && Has(other) && Set(other) == node)
+                Write(other, was);
+            Write(gps, node);
+        }
 
-            try
+        private void Write(int gps, int node)
+        {
+            _writing[Override[gps]] = node;
+            ParamWriteQueue.Write(Override[gps], node, ok =>
             {
-                if (e.ColumnIndex == GPS1.Index)
-                {
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte) MainV2.comPort.compidcurrent,
-                        "GPS1_CAN_OVRIDE",
-                        int.Parse(myDataGridView1[nodeIDDataGridViewTextBoxColumn.Index, e.RowIndex].Value.ToString()));
-                    Activate();
-                }
-
-                if (e.ColumnIndex == GPS2.Index)
-                {
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte) MainV2.comPort.compidcurrent,
-                        "GPS2_CAN_OVRIDE",
-                        int.Parse(myDataGridView1[nodeIDDataGridViewTextBoxColumn.Index, e.RowIndex].Value.ToString()));
-                    Activate();
-                }
-            }
-            catch (Exception ex)
-            {
-                CustomMessageBox.Show(Strings.ERROR, "Failed to set param " + ex.ToString());
-            }
+                _writing.Remove(Override[gps]);
+                if (IsDisposed)
+                    return;
+                if (ok)
+                    _reboot.Visible = true;
+                ShowOrder();
+            });
         }
     }
 }
