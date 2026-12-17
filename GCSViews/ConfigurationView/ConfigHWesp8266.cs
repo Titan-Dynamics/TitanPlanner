@@ -1,102 +1,111 @@
 ﻿using log4net;
 using MissionPlanner.Controls;
+using MissionPlanner.Controls.Logs;
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Net;
 using System.Reflection;
 using System.Text;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace MissionPlanner.GCSViews.ConfigurationView
 {
-    public partial class ConfigHWESP8266 : MyUserControl, IActivate
+    public partial class ConfigHWESP8266 : MyUserControl, IActivate, IDeactivate
     {
         private static readonly ILog log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);
+
+        private const byte Bridge = (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_UDP_BRIDGE;
+
+        // a name and a password are four parameters each, of four letters
+        private const int Parts = 4, MostLetters = 16;
+
+        // what shows of the module's parameters, which come some time after they are asked for
+        private static readonly string[] Needed = Parted("WIFI_SSID").Concat(Parted("WIFI_PASSWORD")).Concat(new[]
+        {
+            "WIFI_CHANNEL", "UART_BAUDRATE", "WIFI_MODE", "WIFI_IPADDRESS", "WIFI_UDP_HPORT", "WIFI_UDP_CPORT", "WIFI_IPSTA", "WIFI_GATEWAYSTA",
+            "WIFI_SUBNET_STA", "DEBUG_ENABLED"
+        }).ToArray();
+
+        private DateTime _asked;
+        private bool _has, _busy;
 
         public ConfigHWESP8266()
         {
             InitializeComponent();
+            BuildPage();
         }
+
+        private static IEnumerable<string> Parted(string name)
+        {
+            return Enumerable.Range(1, Parts).Select(a => name + a);
+        }
+
+        private static MAVLink.MAVLinkParamList Param => MainV2.comPort.MAVlist[MainV2.comPort.MAV.sysid, Bridge].param;
+
+        private static bool IsConnected => MainV2.comPort.BaseStream?.IsOpen == true;
 
         public void Activate()
         {
-            if (MainV2.comPort.BaseStream.IsOpen)
+            Ask();
+            _timer.Start();
+        }
+
+        public void Deactivate()
+        {
+            _timer.Stop();
+        }
+
+        private void Ask()
+        {
+            _asked = DateTime.UtcNow;
+            _has = false;
+            if (IsConnected)
             {
                 MainV2.comPort.sendPacket(new MAVLink.mavlink_param_request_list_t()
                 {
                     target_system =(byte)( (byte)0),
-                    target_component = (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_UDP_BRIDGE
-                }, MainV2.comPort.sysidcurrent, (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_UDP_BRIDGE);
+                    target_component = Bridge
+                }, MainV2.comPort.sysidcurrent, Bridge);
             }
 
-            if (MainV2.comPort.BaseStream.IsOpen
-            ) // && MainV2.comPort.MAV.compid == (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_UDP_BRIDGE)
-            {
-                uint sysid = MainV2.comPort.MAV.sysid;
+            ShowModule();
+        }
 
-                var mav = MainV2.comPort.MAVlist[sysid, (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_UDP_BRIDGE];
+        private void timer1_Tick(object sender, EventArgs e)
+        {
+            if (!_has)
+                ShowModule();
+        }
 
-                if (mav.param.ContainsKey("WIFI_SSID1"))
-                {
-                    txt_ssid.Text = (ASCIIEncoding.ASCII.GetString(mav.param["WIFI_SSID1"].data) +
-                                     ASCIIEncoding.ASCII.GetString(mav.param["WIFI_SSID2"].data) +
-                                     ASCIIEncoding.ASCII.GetString(mav.param["WIFI_SSID3"].data) +
-                                     ASCIIEncoding.ASCII.GetString(mav.param["WIFI_SSID4"].data)).TrimEnd('\0');
+        private static string Letters(string name)
+        {
+            return string.Concat(Parted(name).Select(a => Encoding.ASCII.GetString(Param[a].data))).TrimEnd('\0');
+        }
 
-                    cmb_baud.Text = mav.param["UART_BAUDRATE"].ToString();
+        private static string Address(string name)
+        {
+            return new IPAddress(BitConverter.GetBytes((int)Param[name])).ToString();
+        }
 
-                    txt_password.Text = (ASCIIEncoding.ASCII.GetString(mav.param["WIFI_PASSWORD1"].data) +
-                                         ASCIIEncoding.ASCII.GetString(mav.param["WIFI_PASSWORD2"].data) +
-                                         ASCIIEncoding.ASCII.GetString(mav.param["WIFI_PASSWORD3"].data) +
-                                         ASCIIEncoding.ASCII.GetString(mav.param["WIFI_PASSWORD4"].data)).TrimEnd('\0');
+        /// <summary>Shows what the module is set to, once all of it has come.</summary>
+        private bool ReadModule()
+        {
+            if (!IsConnected || !Needed.All(Param.ContainsKey))
+                return false;
 
-                    cmb_channel.Text = mav.param["WIFI_CHANNEL"].ToString();
+            txt_ssid.Text = Letters("WIFI_SSID");
+            txt_password.Text = Letters("WIFI_PASSWORD");
+            cmb_baud.Text = Param["UART_BAUDRATE"].ToString();
+            cmb_channel.Text = Param["WIFI_CHANNEL"].ToString();
 
-                    var ssidsta = (ASCIIEncoding.ASCII.GetString(mav.param["WIFI_SSIDSTA1"].data) +
-                                   ASCIIEncoding.ASCII.GetString(mav.param["WIFI_SSIDSTA2"].data) +
-                                   ASCIIEncoding.ASCII.GetString(mav.param["WIFI_SSIDSTA3"].data) +
-                                   ASCIIEncoding.ASCII.GetString(mav.param["WIFI_SSIDSTA4"].data)).TrimEnd('\0');
+            txt_ip.Text = Address("WIFI_IPSTA");
+            txt_gateway.Text = Address("WIFI_GATEWAYSTA");
+            txt_subnet.Text = Address("WIFI_SUBNET_STA");
 
-                    var pwdsta = (ASCIIEncoding.ASCII.GetString(mav.param["WIFI_PWDSTA1"].data) +
-                                  ASCIIEncoding.ASCII.GetString(mav.param["WIFI_PWDSTA2"].data) +
-                                  ASCIIEncoding.ASCII.GetString(mav.param["WIFI_PWDSTA3"].data) +
-                                  ASCIIEncoding.ASCII.GetString(mav.param["WIFI_PWDSTA4"].data)).TrimEnd('\0');
-
-                    var DEBUG_ENABLED = mav.param["DEBUG_ENABLED"].ToString();
-                    var WIFI_MODE = mav.param["WIFI_MODE"].ToString();
-                    var WIFI_IPADDRESS =
-                        new IPAddress(BitConverter.GetBytes((int)mav.param["WIFI_IPADDRESS"])).ToString();
-                    var WIFI_UDP_HPORT = mav.param["WIFI_UDP_HPORT"].ToString();
-                    var WIFI_UDP_CPORT = mav.param["WIFI_UDP_CPORT"].ToString();
-
-                    var WIFI_IPSTA = new IPAddress(BitConverter.GetBytes((int)mav.param["WIFI_IPSTA"])).ToString();
-                    var WIFI_GATEWAYSTA =
-                        new IPAddress(BitConverter.GetBytes((int)mav.param["WIFI_GATEWAYSTA"])).ToString();
-                    var WIFI_SUBNET_STA =
-                        new IPAddress(BitConverter.GetBytes((int)mav.param["WIFI_SUBNET_STA"])).ToString();
-
-                    txt_ip.Text = WIFI_IPSTA;
-                    txt_gateway.Text = WIFI_GATEWAYSTA;
-                    txt_subnet.Text = WIFI_SUBNET_STA;
-
-                    chk_mode.Checked = (WIFI_MODE == "0") ? false : true;
-
-                    label5.Text = String.Format("DEBUG_ENABLED {0},\n" +
-                                                "WIFI_MODE {1},\n" +
-                                                "WIFI_IPADDRESS {2},\n" +
-                                                "WIFI_UDP_HPORT {3},\n" +
-                                                "WIFI_UDP_CPORT {4},\n" +
-                                                "WIFI_IPSTA {5},\n" +
-                                                "WIFI_GATEWAYSTA {6},\n" +
-                                                "WIFI_SUBNET_STA {7}\n",
-                        DEBUG_ENABLED, WIFI_MODE, WIFI_IPADDRESS,
-                        WIFI_UDP_HPORT,
-                        WIFI_UDP_CPORT, WIFI_IPSTA, WIFI_GATEWAYSTA, WIFI_SUBNET_STA);
-
-                    Enabled = true;
-                    return;
-                }
-            }
-            Enabled = false;
+            chk_mode.Checked = Param["WIFI_MODE"].ToString() != "0";
+            return true;
         }
 
         byte[] stringTobytearray(string input, int start, int length)
@@ -112,89 +121,97 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             return dst;
         }
 
-        private void BUT_ESPsettings_Click(object sender, EventArgs e)
+        private IEnumerable<(string Name, double Value)> Split(string name, string text)
         {
-            MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_UDP_BRIDGE, "WIFI_CHANNEL", int.Parse(cmb_channel.Text));
-            MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_UDP_BRIDGE, "UART_BAUDRATE", int.Parse(cmb_baud.Text));
-
-            MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_UDP_BRIDGE, "WIFI_SSID1", BitConverter.ToUInt32(stringTobytearray(txt_ssid.Text, 0, 4), 0));
-            MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_UDP_BRIDGE, "WIFI_SSID2", BitConverter.ToUInt32(stringTobytearray(txt_ssid.Text, 4, 4), 0));
-            MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_UDP_BRIDGE, "WIFI_SSID3", BitConverter.ToUInt32(stringTobytearray(txt_ssid.Text, 8, 4), 0));
-            MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_UDP_BRIDGE, "WIFI_SSID4", BitConverter.ToUInt32(stringTobytearray(txt_ssid.Text, 12, 4), 0));
-
-            MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_UDP_BRIDGE, "WIFI_PASSWORD1", BitConverter.ToUInt32(stringTobytearray(txt_password.Text, 0, 4), 0));
-            MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_UDP_BRIDGE, "WIFI_PASSWORD2", BitConverter.ToUInt32(stringTobytearray(txt_password.Text, 4, 4), 0));
-            MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_UDP_BRIDGE, "WIFI_PASSWORD3", BitConverter.ToUInt32(stringTobytearray(txt_password.Text, 8, 4), 0));
-            MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_UDP_BRIDGE, "WIFI_PASSWORD4", BitConverter.ToUInt32(stringTobytearray(txt_password.Text, 12, 4), 0));
-
-            MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_UDP_BRIDGE, "WIFI_SSIDSTA1", BitConverter.ToUInt32(stringTobytearray(txt_ssid.Text, 0, 4), 0));
-            MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_UDP_BRIDGE, "WIFI_SSIDSTA2", BitConverter.ToUInt32(stringTobytearray(txt_ssid.Text, 4, 4), 0));
-            MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_UDP_BRIDGE, "WIFI_SSIDSTA3", BitConverter.ToUInt32(stringTobytearray(txt_ssid.Text, 8, 4), 0));
-            MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_UDP_BRIDGE, "WIFI_SSIDSTA4", BitConverter.ToUInt32(stringTobytearray(txt_ssid.Text, 12, 4), 0));
-
-            MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_UDP_BRIDGE, "WIFI_PWDSTA1", BitConverter.ToUInt32(stringTobytearray(txt_password.Text, 0, 4), 0));
-            MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_UDP_BRIDGE, "WIFI_PWDSTA2", BitConverter.ToUInt32(stringTobytearray(txt_password.Text, 4, 4), 0));
-            MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_UDP_BRIDGE, "WIFI_PWDSTA3", BitConverter.ToUInt32(stringTobytearray(txt_password.Text, 8, 4), 0));
-            MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_UDP_BRIDGE, "WIFI_PWDSTA4", BitConverter.ToUInt32(stringTobytearray(txt_password.Text, 12, 4), 0));
-
-            MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_UDP_BRIDGE, "WIFI_IPSTA", BitConverter.ToUInt32(IPAddress.Parse(txt_ip.Text).GetAddressBytes(), 0));
-            MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_UDP_BRIDGE, "WIFI_GATEWAYSTA", BitConverter.ToUInt32(IPAddress.Parse(txt_gateway.Text).GetAddressBytes(), 0));
-            MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_UDP_BRIDGE, "WIFI_SUBNET_STA", BitConverter.ToUInt32(IPAddress.Parse(txt_subnet.Text).GetAddressBytes(), 0));
-
-            MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_UDP_BRIDGE, "WIFI_MODE", chk_mode.Checked ? 1 : 0);
-
-            // save to eeprom
-            bool pass = MainV2.comPort.doCommand(MainV2.comPort.sysidcurrent, (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_UDP_BRIDGE, MAVLink.MAV_CMD.PREFLIGHT_STORAGE, 1, 0, 0, 0, 0, 0, 0);
-
-            // reboot
-            pass = pass & MainV2.comPort.doCommand(MainV2.comPort.sysidcurrent, (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_UDP_BRIDGE, MAVLink.MAV_CMD.PREFLIGHT_REBOOT_SHUTDOWN, 0, 1, 0, 0, 0, 0, 0);
-
-            if (!pass)
-                CustomMessageBox.Show(Strings.ErrorSettingParameter, Strings.ERROR);
-            else
-                CustomMessageBox.Show(Strings.ProgrammedOK);
+            return Parted(name).Select((a, i) => (a, (double)BitConverter.ToUInt32(stringTobytearray(text, i * 4, 4), 0)));
         }
 
-        private void but_resetdefault_Click(object sender, EventArgs e)
+        /// <summary>What is wrong with what is to be saved, or null.</summary>
+        private string Wrong()
         {
-            // reset to defaults
-            if (MainV2.comPort.doCommand(MainV2.comPort.sysidcurrent,
-                (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_UDP_BRIDGE, MAVLink.MAV_CMD.PREFLIGHT_STORAGE, 2, 0, 0, 0, 0,
-                0, 0))
-            {
-                // save the defaults
-                if (MainV2.comPort.doCommand(MainV2.comPort.sysidcurrent,
-                    (byte)MAVLink.MAV_COMPONENT.MAV_COMP_ID_UDP_BRIDGE, MAVLink.MAV_CMD.PREFLIGHT_STORAGE, 1, 0, 0, 0,
-                    0, 0, 0))
-                {
-                    // pass control back to the user
-                    Activate();
+            bool Fits(string text) => text.Length <= MostLetters && text.All(a => a >= ' ' && a <= '~');
+            bool IsAddress(string text) => text.Count(a => a == '.') == 3 && IPAddress.TryParse(text, out _);
 
-                    Activate();
+            return !Fits(txt_ssid.Text) || txt_ssid.Text.Length == 0 ? "The network's name has to be 1 to 16 letters and digits."
+                : !Fits(txt_password.Text) || txt_password.Text.Length < 8 ? "The password has to be 8 to 16 letters and digits."
+                : new[] {txt_ip, txt_subnet, txt_gateway}.Any(a => !IsAddress(a.Text)) ? "An address is four numbers, such as 192.168.4.2."
+                : !int.TryParse(cmb_baud.Text, out _) || !int.TryParse(cmb_channel.Text, out _) ? "The channel and the baud rate have to be numbers."
+                : null;
+        }
 
-                    CustomMessageBox.Show(Strings.ProgrammedOK);
-                }
-                else
-                {
-                    CustomMessageBox.Show(Strings.ErrorSettingParameter, Strings.ERROR);
-                }
-            }
-            else
+        private async void BUT_ESPsettings_Click(object sender, EventArgs e)
+        {
+            var wrong = Wrong();
+            if (wrong != null)
             {
-                CustomMessageBox.Show(Strings.ErrorSettingParameter, Strings.ERROR);
+                Say(_save, wrong, StatusTone.Error);
+                return;
             }
+
+            double Number(TextBox address) => BitConverter.ToUInt32(IPAddress.Parse(address.Text).GetAddressBytes(), 0);
+            var values = new List<(string Name, double Value)> {("WIFI_CHANNEL", int.Parse(cmb_channel.Text)), ("UART_BAUDRATE", int.Parse(cmb_baud.Text))};
+            // the network it makes and the one it joins
+            values.AddRange(Split("WIFI_SSID", txt_ssid.Text));
+            values.AddRange(Split("WIFI_PASSWORD", txt_password.Text));
+            values.AddRange(Split("WIFI_SSIDSTA", txt_ssid.Text));
+            values.AddRange(Split("WIFI_PWDSTA", txt_password.Text));
+            values.Add(("WIFI_IPSTA", Number(txt_ip)));
+            values.Add(("WIFI_GATEWAYSTA", Number(txt_gateway)));
+            values.Add(("WIFI_SUBNET_STA", Number(txt_subnet)));
+            values.Add(("WIFI_MODE", chk_mode.Checked ? 1 : 0));
+
+            await InBackground(_save, "Saving…", (port, sysid) =>
+            {
+                foreach (var (name, value) in values)
+                    port.setParam(sysid, Bridge, name, value);
+
+                // save to eeprom
+                bool pass = port.doCommand(sysid, Bridge, MAVLink.MAV_CMD.PREFLIGHT_STORAGE, 1, 0, 0, 0, 0, 0, 0);
+
+                // reboot
+                return pass & port.doCommand(sysid, Bridge, MAVLink.MAV_CMD.PREFLIGHT_REBOOT_SHUTDOWN, 0, 1, 0, 0, 0, 0, 0);
+            });
+        }
+
+        private async void but_resetdefault_Click(object sender, EventArgs e)
+        {
+            // reset to defaults, and save them
+            bool reset = await InBackground(_reset, "Resetting…", (port, sysid) =>
+                port.doCommand(sysid, Bridge, MAVLink.MAV_CMD.PREFLIGHT_STORAGE, 2, 0, 0, 0, 0, 0, 0) &&
+                port.doCommand(sysid, Bridge, MAVLink.MAV_CMD.PREFLIGHT_STORAGE, 1, 0, 0, 0, 0, 0, 0));
+            if (!reset || IsDisposed)
+                return;
+
+            // what it has now
+            Param.Clear();
+            Ask();
+        }
+
+        // what takes the module a while, off the window's thread; its row says how it went
+        private async Task<bool> InBackground(SettingsRow row, string doing, Func<MAVLinkInterface, uint, bool> work)
+        {
+            _busy = true;
+            Say(row, doing, StatusTone.Info);
+            bool done = false;
+            try
+            {
+                var port = MainV2.comPort;
+                uint sysid = port.sysidcurrent;
+                done = await Task.Run(() => work(port, sysid));
+            }
+            catch (Exception ex)
+            {
+                log.Error(ex);
+            }
+
+            _busy = false;
+            Say(row, done ? Strings.ProgrammedOK : Strings.ErrorSettingParameter, done ? StatusTone.Done : StatusTone.Error);
+            return done;
         }
 
         private void chk_mode_CheckedChanged(object sender, EventArgs e)
         {
-            if (chk_mode.Checked)
-            {
-                groupBoxsta.Enabled = true;
-            }
-            else
-            {
-                groupBoxsta.Enabled = false;
-            }
+            _wifi?.LayOut();
         }
     }
 }

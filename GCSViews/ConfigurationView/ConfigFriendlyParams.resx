@@ -223,7 +223,7 @@
     <value>75</value>
   </data>
   <data name="BUT_Find.Text" xml:space="preserve">
-    <value>Find</value>
+    <value>Search</value>
   </data>
   <data name="&gt;&gt;BUT_Find.Name" xml:space="preserve">
     <value>BUT_Find</value>

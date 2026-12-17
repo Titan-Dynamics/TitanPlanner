@@ -328,7 +328,7 @@
     <value>8</value>
   </data>
   <data name="label7.Text" xml:space="preserve">
-    <value>Secondary</value>
+    <value>Second</value>
   </data>
   <data name="label7.TextAlign" type="System.Drawing.ContentAlignment, System.Drawing">
     <value>TopCenter</value>
@@ -361,7 +361,7 @@
     <value>9</value>
   </data>
   <data name="label2.Text" xml:space="preserve">
-    <value>Primary</value>
+    <value>First accelerometer</value>
   </data>
   <data name="label2.TextAlign" type="System.Drawing.ContentAlignment, System.Drawing">
     <value>TopCenter</value>
@@ -394,7 +394,7 @@
     <value>10</value>
   </data>
   <data name="label6.Text" xml:space="preserve">
-    <value>Tertiary</value>
+    <value>Third</value>
   </data>
   <data name="label6.TextAlign" type="System.Drawing.ContentAlignment, System.Drawing">
     <value>TopCenter</value>

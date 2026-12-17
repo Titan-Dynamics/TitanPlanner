@@ -9,18 +9,22 @@ using System.Windows.Forms;
 
 namespace MissionPlanner.Controls
 {
-    public partial class SerialOutputNMEA : Form
+    public partial class SerialOutputNMEA : LinkWindow
     {
         static TcpListener listener;
         static ICommsSerial NmeaStream = new TcpSerial();
         static double updaterate = 5;
         System.Threading.Thread t12;
         static bool threadrun = false;
+        // whether what is sent gets out, and what was picked to send it to
+        static volatile bool sending;
+        static string target = "";
         static internal PointLatLngAlt HomeLoc = new PointLatLngAlt(0, 0, 0, "Home");
 
         public SerialOutputNMEA()
         {
             InitializeComponent();
+            BuildWindow();
 
             CMB_serialport.Items.AddRange(SerialPort.GetPortNames());
             CMB_serialport.Items.Add("TCP Host - 14551");
@@ -28,7 +32,9 @@ namespace MissionPlanner.Controls
             CMB_serialport.Items.Add("UDP Host - 14551");
             CMB_serialport.Items.Add("UDP Client");
 
-            CMB_updaterate.Text = updaterate + "hz";
+            Remember(CMB_serialport, "SerialOutputNMEA_port");
+            Remember(CMB_baudrate, "SerialOutputNMEA_baud", "57600");
+            Remember(CMB_updaterate, "SerialOutputNMEA_rate", "5hz");
 
             if (threadrun)
             {
@@ -36,6 +42,17 @@ namespace MissionPlanner.Controls
             }
 
             MissionPlanner.Utilities.Tracking.AddPage(this.GetType().ToString(), this.Text);
+        }
+
+        private void BuildWindow()
+        {
+            var card = new SettingsCard();
+            card.Add("Send to", PortCell(CMB_serialport));
+            card.Add("Baud rate", BaudCell(CMB_baudrate, CMB_serialport));
+            card.Add("How often", RateCell(CMB_updaterate));
+            Page.Add(card, 0);
+            SetUp(440, ConnectCell(BUT_connect));
+            KeepShowing(() => Say(!threadrun ? "Not sending" : sending ? "Sending to " + target : "Waiting for the other end of " + target));
         }
 
         private void BUT_connect_Click(object sender, EventArgs e)
@@ -46,7 +63,8 @@ namespace MissionPlanner.Controls
                 listener = null;
             }
 
-            if (NmeaStream.IsOpen)
+            // also while it still waits for the other end
+            if (threadrun || NmeaStream.IsOpen)
             {
                 threadrun = false;
                 NmeaStream.Close();
@@ -110,6 +128,9 @@ namespace MissionPlanner.Controls
                     return;
                 }
 
+                threadrun = true;
+                sending = false;
+                target = NameOf(CMB_serialport.Text);
                 t12 = new System.Threading.Thread(new System.Threading.ThreadStart(mainloop))
                 {
                     IsBackground = true,
@@ -123,7 +144,6 @@ namespace MissionPlanner.Controls
 
         void mainloop()
         {
-            threadrun = true;
             //NmeaStream.NewLine = "\r\n";
             int counter = 0;
             while (threadrun)
@@ -132,6 +152,7 @@ namespace MissionPlanner.Controls
                 {
                     if (!NmeaStream.IsOpen)
                     {
+                        sending = false;
                         Thread.Sleep(10);
                         continue;
                     }
@@ -216,7 +237,7 @@ namespace MissionPlanner.Controls
                         DateTime.Now.ToUniversalTime(), "A", Math.Abs(lat * 100).ToString("0.00000", CultureInfo.InvariantCulture),
                         MainV2.comPort.MAV.cs.lat < 0 ? "S" : "N", Math.Abs(lng * 100).ToString("0.00000", CultureInfo.InvariantCulture),
                         MainV2.comPort.MAV.cs.lng < 0 ? "W" : "E", (MainV2.comPort.MAV.cs.groundspeed * 1.943844).ToString("0.0", CultureInfo.InvariantCulture),
-                        MainV2.comPort.MAV.cs.groundcourse.ToString("0.0", CultureInfo.InvariantCulture), DateTime.Now, 0, "E", "A");
+                        MainV2.comPort.MAV.cs.groundcourse.ToString("0.0", CultureInfo.InvariantCulture), DateTime.Now.ToUniversalTime(), 0, "E", "A");
 
                     checksum = GetChecksum(line);
                     NmeaStream.WriteLine(line + "*" + checksum + "\r");
@@ -237,6 +258,7 @@ namespace MissionPlanner.Controls
 
                     checksum = GetChecksum(line);
                     NmeaStream.WriteLine(line + "*" + checksum + "\r");
+                    sending = true;
 
                     var nextsend = DateTime.Now.AddMilliseconds(1000 / updaterate);
                     var sleepfor = Math.Min((int)Math.Abs((nextsend - DateTime.Now).TotalMilliseconds), 4000);
@@ -291,7 +313,7 @@ namespace MissionPlanner.Controls
         {
             try
             {
-                updaterate = float.Parse(CMB_updaterate.Text.Replace("hz", ""));
+                updaterate = HzOf(CMB_updaterate.Text);
             }
             catch
             {

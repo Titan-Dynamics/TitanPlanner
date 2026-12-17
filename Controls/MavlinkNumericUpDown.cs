@@ -20,10 +20,19 @@ namespace MissionPlanner.Controls
         public string ParamName { get; set; }
 
 
+        /// <summary>What its value is multiplied by to be the parameter's.</summary>
+        public float ParamScale => _scale;
+
         Control _control;
         float _scale = 1;
 
         Timer timer = new Timer();
+
+        // the decimals it had before it was first set up, which that changes: whether its step is the description's goes by them
+        private int? _designedDecimals;
+
+        // how many writes are on their way
+        private int _writing;
 
         [System.ComponentModel.Browsable(true)]
         public event EventHandler ValueUpdated;
@@ -89,10 +98,11 @@ namespace MissionPlanner.Controls
             if (Min == Max)
                 log.InfoFormat("{0} {1} = {2}", ParamName, Min, Max);
 
+            _designedDecimals = _designedDecimals ?? this.DecimalPlaces;
             double Inc = 0;
             if (ParameterMetaDataRepository.GetParameterIncrement(ParamName, ref Inc,
                 MainV2.comPort.MAV.cs.firmware.ToString()))
-                if (Inc > this.DecimalPlaces)
+                if (Inc > _designedDecimals)
                     Increment = (float) Inc;
 
             _scale = Scale;
@@ -172,12 +182,29 @@ namespace MissionPlanner.Controls
             }
         }
 
+        // back to what the vehicle has, as it didn't take another
+        private void ShowParam()
+        {
+            var param = MainV2.comPort.MAV.param[ParamName];
+            if (param == null)
+                return;
+            this.ValueChanged -= MavlinkNumericUpDown_ValueChanged;
+            base.Value = Math.Max(Minimum, Math.Min(Maximum, (decimal)((float)param / _scale)));
+            this.ValueChanged += MavlinkNumericUpDown_ValueChanged;
+        }
+
         private void Timer_Tick(object sender, EventArgs e)
         {
             if (WriteInBackground)
             {
                 timer.Stop();
-                ParamWriteQueue.Write(ParamName, (float)base.Value * (float)_scale, null, BackgroundWriteDelay);
+                _writing++;
+                ParamWriteQueue.Write(ParamName, (float)base.Value * (float)_scale, ok =>
+                {
+                    _writing--;
+                    if (!ok && _writing == 0 && !timer.Enabled && !IsDisposed)
+                        ShowParam();
+                }, BackgroundWriteDelay);
                 return;
             }
 

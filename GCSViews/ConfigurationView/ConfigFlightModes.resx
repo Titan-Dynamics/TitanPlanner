@@ -304,7 +304,7 @@
     <value>143</value>
   </data>
   <data name="CB_simple1.Text" xml:space="preserve">
-    <value>Simple Mode</value>
+    <value>Simple</value>
   </data>
   <data name="&gt;&gt;CB_simple1.Name" xml:space="preserve">
     <value>CB_simple1</value>
@@ -1102,7 +1102,7 @@
     <value>149</value>
   </data>
   <data name="chk_ss1.Text" xml:space="preserve">
-    <value>Super Simple Mode</value>
+    <value>Super Simple</value>
   </data>
   <data name="&gt;&gt;chk_ss1.Name" xml:space="preserve">
     <value>chk_ss1</value>
@@ -1126,7 +1126,7 @@
     <value>0</value>
   </data>
   <data name="labelModeCh.Text" xml:space="preserve">
-    <value>Mode Channel</value>
+    <value>Mode switch</value>
   </data>
   <data name="labelModeCh.TextAlign" type="System.Drawing.ContentAlignment, System.Drawing">
     <value>MiddleLeft</value>
@@ -1183,7 +1183,7 @@
     <value>155</value>
   </data>
   <data name="linkLabel1_ss.Text" xml:space="preserve">
-    <value>Simple and Super Simple description</value>
+    <value>Simple and Super Simple</value>
   </data>
   <data name="linkLabel1_ss.TextAlign" type="System.Drawing.ContentAlignment, System.Drawing">
     <value>MiddleLeft</value>

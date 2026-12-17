@@ -12,7 +12,7 @@ using static MAVLink;
 
 namespace MissionPlanner.Controls
 {
-    public partial class VideoStreamSelector : Form
+    public partial class VideoStreamSelector : CardWindow
     {
 
         public string gstreamer_pipeline = "";
@@ -27,6 +27,7 @@ namespace MissionPlanner.Controls
         public VideoStreamSelector()
         {
             InitializeComponent();
+            BuildWindow();
 
             // Populate the combobox with the available video streams
             cmb_detectedstreams.DisplayMember = "Name";
@@ -37,8 +38,22 @@ namespace MissionPlanner.Controls
                 Stream = x.Value,
                 Camera = (x.Key.Item1, x.Key.Item2)
             }).ToList();
+        }
 
-            Utilities.ThemeManager.ApplyThemeTo(this);
+        private void BuildWindow()
+        {
+            cmb_detectedstreams.DropDownStyle = ComboBoxStyle.DropDownList;
+            var streams = (ChoiceCell) Cell.Of(cmb_detectedstreams, 380);
+            streams.Placeholder = "It reports none";
+            var card = new SettingsCard();
+            card.Add(label1, streams);
+            card.Add(label2, Cell.Of(txt_gstreamraw, 380));
+            Page.Add(card, 0);
+
+            var connect = (ButtonCell) Cell.Of(but_launch, 110);
+            connect.Tone = ButtonTone.Main;
+            SetUp(580, connect);
+            AcceptButton = but_launch;
         }
 
         private void but_launch_Click(object sender, EventArgs e)

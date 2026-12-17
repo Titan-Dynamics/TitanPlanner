@@ -235,7 +235,7 @@
     <value>7</value>
   </data>
   <data name="label1.Text" xml:space="preserve">
-    <value>Seconds offset</value>
+    <value>Time offset</value>
   </data>
   <data name="&gt;&gt;label1.Name" xml:space="preserve">
     <value>label1</value>
@@ -262,7 +262,7 @@
     <value>9</value>
   </data>
   <data name="BUT_Geotagimages.Text" xml:space="preserve">
-    <value>GeoTag Images</value>
+    <value>Tag Photos</value>
   </data>
   <data name="&gt;&gt;BUT_Geotagimages.Name" xml:space="preserve">
     <value>BUT_Geotagimages</value>
@@ -286,7 +286,7 @@
     <value>8</value>
   </data>
   <data name="BUT_estoffset.Text" xml:space="preserve">
-    <value>Estimate Offset</value>
+    <value>Estimate</value>
   </data>
   <data name="&gt;&gt;BUT_estoffset.Name" xml:space="preserve">
     <value>BUT_estoffset</value>
@@ -310,7 +310,7 @@
     <value>5</value>
   </data>
   <data name="BUT_doit.Text" xml:space="preserve">
-    <value>Pre-process</value>
+    <value>Match Photos</value>
   </data>
   <data name="&gt;&gt;BUT_doit.Name" xml:space="preserve">
     <value>BUT_doit</value>
@@ -334,7 +334,7 @@
     <value>1</value>
   </data>
   <data name="BUT_browsedir.Text" xml:space="preserve">
-    <value>Browse Pictures</value>
+    <value>Browse</value>
   </data>
   <data name="&gt;&gt;BUT_browsedir.Name" xml:space="preserve">
     <value>BUT_browsedir</value>
@@ -358,7 +358,7 @@
     <value>0</value>
   </data>
   <data name="BUT_browselog.Text" xml:space="preserve">
-    <value>Browse Log</value>
+    <value>Browse</value>
   </data>
   <data name="&gt;&gt;BUT_browselog.Name" xml:space="preserve">
     <value>BUT_browselog</value>
@@ -382,7 +382,7 @@
     <value>19</value>
   </data>
   <data name="BUT_networklinkgeoref.Text" xml:space="preserve">
-    <value>Location Kml</value>
+    <value>Open KML</value>
   </data>
   <data name="&gt;&gt;BUT_networklinkgeoref.Name" xml:space="preserve">
     <value>BUT_networklinkgeoref</value>
@@ -475,7 +475,7 @@
     <value>30</value>
   </data>
   <data name="RDIO_TimeOffset.Text" xml:space="preserve">
-    <value>Time offset</value>
+    <value>Time of day</value>
   </data>
   <data name="&gt;&gt;RDIO_TimeOffset.Name" xml:space="preserve">
     <value>RDIO_TimeOffset</value>
@@ -505,7 +505,7 @@
     <value>31</value>
   </data>
   <data name="RDIO_CAMMsgSynchro.Text" xml:space="preserve">
-    <value>CAM Message</value>
+    <value>Camera messages</value>
   </data>
   <data name="&gt;&gt;RDIO_CAMMsgSynchro.Name" xml:space="preserve">
     <value>RDIO_CAMMsgSynchro</value>
@@ -556,7 +556,7 @@
     <value>39</value>
   </data>
   <data name="label9.Text" xml:space="preserve">
-    <value>Rotation</value>
+    <value>Turned by</value>
   </data>
   <data name="&gt;&gt;label9.Name" xml:space="preserve">
     <value>label9</value>
@@ -607,7 +607,7 @@
     <value>37</value>
   </data>
   <data name="label8.Text" xml:space="preserve">
-    <value>Cross fov</value>
+    <value>View across it</value>
   </data>
   <data name="&gt;&gt;label8.Name" xml:space="preserve">
     <value>label8</value>
@@ -637,7 +637,7 @@
     <value>36</value>
   </data>
   <data name="label7.Text" xml:space="preserve">
-    <value>Dir fov</value>
+    <value>View along the flight</value>
   </data>
   <data name="&gt;&gt;label7.Name" xml:space="preserve">
     <value>label7</value>
@@ -709,7 +709,7 @@
     <value>49</value>
   </data>
   <data name="label3.Text" xml:space="preserve">
-    <value>Min Shutter (s) (CAM)</value>
+    <value>Least time between photos</value>
   </data>
   <data name="&gt;&gt;label3.Name" xml:space="preserve">
     <value>label3</value>
@@ -760,7 +760,7 @@
     <value>47</value>
   </data>
   <data name="label2.Text" xml:space="preserve">
-    <value>Drop image at end</value>
+    <value>Skip at the end</value>
   </data>
   <data name="&gt;&gt;label2.Name" xml:space="preserve">
     <value>label2</value>
@@ -811,7 +811,7 @@
     <value>45</value>
   </data>
   <data name="lbldrpstart.Text" xml:space="preserve">
-    <value>Drop image at start</value>
+    <value>Skip at the start</value>
   </data>
   <data name="&gt;&gt;lbldrpstart.Name" xml:space="preserve">
     <value>lbldrpstart</value>
@@ -862,7 +862,7 @@
     <value>43</value>
   </data>
   <data name="chk_usegps2.Text" xml:space="preserve">
-    <value>Use GPS2</value>
+    <value>Use the second GPS</value>
   </data>
   <data name="&gt;&gt;chk_usegps2.Name" xml:space="preserve">
     <value>chk_usegps2</value>
@@ -889,7 +889,7 @@
     <value>41</value>
   </data>
   <data name="label28.Text" xml:space="preserve">
-    <value>Rel Alt base</value>
+    <value>Altitude of home</value>
   </data>
   <data name="&gt;&gt;label28.Name" xml:space="preserve">
     <value>label28</value>
@@ -943,7 +943,7 @@
     <value>40</value>
   </data>
   <data name="CHECK_AMSLAlt_Use.Text" xml:space="preserve">
-    <value>Use AMSL Alt</value>
+    <value>Altitude above sea level</value>
   </data>
   <data name="&gt;&gt;CHECK_AMSLAlt_Use.Name" xml:space="preserve">
     <value>CHECK_AMSLAlt_Use</value>
@@ -1063,7 +1063,7 @@
     <value>9</value>
   </data>
   <data name="label27.Text" xml:space="preserve">
-    <value>Shutter lag (ms)</value>
+    <value>Shutter lag</value>
   </data>
   <data name="&gt;&gt;label27.Name" xml:space="preserve">
     <value>label27</value>
@@ -1090,7 +1090,7 @@
     <value>42</value>
   </data>
   <data name="chk_cammsg.Text" xml:space="preserve">
-    <value>Use Cam Messages</value>
+    <value>Positions from camera messages</value>
   </data>
   <data name="&gt;&gt;chk_cammsg.Name" xml:space="preserve">
     <value>chk_cammsg</value>
@@ -1120,7 +1120,7 @@
     <value>43</value>
   </data>
   <data name="RDIO_trigmsg.Text" xml:space="preserve">
-    <value>Trigger Message</value>
+    <value>Trigger messages</value>
   </data>
   <data name="&gt;&gt;RDIO_trigmsg.Name" xml:space="preserve">
     <value>RDIO_trigmsg</value>
@@ -1201,7 +1201,7 @@
     <value>46</value>
   </data>
   <data name="chk_camusegpsalt.Text" xml:space="preserve">
-    <value>Use GPSAlt</value>
+    <value>Use the GPS's altitude</value>
   </data>
   <data name="&gt;&gt;chk_camusegpsalt.Name" xml:space="preserve">
     <value>chk_camusegpsalt</value>
@@ -1231,7 +1231,7 @@
     <value>47</value>
   </data>
   <data name="chk_trigusergpsalt.Text" xml:space="preserve">
-    <value>Use GPSAlt</value>
+    <value>Use the GPS's altitude</value>
   </data>
   <data name="&gt;&gt;chk_trigusergpsalt.Name" xml:space="preserve">
     <value>chk_trigusergpsalt</value>
@@ -1255,7 +1255,7 @@
     <value>1085, 595</value>
   </data>
   <data name="$this.Text" xml:space="preserve">
-    <value>Geo Ref Images</value>
+    <value>Geotag Photos</value>
   </data>
   <data name="&gt;&gt;openFileDialog1.Name" xml:space="preserve">
     <value>openFileDialog1</value>

@@ -187,7 +187,7 @@ namespace MissionPlanner.Controls
             int armWidth = TextRenderer.MeasureText(_armButton.Text, _armButton.Font).Width + 24;
 
             // Calculate dropdown width (always shown)
-            int dropdownWidth = Math.Max(MinimumModeWidth, TextRenderer.MeasureText(_modeDropdown.Text, _modeDropdown.Font).Width + 24);
+            int dropdownWidth = Math.Max(MinimumModeWidth, _modeDropdown.Wanted);
 
             // Calculate GPS panel width
             int gpsWidth = 32; // icon width + margin
@@ -522,8 +522,7 @@ namespace MissionPlanner.Controls
             _armButton.IsArmed = isArmed;
 
             // Update arm button width
-            int armWidth = TextRenderer.MeasureText(_armButton.Text, _armButton.Font).Width + 24;
-            _armButton.Width = armWidth;
+            _armButton.Width = _armButton.Wanted;
         }
 
         private void ModeDropdown_ModeSelected(object sender, string mode)
@@ -693,25 +692,6 @@ namespace MissionPlanner.Controls
             int fltCount = PinnedFltModeCount();
             bool divider = fltCount > 0 && modesToShow.Count > fltCount;
 
-            Color textColor, darkBgColor, greenColor;
-            try
-            {
-                textColor = ThemeManager.TextColor;
-                // Use a darker shade for pinned buttons
-                var themeBg = ThemeManager.ControlBGColor;
-                darkBgColor = Color.FromArgb(
-                    Math.Max(0, themeBg.R - 20),
-                    Math.Max(0, themeBg.G - 20),
-                    Math.Max(0, themeBg.B - 20));
-                greenColor = ThemeManager.ButBG;
-            }
-            catch
-            {
-                textColor = Color.White;
-                darkBgColor = Color.FromArgb(0x32, 0x33, 0x34);
-                greenColor = Color.FromArgb(148, 193, 31);
-            }
-
             // Build a completely new panel with all buttons (while old panel stays visible)
             var newPanel = new TableLayoutPanel
             {
@@ -740,27 +720,14 @@ namespace MissionPlanner.Controls
                 int btnWidth = TextRenderer.MeasureText(displayName, new Font("Segoe UI", 9F)).Width + 16;
                 newPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, btnWidth + 4));
 
-                var btn = new Label
+                var btn = new ModeChip
                 {
                     Text = displayName,
                     AutoSize = false,
                     Font = new Font("Segoe UI", 9F),
-                    TextAlign = ContentAlignment.MiddleCenter,
-                    ForeColor = textColor,
-                    BackColor = darkBgColor,
-                    Cursor = Cursors.Hand,
                     Dock = DockStyle.Fill,
                     Margin = new Padding(2, 1, 2, 1),
                     Tag = mode // Keep original mode name for setting
-                };
-
-                var capturedDarkBg = darkBgColor;
-                var capturedGreen = greenColor;
-                btn.MouseEnter += (s, e) => {
-                    btn.BackColor = capturedGreen;
-                };
-                btn.MouseLeave += (s, e) => {
-                    btn.BackColor = capturedDarkBg;
                 };
 
                 btn.Click += PinnedButton_Click;
@@ -793,10 +760,9 @@ namespace MissionPlanner.Controls
             if (_armButton == null || _modeDropdown == null || _pinnedPanel == null || _gpsPanel == null)
                 return;
 
-            int armWidth = TextRenderer.MeasureText(_armButton.Text, _armButton.Font).Width + 24;
-            _armButton.Width = armWidth;
+            _armButton.Width = _armButton.Wanted;
 
-            int dropdownWidth = Math.Max(MinimumModeWidth, TextRenderer.MeasureText(_modeDropdown.Text, _modeDropdown.Font).Width + 24);
+            int dropdownWidth = Math.Max(MinimumModeWidth, _modeDropdown.Wanted);
             _modeDropdown.Width = dropdownWidth;
 
             int pinnedWidth = 0;
@@ -817,7 +783,7 @@ namespace MissionPlanner.Controls
             _gpsPanel.Width = gpsWidth;
 
             int padding = 8; // table padding
-            int totalWidth = padding + armWidth + dropdownWidth + pinnedWidth + gpsWidth + 8;
+            int totalWidth = padding + _armButton.Width + dropdownWidth + pinnedWidth + gpsWidth + 8;
 
             _container.Width = totalWidth;
             this.Size = new Size(totalWidth, _container.Height);
@@ -1231,7 +1197,8 @@ namespace MissionPlanner.Controls
             UpdateContainerWidth();
         }
 
-        private string GetFixTypeString(int fixType)
+        /// <summary>What a GPS fix of MAVLink's is called.</summary>
+        internal static string GetFixTypeString(int fixType)
         {
             switch (fixType)
             {
@@ -1295,13 +1262,13 @@ namespace MissionPlanner.Controls
     }
 
     /// <summary>
-    /// Custom dropdown button that shows current mode and opens a popup with mode list and favorites
+    /// Shows the current mode, and opens the list of modes (<see cref="DropList"/>): those configured on the vehicle's switch
+    /// first, then the rest, each with a pin for the toolbar and a star that puts it among the first
     /// </summary>
     internal class ModeDropdownButton : Control
     {
         private bool _isHovered = false;
-        private bool _isDropdownOpen = false;
-        private ModeDropdownPopup _popup;
+        private DropList _list;
         private List<string> _favorites = new List<string>();
         private List<string> _pinned = new List<string>();
         private List<string> _fltModes = new List<string>();
@@ -1359,29 +1326,18 @@ namespace MissionPlanner.Controls
         public void SetFltModes(List<string> fltModes)
         {
             _fltModes = fltModes?.ToList() ?? new List<string>();
-            // Push to the popup if it's currently open so ordering updates live
-            if (_isDropdownOpen && _popup != null && !_popup.IsDisposed)
-            {
-                _popup.SetFltModes(_fltModes);
-            }
+            RefreshPopupIfOpen();
         }
 
         public void SetPinAll(bool pinAll)
         {
             _pinAll = pinAll;
-            if (_isDropdownOpen && _popup != null && !_popup.IsDisposed)
-            {
-                _popup.SetPinAll(_pinAll);
-            }
+            RefreshPopupIfOpen();
         }
 
         public void RefreshPopupIfOpen()
         {
-            if (_isDropdownOpen && _popup != null && !_popup.IsDisposed)
-            {
-                _popup.CurrentMode = CurrentMode;
-                _popup.RefreshCurrentMode();
-            }
+            _list?.SetItems(Modes(), CurrentMode);
         }
 
         /// <summary>
@@ -1389,15 +1345,8 @@ namespace MissionPlanner.Controls
         /// </summary>
         public void ClosePopup()
         {
-            if (_isDropdownOpen && _popup != null && !_popup.IsDisposed)
-            {
-                try
-                {
-                    _popup.Close();
-                }
-                catch { }
-            }
-            _isDropdownOpen = false;
+            if (_list != null)
+                DropList.Close();
         }
 
         protected override void OnMouseEnter(EventArgs e)
@@ -1422,504 +1371,106 @@ namespace MissionPlanner.Controls
 
         private void ShowDropdown()
         {
-            if (_isDropdownOpen)
-                return;
-
-            _isDropdownOpen = true;
-
-            _popup = new ModeDropdownPopup();
-            _popup.SetFavorites(_favorites);
-            _popup.SetPinned(_pinned);
-            _popup.SetFltModes(_fltModes);
-            _popup.SetPinAll(_pinAll);
-            _popup.CurrentMode = CurrentMode;
-            _popup.ModeSelected += (s, mode) => {
-                ModeSelected?.Invoke(this, mode);
-                _popup.Close();
-            };
-            _popup.FavoriteToggled += (s, mode) => {
-                FavoriteToggled?.Invoke(this, mode);
-                _popup.SetFavorites(_favorites);
-            };
-            _popup.PinToggled += (s, mode) => {
-                PinToggled?.Invoke(this, mode);
-                _popup.SetPinned(_pinned);
-            };
-            _popup.PinAllToggled += (s, pinAll) => {
-                // the handler saves the setting and calls SetPinAll, which updates the open popup
-                PinAllToggled?.Invoke(this, pinAll);
-            };
-            _popup.FormClosed += (s, args) => {
-                _isDropdownOpen = false;
-                Invalidate();
-            };
-
-            // Load modes
-            try
-            {
-                var modesList = ArduPilot.Common.getModesList(MainV2.comPort?.MAV);
-                _popup.SetModes(modesList);
-            }
-            catch { }
-
-            var screenPoint = PointToScreen(new Point(0, Height));
-            _popup.StartPosition = FormStartPosition.Manual;
-            _popup.Location = screenPoint;
-
-            // as tall as the list, up to the popup's limit and no lower than the bottom of the window (and screen)
+            // no lower than the window, which can be at the top of the screen
             var form = FindForm();
-            int bottom = Screen.FromPoint(screenPoint).WorkingArea.Bottom;
+            var room = RectangleToClient(Screen.FromControl(this).WorkingArea);
             if (form != null)
-                bottom = Math.Min(bottom, form.RectangleToScreen(form.ClientRectangle).Bottom);
-            _popup.FitHeight(Math.Min(ModeDropdownPopup.MaxHeight, bottom - screenPoint.Y - 4));
+                room.Intersect(RectangleToClient(form.RectangleToScreen(form.ClientRectangle)));
 
-            _popup.Show(form);
-
-            // Force refresh after popup is shown to ensure colors are applied
-            _popup.BeginInvoke((Action)(() => _popup.RefreshAfterShow()));
+            _list = DropList.Open(this, ClientRectangle, Modes(), CurrentMode, a =>
+            {
+                if (a.Value is string mode)
+                    ModeSelected?.Invoke(this, mode);
+                else
+                    // it saves the setting and calls SetPinAll, which updates the open list
+                    PinAllToggled?.Invoke(this, a.Ticked == true);
+            }, room);
+            if (_list != null)
+                _list.Closed += () =>
+                {
+                    _list = null;
+                    Invalidate();
+                };
+            Invalidate();
         }
 
-        protected override void OnPaint(PaintEventArgs e)
+        private List<DropItem> Modes()
         {
-            base.OnPaint(e);
-
-            Color bgColor, textColor, borderColor;
+            List<KeyValuePair<int, string>> modes;
             try
             {
-                bgColor = _isHovered || _isDropdownOpen ? ThemeManager.ButBG : ThemeManager.ControlBGColor;
-                textColor = ThemeManager.TextColor;
-                borderColor = ThemeManager.ButBG; // Green border
+                modes = ArduPilot.Common.getModesList(MainV2.comPort?.MAV) ?? new List<KeyValuePair<int, string>>();
             }
             catch
             {
-                bgColor = _isHovered || _isDropdownOpen ? Color.FromArgb(148, 193, 31) : Color.FromArgb(0x43, 0x44, 0x45);
-                textColor = Color.White;
-                borderColor = Color.FromArgb(148, 193, 31);
+                modes = new List<KeyValuePair<int, string>>();
             }
 
-            using (var bgBrush = new SolidBrush(bgColor))
+            var all = modes.Select(a => a.Value).ToList();
+            // the vehicle's FLTMODEs, in their order
+            var configured = _fltModes.Distinct().Where(all.Contains).ToList();
+            var others = all.Except(configured).OrderByDescending(_favorites.Contains).ThenBy(a => a).ToList();
+
+            var items = new List<DropItem>();
+            if (configured.Count > 0)
             {
-                e.Graphics.FillRectangle(bgBrush, ClientRectangle);
+                items.Add(new DropItem("Configured modes") {Heading = true});
+                items.Add(new DropItem("Pin All") {Ticked = _pinAll});
+                // with Pin All they are all on the toolbar, so they have no pin of their own
+                items.AddRange(configured.Select(a => Mode(a, pin: !_pinAll, star: false)));
             }
 
-            // Draw 1px green border
-            using (var borderPen = new Pen(borderColor, 1))
+            if (others.Count > 0)
             {
-                e.Graphics.DrawRectangle(borderPen, 0, 0, Width - 1, Height - 1);
+                items.Add(new DropItem("Flight modes") {Heading = true, Apart = configured.Count > 0});
+                items.AddRange(others.Select(a => Mode(a, pin: true, star: true)));
             }
 
-            // Draw text
-            var textSize = TextRenderer.MeasureText(Text, Font);
-            var textRect = new Rectangle(4, (Height - textSize.Height) / 2, Width - 16, textSize.Height);
-            TextRenderer.DrawText(e.Graphics, Text, Font, textRect, textColor, TextFormatFlags.Left | TextFormatFlags.VerticalCenter);
+            return items;
+        }
 
-            // Draw dropdown arrow
-            int arrowSize = 6;
-            int arrowX = Width - 8;
-            int arrowY = (Height - arrowSize / 2) / 2;
-            var arrowPoints = new Point[]
-            {
-                new Point(arrowX - arrowSize / 2, arrowY),
-                new Point(arrowX + arrowSize / 2, arrowY),
-                new Point(arrowX, arrowY + arrowSize / 2)
-            };
-            using (var arrowBrush = new SolidBrush(textColor))
-            {
-                e.Graphics.FillPolygon(arrowBrush, arrowPoints);
-            }
+        private DropItem Mode(string mode, bool pin, bool star)
+        {
+            var marks = new List<DropMark>();
+            if (pin)
+                marks.Add(new DropMark(DropMark.Shape.Pin, _pinned.Contains(mode), () =>
+                {
+                    PinToggled?.Invoke(this, mode);
+                    RefreshPopupIfOpen();
+                }));
+            if (star)
+                marks.Add(new DropMark(DropMark.Shape.Star, _favorites.Contains(mode), () =>
+                {
+                    FavoriteToggled?.Invoke(this, mode);
+                    RefreshPopupIfOpen();
+                }));
+            return new DropItem(mode, mode) {Marks = marks.ToArray()};
+        }
+
+        /// <summary>How wide it is for its mode's name: the name, and the arrow at its right.</summary>
+        internal int Wanted => TextRenderer.MeasureText(Text, Font).Width + 12 + Look.ArrowRoom;
+
+        // the app's drop-down field edged in the accent, and tinted with it under the pointer or open, the mode's name in bold
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            var back = Look.Behind(this);
+            g.Clear(back);
+            var r = ClientRectangle;
+            bool open = _list != null;
+            var fill = Look.FieldOn(back);
+            if (_isHovered || open)
+                fill = Look.Blend(fill, Look.Accent, 0.22);
+            Look.DrawField(g, r, fill, _isHovered, Enabled, Enabled);
+            Look.DrawListArrow(g, r, fill, true, Enabled);
+            TextRenderer.DrawText(g, Text, Font, new Rectangle(r.X + 8, r.Y, Math.Max(0, r.Width - 8 - Look.ArrowRoom), r.Height),
+                Enabled ? Look.Ink : Look.Off(fill), Look.OneLine);
         }
     }
 
     /// <summary>
-    /// Popup form that shows the list of modes with favorite stars
-    /// </summary>
-    internal class ModeDropdownPopup : Form
-    {
-        // Colors - initialized from theme in constructor
-        private Color _textColor;
-        private Color _bgColor;
-        private Color _hoverColor;
-        private Color _currentBgColor;
-        private Color _goldColor;
-        private Color _grayColor;
-        private Color _greenColor;
-
-        private Panel _scrollPanel;
-        private FlowLayoutPanel _modesPanel;
-        private List<string> _favorites = new List<string>();
-        private List<string> _pinned = new List<string>();
-        private List<string> _fltModes = new List<string>();
-        private List<KeyValuePair<int, string>> _modes = new List<KeyValuePair<int, string>>();
-        private bool _pinAll = false;
-        // kept across list rebuilds; _settingPinAll stops a programmatic check from raising PinAllToggled
-        private CheckBox _pinAllCheck;
-        private bool _settingPinAll = false;
-
-        // Row/title width, sized to fit inside the popup without a horizontal scrollbar
-        // (form width minus padding and the vertical scrollbar).
-        private const int RowWidth = 268;
-
-        public string CurrentMode { get; set; } = "";
-
-        public event EventHandler<string> ModeSelected;
-        public event EventHandler<string> FavoriteToggled;
-        public event EventHandler<string> PinToggled;
-        public event EventHandler<bool> PinAllToggled;
-
-        public ModeDropdownPopup()
-        {
-            FormBorderStyle = FormBorderStyle.None;
-            ShowInTaskbar = false;
-            StartPosition = FormStartPosition.Manual;
-            Size = new Size(300, 320);
-
-            // Initialize colors from theme
-            try
-            {
-                _textColor = ThemeManager.TextColor;
-                _bgColor = ThemeManager.BGColor;
-                _hoverColor = ThemeManager.ControlBGColor;
-                _currentBgColor = ThemeManager.ButBG;
-                _greenColor = ThemeManager.ButBG;
-                _goldColor = Color.FromArgb(255, 215, 0); // Gold not in theme
-                _grayColor = Color.FromArgb(128, 128, 128);
-                BackColor = _bgColor;
-            }
-            catch
-            {
-                _textColor = Color.White;
-                _bgColor = Color.FromArgb(0x26, 0x27, 0x28);
-                _hoverColor = Color.FromArgb(0x43, 0x44, 0x45);
-                _currentBgColor = Color.FromArgb(148, 193, 31);
-                _greenColor = Color.FromArgb(148, 193, 31);
-                _goldColor = Color.FromArgb(255, 215, 0);
-                _grayColor = Color.FromArgb(128, 128, 128);
-                BackColor = _bgColor;
-            }
-
-            // "Pin All" under the configured modes: pins them all to the toolbar
-            _pinAllCheck = new CheckBox
-            {
-                Text = "Pin All",
-                AutoSize = false,
-                Width = RowWidth,
-                Height = 24,
-                ForeColor = _textColor,
-                BackColor = Color.Transparent,
-                Font = new Font("Segoe UI", 9F),
-                Padding = new Padding(8, 0, 0, 0),
-                Margin = new Padding(0, 0, 0, 2),
-                Cursor = Cursors.Hand
-            };
-            _pinAllCheck.CheckedChanged += (s, e) =>
-            {
-                if (_settingPinAll)
-                    return;
-
-                // raised after the click finishes: the handler rebuilds the list this checkbox is in
-                var pinAll = _pinAllCheck.Checked;
-                BeginInvoke((Action)(() => PinAllToggled?.Invoke(this, pinAll)));
-            };
-
-            // Scrollable container
-            _scrollPanel = new Panel
-            {
-                Dock = DockStyle.Fill,
-                AutoScroll = true,
-                Padding = new Padding(4)
-            };
-
-            _modesPanel = new FlowLayoutPanel
-            {
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                FlowDirection = FlowDirection.TopDown,
-                WrapContents = false,
-                Width = RowWidth
-            };
-
-            _scrollPanel.Controls.Add(_modesPanel);
-            Controls.Add(_scrollPanel);
-
-            Deactivate += (s, e) => Close();
-        }
-
-        public void SetFavorites(List<string> favorites)
-        {
-            _favorites = favorites?.ToList() ?? new List<string>();
-            RefreshModesList();
-        }
-
-        public void SetPinned(List<string> pinned)
-        {
-            _pinned = pinned?.ToList() ?? new List<string>();
-            RefreshModesList();
-        }
-
-        public void SetFltModes(List<string> fltModes)
-        {
-            _fltModes = fltModes?.ToList() ?? new List<string>();
-            RefreshModesList();
-        }
-
-        public void SetModes(List<KeyValuePair<int, string>> modes)
-        {
-            _modes = modes ?? new List<KeyValuePair<int, string>>();
-            RefreshModesList();
-        }
-
-        public void SetPinAll(bool pinAll)
-        {
-            _pinAll = pinAll;
-            RefreshModesList();
-        }
-
-        public void RefreshCurrentMode()
-        {
-            RefreshModesList();
-        }
-
-        /// <summary>The tallest the popup gets; a longer list scrolls inside it.</summary>
-        public const int MaxHeight = 640;
-
-        /// <summary>Sizes the popup to its list, no taller than maxHeight; a longer list scrolls.</summary>
-        public void FitHeight(int maxHeight)
-        {
-            _modesPanel.PerformLayout();
-            int content = _modesPanel.Height + _scrollPanel.Padding.Vertical;
-            Height = Math.Max(80, Math.Min(content, maxHeight));
-        }
-
-        public void RefreshAfterShow()
-        {
-            // Rebuild the list after the form is shown to ensure colors render properly
-            RefreshModesList();
-            _modesPanel.Invalidate(true);
-            _scrollPanel.Invalidate(true);
-            Invalidate(true);
-        }
-
-        private void RefreshModesList()
-        {
-            _modesPanel.SuspendLayout();
-            _modesPanel.Controls.Clear();
-
-            // The vehicle's configured FLTMODE1-6 modes are always shown first, in configured order.
-            var fltOrder = new Dictionary<string, int>();
-            for (int i = 0; i < _fltModes.Count; i++)
-            {
-                if (!fltOrder.ContainsKey(_fltModes[i]))
-                    fltOrder[_fltModes[i]] = i;
-            }
-
-            // Configured modes: the vehicle FLTMODEs, in configured order.
-            var configuredModes = _modes
-                .Where(m => fltOrder.ContainsKey(m.Value))
-                .OrderBy(m => fltOrder[m.Value])
-                .ToList();
-
-            // Remaining modes: favorites first (alphabetically), then the rest (alphabetically).
-            var otherModes = _modes
-                .Where(m => !fltOrder.ContainsKey(m.Value))
-                .OrderByDescending(m => _favorites.Contains(m.Value))
-                .ThenBy(m => m.Value)
-                .ToList();
-
-            // "Configured modes" section - always at the top, so no favorite star here. With Pin All they
-            // are all on the toolbar, so they have no pin diamond either.
-            if (configuredModes.Count > 0)
-            {
-                _modesPanel.Controls.Add(CreateSectionTitle("Configured modes", first: true));
-
-                _settingPinAll = true;
-                _pinAllCheck.Checked = _pinAll;
-                _settingPinAll = false;
-                _modesPanel.Controls.Add(_pinAllCheck);
-
-                foreach (var mode in configuredModes)
-                    _modesPanel.Controls.Add(CreateModeRow(mode, showStar: false, showPin: !_pinAll));
-            }
-
-            // Divider between the two sections (only when both are present).
-            // Inset via width (not horizontal margin) so it doesn't widen the panel.
-            if (configuredModes.Count > 0 && otherModes.Count > 0)
-            {
-                _modesPanel.Controls.Add(new Panel
-                {
-                    Width = RowWidth - 12,
-                    Height = 1,
-                    Margin = new Padding(6, 4, 6, 4),
-                    BackColor = Color.FromArgb(80, 80, 80)
-                });
-            }
-
-            // "Flight modes" section - the full selectable list, with favorite stars.
-            if (otherModes.Count > 0)
-            {
-                _modesPanel.Controls.Add(CreateSectionTitle("Flight modes", first: configuredModes.Count == 0));
-                foreach (var mode in otherModes)
-                    _modesPanel.Controls.Add(CreateModeRow(mode, showStar: true));
-            }
-
-            _modesPanel.ResumeLayout(true);
-        }
-
-        private Label CreateSectionTitle(string text, bool first = false)
-        {
-            // the top title gets room from the popup's edge
-            return new Label
-            {
-                Text = text,
-                AutoSize = false,
-                Width = RowWidth,
-                Height = 20,
-                TextAlign = ContentAlignment.MiddleLeft,
-                ForeColor = _grayColor,
-                BackColor = Color.Transparent,
-                Font = new Font("Segoe UI", 8F, FontStyle.Bold),
-                Padding = new Padding(8, 0, 0, 0),
-                Margin = new Padding(0, first ? 8 : 2, 0, 0)
-            };
-        }
-
-        private Panel CreateModeRow(KeyValuePair<int, string> mode, bool showStar, bool showPin = true)
-        {
-            var row = new Panel
-            {
-                Width = RowWidth,
-                Height = 28,
-                Margin = new Padding(0, 1, 0, 1),
-                Cursor = Cursors.Hand
-            };
-
-            bool isCurrent = mode.Value.Equals(CurrentMode, StringComparison.OrdinalIgnoreCase);
-            bool isFavorite = _favorites.Contains(mode.Value);
-            bool isPinned = _pinned.Contains(mode.Value);
-
-            row.BackColor = isCurrent ? _currentBgColor : _bgColor;
-
-            // Mode name label
-            var modeLabel = new Label
-            {
-                Text = mode.Value,
-                AutoSize = false,
-                Left = 0,
-                Width = 200,
-                Height = 28,
-                TextAlign = ContentAlignment.MiddleLeft,
-                ForeColor = _textColor,
-                BackColor = Color.Transparent,
-                Font = isCurrent ? new Font("Segoe UI", 9F, FontStyle.Bold) : new Font("Segoe UI", 9F),
-                Padding = new Padding(8, 0, 0, 0),
-                Cursor = Cursors.Hand,
-                Tag = mode.Value // Keep original for mode setting
-            };
-
-            // Pin button - diamond indicator (pins the mode to the toolbar)
-            var pinLabel = new Label
-            {
-                Text = isPinned ? "◆" : "◇",
-                AutoSize = false,
-                Left = 208,
-                Width = 28,
-                Height = 28,
-                TextAlign = ContentAlignment.MiddleCenter,
-                ForeColor = isPinned ? _greenColor : _grayColor,
-                BackColor = Color.Transparent,
-                Font = new Font("Segoe UI", 11F),
-                Cursor = Cursors.Hand,
-                Tag = mode.Value
-            };
-
-            // Capture values for closures
-            bool isCurrentCaptured = isCurrent;
-            bool isPinnedCaptured = isPinned;
-
-            var hoverColor = _hoverColor;
-            var bgColor = _bgColor;
-            var greenColor = _greenColor;
-            var grayColor = _grayColor;
-            var goldColor = _goldColor;
-
-            // Hover effects for row
-            Action<bool> setHover = (hover) => {
-                if (!isCurrentCaptured)
-                    row.BackColor = hover ? hoverColor : bgColor;
-            };
-
-            row.MouseEnter += (s, e) => setHover(true);
-            row.MouseLeave += (s, e) => setHover(false);
-            modeLabel.MouseEnter += (s, e) => setHover(true);
-            modeLabel.MouseLeave += (s, e) => setHover(false);
-            pinLabel.MouseEnter += (s, e) => {
-                setHover(true);
-                pinLabel.ForeColor = greenColor;
-            };
-            pinLabel.MouseLeave += (s, e) => {
-                setHover(false);
-                pinLabel.ForeColor = isPinnedCaptured ? greenColor : grayColor;
-            };
-
-            // Click handlers
-            row.Click += (s, e) => ModeSelected?.Invoke(this, mode.Value);
-            modeLabel.Click += (s, e) => ModeSelected?.Invoke(this, mode.Value);
-            pinLabel.Click += (s, e) => {
-                PinToggled?.Invoke(this, mode.Value);
-            };
-
-            row.Controls.Add(modeLabel);
-            if (showPin)
-                row.Controls.Add(pinLabel);
-
-            // Star button (favorite) - only in the "Flight modes" section
-            if (showStar)
-            {
-                bool isFavoriteCaptured = isFavorite;
-                var starLabel = new Label
-                {
-                    Text = isFavorite ? "★" : "☆",
-                    AutoSize = false,
-                    Left = 236,
-                    Width = 28,
-                    Height = 28,
-                    TextAlign = ContentAlignment.MiddleCenter,
-                    ForeColor = isFavorite ? _goldColor : _grayColor,
-                    BackColor = Color.Transparent,
-                    Font = new Font("Segoe UI", 12F),
-                    Cursor = Cursors.Hand,
-                    Tag = mode.Value
-                };
-                starLabel.MouseEnter += (s, e) => {
-                    setHover(true);
-                    starLabel.ForeColor = goldColor;
-                };
-                starLabel.MouseLeave += (s, e) => {
-                    setHover(false);
-                    starLabel.ForeColor = isFavoriteCaptured ? goldColor : grayColor;
-                };
-                starLabel.Click += (s, e) => {
-                    FavoriteToggled?.Invoke(this, mode.Value);
-                };
-                row.Controls.Add(starLabel);
-            }
-
-            return row;
-        }
-
-        protected override void OnPaint(PaintEventArgs e)
-        {
-            base.OnPaint(e);
-
-            // Draw border
-            using (var pen = new Pen(Color.FromArgb(80, 80, 80), 1))
-            {
-                e.Graphics.DrawRectangle(pen, 0, 0, Width - 1, Height - 1);
-            }
-        }
-    }
-
-    /// <summary>
-    /// Custom button for arm/disarm indicator with red border
+    /// Whether the vehicle is armed, and what arms or disarms it: a chip edged in red while disarmed, and filled red while
+    /// armed, as Motor Setup's Stop is.
     /// </summary>
     internal class ArmIndicatorButton : Control
     {
@@ -1944,7 +1495,7 @@ namespace MissionPlanner.Controls
         public ArmIndicatorButton()
         {
             SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
-            Font = new Font("Segoe UI", 11F, FontStyle.Bold);
+            Font = new Font("Segoe UI Semibold", 10F);
             Cursor = Cursors.Hand;
             Text = "DISARMED";
         }
@@ -1976,55 +1527,69 @@ namespace MissionPlanner.Controls
             Invalidate();
         }
 
+        // the room either side of its word
+        private const int Side = 14;
+
+        /// <summary>How wide it is for its word.</summary>
+        internal int Wanted => Side * 2 + TextRenderer.MeasureText(Text, Font, Size.Empty, TextFormatFlags.NoPadding).Width;
+
+        // red while armed, as Motor Setup's Stop is, and a quiet chip edged in red while not
         protected override void OnPaint(PaintEventArgs e)
         {
-            base.OnPaint(e);
+            var g = e.Graphics;
+            var back = Look.Behind(this);
+            g.Clear(back);
+            var r = ClientRectangle;
+            Look.DrawButton(g, r, Text, back, _isArmed ? ButtonTone.Stop : ButtonTone.Quiet, _isHovered, false, Enabled, Font);
+            if (!_isArmed)
+                Flat.DrawEdge(g, r, Look.Error, 1);
+        }
+    }
 
-            Color bgColor, textColor;
+    /// <summary>A mode pinned to the toolbar: a chip in the app's look, lit under the pointer, that sets the mode.</summary>
+    internal sealed class ModeChip : Label
+    {
+        private bool _hover, _down;
 
-            if (_isArmed)
-            {
-                // Armed: Red background, white text
-                bgColor = _isHovered ? Color.FromArgb(220, 53, 69) : Color.FromArgb(200, 35, 51);
-                textColor = Color.White;
-            }
-            else
-            {
-                // Disarmed: Gray background like pinned buttons
-                try
-                {
-                    var themeBg = ThemeManager.ControlBGColor;
-                    bgColor = _isHovered
-                        ? ThemeManager.ButBG
-                        : Color.FromArgb(
-                            Math.Max(0, themeBg.R - 20),
-                            Math.Max(0, themeBg.G - 20),
-                            Math.Max(0, themeBg.B - 20));
-                    textColor = ThemeManager.TextColor;
-                }
-                catch
-                {
-                    bgColor = _isHovered ? Color.FromArgb(148, 193, 31) : Color.FromArgb(0x32, 0x33, 0x34);
-                    textColor = Color.White;
-                }
-            }
+        public ModeChip()
+        {
+            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint | ControlStyles.OptimizedDoubleBuffer, true);
+            Cursor = Cursors.Hand;
+        }
 
-            // Fill background
-            using (var bgBrush = new SolidBrush(bgColor))
-            {
-                e.Graphics.FillRectangle(bgBrush, ClientRectangle);
-            }
+        protected override void OnMouseEnter(EventArgs e)
+        {
+            _hover = true;
+            Invalidate();
+            base.OnMouseEnter(e);
+        }
 
-            // Draw 1px red border (always)
-            using (var borderPen = new Pen(RedBorder, 1))
-            {
-                e.Graphics.DrawRectangle(borderPen, 0, 0, Width - 1, Height - 1);
-            }
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            _hover = _down = false;
+            Invalidate();
+            base.OnMouseLeave(e);
+        }
 
-            // Draw text centered
-            var textSize = TextRenderer.MeasureText(Text, Font);
-            var textRect = new Rectangle(0, (Height - textSize.Height) / 2, Width, textSize.Height);
-            TextRenderer.DrawText(e.Graphics, Text, Font, textRect, textColor, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter);
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            _down = e.Button == MouseButtons.Left;
+            Invalidate();
+            base.OnMouseDown(e);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            _down = false;
+            Invalidate();
+            base.OnMouseUp(e);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var back = Look.Behind(this);
+            e.Graphics.Clear(back);
+            Look.DrawButton(e.Graphics, ClientRectangle, Text, back, ButtonTone.Quiet, _hover, _down, Enabled, Font);
         }
     }
 }

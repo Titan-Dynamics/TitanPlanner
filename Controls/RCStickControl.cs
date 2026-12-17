@@ -1,237 +1,140 @@
 using System;
-using System.ComponentModel;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Windows.Forms;
-using MissionPlanner.Utilities;
 
 namespace MissionPlanner.Controls
 {
-    /// <summary>
-    /// A visual representation of an RC transmitter stick showing two axes
-    /// </summary>
-    public class RCStickControl : UserControl
+    /// <summary>One of the two ways a transmitter's stick goes: a channel, in microseconds.</summary>
+    public struct StickAxis
     {
-        private int _horizontalValue = 1500;
-        private int _verticalValue = 1500;
-        private int _minimum = 800;
-        private int _maximum = 2200;
-        private string _horizontalLabel = "Roll";
-        private string _verticalLabel = "Pitch";
+        public string Name;
 
-        // Calibration min/max lines
-        private int _horizontalMinLine = 0;
-        private int _horizontalMaxLine = 0;
-        private int _verticalMinLine = 0;
-        private int _verticalMaxLine = 0;
+        /// <summary>Where it is, or 0 while the channel isn't received.</summary>
+        public double Value;
 
-        [Browsable(true), Category("Data")]
-        [DefaultValue(1500)]
-        public int HorizontalValue
-        {
-            get => _horizontalValue;
-            set { _horizontalValue = value; Invalidate(); }
-        }
+        /// <summary>How far it goes; the same for not known.</summary>
+        public double Least, Most;
 
-        [Browsable(true), Category("Data")]
-        [DefaultValue(1500)]
-        public int VerticalValue
-        {
-            get => _verticalValue;
-            set { _verticalValue = value; Invalidate(); }
-        }
+        /// <summary>Whether it gets less, not more, as the stick goes up or to the right.</summary>
+        public bool Falls;
+    }
 
-        [Browsable(true), Category("Data")]
-        [DefaultValue(800)]
-        public int Minimum
-        {
-            get => _minimum;
-            set { _minimum = value; Invalidate(); }
-        }
+    /// <summary>
+    /// A transmitter's stick, as a card on a <see cref="CardPage"/>: a dot where it is, and a box around as far as it goes.
+    /// </summary>
+    public sealed class RCStickControl : Control, ICardRow
+    {
+        private const int Pad = 14, Line = 18, Gap = 6, View = 176;
+        // the channels from one side of the view to the other
+        private const double Least = 800, Most = 2200;
 
-        [Browsable(true), Category("Data")]
-        [DefaultValue(2200)]
-        public int Maximum
-        {
-            get => _maximum;
-            set { _maximum = value; Invalidate(); }
-        }
-
-        [Browsable(true), Category("Appearance")]
-        public string HorizontalLabel
-        {
-            get => _horizontalLabel;
-            set { _horizontalLabel = value; Invalidate(); }
-        }
-
-        [Browsable(true), Category("Appearance")]
-        public string VerticalLabel
-        {
-            get => _verticalLabel;
-            set { _verticalLabel = value; Invalidate(); }
-        }
-
-        // Calibration min/max line properties
-        [Browsable(true), Category("Calibration")]
-        public int HorizontalMinLine
-        {
-            get => _horizontalMinLine;
-            set { _horizontalMinLine = value; Invalidate(); }
-        }
-
-        [Browsable(true), Category("Calibration")]
-        public int HorizontalMaxLine
-        {
-            get => _horizontalMaxLine;
-            set { _horizontalMaxLine = value; Invalidate(); }
-        }
-
-        [Browsable(true), Category("Calibration")]
-        public int VerticalMinLine
-        {
-            get => _verticalMinLine;
-            set { _verticalMinLine = value; Invalidate(); }
-        }
-
-        [Browsable(true), Category("Calibration")]
-        public int VerticalMaxLine
-        {
-            get => _verticalMaxLine;
-            set { _verticalMaxLine = value; Invalidate(); }
-        }
+        private StickAxis _across, _up;
 
         public RCStickControl()
         {
-            SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.UserPaint |
-                     ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                     ControlStyles.ResizeRedraw, true);
+            SetStyle(ControlStyles.Selectable, false);
+        }
 
-            Size = new Size(150, 150);
-            MinimumSize = new Size(100, 100);
+        /// <summary>Where the stick is now, from side to side and up and down.</summary>
+        public void Set(StickAxis across, StickAxis up)
+        {
+            if (across.Equals(_across) && up.Equals(_up))
+                return;
+            _across = across;
+            _up = up;
+            Invalidate();
+        }
+
+        public int HeightFor(int width)
+        {
+            return Math.Min(View, width - Pad * 2) + (Pad + Line + Gap) * 2;
         }
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            base.OnPaint(e);
+            var g = e.Graphics;
+            g.Clear(Parent?.BackColor ?? Look.Page);
+            Look.DrawCard(g, ClientRectangle);
 
-            Graphics g = e.Graphics;
+            int size = Math.Min(Width - Pad * 2, Height - (Pad + Line + Gap) * 2);
+            var view = new Rectangle((Width - size) / 2, (Height - size) / 2, size, size);
+            DrawName(g, _up, Pointing.Up, new Rectangle(view.X, view.Y - Gap - Line, size, Line));
+            DrawName(g, _across, Pointing.Right, new Rectangle(view.X, view.Bottom + Gap, size, Line));
+
+            Color back = Look.Page, accent = Look.AccentOn(back);
+            Look.DrawField(g, view, back, false, false);
+            float X(double value) => view.X + size * Part(_across, value);
+            float Y(double value) => view.Bottom - size * Part(_up, value);
+
+            bool known = _across.Most > _across.Least && _up.Most > _up.Least;
+            var box = !known ? RectangleF.Empty : RectangleF.FromLTRB(Math.Min(X(_across.Least), X(_across.Most)),
+                Math.Min(Y(_up.Least), Y(_up.Most)), Math.Max(X(_across.Least), X(_across.Most)), Math.Max(Y(_up.Least), Y(_up.Most)));
+            if (known)
+            {
+                using (var fill = new SolidBrush(Look.Blend(back, Look.Accent, 0.12)))
+                    g.FillRectangle(fill, box);
+            }
+
+            using (var line = new Pen(Look.Line(back)))
+            {
+                g.DrawLine(line, view.X + size / 2, view.Y + 1, view.X + size / 2, view.Bottom - 2);
+                g.DrawLine(line, view.X + 1, view.Y + size / 2, view.Right - 2, view.Y + size / 2);
+            }
+
+            if (known)
+            {
+                using (var edge = new Pen(Look.Blend(back, accent, 0.6)))
+                    g.DrawRectangle(edge, box.X, box.Y, box.Width, box.Height);
+            }
+
+            if (_across.Value <= 0 || _up.Value <= 0)
+            {
+                Look.DrawText(g, "No signal", Look.Text, Look.Off(back), view, TextFormatFlags.HorizontalCenter);
+                return;
+            }
+
+            // clear of the lines it is on
             g.SmoothingMode = SmoothingMode.AntiAlias;
-
-            // Get theme colors
-            Color bgColor = ThemeManager.ControlBGColor;
-            Color borderColor = ThemeManager.BannerColor1;
-            Color stickColor = ThemeManager.HorizontalPBValueColor;
-            Color textColor = ThemeManager.TextColor;
-            Color crosshairColor = Color.FromArgb(100, textColor);
-
-            int padding = 25;
-            Rectangle stickArea = new Rectangle(padding, padding,
-                Width - 2 * padding, Height - 2 * padding);
-
-            // Draw background
-            using (var bgBrush = new SolidBrush(bgColor))
-            {
-                g.FillRectangle(bgBrush, stickArea);
-            }
-
-            // Draw border
-            using (var borderPen = new Pen(borderColor, 2))
-            {
-                g.DrawRectangle(borderPen, stickArea);
-            }
-
-            // Draw crosshairs
-            using (var crossPen = new Pen(crosshairColor, 1))
-            {
-                crossPen.DashStyle = DashStyle.Dash;
-                // Vertical center line
-                g.DrawLine(crossPen,
-                    stickArea.X + stickArea.Width / 2, stickArea.Y,
-                    stickArea.X + stickArea.Width / 2, stickArea.Y + stickArea.Height);
-                // Horizontal center line
-                g.DrawLine(crossPen,
-                    stickArea.X, stickArea.Y + stickArea.Height / 2,
-                    stickArea.X + stickArea.Width, stickArea.Y + stickArea.Height / 2);
-            }
-
-            // Draw calibration range indicators
-            if (_horizontalMinLine > 0 || _horizontalMaxLine > 0 || _verticalMinLine > 0 || _verticalMaxLine > 0)
-            {
-                using (var rangePen = new Pen(Color.Red, 2))
-                {
-                    // Horizontal min/max lines (vertical bars)
-                    if (_horizontalMinLine > 0)
-                    {
-                        float xMin = MapValue(_horizontalMinLine, stickArea.X, stickArea.X + stickArea.Width);
-                        g.DrawLine(rangePen, xMin, stickArea.Y, xMin, stickArea.Y + stickArea.Height);
-                    }
-                    if (_horizontalMaxLine > 0)
-                    {
-                        float xMax = MapValue(_horizontalMaxLine, stickArea.X, stickArea.X + stickArea.Width);
-                        g.DrawLine(rangePen, xMax, stickArea.Y, xMax, stickArea.Y + stickArea.Height);
-                    }
-                    // Vertical min/max lines (horizontal bars)
-                    if (_verticalMinLine > 0)
-                    {
-                        float yMax = MapValueInverted(_verticalMinLine, stickArea.Y, stickArea.Y + stickArea.Height);
-                        g.DrawLine(rangePen, stickArea.X, yMax, stickArea.X + stickArea.Width, yMax);
-                    }
-                    if (_verticalMaxLine > 0)
-                    {
-                        float yMin = MapValueInverted(_verticalMaxLine, stickArea.Y, stickArea.Y + stickArea.Height);
-                        g.DrawLine(rangePen, stickArea.X, yMin, stickArea.X + stickArea.Width, yMin);
-                    }
-                }
-            }
-
-            // Calculate stick position
-            float stickX = MapValue(_horizontalValue, stickArea.X, stickArea.X + stickArea.Width);
-            float stickY = MapValueInverted(_verticalValue, stickArea.Y, stickArea.Y + stickArea.Height);
-
-            // Draw stick position indicator
-            int stickRadius = 12;
-            using (var stickBrush = new SolidBrush(stickColor))
-            {
-                g.FillEllipse(stickBrush, stickX - stickRadius, stickY - stickRadius,
-                    stickRadius * 2, stickRadius * 2);
-            }
-            using (var stickOutlinePen = new Pen(textColor, 2))
-            {
-                g.DrawEllipse(stickOutlinePen, stickX - stickRadius, stickY - stickRadius,
-                    stickRadius * 2, stickRadius * 2);
-            }
-
-            // Draw labels
-            using (var font = new Font("Segoe UI", 9, FontStyle.Bold))
-            using (var labelBrush = new SolidBrush(textColor))
-            {
-                // Horizontal label (below)
-                var hLabelSize = g.MeasureString(_horizontalLabel, font);
-                g.DrawString(_horizontalLabel, font, labelBrush,
-                    stickArea.X + (stickArea.Width - hLabelSize.Width) / 2,
-                    stickArea.Y + stickArea.Height + 3);
-
-                // Vertical label (rotated on the left)
-                var state = g.Save();
-                g.TranslateTransform(stickArea.X - 5, stickArea.Y + stickArea.Height / 2);
-                g.RotateTransform(-90);
-                var vLabelSize = g.MeasureString(_verticalLabel, font);
-                g.DrawString(_verticalLabel, font, labelBrush, -vLabelSize.Width / 2, -vLabelSize.Height);
-                g.Restore(state);
-            }
+            DrawDot(g, back, X(_across.Value), Y(_up.Value), 10);
+            DrawDot(g, accent, X(_across.Value), Y(_up.Value), 8);
         }
 
-        private float MapValue(int value, float minOut, float maxOut)
+        private static void DrawDot(Graphics g, Color color, float x, float y, float radius)
         {
-            float normalized = (float)(value - _minimum) / (_maximum - _minimum);
-            normalized = Math.Max(0, Math.Min(1, normalized));
-            return minOut + normalized * (maxOut - minOut);
+            using (var fill = new SolidBrush(color))
+                g.FillEllipse(fill, x - radius, y - radius, radius * 2, radius * 2);
         }
 
-        private float MapValueInverted(int value, float minOut, float maxOut)
+        // how far along the view a value is, from its left or its bottom
+        private static float Part(StickAxis axis, double value)
         {
-            float normalized = (float)(value - _minimum) / (_maximum - _minimum);
-            normalized = Math.Max(0, Math.Min(1, normalized));
-            return maxOut - normalized * (maxOut - minOut);
+            double part = Math.Max(0, Math.Min(1, (value - Least) / (Most - Least)));
+            return (float) (axis.Falls ? 1 - part : part);
+        }
+
+        // the two ways it goes, its name, and where it is at the other end
+        private static void DrawName(Graphics g, StickAxis axis, Pointing way, Rectangle at)
+        {
+            var back = Look.Surface;
+            var dim = Look.Dim(back);
+            float x = at.X + 6, y = at.Y + at.Height / 2f;
+            if (way == Pointing.Up)
+            {
+                Look.DrawArrow(g, dim, x, y - 3.5f, Pointing.Up, 3);
+                Look.DrawArrow(g, dim, x, y + 3.5f, Pointing.Down, 3);
+            }
+            else
+            {
+                Look.DrawArrow(g, dim, x - 3.5f, y, Pointing.Left, 3);
+                Look.DrawArrow(g, dim, x + 3.5f, y, Pointing.Right, 3);
+            }
+
+            Look.DrawText(g, axis.Name, Look.Strong, Look.Ink, Rectangle.FromLTRB(at.X + 18, at.Y, at.Right, at.Bottom), pad: 0);
+            if (axis.Value > 0)
+                Look.DrawText(g, axis.Value.ToString("0"), Look.Text, dim, at, TextFormatFlags.Right, 0);
         }
     }
 }

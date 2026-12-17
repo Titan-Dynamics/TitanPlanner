@@ -470,4 +470,28 @@ namespace MissionPlanner.Controls
             base.Dispose(disposing);
         }
     }
+
+    /// <summary>
+    /// The window over work with the vehicle that has no numbers of its own to show (<see cref="MavFTPUI"/>'s, with a file): what
+    /// it is, what it says as it goes on and how far it has got.
+    /// </summary>
+    public sealed class PlainWorkDialog : WorkDialog
+    {
+        public PlainWorkDialog(string title) : base(false)
+        {
+            Text = title;
+            ThemeManager.ApplyThemeTo(this);
+        }
+
+        // what it throws says what went wrong
+        protected override string Describe(Exception exception)
+        {
+            return exception?.GetBaseException().Message ?? "";
+        }
+
+        protected override void PaintNumbers(Graphics g, int percent, string text)
+        {
+            PaintShort(g, percent, text);
+        }
+    }
 }

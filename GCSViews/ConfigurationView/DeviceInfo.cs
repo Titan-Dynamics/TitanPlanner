@@ -37,7 +37,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 if (ParamName.Contains("BARO"))
                     return _devid.devtypebaro.ToString().Replace("DEVTYPE_", "");
 
-                if (ParamName.Contains("ASP"))
+                if (ParamName.Contains("ARSPD"))
                     return _devid.devtypeairspd.ToString().Replace("DEVTYPE_", "");
 
                 return _devid.devtypeimu.ToString().Replace("DEVTYPE_", "");

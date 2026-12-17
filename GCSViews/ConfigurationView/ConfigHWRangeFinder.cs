@@ -1,5 +1,4 @@
 ﻿using MissionPlanner.Controls;
-using MissionPlanner.Utilities;
 using System;
 using System.Windows.Forms;
 
@@ -7,52 +6,56 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 {
     public partial class ConfigHWRangeFinder : MyUserControl, IActivate, IDeactivate
     {
-        bool startup = true;
+        // its type was just picked, and its range isn't set yet
+        private bool _newTeraRanger;
 
         public ConfigHWRangeFinder()
         {
-            InitializeComponent();
+            BuildPage();
         }
 
         public void Activate()
         {
-            if (!MainV2.comPort.BaseStream.IsOpen)
+            if (MainV2.comPort.BaseStream?.IsOpen != true)
             {
                 Enabled = false;
                 return;
             }
+
             Enabled = true;
-            startup = true;
-
-            CMB_sonartype.setup(new[] { "RNGFND1_TYPE", "RNGFND_TYPE" }, MainV2.comPort.MAV.param);
-
-            timer1.Start();
-
-            startup = false;
+            _params.Open();
+            _timer.Start();
         }
 
         public void Deactivate()
         {
-            timer1.Stop();
-        }
-
-        private void timer1_Tick(object sender, EventArgs e)
-        {
-            LBL_dist.Text = MainV2.comPort.MAV.cs.sonarrange.ToString();
-            LBL_volt.Text = MainV2.comPort.MAV.cs.sonarvoltage.ToString();
+            _timer.Stop();
+            _params.Close();
         }
 
         private void CMB_sonartype_SelectedIndexChanged(object sender, EventArgs e)
         {
-            if (startup)
+            _newTeraRanger = Equals(((MavlinkComboBox) sender).SelectedValue, TeraRanger);
+        }
+
+        // what a TeraRanger One measures: from 20 cm to 14 m
+        private void SetTeraRangerRange()
+        {
+            if (!_newTeraRanger || Type != TeraRanger)
                 return;
 
-            if (CMB_sonartype.Text == "TeraRangerOne-I2C")
+            foreach (var (name, meters) in new[] {("MIN", 0.2), ("MAX", 14.0)})
             {
-                // set min and max to 20cm - 10m
-                MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "RNGFND_MAX_CM", 100);
-                MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "RNGFND_MIN_CM ", 20);
+                if (Param.ContainsKey(_prefix + name))
+                    ParamWriteQueue.Write(_prefix + name, meters, ok => _sensor.ReadParams());
+                else if (Param.ContainsKey(_prefix + name + "_CM"))
+                    ParamWriteQueue.Write(_prefix + name + "_CM", meters * 100, ok => _sensor.ReadParams());
+                else
+                    // not here yet
+                    return;
             }
+
+            _newTeraRanger = false;
         }
     }
 }

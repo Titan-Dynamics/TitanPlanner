@@ -33,6 +33,9 @@ namespace MissionPlanner.Controls
 
         Control _control;
 
+        // how many writes are on their way
+        private int _writing;
+
         public MavlinkCheckBox()
         {
             OnValue = 1;
@@ -123,10 +126,15 @@ namespace MissionPlanner.Controls
             if (WriteInBackground)
             {
                 enableBGControl(this.Checked);
+                _writing++;
                 ParamWriteQueue.Write(ParamName, this.Checked ? OnValue : OffValue, ok =>
                 {
+                    _writing--;
                     if (ok)
                         CallBackOnChange?.Invoke();
+                    else if (_writing == 0 && !IsDisposed)
+                        // back to what the vehicle has
+                        setup(OnValue, OffValue, ParamName, MainV2.comPort.MAV.param, _control, CallBackOnChange);
                 }, BackgroundWriteDelay);
                 return;
             }

@@ -24,17 +24,18 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         {
             InitializeComponent();
             TuningLayout.StyleWrite(BUT_writePIDS);
-            BUT_refreshpart.Text = "Refresh";
-            tuning = TuningLayout.Apply(this, new Control[] {BUT_writePIDS, BUT_refreshpart, BUT_rerequestparams}, null,
-                new TuningLayout.Extra("RC Options", ("RC7", CH7_OPTION), ("RC8", CH8_OPTION), ("RC9", CH9_OPTION),
+            tuning = TuningLayout.Apply(this, changes, numeric_ValueUpdated,
+                new[] {BUT_writePIDS, BUT_refreshpart, BUT_rerequestparams}, null,
+                new TuningLayout.Extra("RC options", ("RC7", CH7_OPTION), ("RC8", CH8_OPTION), ("RC9", CH9_OPTION),
                     ("RC10", CH10_OPTION)));
         }
 
         public void Activate()
         {
-            if (!MainV2.comPort.BaseStream.IsOpen)
+            if (MainV2.comPort.BaseStream?.IsOpen != true)
             {
                 Enabled = false;
+                tuning.ShowNone("Connect to the vehicle to tune it.");
                 return;
             }
             if (MainV2.comPort.MAV.cs.firmware == Firmwares.ArduRover)
@@ -44,6 +45,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             else
             {
                 Enabled = false;
+                tuning.ShowNone("");
                 return;
             }
 
@@ -99,52 +101,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             // only the parameters this vehicle has
             tuning.ShowPresent(MainV2.comPort.MAV.param);
-
-            // Add tooltips asynchronously to prevent UI freeze
-            var firmwareStr = MainV2.comPort.MAV.cs.firmware.ToString();
-            var controlsToProcess = new System.Collections.Generic.List<(Control control, string paramName)>();
-
-            // the inputs sit in tables in the groups (TuningLayout)
-            foreach (var control2 in TuningLayout.Descendants(this))
-            {
-                if (control2 is MavlinkNumericUpDown nud)
-                {
-                    controlsToProcess.Add((control2, nud.ParamName));
-                }
-                else if (control2 is MavlinkComboBox cmb)
-                {
-                    controlsToProcess.Add((control2, cmb.ParamName));
-                }
-            }
-
-            // Run tooltip generation on background thread
-            System.Threading.Tasks.Task.Run(() =>
-            {
-                var tooltipData = new System.Collections.Generic.List<(Control control, string tooltip)>();
-                foreach (var (control, paramName) in controlsToProcess)
-                {
-                    var description = ParameterMetaDataRepository.GetParameterMetaData(
-                        paramName, ParameterMetaDataConstants.Description, firmwareStr);
-                    tooltipData.Add((control, description));
-                }
-
-                // Apply tooltips on UI thread
-                try
-                {
-                    this.BeginInvoke((Action)(() =>
-                    {
-                        foreach (var (control, tooltip) in tooltipData)
-                        {
-                            try
-                            {
-                                toolTip1.SetToolTip(control, tooltip);
-                            }
-                            catch { }
-                        }
-                    }));
-                }
-                catch { }
-            });
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -156,6 +112,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         [KeyboardShortcut(Keys.Control | Keys.S, "Write the changed parameters")]
         private void ShortcutWrite()
         {
+            tuning.EndTyping();
             BUT_writePIDS_Click(null, null);
         }
 
@@ -195,32 +152,24 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             {
                 try
                 {
-                    if ((float)changes[value] > (float)MainV2.comPort.MAV.param[value] * 2.0f)
+                    if (tuning.IsAmount(value) && (float)changes[value] > (float)MainV2.comPort.MAV.param[value] * 2.0f)
                         if (
                             CustomMessageBox.Show(value + " has more than doubled the last input. Are you sure?",
                                 "Large Value", MessageBoxButtons.YesNo) == (int)DialogResult.No)
+                        {
+                            // restore old value
+                            tuning.Undo(value);
                             return;
+                        }
 
                     if (MainV2.comPort.BaseStream == null || !MainV2.comPort.BaseStream.IsOpen)
                     {
-                        CustomMessageBox.Show("Your are not connected", Strings.ERROR);
+                        CustomMessageBox.Show("You are not connected", Strings.ERROR);
                         return;
                     }
 
-                    MainV2.comPort.setParam(value, (float)changes[value]);
-
-                    try
-                    {
-                        // set control as well
-                        var textControls = Controls.Find(value, true);
-                        if (textControls.Length > 0)
-                        {
-                            textControls[0].BackColor = Color.FromArgb(0x43, 0x44, 0x45);
-                        }
-                    }
-                    catch
-                    {
-                    }
+                    // it stays in the changes until the vehicle has it
+                    tuning.Write(value, (float)changes[value]);
                 }
                 catch
                 {
@@ -261,37 +210,17 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             if (!MainV2.comPort.BaseStream.IsOpen)
                 return;
 
-            ((Control)sender).Enabled = false;
-
-
-            updateparam(this);
-
-            ((Control)sender).Enabled = true;
-
-
-            Activate();
+            tuning.Refresh((Control)sender);
         }
 
-        private void updateparam(Control parentctl)
+        // a change waits for Write Params
+        private void numeric_ValueUpdated(object sender, EventArgs e)
         {
-            foreach (Control ctl in parentctl.Controls)
-            {
-                if (typeof(NumericUpDown) == ctl.GetType() || typeof(ComboBox) == ctl.GetType())
-                {
-                    try
-                    {
-                        MainV2.comPort.GetParam(ctl.Name);
-                    }
-                    catch
-                    {
-                    }
-                }
+            if (startup)
+                return;
 
-                if (ctl.Controls.Count > 0)
-                {
-                    updateparam(ctl);
-                }
-            }
+            changes[((Control)sender).Name] = ((MAVLinkParamChanged)e).value;
+            ((Control)sender).BackColor = Color.Green;
         }
 
         public struct paramsettings // hk's

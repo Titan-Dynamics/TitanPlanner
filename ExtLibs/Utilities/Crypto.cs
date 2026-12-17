@@ -64,7 +64,8 @@ namespace MissionPlanner.Utilities
                 Array.Copy(macAddress, key, macAddress.Length);
             }
 
-            this.algorithm = new RijndaelManaged();
+            // the same cipher as RijndaelManaged, which Windows refuses where FIPS is on
+            this.algorithm = Aes.Create();
             this.algorithm.Mode = CipherMode.CBC;
             this.algorithm.Padding = PaddingMode.PKCS7;
             this.algorithm.Key = key;

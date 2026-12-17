@@ -48,7 +48,7 @@ namespace MissionPlanner.Controls.PPS
             }
 
             grid.Columns["name"].FillWeight = 150;
-            grid.SelectionChanged += (s, e) => grid.ClearSelection();
+            TableLook.Of(grid).Plain = true;
 
             polar = new PolarChart { Dock = DockStyle.Fill, Margin = new Padding(8, 0, 0, 0) };
 
@@ -69,7 +69,6 @@ namespace MissionPlanner.Controls.PPS
             airframe.Text = message;
             state.Text = "";
             grid.Rows.Clear();
-            BingoPanel.StyleGrid(grid);
             polar.Set(null, null);
         }
 
@@ -110,7 +109,6 @@ namespace MissionPlanner.Controls.PPS
                         grid.Rows.Add(rows.Count);
                 }
 
-                BingoPanel.StyleGrid(grid);
                 for (int i = 0; i < rows.Count; i++)
                 {
                     var r = rows[i];

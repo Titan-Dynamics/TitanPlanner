@@ -181,9 +181,9 @@ namespace MissionPlanner.GCSViews
                                 start = AddBackstageViewPage(typeof(ConfigArduplane), Strings.BasicTuning);
                             }
 
-                            if (MainV2.DisplayConfiguration.displayExtendedTuning)
+                            if (MainV2.DisplayConfiguration.displayExtendedTuning && isQuadPlane)
                             {
-                                AddBackstageViewPage(typeof(ConfigArducopter), "QP " + Strings.ExtendedTuning);
+                                AddBackstageViewPage(typeof(ConfigArducopter), "VTOL Tuning");
                             }
                         }
 
@@ -247,14 +247,14 @@ namespace MissionPlanner.GCSViews
 
                     if (MainV2.DisplayConfiguration.displayPlannerSettings)
                     {
-                        AddBackstageViewPage(typeof(ConfigPlanner), Strings.Planner);
+                        AddBackstageViewPage(typeof(ConfigPlanner), "TitanPlanner");
                     }
                 }
                 else
                 {
                     if (MainV2.DisplayConfiguration.displayPlannerSettings)
                     {
-                        start = AddBackstageViewPage(typeof(ConfigPlanner), Strings.Planner);
+                        start = AddBackstageViewPage(typeof(ConfigPlanner), "TitanPlanner");
                     }
                 }
 

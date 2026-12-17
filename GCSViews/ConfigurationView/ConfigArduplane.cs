@@ -24,15 +24,16 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         {
             InitializeComponent();
             TuningLayout.StyleWrite(BUT_writePIDS);
-            BUT_refreshpart.Text = "Refresh";
-            tuning = TuningLayout.Apply(this, new Control[] {BUT_writePIDS, BUT_refreshpart, BUT_rerequestparams}, null);
+            tuning = TuningLayout.Apply(this, changes, numeric_ValueUpdated,
+                new[] {BUT_writePIDS, BUT_refreshpart, BUT_rerequestparams}, null);
         }
 
         public void Activate()
         {
-            if (!MainV2.comPort.BaseStream.IsOpen)
+            if (MainV2.comPort.BaseStream?.IsOpen != true)
             {
                 Enabled = false;
+                tuning.ShowNone("Connect to the vehicle to tune it.");
                 return;
             }
             if (MainV2.comPort.MAV.cs.firmware == Firmwares.ArduPlane)
@@ -42,6 +43,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             else
             {
                 Enabled = false;
+                tuning.ShowNone("");
                 return;
             }
 
@@ -86,12 +88,13 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             YAW2SRV_INT.setup(0, 0, 1, 0, "YAW2SRV_INT", MainV2.comPort.MAV.param);
             YAW2SRV_RLL.setup(0, 0, 1, 0, "YAW2SRV_RLL", MainV2.comPort.MAV.param);
 
-            PTCH2SRV_IMAX.setup(0, 0, 100, 0, new String[] {"PTCH2SRV_IMAX","PTCH_RATE_IMAX"}, MainV2.comPort.MAV.param);
+            // the rate controllers' isn't in centidegrees
+            PTCH2SRV_IMAX.setup(0, 0, MainV2.comPort.MAV.param.ContainsKey("PTCH2SRV_IMAX") ? 100 : 1, 0, new String[] {"PTCH2SRV_IMAX","PTCH_RATE_IMAX"}, MainV2.comPort.MAV.param);
             PTCH2SRV_D.setup(0, 0, 1, 0, new String[] {"PTCH2SRV_D","PTCH_RATE_D"}, MainV2.comPort.MAV.param);
             PTCH2SRV_I.setup(0, 0, 1, 0, new String[] {"PTCH2SRV_I","PTCH_RATE_I"}, MainV2.comPort.MAV.param);
             PTCH2SRV_P.setup(0, 0, 1, 0, new String[] {"PTCH2SRV_P","PTCH_RATE_P"}, MainV2.comPort.MAV.param);
 
-            RLL2SRV_IMAX.setup(0, 0, 100, 0, new String[] {"RLL2SRV_IMAX","RLL_RATE_IMAX"}, MainV2.comPort.MAV.param);
+            RLL2SRV_IMAX.setup(0, 0, MainV2.comPort.MAV.param.ContainsKey("RLL2SRV_IMAX") ? 100 : 1, 0, new String[] {"RLL2SRV_IMAX","RLL_RATE_IMAX"}, MainV2.comPort.MAV.param);
             RLL2SRV_D.setup(0, 0, 1, 0, new String[] {"RLL2SRV_D","RLL_RATE_D"}, MainV2.comPort.MAV.param);
             RLL2SRV_I.setup(0, 0, 1, 0, new String[] {"RLL2SRV_I","RLL_RATE_I"}, MainV2.comPort.MAV.param);
             RLL2SRV_P.setup(0, 0, 1, 0, new String[] {"RLL2SRV_P","RLL_RATE_P"}, MainV2.comPort.MAV.param);
@@ -111,52 +114,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             // only the parameters this vehicle has
             tuning.ShowPresent(MainV2.comPort.MAV.param);
-
-            // Add tooltips asynchronously to prevent UI freeze
-            var firmwareStr = MainV2.comPort.MAV.cs.firmware.ToString();
-            var controlsToProcess = new System.Collections.Generic.List<(Control control, string paramName)>();
-
-            // the inputs sit in tables in the groups (TuningLayout)
-            foreach (var control2 in TuningLayout.Descendants(this))
-            {
-                if (control2 is MavlinkNumericUpDown nud)
-                {
-                    controlsToProcess.Add((control2, nud.ParamName));
-                }
-                else if (control2 is MavlinkComboBox cmb)
-                {
-                    controlsToProcess.Add((control2, cmb.ParamName));
-                }
-            }
-
-            // Run tooltip generation on background thread
-            System.Threading.Tasks.Task.Run(() =>
-            {
-                var tooltipData = new System.Collections.Generic.List<(Control control, string tooltip)>();
-                foreach (var (control, paramName) in controlsToProcess)
-                {
-                    var description = ParameterMetaDataRepository.GetParameterMetaData(
-                        paramName, ParameterMetaDataConstants.Description, firmwareStr);
-                    tooltipData.Add((control, description));
-                }
-
-                // Apply tooltips on UI thread
-                try
-                {
-                    this.BeginInvoke((Action)(() =>
-                    {
-                        foreach (var (control, tooltip) in tooltipData)
-                        {
-                            try
-                            {
-                                toolTip1.SetToolTip(control, tooltip);
-                            }
-                            catch { }
-                        }
-                    }));
-                }
-                catch { }
-            });
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -168,6 +125,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         [KeyboardShortcut(Keys.Control | Keys.S, "Write the changed parameters")]
         private void ShortcutWrite()
         {
+            tuning.EndTyping();
             BUT_writePIDS_Click(null, null);
         }
 
@@ -243,50 +201,24 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             {
                 try
                 {
-                    if ((float)changes[value] > (float)MainV2.comPort.MAV.param[value] * 2.0f)
+                    if (tuning.IsAmount(value) && (float)changes[value] > (float)MainV2.comPort.MAV.param[value] * 2.0f)
                         if (
                             CustomMessageBox.Show(value + " has more than doubled the last input. Are you sure?",
                                 "Large Value", MessageBoxButtons.YesNo) == (int)DialogResult.No)
                         {
-                            try
-                            {
-                                // set control as well
-                                var textControls = Controls.Find(value, true);
-                                if (textControls.Length > 0)
-                                {
-                                    // restore old value
-                                    textControls[0].Text = MainV2.comPort.MAV.param[value].Value.ToString();
-                                    textControls[0].BackColor = Color.FromArgb(0x43, 0x44, 0x45);
-                                }
-                            }
-                            catch
-                            {
-                            }
+                            // restore old value
+                            tuning.Undo(value);
                             return;
                         }
 
                     if (MainV2.comPort.BaseStream == null || !MainV2.comPort.BaseStream.IsOpen)
                     {
-                        CustomMessageBox.Show("Your are not connected", Strings.ERROR);
+                        CustomMessageBox.Show("You are not connected", Strings.ERROR);
                         return;
                     }
 
-                    MainV2.comPort.setParam(value, (float)changes[value]);
-
-                    changes.Remove(value);
-
-                    try
-                    {
-                        // set control as well
-                        var textControls = Controls.Find(value, true);
-                        if (textControls.Length > 0)
-                        {
-                            textControls[0].BackColor = Color.FromArgb(0x43, 0x44, 0x45);
-                        }
-                    }
-                    catch
-                    {
-                    }
+                    // it stays in the changes until the vehicle has it
+                    tuning.Write(value, (float)changes[value]);
                 }
                 catch
                 {
@@ -327,37 +259,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             if (!MainV2.comPort.BaseStream.IsOpen)
                 return;
 
-            ((Control)sender).Enabled = false;
-
-
-            updateparam(this);
-
-            ((Control)sender).Enabled = true;
-
-
-            Activate();
-        }
-
-        private void updateparam(Control parentctl)
-        {
-            foreach (Control ctl in parentctl.Controls)
-            {
-                if (typeof(NumericUpDown) == ctl.GetType() || typeof(ComboBox) == ctl.GetType())
-                {
-                    try
-                    {
-                        MainV2.comPort.GetParam(ctl.Name);
-                    }
-                    catch
-                    {
-                    }
-                }
-
-                if (ctl.Controls.Count > 0)
-                {
-                    updateparam(ctl);
-                }
-            }
+            tuning.Refresh((Control)sender);
         }
 
         private void numeric_ValueUpdated(object sender, EventArgs e)

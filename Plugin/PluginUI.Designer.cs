@@ -1,4 +1,4 @@
-﻿namespace MissionPlanner.Controls
+namespace MissionPlanner.Controls
 {
     partial class PluginUI
     {
@@ -58,7 +58,7 @@
             this.but_errors.Name = "but_errors";
             this.but_errors.Size = new System.Drawing.Size(73, 31);
             this.but_errors.TabIndex = 5;
-            this.but_errors.Text = "Show Errors";
+            this.but_errors.Text = "Show why";
             this.but_errors.UseVisualStyleBackColor = true;
             this.but_errors.Click += new System.EventHandler(this.but_errors_Click);
             // 
@@ -69,7 +69,7 @@
             this.bSave.Name = "bSave";
             this.bSave.Size = new System.Drawing.Size(73, 31);
             this.bSave.TabIndex = 1;
-            this.bSave.Text = "Save && Close";
+            this.bSave.Text = "Save";
             this.bSave.UseVisualStyleBackColor = true;
             this.bSave.Click += new System.EventHandler(this.bSave_Click);
             // 
@@ -96,13 +96,11 @@
             this.dgvPlugins.RowTemplate.Height = 24;
             this.dgvPlugins.Size = new System.Drawing.Size(655, 303);
             this.dgvPlugins.TabIndex = 0;
-            this.dgvPlugins.RowHeadersWidthChanged += new System.EventHandler(this.dgvPlugins_RowHeadersWidthChanged);
-            this.dgvPlugins.SelectionChanged += new System.EventHandler(this.dgvPlugins_SelectionChanged);
             // 
             // pluginName
             // 
             this.pluginName.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.AllCells;
-            this.pluginName.HeaderText = "Plugin Name";
+            this.pluginName.HeaderText = "Plugin";
             this.pluginName.MinimumWidth = 6;
             this.pluginName.Name = "pluginName";
             this.pluginName.ReadOnly = true;
@@ -129,7 +127,7 @@
             // pluginDll
             // 
             this.pluginDll.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.AllCells;
-            this.pluginDll.HeaderText = "FileName";
+            this.pluginDll.HeaderText = "File";
             this.pluginDll.MinimumWidth = 6;
             this.pluginDll.Name = "pluginDll";
             this.pluginDll.ReadOnly = true;
@@ -138,7 +136,7 @@
             // pluginEnabled
             // 
             this.pluginEnabled.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.AllCells;
-            this.pluginEnabled.HeaderText = "Enabled";
+            this.pluginEnabled.HeaderText = "On";
             this.pluginEnabled.MinimumWidth = 6;
             this.pluginEnabled.Name = "pluginEnabled";
             this.pluginEnabled.Width = 52;
@@ -155,8 +153,7 @@
             this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.SizableToolWindow;
             this.Margin = new System.Windows.Forms.Padding(2);
             this.Name = "PluginUI";
-            this.Text = "PluginManager";
-            this.Shown += new System.EventHandler(this.PluginUI_Shown);
+            this.Text = "Plugins";
             ((System.ComponentModel.ISupportInitialize)(this.dgvPlugins)).EndInit();
             this.ResumeLayout(false);
             this.PerformLayout();

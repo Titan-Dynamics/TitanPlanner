@@ -160,14 +160,10 @@
     <value>34</value>
   </data>
   <data name="RSSI.ToolTip" xml:space="preserve">
-    <value>see the spec for a RSSI to dBm graph. The numbers at the end are: 
-txe: number of transmit errors (eg. transmit timeouts) 
-rxe: number of receive errors (crc error, framing error etc) 
-stx: number of serial transmit overflows 
-rrx: number of serial receive overflows 
-ecc: number of 12 bit words successfully corrected by the golay code
-which result in a valid packet CRC 
-</value>
+    <value>txe: packets that could not be sent
+rxe: packets that came with errors
+stx, srx: bytes lost at the serial port, going out and coming in
+ecc: errors repaired, and packets saved by it</value>
   </data>
   <data name="&gt;&gt;RSSI.Name" xml:space="preserve">
     <value>RSSI</value>
@@ -197,14 +193,13 @@ which result in a valid packet CRC
     <value>83</value>
   </data>
   <data name="linkLabel1.Text" xml:space="preserve">
-    <value>Status Leds</value>
+    <value>Status LEDs</value>
   </data>
   <data name="linkLabel1.ToolTip" xml:space="preserve">
-    <value>The 3DR Radios have 2 status LEDs, one red and one green.
-green LED blinking - searching for another radio 
-green LED solid - link is established with another radio 
-red LED flashing - transmitting data 
-red LED solid - in firmware update mode</value>
+    <value>Green blinking: looking for the other radio
+Green steady: linked to it
+Red flashing: sending data
+Red steady: waiting for new firmware</value>
   </data>
   <data name="&gt;&gt;linkLabel1.Name" xml:space="preserve">
     <value>linkLabel1</value>
@@ -234,7 +229,7 @@ red LED solid - in firmware update mode</value>
     <value>98</value>
   </data>
   <data name="RRTSCTS.ToolTip" xml:space="preserve">
-    <value>Enable or disable Hardware flow control</value>
+    <value>Hardware flow control: the radio and what it is plugged into tell each other when to wait. It needs the RTS and CTS wires.</value>
   </data>
   <data name="&gt;&gt;RRTSCTS.Name" xml:space="preserve">
     <value>RRTSCTS</value>
@@ -405,7 +400,7 @@ red LED solid - in firmware update mode</value>
     <value>82</value>
   </data>
   <data name="RMAX_FREQ.ToolTip" xml:space="preserve">
-    <value>maximum frequency in kHz </value>
+    <value>The radio hops between the lowest and the highest frequency. Keep to the band your country allows.</value>
   </data>
   <data name="&gt;&gt;RMAX_FREQ.Name" xml:space="preserve">
     <value>RMAX_FREQ</value>
@@ -489,7 +484,7 @@ red LED solid - in firmware update mode</value>
     <value>83</value>
   </data>
   <data name="RNUM_CHANNELS.ToolTip" xml:space="preserve">
-    <value>number of frequency hopping channels </value>
+    <value>How many frequencies the radio hops between, from the lowest to the highest.</value>
   </data>
   <data name="&gt;&gt;RNUM_CHANNELS.Name" xml:space="preserve">
     <value>RNUM_CHANNELS</value>
@@ -546,7 +541,7 @@ red LED solid - in firmware update mode</value>
     <value>84</value>
   </data>
   <data name="RDUTY_CYCLE.ToolTip" xml:space="preserve">
-    <value>the percentage of time to allow transmit</value>
+    <value>The most of the time the radio may send. Some countries only allow 10% in some bands.</value>
   </data>
   <data name="&gt;&gt;RDUTY_CYCLE.Name" xml:space="preserve">
     <value>RDUTY_CYCLE</value>
@@ -594,7 +589,7 @@ red LED solid - in firmware update mode</value>
     <value>85</value>
   </data>
   <data name="RLBT_RSSI.ToolTip" xml:space="preserve">
-    <value>Listen Before Talk threshold</value>
+    <value>Listen before talk: how strong another signal has to be for the radio to wait before it sends. Some countries ask for it.</value>
   </data>
   <data name="&gt;&gt;RLBT_RSSI.Name" xml:space="preserve">
     <value>RLBT_RSSI</value>
@@ -648,7 +643,7 @@ red LED solid - in firmware update mode</value>
     <value>86</value>
   </data>
   <data name="RMIN_FREQ.ToolTip" xml:space="preserve">
-    <value>minimum frequency in kHz </value>
+    <value>The radio hops between the lowest and the highest frequency. Keep to the band your country allows.</value>
   </data>
   <data name="&gt;&gt;RMIN_FREQ.Name" xml:space="preserve">
     <value>RMIN_FREQ</value>
@@ -702,7 +697,7 @@ red LED solid - in firmware update mode</value>
     <value>119</value>
   </data>
   <data name="RGPO1_1R_COUT.ToolTip" xml:space="preserve">
-    <value>GPI1_1R/COUT Sets GPIO 1.1 as R/C(PPM) output</value>
+    <value>The radio's pin 1.1 gives out the R/C signal (PPM) that the other radio takes in.</value>
   </data>
   <data name="&gt;&gt;RGPO1_1R_COUT.Name" xml:space="preserve">
     <value>RGPO1_1R_COUT</value>
@@ -732,7 +727,7 @@ red LED solid - in firmware update mode</value>
     <value>115</value>
   </data>
   <data name="RGPI1_1R_CIN.ToolTip" xml:space="preserve">
-    <value>GPI1_1R/CIN Sets GPIO 1.1 as R/C(PPM) input</value>
+    <value>The radio's pin 1.1 takes in an R/C signal (PPM), which the other radio gives out.</value>
   </data>
   <data name="&gt;&gt;RGPI1_1R_CIN.Name" xml:space="preserve">
     <value>RGPI1_1R_CIN</value>
@@ -786,8 +781,7 @@ red LED solid - in firmware update mode</value>
     <value>110</value>
   </data>
   <data name="RSERIAL_SPEED.ToolTip" xml:space="preserve">
-    <value>Serial baud rate in rounded kbps. So 57 means 57600. 
-</value>
+    <value>The speed of the radio's serial port. It has to be that of what the radio is plugged into: the flight controller's port, or the speed this computer connects at.</value>
   </data>
   <data name="&gt;&gt;RSERIAL_SPEED.Name" xml:space="preserve">
     <value>RSERIAL_SPEED</value>
@@ -853,7 +847,7 @@ red LED solid - in firmware update mode</value>
     <value>113</value>
   </data>
   <data name="RAIR_SPEED.ToolTip" xml:space="preserve">
-    <value>AIR_SPEED is the inter-radio data rate in rounded kbps. So 128 means 128kbps. Max is 192, min is 2. I would not recommend values below 16 as the frequency hopping and tdm sync times get too long. </value>
+    <value>The data rate between the radios. A lower one reaches farther, with less room for telemetry; 64 kbps suits most. Under 16 they take long to find each other.</value>
   </data>
   <data name="&gt;&gt;RAIR_SPEED.Name" xml:space="preserve">
     <value>RAIR_SPEED</value>
@@ -970,7 +964,7 @@ red LED solid - in firmware update mode</value>
     <value>114</value>
   </data>
   <data name="RNETID.ToolTip" xml:space="preserve">
-    <value>NETID is a 16 bit 'network ID'. This is used to seed the frequency hopping sequence and to identify packets as coming from the right radio. Make sure you use a different NETID from anyone else running the same sort of radio in the area. </value>
+    <value>The number of this pair of radios. They only hear others with the same one, so give each pair near you its own. It also sets the order in which they change frequency.</value>
   </data>
   <data name="&gt;&gt;RNETID.Name" xml:space="preserve">
     <value>RNETID</value>
@@ -1021,8 +1015,7 @@ red LED solid - in firmware update mode</value>
     <value>116</value>
   </data>
   <data name="RTXPOWER.ToolTip" xml:space="preserve">
-    <value>TXPOWER is the transmit power in dBm. 20dBm is 100mW. It is useful to set this to lower levels for short range testing.
-</value>
+    <value>How strongly the radio sends: 20 dBm is 100 mW, 30 dBm is 1 W. Turn it down for tests at short range, and keep to what your country allows.</value>
   </data>
   <data name="&gt;&gt;RTXPOWER.Name" xml:space="preserve">
     <value>RTXPOWER</value>
@@ -1052,8 +1045,7 @@ red LED solid - in firmware update mode</value>
     <value>117</value>
   </data>
   <data name="RECC.ToolTip" xml:space="preserve">
-    <value>ECC is to enable/disable the golay error correcting code. It defaults to off. If you enable it then you packets take twice as many bytes to send, so you lose half your air bandwidth, but it can correct up to 3 bit errors per 12 bits of data. Use this for long range, usually in combination with a lower air data rate. The golay decode takes 20 microsecond per transmitted byte (40 microseconds per user data byte) which means you will also be a bit CPU constrained at the highest air data rates. So you usually use golay at 128kbps or less. 
-</value>
+    <value>Sends everything with a code (Golay) that repairs up to 3 wrong bits in 12, for half the data the link can carry. It is for long range, with a low air data rate.</value>
   </data>
   <data name="&gt;&gt;RECC.Name" xml:space="preserve">
     <value>RECC</value>
@@ -1083,8 +1075,7 @@ red LED solid - in firmware update mode</value>
     <value>120</value>
   </data>
   <data name="ROPPRESEND.ToolTip" xml:space="preserve">
-    <value>OPPRESEND enables/disables "opportunistic resend". When enabled the radio will send a packet twice if the serial input buffer has less than 256 bytes in it. The 2nd send is marked as a resend and discarded by the receiving radio if it got the first packet OK. This makes a big difference to the link quality, especially for uplink commands. 
-</value>
+    <value>Sends a packet a second time when little else is waiting. The other radio drops the copy if it got the first one. It makes the link much better, above all for commands to the vehicle.</value>
   </data>
   <data name="&gt;&gt;ROPPRESEND.Name" xml:space="preserve">
     <value>ROPPRESEND</value>
@@ -1114,7 +1105,7 @@ red LED solid - in firmware update mode</value>
     <value>96</value>
   </data>
   <data name="RTSCTS.ToolTip" xml:space="preserve">
-    <value>Enable or disable Hardware flow control</value>
+    <value>Hardware flow control: the radio and what it is plugged into tell each other when to wait. It needs the RTS and CTS wires.</value>
   </data>
   <data name="&gt;&gt;RTSCTS.Name" xml:space="preserve">
     <value>RTSCTS</value>
@@ -1285,7 +1276,7 @@ red LED solid - in firmware update mode</value>
     <value>82</value>
   </data>
   <data name="MAX_FREQ.ToolTip" xml:space="preserve">
-    <value>maximum frequency in kHz </value>
+    <value>The radio hops between the lowest and the highest frequency. Keep to the band your country allows.</value>
   </data>
   <data name="&gt;&gt;MAX_FREQ.Name" xml:space="preserve">
     <value>MAX_FREQ</value>
@@ -1369,7 +1360,7 @@ red LED solid - in firmware update mode</value>
     <value>83</value>
   </data>
   <data name="NUM_CHANNELS.ToolTip" xml:space="preserve">
-    <value>number of frequency hopping channels </value>
+    <value>How many frequencies the radio hops between, from the lowest to the highest.</value>
   </data>
   <data name="&gt;&gt;NUM_CHANNELS.Name" xml:space="preserve">
     <value>NUM_CHANNELS</value>
@@ -1417,7 +1408,7 @@ red LED solid - in firmware update mode</value>
     <value>85</value>
   </data>
   <data name="LBT_RSSI.ToolTip" xml:space="preserve">
-    <value>Listen Before Talk threshold</value>
+    <value>Listen before talk: how strong another signal has to be for the radio to wait before it sends. Some countries ask for it.</value>
   </data>
   <data name="&gt;&gt;LBT_RSSI.Name" xml:space="preserve">
     <value>LBT_RSSI</value>
@@ -1480,7 +1471,7 @@ red LED solid - in firmware update mode</value>
     <value>86</value>
   </data>
   <data name="MIN_FREQ.ToolTip" xml:space="preserve">
-    <value>minimum frequency in kHz </value>
+    <value>The radio hops between the lowest and the highest frequency. Keep to the band your country allows.</value>
   </data>
   <data name="&gt;&gt;MIN_FREQ.Name" xml:space="preserve">
     <value>MIN_FREQ</value>
@@ -1537,7 +1528,7 @@ red LED solid - in firmware update mode</value>
     <value>84</value>
   </data>
   <data name="DUTY_CYCLE.ToolTip" xml:space="preserve">
-    <value>the percentage of time to allow transmit</value>
+    <value>The most of the time the radio may send. Some countries only allow 10% in some bands.</value>
   </data>
   <data name="&gt;&gt;DUTY_CYCLE.Name" xml:space="preserve">
     <value>DUTY_CYCLE</value>
@@ -1567,7 +1558,7 @@ red LED solid - in firmware update mode</value>
     <value>129</value>
   </data>
   <data name="GPO1_1R_COUT.ToolTip" xml:space="preserve">
-    <value>GPI1_1R/COUT Sets GPIO 1.1 as R/C(PPM) output</value>
+    <value>The radio's pin 1.1 gives out the R/C signal (PPM) that the other radio takes in.</value>
   </data>
   <data name="&gt;&gt;GPO1_1R_COUT.Name" xml:space="preserve">
     <value>GPO1_1R_COUT</value>
@@ -1597,7 +1588,7 @@ red LED solid - in firmware update mode</value>
     <value>127</value>
   </data>
   <data name="GPI1_1R_CIN.ToolTip" xml:space="preserve">
-    <value>GPI1_1R/CIN Sets GPIO 1.1 as R/C(PPM) input</value>
+    <value>The radio's pin 1.1 takes in an R/C signal (PPM), which the other radio gives out.</value>
   </data>
   <data name="&gt;&gt;GPI1_1R_CIN.Name" xml:space="preserve">
     <value>GPI1_1R_CIN</value>
@@ -1624,7 +1615,7 @@ red LED solid - in firmware update mode</value>
     <value>126</value>
   </data>
   <data name="MAVLINK.ToolTip" xml:space="preserve">
-    <value>Mavlink</value>
+    <value>How the radio packs what it sends. MAVLink keeps whole messages together, and adds the link's signal to the telemetry. Low latency does too, and sends sooner, for flying with a joystick. Raw data is for anything else.</value>
   </data>
   <data name="&gt;&gt;MAVLINK.Name" xml:space="preserve">
     <value>MAVLINK</value>
@@ -1678,8 +1669,7 @@ red LED solid - in firmware update mode</value>
     <value>111</value>
   </data>
   <data name="SERIAL_SPEED.ToolTip" xml:space="preserve">
-    <value>Serial baud rate in rounded kbps. So 57 means 57600. 
-</value>
+    <value>The speed of the radio's serial port. It has to be that of what the radio is plugged into: the flight controller's port, or the speed this computer connects at.</value>
   </data>
   <data name="&gt;&gt;SERIAL_SPEED.Name" xml:space="preserve">
     <value>SERIAL_SPEED</value>
@@ -1745,7 +1735,7 @@ red LED solid - in firmware update mode</value>
     <value>115</value>
   </data>
   <data name="AIR_SPEED.ToolTip" xml:space="preserve">
-    <value>AIR_SPEED is the inter-radio data rate in rounded kbps. So 128 means 128kbps. Max is 192, min is 2. I would not recommend values below 16 as the frequency hopping and tdm sync times get too long. </value>
+    <value>The data rate between the radios. A lower one reaches farther, with less room for telemetry; 64 kbps suits most. Under 16 they take long to find each other.</value>
   </data>
   <data name="&gt;&gt;AIR_SPEED.Name" xml:space="preserve">
     <value>AIR_SPEED</value>
@@ -1862,7 +1852,7 @@ red LED solid - in firmware update mode</value>
     <value>117</value>
   </data>
   <data name="NETID.ToolTip" xml:space="preserve">
-    <value>NETID is a 16 bit 'network ID'. This is used to seed the frequency hopping sequence and to identify packets as coming from the right radio. Make sure you use a different NETID from anyone else running the same sort of radio in the area. </value>
+    <value>The number of this pair of radios. They only hear others with the same one, so give each pair near you its own. It also sets the order in which they change frequency.</value>
   </data>
   <data name="&gt;&gt;NETID.Name" xml:space="preserve">
     <value>NETID</value>
@@ -1913,8 +1903,7 @@ red LED solid - in firmware update mode</value>
     <value>119</value>
   </data>
   <data name="TXPOWER.ToolTip" xml:space="preserve">
-    <value>TXPOWER is the transmit power in dBm. 20dBm is 100mW. It is useful to set this to lower levels for short range testing.
-</value>
+    <value>How strongly the radio sends: 20 dBm is 100 mW, 30 dBm is 1 W. Turn it down for tests at short range, and keep to what your country allows.</value>
   </data>
   <data name="&gt;&gt;TXPOWER.Name" xml:space="preserve">
     <value>TXPOWER</value>
@@ -1944,8 +1933,7 @@ red LED solid - in firmware update mode</value>
     <value>121</value>
   </data>
   <data name="ECC.ToolTip" xml:space="preserve">
-    <value>ECC is to enable/disable the golay error correcting code. It defaults to off. If you enable it then you packets take twice as many bytes to send, so you lose half your air bandwidth, but it can correct up to 3 bit errors per 12 bits of data. Use this for long range, usually in combination with a lower air data rate. The golay decode takes 20 microsecond per transmitted byte (40 microseconds per user data byte) which means you will also be a bit CPU constrained at the highest air data rates. So you usually use golay at 128kbps or less. 
-</value>
+    <value>Sends everything with a code (Golay) that repairs up to 3 wrong bits in 12, for half the data the link can carry. It is for long range, with a low air data rate.</value>
   </data>
   <data name="&gt;&gt;ECC.Name" xml:space="preserve">
     <value>ECC</value>
@@ -1975,8 +1963,7 @@ red LED solid - in firmware update mode</value>
     <value>124</value>
   </data>
   <data name="OPPRESEND.ToolTip" xml:space="preserve">
-    <value>OPPRESEND enables/disables "opportunistic resend". When enabled the radio will send a packet twice if the serial input buffer has less than 256 bytes in it. The 2nd send is marked as a resend and discarded by the receiving radio if it got the first packet OK. This makes a big difference to the link quality, especially for uplink commands. 
-</value>
+    <value>Sends a packet a second time when little else is waiting. The other radio drops the copy if it got the first one. It makes the link much better, above all for commands to the vehicle.</value>
   </data>
   <data name="&gt;&gt;OPPRESEND.Name" xml:space="preserve">
     <value>OPPRESEND</value>
@@ -2096,7 +2083,7 @@ red LED solid - in firmware update mode</value>
     <value>154</value>
   </data>
   <data name="ENCRYPTION_LEVEL.ToolTip" xml:space="preserve">
-    <value>AES Encryption Level</value>
+    <value>Encrypts the link (AES), so that nobody else can read it or send on it. It is written to the radio as soon as it is changed.</value>
   </data>
   <data name="&gt;&gt;ENCRYPTION_LEVEL.Name" xml:space="preserve">
     <value>ENCRYPTION_LEVEL</value>
@@ -2216,7 +2203,7 @@ red LED solid - in firmware update mode</value>
     <value>160</value>
   </data>
   <data name="RENCRYPTION_LEVEL.ToolTip" xml:space="preserve">
-    <value>AES Encryption Level</value>
+    <value>Encrypts the link (AES), so that nobody else can read it or send on it. It is written to the radio as soon as it is changed.</value>
   </data>
   <data name="&gt;&gt;RENCRYPTION_LEVEL.Name" xml:space="preserve">
     <value>RENCRYPTION_LEVEL</value>
@@ -2243,7 +2230,7 @@ red LED solid - in firmware update mode</value>
     <value>161</value>
   </data>
   <data name="FSFRAMELOSS.ToolTip" xml:space="preserve">
-    <value>The number of output frames for SBUS or PPM missing before enters failsafe.</value>
+    <value>How many frames of the R/C signal (SBUS or PPM) can be lost before the output goes to its failsafe.</value>
   </data>
   <data name="&gt;&gt;FSFRAMELOSS.Name" xml:space="preserve">
     <value>FSFRAMELOSS</value>
@@ -2270,7 +2257,7 @@ red LED solid - in firmware update mode</value>
     <value>167</value>
   </data>
   <data name="RFSFRAMELOSS.ToolTip" xml:space="preserve">
-    <value>The number of output frames for SBUS or PPM missing before enters failsafe.</value>
+    <value>How many frames of the R/C signal (SBUS or PPM) can be lost before the output goes to its failsafe.</value>
   </data>
   <data name="&gt;&gt;RFSFRAMELOSS.Name" xml:space="preserve">
     <value>RFSFRAMELOSS</value>
@@ -2534,7 +2521,7 @@ red LED solid - in firmware update mode</value>
     <value>37</value>
   </data>
   <data name="label12.Text" xml:space="preserve">
-    <value>RSSI</value>
+    <value>Signal</value>
   </data>
   <data name="&gt;&gt;label12.Name" xml:space="preserve">
     <value>label12</value>
@@ -2561,8 +2548,8 @@ red LED solid - in firmware update mode</value>
     <value>3</value>
   </data>
   <data name="lbl_status.Text" xml:space="preserve">
-    <value>NOTE: Always click "Copy required to remote" when modifying
-this ensures you wont lose radio link</value>
+    <value>Click "Copy to Remote" after a change of what has to be the same
+on both radios, or they lose each other</value>
   </data>
   <data name="&gt;&gt;lbl_status.Name" xml:space="preserve">
     <value>lbl_status</value>
@@ -3381,7 +3368,7 @@ this ensures you wont lose radio link</value>
     <value>162</value>
   </data>
   <data name="label54.Text" xml:space="preserve">
-    <value>Failsafe Frame Loss</value>
+    <value>Failsafe after</value>
   </data>
   <data name="&gt;&gt;label54.Name" xml:space="preserve">
     <value>label54</value>
@@ -3438,7 +3425,7 @@ this ensures you wont lose radio link</value>
     <value>159</value>
   </data>
   <data name="lblGPO1_3AUXOUT.Text" xml:space="preserve">
-    <value>GPO1_3AUXOUT</value>
+    <value>Aux output, pin 1.3</value>
   </data>
   <data name="&gt;&gt;lblGPO1_3AUXOUT.Name" xml:space="preserve">
     <value>lblGPO1_3AUXOUT</value>
@@ -3495,7 +3482,7 @@ this ensures you wont lose radio link</value>
     <value>157</value>
   </data>
   <data name="lblGPI1_2AUXIN.Text" xml:space="preserve">
-    <value>GPI1_2AUXIN</value>
+    <value>Aux input, pin 1.2</value>
   </data>
   <data name="&gt;&gt;lblGPI1_2AUXIN.Name" xml:space="preserve">
     <value>lblGPI1_2AUXIN</value>
@@ -3525,7 +3512,7 @@ this ensures you wont lose radio link</value>
     <value>156</value>
   </data>
   <data name="lblGPIO1_1FUNC.Text" xml:space="preserve">
-    <value>GPIO1_1FUNC</value>
+    <value>Pin 1.1 is for</value>
   </data>
   <data name="&gt;&gt;lblGPIO1_1FUNC.Name" xml:space="preserve">
     <value>lblGPIO1_1FUNC</value>
@@ -3579,7 +3566,7 @@ this ensures you wont lose radio link</value>
     <value>152</value>
   </data>
   <data name="lblGPO1_0TXEN485.Text" xml:space="preserve">
-    <value>GPO1_0TXEN485</value>
+    <value>RS-485 sending, pin 1.0</value>
   </data>
   <data name="&gt;&gt;lblGPO1_0TXEN485.Name" xml:space="preserve">
     <value>lblGPO1_0TXEN485</value>
@@ -3609,7 +3596,7 @@ this ensures you wont lose radio link</value>
     <value>150</value>
   </data>
   <data name="lblGPO1_3STATLED.Text" xml:space="preserve">
-    <value>GPO1_3STATLED</value>
+    <value>Status LED, pin 1.3</value>
   </data>
   <data name="&gt;&gt;lblGPO1_3STATLED.Name" xml:space="preserve">
     <value>lblGPO1_3STATLED</value>
@@ -3663,7 +3650,7 @@ this ensures you wont lose radio link</value>
     <value>148</value>
   </data>
   <data name="label49.Text" xml:space="preserve">
-    <value>Country:</value>
+    <value>Country</value>
   </data>
   <data name="&gt;&gt;label49.Name" xml:space="preserve">
     <value>label49</value>
@@ -3717,7 +3704,7 @@ this ensures you wont lose radio link</value>
     <value>146</value>
   </data>
   <data name="label45.Text" xml:space="preserve">
-    <value>Rate/FreqBand</value>
+    <value>Country and band</value>
   </data>
   <data name="&gt;&gt;label45.Name" xml:space="preserve">
     <value>label45</value>
@@ -3771,7 +3758,7 @@ this ensures you wont lose radio link</value>
     <value>144</value>
   </data>
   <data name="lblSBUSOUT.Text" xml:space="preserve">
-    <value>GPO1_3SBUSOUT:</value>
+    <value>SBUS output, pin 1.3</value>
   </data>
   <data name="&gt;&gt;lblSBUSOUT.Name" xml:space="preserve">
     <value>lblSBUSOUT</value>
@@ -3801,7 +3788,7 @@ this ensures you wont lose radio link</value>
     <value>142</value>
   </data>
   <data name="lblSBUSIN.Text" xml:space="preserve">
-    <value>GPO1_3SBUSIN</value>
+    <value>SBUS input, pin 1.3</value>
   </data>
   <data name="&gt;&gt;lblSBUSIN.Name" xml:space="preserve">
     <value>lblSBUSIN</value>
@@ -3981,7 +3968,7 @@ this ensures you wont lose radio link</value>
     <value>136</value>
   </data>
   <data name="lblDESTID.Text" xml:space="preserve">
-    <value>Dest ID</value>
+    <value>Destination</value>
   </data>
   <data name="lblDESTID.Visible" type="System.Boolean, mscorlib">
     <value>False</value>
@@ -4101,7 +4088,7 @@ this ensures you wont lose radio link</value>
     <value>130</value>
   </data>
   <data name="lblGPO1_1R_COUT.Text" xml:space="preserve">
-    <value>GPO1_1R/COUT</value>
+    <value>R/C output, pin 1.1</value>
   </data>
   <data name="&gt;&gt;lblGPO1_1R_COUT.Name" xml:space="preserve">
     <value>lblGPO1_1R_COUT</value>
@@ -4131,7 +4118,7 @@ this ensures you wont lose radio link</value>
     <value>128</value>
   </data>
   <data name="lblGPI1_1R_CIN.Text" xml:space="preserve">
-    <value>GPI1_1R/CIN</value>
+    <value>R/C input, pin 1.1</value>
   </data>
   <data name="&gt;&gt;lblGPI1_1R_CIN.Name" xml:space="preserve">
     <value>lblGPI1_1R_CIN</value>
@@ -4161,7 +4148,7 @@ this ensures you wont lose radio link</value>
     <value>114</value>
   </data>
   <data name="label2.Text" xml:space="preserve">
-    <value>Format</value>
+    <value>Settings format</value>
   </data>
   <data name="&gt;&gt;label2.Name" xml:space="preserve">
     <value>label2</value>
@@ -4191,7 +4178,7 @@ this ensures you wont lose radio link</value>
     <value>112</value>
   </data>
   <data name="label1.Text" xml:space="preserve">
-    <value>Baud</value>
+    <value>Serial speed</value>
   </data>
   <data name="&gt;&gt;label1.Name" xml:space="preserve">
     <value>label1</value>
@@ -4242,7 +4229,7 @@ this ensures you wont lose radio link</value>
     <value>116</value>
   </data>
   <data name="label3.Text" xml:space="preserve">
-    <value>Air Speed</value>
+    <value>Air data rate</value>
   </data>
   <data name="&gt;&gt;label3.Name" xml:space="preserve">
     <value>label3</value>
@@ -4302,7 +4289,7 @@ this ensures you wont lose radio link</value>
     <value>120</value>
   </data>
   <data name="lblTXPOWER.Text" xml:space="preserve">
-    <value>Tx Power</value>
+    <value>Transmit power</value>
   </data>
   <data name="&gt;&gt;lblTXPOWER.Name" xml:space="preserve">
     <value>lblTXPOWER</value>
@@ -4332,7 +4319,7 @@ this ensures you wont lose radio link</value>
     <value>122</value>
   </data>
   <data name="lblECC.Text" xml:space="preserve">
-    <value>ECC</value>
+    <value>Error correction</value>
   </data>
   <data name="&gt;&gt;lblECC.Name" xml:space="preserve">
     <value>lblECC</value>
@@ -4362,7 +4349,7 @@ this ensures you wont lose radio link</value>
     <value>125</value>
   </data>
   <data name="lblOPPRESEND.Text" xml:space="preserve">
-    <value>Op Resend</value>
+    <value>Resend</value>
   </data>
   <data name="&gt;&gt;lblOPPRESEND.Name" xml:space="preserve">
     <value>lblOPPRESEND</value>
@@ -4392,7 +4379,7 @@ this ensures you wont lose radio link</value>
     <value>123</value>
   </data>
   <data name="lblMAVLINK.Text" xml:space="preserve">
-    <value>Mavlink</value>
+    <value>Framing</value>
   </data>
   <data name="&gt;&gt;lblMAVLINK.Name" xml:space="preserve">
     <value>lblMAVLINK</value>
@@ -4422,7 +4409,7 @@ this ensures you wont lose radio link</value>
     <value>110</value>
   </data>
   <data name="lblANT_MODE.Text" xml:space="preserve">
-    <value>Antenna Mode</value>
+    <value>Antennas</value>
   </data>
   <data name="&gt;&gt;lblANT_MODE.Name" xml:space="preserve">
     <value>lblANT_MODE</value>
@@ -4476,7 +4463,7 @@ this ensures you wont lose radio link</value>
     <value>108</value>
   </data>
   <data name="lblSER_BRK_DETMS.Text" xml:space="preserve">
-    <value>Break Detection</value>
+    <value>Break detection</value>
   </data>
   <data name="lblSER_BRK_DETMS.Visible" type="System.Boolean, mscorlib">
     <value>False</value>
@@ -4509,7 +4496,7 @@ this ensures you wont lose radio link</value>
     <value>107</value>
   </data>
   <data name="lblGLOBAL_RETRIES.Text" xml:space="preserve">
-    <value>Global Retries</value>
+    <value>Global retries</value>
   </data>
   <data name="lblGLOBAL_RETRIES.Visible" type="System.Boolean, mscorlib">
     <value>False</value>
@@ -4542,7 +4529,7 @@ this ensures you wont lose radio link</value>
     <value>106</value>
   </data>
   <data name="lblMAX_RETRIES.Text" xml:space="preserve">
-    <value>Max Retries</value>
+    <value>Max retries</value>
   </data>
   <data name="lblMAX_RETRIES.Visible" type="System.Boolean, mscorlib">
     <value>False</value>
@@ -4683,7 +4670,7 @@ this ensures you wont lose radio link</value>
     <value>101</value>
   </data>
   <data name="lblMAX_DATA.Text" xml:space="preserve">
-    <value>Max Data</value>
+    <value>Max data</value>
   </data>
   <data name="lblMAX_DATA.Visible" type="System.Boolean, mscorlib">
     <value>False</value>
@@ -4716,7 +4703,7 @@ this ensures you wont lose radio link</value>
     <value>100</value>
   </data>
   <data name="lblENCRYPTION_LEVEL.Text" xml:space="preserve">
-    <value>AES Encryption</value>
+    <value>Encryption</value>
   </data>
   <data name="&gt;&gt;lblENCRYPTION_LEVEL.Name" xml:space="preserve">
     <value>lblENCRYPTION_LEVEL</value>
@@ -4746,7 +4733,7 @@ this ensures you wont lose radio link</value>
     <value>98</value>
   </data>
   <data name="label35.Text" xml:space="preserve">
-    <value>AES Key</value>
+    <value>Encryption key</value>
   </data>
   <data name="&gt;&gt;label35.Name" xml:space="preserve">
     <value>label35</value>
@@ -4800,7 +4787,7 @@ this ensures you wont lose radio link</value>
     <value>97</value>
   </data>
   <data name="lblRTSCTS.Text" xml:space="preserve">
-    <value>RTS CTS</value>
+    <value>Flow control</value>
   </data>
   <data name="&gt;&gt;lblRTSCTS.Name" xml:space="preserve">
     <value>lblRTSCTS</value>
@@ -4830,7 +4817,7 @@ this ensures you wont lose radio link</value>
     <value>95</value>
   </data>
   <data name="linkLabel_mavlink.Text" xml:space="preserve">
-    <value>Settings for Standard Mavlink</value>
+    <value>Standard MAVLink</value>
   </data>
   <data name="&gt;&gt;linkLabel_mavlink.Name" xml:space="preserve">
     <value>linkLabel_mavlink</value>
@@ -4860,7 +4847,7 @@ this ensures you wont lose radio link</value>
     <value>94</value>
   </data>
   <data name="linkLabel_lowlatency.Text" xml:space="preserve">
-    <value>Settings for Low Latency</value>
+    <value>Low Latency</value>
   </data>
   <data name="&gt;&gt;linkLabel_lowlatency.Name" xml:space="preserve">
     <value>linkLabel_lowlatency</value>
@@ -4890,7 +4877,7 @@ this ensures you wont lose radio link</value>
     <value>93</value>
   </data>
   <data name="lblMAX_WINDOW.Text" xml:space="preserve">
-    <value>Max Window (ms)</value>
+    <value>Max window</value>
   </data>
   <data name="&gt;&gt;lblMAX_WINDOW.Name" xml:space="preserve">
     <value>lblMAX_WINDOW</value>
@@ -4920,7 +4907,7 @@ this ensures you wont lose radio link</value>
     <value>87</value>
   </data>
   <data name="lblMIN_FREQ.Text" xml:space="preserve">
-    <value>Min Freq</value>
+    <value>Lowest frequency</value>
   </data>
   <data name="&gt;&gt;lblMIN_FREQ.Name" xml:space="preserve">
     <value>lblMIN_FREQ</value>
@@ -4950,7 +4937,7 @@ this ensures you wont lose radio link</value>
     <value>91</value>
   </data>
   <data name="lblLBT_RSSI.Text" xml:space="preserve">
-    <value>LBT Rssi</value>
+    <value>Listen before talk</value>
   </data>
   <data name="&gt;&gt;lblLBT_RSSI.Name" xml:space="preserve">
     <value>lblLBT_RSSI</value>
@@ -4980,7 +4967,7 @@ this ensures you wont lose radio link</value>
     <value>90</value>
   </data>
   <data name="lblDUTY_CYCLE.Text" xml:space="preserve">
-    <value>Duty Cycle</value>
+    <value>Duty cycle</value>
   </data>
   <data name="&gt;&gt;lblDUTY_CYCLE.Name" xml:space="preserve">
     <value>lblDUTY_CYCLE</value>
@@ -5010,7 +4997,7 @@ this ensures you wont lose radio link</value>
     <value>89</value>
   </data>
   <data name="lblNUM_CHANNELS.Text" xml:space="preserve">
-    <value># of Channels</value>
+    <value>Channels</value>
   </data>
   <data name="&gt;&gt;lblNUM_CHANNELS.Name" xml:space="preserve">
     <value>lblNUM_CHANNELS</value>
@@ -5040,7 +5027,7 @@ this ensures you wont lose radio link</value>
     <value>88</value>
   </data>
   <data name="lblMAX_FREQ.Text" xml:space="preserve">
-    <value>Max Freq</value>
+    <value>Highest frequency</value>
   </data>
   <data name="&gt;&gt;lblMAX_FREQ.Name" xml:space="preserve">
     <value>lblMAX_FREQ</value>
@@ -5094,7 +5081,7 @@ this ensures you wont lose radio link</value>
     <value>170</value>
   </data>
   <data name="btnRemoteLoadFromFile.Text" xml:space="preserve">
-    <value>Load from File...</value>
+    <value>Load File...</value>
   </data>
   <data name="&gt;&gt;btnRemoteLoadFromFile.Name" xml:space="preserve">
     <value>btnRemoteLoadFromFile</value>
@@ -5124,7 +5111,7 @@ this ensures you wont lose radio link</value>
     <value>169</value>
   </data>
   <data name="btnRemoteSaveToFile.Text" xml:space="preserve">
-    <value>Save to File...</value>
+    <value>Save File...</value>
   </data>
   <data name="&gt;&gt;btnRemoteSaveToFile.Name" xml:space="preserve">
     <value>btnRemoteSaveToFile</value>
@@ -5154,7 +5141,7 @@ this ensures you wont lose radio link</value>
     <value>168</value>
   </data>
   <data name="lblRFSFRAMELOSS.Text" xml:space="preserve">
-    <value>Failsafe Frame Loss</value>
+    <value>Failsafe after</value>
   </data>
   <data name="&gt;&gt;lblRFSFRAMELOSS.Name" xml:space="preserve">
     <value>lblRFSFRAMELOSS</value>
@@ -5211,7 +5198,7 @@ this ensures you wont lose radio link</value>
     <value>165</value>
   </data>
   <data name="lblRGPO1_3AUXOUT.Text" xml:space="preserve">
-    <value>GPO1_3AUXOUT</value>
+    <value>Aux output, pin 1.3</value>
   </data>
   <data name="&gt;&gt;lblRGPO1_3AUXOUT.Name" xml:space="preserve">
     <value>lblRGPO1_3AUXOUT</value>
@@ -5268,7 +5255,7 @@ this ensures you wont lose radio link</value>
     <value>163</value>
   </data>
   <data name="lblRGPI1_2AUXIN.Text" xml:space="preserve">
-    <value>GPI1_2AUXIN</value>
+    <value>Aux input, pin 1.2</value>
   </data>
   <data name="&gt;&gt;lblRGPI1_2AUXIN.Name" xml:space="preserve">
     <value>lblRGPI1_2AUXIN</value>
@@ -5298,7 +5285,7 @@ this ensures you wont lose radio link</value>
     <value>162</value>
   </data>
   <data name="lblRGPIO1_1FUNC.Text" xml:space="preserve">
-    <value>GPIO1_1FUNC</value>
+    <value>Pin 1.1 is for</value>
   </data>
   <data name="&gt;&gt;lblRGPIO1_1FUNC.Name" xml:space="preserve">
     <value>lblRGPIO1_1FUNC</value>
@@ -5352,7 +5339,7 @@ this ensures you wont lose radio link</value>
     <value>158</value>
   </data>
   <data name="lblRGPO1_0TXEN485.Text" xml:space="preserve">
-    <value>GPO1_0TXEN485</value>
+    <value>RS-485 sending, pin 1.0</value>
   </data>
   <data name="&gt;&gt;lblRGPO1_0TXEN485.Name" xml:space="preserve">
     <value>lblRGPO1_0TXEN485</value>
@@ -5382,7 +5369,7 @@ this ensures you wont lose radio link</value>
     <value>156</value>
   </data>
   <data name="lblRGPO1_3STATLED.Text" xml:space="preserve">
-    <value>GPO1_3STATLED</value>
+    <value>Status LED, pin 1.3</value>
   </data>
   <data name="&gt;&gt;lblRGPO1_3STATLED.Name" xml:space="preserve">
     <value>lblRGPO1_3STATLED</value>
@@ -5436,10 +5423,10 @@ this ensures you wont lose radio link</value>
     <value>87</value>
   </data>
   <data name="BUT_SetPPMFailSafeRemote.Text" xml:space="preserve">
-    <value>Set PPM Fail Safe</value>
+    <value>Set PPM Failsafe</value>
   </data>
   <data name="BUT_SetPPMFailSafeRemote.ToolTip" xml:space="preserve">
-    <value>Record default PPM stream for PPM output (vehicle side)</value>
+    <value>Keeps the R/C signal as it is now, to be given out at the vehicle when the link is lost.</value>
   </data>
   <data name="&gt;&gt;BUT_SetPPMFailSafeRemote.Name" xml:space="preserve">
     <value>BUT_SetPPMFailSafeRemote</value>
@@ -5469,7 +5456,7 @@ this ensures you wont lose radio link</value>
     <value>154</value>
   </data>
   <data name="label50.Text" xml:space="preserve">
-    <value>Country:</value>
+    <value>Country</value>
   </data>
   <data name="&gt;&gt;label50.Name" xml:space="preserve">
     <value>label50</value>
@@ -5523,7 +5510,7 @@ this ensures you wont lose radio link</value>
     <value>152</value>
   </data>
   <data name="lblRSBUSOUT.Text" xml:space="preserve">
-    <value>GPO1_3SBUSOUT:</value>
+    <value>SBUS output, pin 1.3</value>
   </data>
   <data name="&gt;&gt;lblRSBUSOUT.Name" xml:space="preserve">
     <value>lblRSBUSOUT</value>
@@ -5553,7 +5540,7 @@ this ensures you wont lose radio link</value>
     <value>150</value>
   </data>
   <data name="lblRSBUSIN.Text" xml:space="preserve">
-    <value>GPO1_3SBUSIN</value>
+    <value>SBUS input, pin 1.3</value>
   </data>
   <data name="&gt;&gt;lblRSBUSIN.Name" xml:space="preserve">
     <value>lblRSBUSIN</value>
@@ -5583,7 +5570,7 @@ this ensures you wont lose radio link</value>
     <value>148</value>
   </data>
   <data name="label46.Text" xml:space="preserve">
-    <value>Rate/FreqBand</value>
+    <value>Country and band</value>
   </data>
   <data name="&gt;&gt;label46.Name" xml:space="preserve">
     <value>label46</value>
@@ -5751,7 +5738,7 @@ this ensures you wont lose radio link</value>
     <value>135</value>
   </data>
   <data name="lblRDESTID.Text" xml:space="preserve">
-    <value>Dest ID</value>
+    <value>Destination</value>
   </data>
   <data name="lblRDESTID.Visible" type="System.Boolean, mscorlib">
     <value>False</value>
@@ -5865,7 +5852,7 @@ this ensures you wont lose radio link</value>
     <value>121</value>
   </data>
   <data name="lblRGPO1_1R_COUT.Text" xml:space="preserve">
-    <value>GPO1_1R/COUT</value>
+    <value>R/C output, pin 1.1</value>
   </data>
   <data name="&gt;&gt;lblRGPO1_1R_COUT.Name" xml:space="preserve">
     <value>lblRGPO1_1R_COUT</value>
@@ -5916,7 +5903,7 @@ this ensures you wont lose radio link</value>
     <value>118</value>
   </data>
   <data name="lblRGPI1_1R_CIN.Text" xml:space="preserve">
-    <value>GPI1_1R/CIN</value>
+    <value>R/C input, pin 1.1</value>
   </data>
   <data name="&gt;&gt;lblRGPI1_1R_CIN.Name" xml:space="preserve">
     <value>lblRGPI1_1R_CIN</value>
@@ -5946,7 +5933,7 @@ this ensures you wont lose radio link</value>
     <value>129</value>
   </data>
   <data name="lblROPPRESEND.Text" xml:space="preserve">
-    <value>Op Resend</value>
+    <value>Resend</value>
   </data>
   <data name="&gt;&gt;lblROPPRESEND.Name" xml:space="preserve">
     <value>lblROPPRESEND</value>
@@ -5976,7 +5963,7 @@ this ensures you wont lose radio link</value>
     <value>128</value>
   </data>
   <data name="lblRMAVLINK.Text" xml:space="preserve">
-    <value>Mavlink</value>
+    <value>Framing</value>
   </data>
   <data name="&gt;&gt;lblRMAVLINK.Name" xml:space="preserve">
     <value>lblRMAVLINK</value>
@@ -6006,7 +5993,7 @@ this ensures you wont lose radio link</value>
     <value>127</value>
   </data>
   <data name="lblRECC.Text" xml:space="preserve">
-    <value>ECC</value>
+    <value>Error correction</value>
   </data>
   <data name="&gt;&gt;lblRECC.Name" xml:space="preserve">
     <value>lblRECC</value>
@@ -6036,7 +6023,7 @@ this ensures you wont lose radio link</value>
     <value>126</value>
   </data>
   <data name="lblRTXPOWER.Text" xml:space="preserve">
-    <value>Tx Power</value>
+    <value>Transmit power</value>
   </data>
   <data name="&gt;&gt;lblRTXPOWER.Name" xml:space="preserve">
     <value>lblRTXPOWER</value>
@@ -6096,7 +6083,7 @@ this ensures you wont lose radio link</value>
     <value>122</value>
   </data>
   <data name="label32.Text" xml:space="preserve">
-    <value>Baud</value>
+    <value>Serial speed</value>
   </data>
   <data name="&gt;&gt;label32.Name" xml:space="preserve">
     <value>label32</value>
@@ -6126,7 +6113,7 @@ this ensures you wont lose radio link</value>
     <value>124</value>
   </data>
   <data name="label30.Text" xml:space="preserve">
-    <value>Air Speed</value>
+    <value>Air data rate</value>
   </data>
   <data name="&gt;&gt;label30.Name" xml:space="preserve">
     <value>label30</value>
@@ -6156,7 +6143,7 @@ this ensures you wont lose radio link</value>
     <value>123</value>
   </data>
   <data name="label31.Text" xml:space="preserve">
-    <value>Format</value>
+    <value>Settings format</value>
   </data>
   <data name="&gt;&gt;label31.Name" xml:space="preserve">
     <value>label31</value>
@@ -6186,7 +6173,7 @@ this ensures you wont lose radio link</value>
     <value>109</value>
   </data>
   <data name="lblRANT_MODE.Text" xml:space="preserve">
-    <value>Antenna Mode</value>
+    <value>Antennas</value>
   </data>
   <data name="&gt;&gt;lblRANT_MODE.Name" xml:space="preserve">
     <value>lblRANT_MODE</value>
@@ -6240,7 +6227,7 @@ this ensures you wont lose radio link</value>
     <value>107</value>
   </data>
   <data name="lblRSER_BRK_DETMS.Text" xml:space="preserve">
-    <value>Break Detection</value>
+    <value>Break detection</value>
   </data>
   <data name="lblRSER_BRK_DETMS.Visible" type="System.Boolean, mscorlib">
     <value>False</value>
@@ -6273,7 +6260,7 @@ this ensures you wont lose radio link</value>
     <value>106</value>
   </data>
   <data name="lblRGLOBAL_RETRIES.Text" xml:space="preserve">
-    <value>Global Retries</value>
+    <value>Global retries</value>
   </data>
   <data name="lblRGLOBAL_RETRIES.Visible" type="System.Boolean, mscorlib">
     <value>False</value>
@@ -6306,7 +6293,7 @@ this ensures you wont lose radio link</value>
     <value>105</value>
   </data>
   <data name="lblRMAX_RETRIES.Text" xml:space="preserve">
-    <value>Max Retries</value>
+    <value>Max retries</value>
   </data>
   <data name="lblRMAX_RETRIES.Visible" type="System.Boolean, mscorlib">
     <value>False</value>
@@ -6435,7 +6422,7 @@ this ensures you wont lose radio link</value>
     <value>100</value>
   </data>
   <data name="lblRMAX_DATA.Text" xml:space="preserve">
-    <value>Max Data</value>
+    <value>Max data</value>
   </data>
   <data name="lblRMAX_DATA.Visible" type="System.Boolean, mscorlib">
     <value>False</value>
@@ -6468,7 +6455,7 @@ this ensures you wont lose radio link</value>
     <value>94</value>
   </data>
   <data name="label38.Text" xml:space="preserve">
-    <value>AES Key</value>
+    <value>Encryption key</value>
   </data>
   <data name="&gt;&gt;label38.Name" xml:space="preserve">
     <value>label38</value>
@@ -6522,7 +6509,7 @@ this ensures you wont lose radio link</value>
     <value>92</value>
   </data>
   <data name="lblRENCRYPTION_LEVEL.Text" xml:space="preserve">
-    <value>AES Encryption</value>
+    <value>Encryption</value>
   </data>
   <data name="&gt;&gt;lblRENCRYPTION_LEVEL.Name" xml:space="preserve">
     <value>lblRENCRYPTION_LEVEL</value>
@@ -6552,7 +6539,7 @@ this ensures you wont lose radio link</value>
     <value>99</value>
   </data>
   <data name="lblRRTSCTS.Text" xml:space="preserve">
-    <value>RTS CTS</value>
+    <value>Flow control</value>
   </data>
   <data name="&gt;&gt;lblRRTSCTS.Name" xml:space="preserve">
     <value>lblRRTSCTS</value>
@@ -6582,7 +6569,7 @@ this ensures you wont lose radio link</value>
     <value>97</value>
   </data>
   <data name="lblRMAX_WINDOW.Text" xml:space="preserve">
-    <value>Max Window (ms)</value>
+    <value>Max window</value>
   </data>
   <data name="&gt;&gt;lblRMAX_WINDOW.Name" xml:space="preserve">
     <value>lblRMAX_WINDOW</value>
@@ -6612,7 +6599,7 @@ this ensures you wont lose radio link</value>
     <value>87</value>
   </data>
   <data name="lblRMIN_FREQ.Text" xml:space="preserve">
-    <value>Min Freq</value>
+    <value>Lowest frequency</value>
   </data>
   <data name="&gt;&gt;lblRMIN_FREQ.Name" xml:space="preserve">
     <value>lblRMIN_FREQ</value>
@@ -6642,7 +6629,7 @@ this ensures you wont lose radio link</value>
     <value>88</value>
   </data>
   <data name="lblRMAX_FREQ.Text" xml:space="preserve">
-    <value>Max Freq</value>
+    <value>Highest frequency</value>
   </data>
   <data name="&gt;&gt;lblRMAX_FREQ.Name" xml:space="preserve">
     <value>lblRMAX_FREQ</value>
@@ -6672,7 +6659,7 @@ this ensures you wont lose radio link</value>
     <value>89</value>
   </data>
   <data name="lblRNUM_CHANNELS.Text" xml:space="preserve">
-    <value># of Channels</value>
+    <value>Channels</value>
   </data>
   <data name="&gt;&gt;lblRNUM_CHANNELS.Name" xml:space="preserve">
     <value>lblRNUM_CHANNELS</value>
@@ -6702,7 +6689,7 @@ this ensures you wont lose radio link</value>
     <value>93</value>
   </data>
   <data name="lblRDUTY_CYCLE.Text" xml:space="preserve">
-    <value>Duty Cycle</value>
+    <value>Duty cycle</value>
   </data>
   <data name="&gt;&gt;lblRDUTY_CYCLE.Name" xml:space="preserve">
     <value>lblRDUTY_CYCLE</value>
@@ -6732,7 +6719,7 @@ this ensures you wont lose radio link</value>
     <value>95</value>
   </data>
   <data name="lblRLBT_RSSI.Text" xml:space="preserve">
-    <value>LBT Rssi</value>
+    <value>Listen before talk</value>
   </data>
   <data name="&gt;&gt;lblRLBT_RSSI.Name" xml:space="preserve">
     <value>lblRLBT_RSSI</value>
@@ -6876,7 +6863,7 @@ this ensures you wont lose radio link</value>
     <value>85</value>
   </data>
   <data name="BUT_loadcustom.Text" xml:space="preserve">
-    <value>Upload Firmware (custom)</value>
+    <value>Upload Firmware...</value>
   </data>
   <data name="&gt;&gt;BUT_loadcustom.Name" xml:space="preserve">
     <value>BUT_loadcustom</value>
@@ -6933,10 +6920,10 @@ this ensures you wont lose radio link</value>
     <value>86</value>
   </data>
   <data name="BUT_SetPPMFailSafe.Text" xml:space="preserve">
-    <value>Set PPM Fail Safe</value>
+    <value>Set PPM Failsafe</value>
   </data>
   <data name="BUT_SetPPMFailSafe.ToolTip" xml:space="preserve">
-    <value>Record default PPM stream for PPM output (vehicle side)</value>
+    <value>Keeps the R/C signal as it is now, to be given out at the vehicle when the link is lost.</value>
   </data>
   <data name="&gt;&gt;BUT_SetPPMFailSafe.Name" xml:space="preserve">
     <value>BUT_SetPPMFailSafe</value>
@@ -7053,7 +7040,7 @@ this ensures you wont lose radio link</value>
     <value>78</value>
   </data>
   <data name="BUT_Syncoptions.Text" xml:space="preserve">
-    <value>Copy required to remote</value>
+    <value>Copy to Remote</value>
   </data>
   <data name="&gt;&gt;BUT_Syncoptions.Name" xml:space="preserve">
     <value>BUT_Syncoptions</value>
@@ -7083,7 +7070,7 @@ this ensures you wont lose radio link</value>
     <value>163</value>
   </data>
   <data name="btnSaveToFile.Text" xml:space="preserve">
-    <value>Save to File...</value>
+    <value>Save File...</value>
   </data>
   <data name="&gt;&gt;btnSaveToFile.Name" xml:space="preserve">
     <value>btnSaveToFile</value>
@@ -7113,7 +7100,7 @@ this ensures you wont lose radio link</value>
     <value>164</value>
   </data>
   <data name="btnLoadFromFile.Text" xml:space="preserve">
-    <value>Load from File...</value>
+    <value>Load File...</value>
   </data>
   <data name="&gt;&gt;btnLoadFromFile.Name" xml:space="preserve">
     <value>btnLoadFromFile</value>

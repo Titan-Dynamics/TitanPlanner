@@ -688,7 +688,7 @@
     <value>True</value>
   </metadata>
   <data name="Desc.HeaderText" xml:space="preserve">
-    <value>Desc</value>
+    <value>Description</value>
   </data>
   <data name="Desc.MinimumWidth" type="System.Int32, mscorlib">
     <value>50</value>

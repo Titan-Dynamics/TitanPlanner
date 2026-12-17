@@ -3105,7 +3105,7 @@ namespace MissionPlanner
                                 }
                                 else
                                 {
-                                    sonarrange = sonar.current_distance / 100;
+                                    sonarrange = sonar.current_distance / 100f;
                                 }
                             }
                         }

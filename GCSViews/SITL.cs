@@ -114,8 +114,7 @@ namespace MissionPlanner.GCSViews
         public SITL()
         {
             InitializeComponent();
-            AddPlaneSwarmChainButton();
-            LayOutBoxes();
+            BuildPage();
 
             if (!Directory.Exists(sitldirectory))
                 Directory.CreateDirectory(sitldirectory);
@@ -126,12 +125,13 @@ namespace MissionPlanner.GCSViews
                 { "Latest (Dev)", APFirmware.RELEASE_TYPES.DEV },
                 { "Beta", APFirmware.RELEASE_TYPES.BETA },
                 { "Stable", APFirmware.RELEASE_TYPES.OFFICIAL },
-                { "Skip Download", null }
+                { "As downloaded", null }
             };
             cmb_version.DataSource = new BindingSource(versionSelect, null);
             cmb_version.DisplayMember = "Key";
             cmb_version.ValueMember = "Value";
-            cmb_version.SelectedIndex = Settings.Instance.GetInt32("sitl_download_version");
+            // Stable until another is picked
+            cmb_version.SelectedIndex = Settings.Instance.GetInt32("sitl_download_version", 2);
 
             // Load saved locations and populate dropdown
             LoadSavedLocations();
@@ -141,49 +141,6 @@ namespace MissionPlanner.GCSViews
         /// <summary>
         /// Loads saved locations from Settings
         /// </summary>
-        /// <summary>
-        /// The boxes in a table: the map takes the height, Options keeps its width beside Advanced, and the firmware runs
-        /// along the bottom, each with a gap around it. Anchored to both sides as the designer has them, Options and
-        /// Advanced each lost all of what the screen was narrower than the designer's, so Options could shrink to
-        /// nothing, and on a wider screen grew into Advanced.
-        /// </summary>
-        private void LayOutBoxes()
-        {
-            const int gap = 6;
-            SuspendLayout();
-
-            var table = new TableLayoutPanel
-            {
-                Dock = DockStyle.Fill,
-                ColumnCount = 2,
-                RowCount = 3,
-                Padding = new Padding(gap),
-                Margin = new Padding(0)
-            };
-            table.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, groupBox3.Width + gap * 2));
-            table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            table.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-            table.RowStyles.Add(new RowStyle(SizeType.Absolute, Math.Max(groupBox3.Height, groupBox4.Height) + gap * 2));
-            table.RowStyles.Add(new RowStyle(SizeType.Absolute, groupBox2.Height + gap * 2));
-
-            foreach (var box in new[] {groupBox1, groupBox2, groupBox3, groupBox4})
-            {
-                Controls.Remove(box);
-                box.Dock = DockStyle.Fill;
-                box.Margin = new Padding(gap);
-            }
-
-            table.Controls.Add(groupBox1, 0, 0);
-            table.SetColumnSpan(groupBox1, 2);
-            table.Controls.Add(groupBox3, 0, 1);
-            table.Controls.Add(groupBox4, 1, 1);
-            table.Controls.Add(groupBox2, 0, 2);
-            table.SetColumnSpan(groupBox2, 2);
-            Controls.Add(table);
-
-            ResumeLayout(true);
-        }
-
         private void LoadSavedLocations()
         {
             _savedLocations.Clear();
@@ -468,10 +425,14 @@ namespace MissionPlanner.GCSViews
             myGMAP1.Position = pos;
             myGMAP1.DisableFocusOnMouseEnter = true;
 
-            markeroverlay = new GMapOverlay("markers");
-            myGMAP1.Overlays.Add(markeroverlay);
+            // the screen is kept as it is left
+            if (markeroverlay == null)
+            {
+                markeroverlay = new GMapOverlay("markers");
+                myGMAP1.Overlays.Add(markeroverlay);
 
-            markeroverlay.Markers.Add(homemarker);
+                markeroverlay.Markers.Add(homemarker);
+            }
 
             myGMAP1.Invalidate();
 
@@ -1026,7 +987,7 @@ namespace MissionPlanner.GCSViews
             if (cmb_model.Text != "")
                 model = cmb_model.Text;
 
-            var config = await GetDefaultConfig(model);
+            var config = Defaults(await GetDefaultConfig(model));
 
             if (!string.IsNullOrEmpty(config))
                 extraargs += @" --defaults """ + config + @"""";
@@ -1053,48 +1014,15 @@ namespace MissionPlanner.GCSViews
             exestart.WindowStyle = ProcessWindowStyle.Minimized;
             Console.WriteLine("sitl: {0} {1} {2}", exestart.WorkingDirectory, exestart.FileName,
                 exestart.Arguments);
-            if (RuntimeInformation.OSArchitecture == Architecture.X64 ||
-                RuntimeInformation.OSArchitecture == Architecture.X86)
+            // what it prints shown under the map, in place of a window of its own
+            try
             {
-                exestart.UseShellExecute = true;
-
-                try
-                {
-                    simulator.Add(System.Diagnostics.Process.Start(exestart));
-                }
-                catch (Exception ex)
-                {
-                    CustomMessageBox.Show("Failed to start the simulator\n" + ex.ToString(), Strings.ERROR);
-                    return;
-                }
+                Launch(exestart);
             }
-            else
+            catch (Exception ex)
             {
-
-                exestart.UseShellExecute = false;
-                exestart.RedirectStandardOutput = true;
-                exestart.RedirectStandardError = true;
-
-                try
-                {
-                    var proc = System.Diagnostics.Process.Start(exestart);
-                    simulator.Add(proc);
-
-                    proc.ErrorDataReceived += (sender, args) => { Console.WriteLine("SITL ERR: " + args.Data); };
-
-                    proc.OutputDataReceived += (sender, args) => { Console.WriteLine("SITL: " + args.Data); };
-
-                    proc.Exited += (sender, args) => { Console.WriteLine("SITL EXIT!"); };
-
-                    proc.BeginOutputReadLine();
-                    proc.BeginErrorReadLine();
-
-                }
-                catch (Exception ex)
-                {
-                    CustomMessageBox.Show("Failed to start the simulator\n" + ex.ToString(), Strings.ERROR);
-                    return;
-                }
+                CustomMessageBox.Show("Failed to start the simulator\n" + ex.ToString(), Strings.ERROR);
+                return;
             }
 
             await Task.Delay(2000);
@@ -1117,6 +1045,7 @@ namespace MissionPlanner.GCSViews
                 await Task.Delay(200);
 
                 MainV2.instance.doConnect(MainV2.comPort, "preset", "5760");
+                SetWind(MainV2.comPort);
             }
             catch
             {
@@ -1211,10 +1140,8 @@ namespace MissionPlanner.GCSViews
 
         public async Task StartSwarmSeperate(Firmwares firmware)
         {
-            var max = 10;
-
-            if (InputBox.Show("how many?", "how many?", ref max) != DialogResult.OK)
-                return;
+            // as many as the Swarm card has
+            var max = SwarmCount;
 
             // kill old session
             try
@@ -1249,7 +1176,11 @@ namespace MissionPlanner.GCSViews
                 model = "+";
             }
 
-            var config = await GetDefaultConfig(model);
+            // the download was canceled
+            if (await exepath == null)
+                return;
+
+            var config = Defaults(await GetDefaultConfig(model));
 
             max--;
 
@@ -1262,7 +1193,7 @@ namespace MissionPlanner.GCSViews
                 else
                     extra += @" --defaults ""identity.parm"" ";
 
-                var home = new PointLatLngAlt(markeroverlay.Markers[0].Position).newpos((double)NUM_heading.Value, a * 4);
+                var home = new PointLatLngAlt(markeroverlay.Markers[0].Position).newpos((double)NUM_heading.Value, a * Spacing);
 
                 if (max == a)
                 {
@@ -1311,7 +1242,7 @@ SIM_DRIFT_TIME=0
                 log.InfoFormat("sitl: {0} {1} {2}", exestart.WorkingDirectory, exestart.FileName,
                                        exestart.Arguments);
 
-                simulator.Add(System.Diagnostics.Process.Start(exestart));
+                Launch(exestart, a + 1);
 
                 await Task.Delay(100);
             }
@@ -1379,10 +1310,8 @@ SIM_DRIFT_TIME=0
         /// </summary>
         public async void StartSwarmChain(Firmwares firmware = Firmwares.ArduCopter2)
         {
-            var max = 10;
-
-            if (InputBox.Show("how many?", "how many?", ref max) != DialogResult.OK)
-                return;
+            // as many as the Swarm card has
+            var max = SwarmCount;
 
             // kill old session
             try
@@ -1403,7 +1332,19 @@ SIM_DRIFT_TIME=0
             var exepath = CheckandGetSITLImage(firmware == Firmwares.ArduPlane ? "ArduPlane.elf" : "ArduCopter.elf");
             var model = firmware == Firmwares.ArduPlane ? "plane" : "+";
 
-            var config= await GetDefaultConfig(model);
+            try
+            {
+                // the download was canceled
+                if (await exepath == null)
+                    return;
+            }
+            catch (Exception ex)
+            {
+                CustomMessageBox.Show("Failed to download and start sitl\n" + ex.ToString());
+                return;
+            }
+
+            var config = Defaults(await GetDefaultConfig(model));
             max--;
 
             for (int a = (int)max; a >= 0; a--)
@@ -1415,7 +1356,7 @@ SIM_DRIFT_TIME=0
                 else
                     extra += @" --defaults ""identity.parm"" ";
 
-                var home = new PointLatLngAlt(markeroverlay.Markers[0].Position).newpos((double)NUM_heading.Value, a * 4);
+                var home = new PointLatLngAlt(markeroverlay.Markers[0].Position).newpos((double)NUM_heading.Value, a * Spacing);
 
                 if (max == a)
                 {
@@ -1471,10 +1412,10 @@ SIM_DRIFT_TIME=0
 
                 log.InfoFormat("sitl: {0} {1} {2}", exestart.WorkingDirectory, exestart.FileName, exestart.Arguments);
 
-                simulator.Add(System.Diagnostics.Process.Start(exestart));
+                Launch(exestart, a + 1);
             }
 
-            System.Threading.Thread.Sleep(2000);
+            await Task.Delay(2000);
 
             MainV2.View.ShowScreen(MainV2.View.screens[0].Name);
 
@@ -1520,23 +1461,6 @@ SIM_DRIFT_TIME=0
         private void but_swarmseq_Click(object sender, EventArgs e)
         {
              StartSwarmChain();
-        }
-
-        // beside the designer's swarm buttons
-        private void AddPlaneSwarmChainButton()
-        {
-            var button = new MyButton
-            {
-                Name = "but_swarmplaneseq",
-                Text = "Plane Swarm - Single link",
-                Location = new System.Drawing.Point(but_swarmrover.Right + 6, but_swarmrover.Top),
-                Size = new System.Drawing.Size(165, but_swarmrover.Height),
-                Anchor = but_swarmrover.Anchor,
-                Font = but_swarmrover.Font,
-                TabIndex = but_swarmrover.TabIndex + 1
-            };
-            button.Click += (s, e) => StartSwarmChain(Firmwares.ArduPlane);
-            but_swarmrover.Parent.Controls.Add(button);
         }
 
         private void but_swarmlink_Click(object sender, EventArgs e)

@@ -5,7 +5,7 @@ using MissionPlanner.ArduPilot.Mavlink;
 using MissionPlanner.Utilities;
 using System;
 using System.Collections.Generic;
-using System.Data;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -21,6 +21,9 @@ namespace MissionPlanner.Controls
 
         private MAVLinkInterface _mav;
         private MAVFtp _mavftp;
+        private readonly FileBrowser _files;
+        // the folder being listed is given up for another
+        private CancellationTokenSource _listing;
 
         public MavFTPUI() : this(MainV2.comPort)
         {
@@ -47,10 +50,7 @@ namespace MissionPlanner.Controls
                             try
                             {
                                 nextupdate = DateTime.UtcNow.AddMilliseconds(100);
-                                if (percent >= 0)
-                                    toolStripProgressBar1.Value = percent;
-                                toolStripStatusLabel1.Text = message;
-                                statusStrip1.Refresh();
+                                _files.ShowProgress(message, percent);
                             }
                             catch (Exception ex)
                             {
@@ -65,6 +65,21 @@ namespace MissionPlanner.Controls
             };
             InitializeComponent();
 
+            _files = new FileBrowser(this, splitContainer1, treeView1, listView1, toolStripStatusLabel1, "Vehicle",
+                async node => await ListFolder(node).ConfigureAwait(true));
+            _files.Add(downloadBurstToolStripMenuItem, Needs.Files, new MyButton(), "Copy the files picked to this computer");
+            _files.Add(downloadToolStripMenuItem, Needs.Files, tip: "Slower: for a link that the other download fails on");
+            _files.Add(uploadToolStripMenuItem, Needs.Nothing, new SecondaryButton(),
+                "Copy files from this computer to this folder. They can be dropped on the list too.");
+            _files.Add(newFolderToolStripMenuItem, Needs.Nothing, new SecondaryButton(), "Make a folder in this one");
+            _files.Add(renameToolStripMenuItem, Needs.One, new SecondaryButton(), "Give the file or folder picked another name", Keys.F2);
+            _files.Add(deleteToolStripMenuItem, Needs.Anything, new SecondaryButton {Danger = true},
+                "Delete what is picked from the vehicle. This can't be undone.", Keys.Delete);
+            _files.Add(getCRC32ToolStripMenuItem, Needs.OneFile, tip: "Have the vehicle work out the file's checksum, to compare with a copy's");
+            _files.Add(btnMountFuse, "Have the vehicle's files as a drive of this computer, which needs the Dokan driver");
+            ShowMounted();
+            Disposed += (s, e) => _listing?.Cancel();
+
             ThemeManager.ApplyThemeTo(this);
 
             treeView1.PathSeparator = "/";
@@ -72,137 +87,38 @@ namespace MissionPlanner.Controls
 
         private async void PopulateTreeView()
         {
-            toolStripStatusLabel1.Text = "Updating Folders";
-            toolStripProgressBar1.ProgressBar.Style = ProgressBarStyle.Marquee;
-
-            treeView1.BeginUpdate();
-
-            treeView1.Enabled = false;
-
             treeView1.Nodes.Clear();
 
-            TreeNode rootNode = null;
-            DirectoryInfo[] rootDirs = new DirectoryInfo[] { };
-
-            DirectoryInfo info = new DirectoryInfo(@"/", _mavftp);
-            if (info.Exists)
-            {
-                rootNode = new TreeNode(info.Name, 0, 0);
-                rootNode.Tag = info;
-                rootDirs = await info.GetDirectories().ConfigureAwait(true);
-                await PopulateDirectories(rootDirs, rootNode).ConfigureAwait(true);
-                treeView1.Nodes.Add(rootNode);
-            }
-            /*
-            info = new DirectoryInfo(@"@ROMFS/", _mavftp);
-            if (info.Exists)
-            {
-                rootNode = new TreeNode("@ROMFS", 0, 0);
-                rootNode.Tag = info;
-                await PopulateDirectories(await info.GetDirectories().ConfigureAwait(true), rootNode).ConfigureAwait(true);
-                treeView1.Nodes.Add(rootNode);
-            }
-            */
-            info = new DirectoryInfo(@"@SYS/", _mavftp);
-            // ArduPilot 4.6+ already lists @SYS in the root directory, so only add it for older firmware
-            if (info.Exists && !rootDirs.Any(a => a.Name == "@SYS"))
-            {
-                rootNode = new TreeNode("@SYS", 0, 0);
-                rootNode.Tag = info;
-                await PopulateDirectories(await info.GetDirectories().ConfigureAwait(true), rootNode).ConfigureAwait(true);
-                treeView1.Nodes.Add(rootNode);
-            }
-            
-
-            toolStripStatusLabel1.Text = "Ready";
-
-            treeView1.Enabled = true;
-            
-            treeView1.EndUpdate();
-
-            toolStripProgressBar1.ProgressBar.Style = ProgressBarStyle.Blocks;
-
-            treeView1.SelectedNode = rootNode;
-
-            TreeView1_NodeMouseClick(this, new TreeNodeMouseClickEventArgs(rootNode, MouseButtons.Left, 1, 1, 1));
+            TreeNode rootNode = new TreeNode("") { Tag = new DirectoryInfo(@"/", _mavftp) };
+            treeView1.Nodes.Add(rootNode);
+            await ListFolder(rootNode).ConfigureAwait(true);
+            if (!IsDisposed)
+                rootNode.Expand();
         }
 
-        private async Task PopulateDirectories(DirectoryInfo[] subDirs,
-            TreeNode nodeToAddTo)
+        // what is in a folder, in place of the one being listed if there is one
+        private async Task ListFolder(TreeNode node)
         {
-            List<TreeNode> info = new List<TreeNode>();
-            TreeNode aNode;
-            foreach (DirectoryInfo subDir in subDirs)
-            {
-                aNode = new TreeNode(subDir.Name, 0, 0);
-                aNode.Tag = subDir;
-                aNode.ImageKey = "folder";
-                nodeToAddTo.Nodes.Add(aNode);
-                info.Add(aNode);
-            }
-        }
+            _listing?.Cancel();
+            var cancel = _listing = new CancellationTokenSource();
+            _files.StartListing(node);
 
-        /// <summary>Format a listing time for display, in local time; blank when the
-        /// vehicle did not report one.</summary>
-        private static string ModifiedString(DateTime? modifiedutc)
-        {
-            if (modifiedutc == null)
-                return "";
-            return modifiedutc.Value.ToLocalTime().ToString("yyyy-MM-dd HH:mm:ss");
-        }
-
-        private async void TreeView1_NodeMouseClick(object sender, TreeNodeMouseClickEventArgs e)
-        {
-            if (e.Node == null)
+            DirectoryInfo nodeDirInfo = (DirectoryInfo)node.Tag;
+            var dirs = await nodeDirInfo.GetDirectories(cancel).ConfigureAwait(true);
+            var files = await nodeDirInfo.GetFiles().ConfigureAwait(true);
+            if (cancel.IsCancellationRequested || IsDisposed)
                 return;
 
-            TreeNode newSelected = e.Node;
-            listView1.Items.Clear();
-            DirectoryInfo nodeDirInfo = (DirectoryInfo)newSelected.Tag;
-            ListViewItem.ListViewSubItem[] subItems;
-            ListViewItem item = null;
+            var failure = nodeDirInfo.Failure == null ? null
+                : _mav.BaseStream?.IsOpen == true ? "The vehicle didn't list this folder: " + nodeDirInfo.Failure
+                : "Connect to the vehicle to see its files.";
+            _files.EndListing(dirs.Select(a => (a.Name, (object)a)),
+                dirs.Select(a => new FileRow(a.Name, true, null, a.ModifiedUtc, nodeDirInfo))
+                    .Concat(files.Select(a => new FileRow(a.Name, false, a.Size, a.ModifiedUtc, nodeDirInfo))), failure);
 
-            var dirs = await nodeDirInfo.GetDirectories().ConfigureAwait(true);
-
-            newSelected.Nodes.Clear();
-
-            await PopulateDirectories(dirs, newSelected).ConfigureAwait(true);
-
-            foreach (DirectoryInfo dir in dirs)
-            {
-                item = new ListViewItem(dir.Name, 0);
-                subItems = new ListViewItem.ListViewSubItem[]
-                {
-                    new ListViewItem.ListViewSubItem(item, "Directory"),
-                    new ListViewItem.ListViewSubItem(item, "".ToString()),
-                    new ListViewItem.ListViewSubItem(item, ModifiedString(dir.ModifiedUtc))
-                };
-                item.Tag = nodeDirInfo;
-                item.SubItems.AddRange(subItems);
-                listView1.Items.Add(item);
-            }
-
-            foreach (var file in await nodeDirInfo.GetFiles())
-            {
-                item = new ListViewItem(file.Name, 1);
-                subItems = new ListViewItem.ListViewSubItem[]
-                {
-                    new ListViewItem.ListViewSubItem(item, "File"),
-                    new ListViewItem.ListViewSubItem(item, file.Size.ToSizeUnits()),
-                    new ListViewItem.ListViewSubItem(item, ModifiedString(file.ModifiedUtc))
-                };
-                item.Tag = nodeDirInfo;
-                item.SubItems.AddRange(subItems);
-                listView1.Items.Add(item);
-            }
-
-            try
-            {
-                listView1.AutoResizeColumns(ColumnHeaderAutoResizeStyle.HeaderSize);
-            }
-            catch
-            {
-            }
+            // ArduPilot 4.6+ already lists @SYS in the root directory, so only add it for older firmware
+            if (failure == null && treeView1.Nodes.Count == 1 && node == treeView1.Nodes[0] && dirs.All(a => a.Name != "@SYS"))
+                treeView1.Nodes.Add(new TreeNode("@SYS") { Tag = new DirectoryInfo(@"@SYS/", _mavftp) });
         }
 
         [Serializable]
@@ -221,6 +137,9 @@ namespace MissionPlanner.Controls
             /// <summary>Last modification time, or null if the vehicle did not report one.</summary>
             public DateTime? ModifiedUtc { get; }
 
+            /// <summary>Why it couldn't be listed the last time it was asked for, or null.</summary>
+            public string Failure { get; private set; }
+
             public override string Name
             {
                 get { return Path.GetFileName(FullPath); }
@@ -235,16 +154,21 @@ namespace MissionPlanner.Controls
                 _mavftp.kCmdRemoveDirectory(FullPath, new CancellationTokenSource());
             }
 
-            public async Task<DirectoryInfo[]> GetDirectories()
+            public async Task<DirectoryInfo[]> GetDirectories(CancellationTokenSource cancel = null)
             {
                 try
                 {
+                    Failure = null;
                     // rerequest every time
                     await Task.Run(() =>
                     {
                         lock (_mavftp)
                         {
-                            cache = _mavftp.kCmdListDirectory(FullPath, new CancellationTokenSource());
+                            var clock = Stopwatch.StartNew();
+                            cache = _mavftp.kCmdListDirectory(FullPath, cancel ?? new CancellationTokenSource());
+                            // an empty folder is told at once; with no answer to any of its tries, nothing comes either
+                            if (cache.Count == 0 && clock.ElapsedMilliseconds >= 5000)
+                                Failure = "it didn't answer";
                         }
                     }).ConfigureAwait(true);
                     // a nameless entry is the placeholder for one the vehicle skipped
@@ -255,6 +179,8 @@ namespace MissionPlanner.Controls
                 catch (Exception e)
                 {
                     log.Error(e);
+                    Failure = e.Message;
+                    cache = new List<MAVFtp.FtpFileInfo>();
                 }
 
                 return new DirectoryInfo[] { };
@@ -279,216 +205,172 @@ namespace MissionPlanner.Controls
             }
         }
 
-        private async void ListView1_DragDrop(object sender, DragEventArgs e)
+        // does something with the vehicle's files, under a window of how it goes. Whether it wasn't given up by its X; what
+        // goes wrong is told by the window
+        private bool Work(string what, Action<CancellationTokenSource, IProgressReporterDialogue> work)
         {
-            var files = e.Data.GetData(DataFormats.FileDrop) as string[];
-
-            foreach (var file in files)
+            toolStripStatusLabel1.Text = what;
+            var cancel = new CancellationTokenSource();
+            using (var prd = new PlainWorkDialog(what))
             {
-                try
-                {
-                    await UploadFile(file).ConfigureAwait(true);
-                }
-                catch (Exception exception)
-                {
-                    log.Error(exception);
-                    CustomMessageBox.Show(exception.Message);
-                }
-            }
-
-            TreeView1_NodeMouseClick(null,
-                new TreeNodeMouseClickEventArgs(treeView1.SelectedNode, MouseButtons.Left, 1, 1, 1));
-        }
-
-        private void ListView1_ColumnClick(object sender, ColumnClickEventArgs e)
-        {
-            if (listView1.Sorting == SortOrder.Descending)
-                listView1.Sorting = SortOrder.Ascending;
-            else
-                listView1.Sorting = SortOrder.Descending;
-
-            listView1.ListViewItemSorter = Comparer<ListViewItem>.Create(((o, o1) =>
-            {
-                var v1 = o.SubItems[e.Column].Text;
-                var v2 = o1.SubItems[e.Column].Text;
-                if (v1.All(a => a >= '0' && a <= '9') && v2.All(a => a >= '0' && a <= '9'))
-                {
-                    if (listView1.Sorting == SortOrder.Descending)
-                        return double.Parse("0" + v1).CompareTo(double.Parse("0" + v2)) * -1;
-                    return double.Parse("0" + v1).CompareTo(double.Parse("0" + v2));
-                }
-
-                if (listView1.Sorting == SortOrder.Descending)
-                    return v1.CompareTo(v2) * -1;
-                return v1.CompareTo(v2);
-            }));
-        }
-
-        private async void DownloadToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            toolStripStatusLabel1.Text = "Download ";
-            var sfd = new FolderBrowserDialog();
-            sfd.SelectedPath = Settings.GetUserDataDirectory();
-            var dr = sfd.ShowDialog();
-            foreach (ListViewItem listView1SelectedItem in listView1.SelectedItems)
-            {
-                toolStripStatusLabel1.Text = "Download " + listView1SelectedItem.Text;
-                if (dr == DialogResult.OK)
-                {
-                    var path = treeView1.SelectedNode.FullPath + "/" + listView1SelectedItem.Text;
-                    ProgressReporterDialogue prd = new ProgressReporterDialogue();
-                    CancellationTokenSource cancel = new CancellationTokenSource();
-                    prd.doWorkArgs.CancelRequestChanged += (o, args) =>
-                    {
-                        prd.doWorkArgs.ErrorMessage = "User Cancel";
-                        cancel.Cancel();
-                        _mavftp.kCmdResetSessions();
-                    };
-                    prd.doWorkArgs.ForceExit = false;
-                    Action<string, int> progress = delegate (string message, int i)
-                    {
-                        prd.UpdateProgressAndStatus(i, toolStripStatusLabel1.Text);
-                    };
-                    _mavftp.Progress += progress;
-
-                    prd.DoWork += (iprd) =>
-                    {
-                        var ms = _mavftp.GetFile(path, cancel, false);
-                        if (cancel.IsCancellationRequested)
-                        {
-                            iprd.doWorkArgs.CancelAcknowledged = true;
-                            iprd.doWorkArgs.CancelRequested = true;
-                            return;
-                        }
-
-                        // The vehicle chooses this name, and Path.Combine() honours a rooted
-                        // or ".."-laden second argument. Reduce it the same way the upload
-                        // path above already does.
-                        var safeName = Path.GetFileName(listView1SelectedItem.Text);
-                        if (string.IsNullOrEmpty(safeName) || safeName == "." || safeName == "..")
-                        {
-                            log.Error("MAVFTP: refusing unsafe file name: " + listView1SelectedItem.Text);
-                            return;
-                        }
-
-                        var file = Path.Combine(sfd.SelectedPath, safeName);
-                        int a = 0;
-                        while (File.Exists(file))
-                        {
-                            file = Path.Combine(sfd.SelectedPath, safeName) + a++;
-                        }
-                        File.WriteAllBytes(file, ms.ToArray());
-                    };
-                    prd.RunBackgroundOperationAsync();
-                    _mavftp.Progress -= progress;
-                }
-                else if (dr == DialogResult.Cancel)
-                {
-                    return;
-                }
-            }
-
-            toolStripStatusLabel1.Text = "Ready";
-        }
-
-        private async void UploadToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            OpenFileDialog ofd = new OpenFileDialog();
-            ofd.Multiselect = true;
-            var dr = ofd.ShowDialog();
-            if (dr == DialogResult.OK)
-            {
-                foreach (var ofdFileName in ofd.FileNames)
+                Action<string, int> progress = (message, percent) => prd.UpdateProgressAndStatus(percent, message);
+                _mavftp.Progress += progress;
+                prd.doWorkArgs.CancelRequestChanged += (o, args) => cancel.Cancel();
+                prd.DoWork += iprd =>
                 {
                     try
                     {
-                        await UploadFile(ofdFileName).ConfigureAwait(true);
+                        work(cancel, iprd);
                     }
-                    catch (Exception exception)
+                    finally
                     {
-                        log.Error(exception);
-                        CustomMessageBox.Show(exception.Message);
+                        if (cancel.IsCancellationRequested)
+                        {
+                            iprd.doWorkArgs.CancelAcknowledged = true;
+                            _mavftp.kCmdResetSessions();
+                        }
                     }
-                }
+                };
+                prd.RunBackgroundOperationAsync();
+                _mavftp.Progress -= progress;
             }
 
-            TreeView1_NodeMouseClick(null,
-                new TreeNodeMouseClickEventArgs(treeView1.SelectedNode, MouseButtons.Left, 1, 1, 1));
+            toolStripStatusLabel1.Text = "Ready";
+            return !cancel.IsCancellationRequested;
         }
 
-        private async Task UploadFile(string ofdFileName)
+        private void RefreshFolder()
         {
-            toolStripStatusLabel1.Text = "Upload " + Path.GetFileName(ofdFileName);
-            var fn = treeView1.SelectedNode.FullPath + "/" + Path.GetFileName(ofdFileName);
-            ProgressReporterDialogue prd = new ProgressReporterDialogue();
-            CancellationTokenSource cancel = new CancellationTokenSource();
-            prd.doWorkArgs.CancelRequestChanged += (o, args) =>
-            {
-                prd.doWorkArgs.ErrorMessage = "User Cancel";
-                cancel.Cancel();
-                _mavftp.kCmdResetSessions();
-            };
-            prd.doWorkArgs.ForceExit = false;
+            _files.Open(treeView1.SelectedNode);
+        }
 
-            Action<string, int> progress = delegate (string message, int i)
-            {
-                prd.UpdateProgressAndStatus(i, toolStripStatusLabel1.Text);
-            };
-            _mavftp.Progress += progress;
+        private void ListView1_DragDrop(object sender, DragEventArgs e)
+        {
+            // later, as what they are dragged from waits for this to return
+            var files = e.Data.GetData(DataFormats.FileDrop) as string[];
+            BeginInvoke((Action)(() => UploadFiles(files)));
+        }
 
-            prd.DoWork += (iprd) =>
+        private void DownloadToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            Download(false);
+        }
+
+        private void DownloadBurstToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            Download(true);
+        }
+
+        private void Download(bool burst)
+        {
+            var sfd = new FolderBrowserDialog();
+            sfd.SelectedPath = Settings.GetUserDataDirectory();
+            if (sfd.ShowDialog() != DialogResult.OK)
+                return;
+
+            foreach (var listView1SelectedItem in listView1.SelectedItems.Cast<ListViewItem>().Where(a => !FileBrowser.IsFolder(a)).ToList())
             {
-                _mavftp.UploadFile(fn, ofdFileName, cancel);
+                if (!DownloadFile(listView1SelectedItem.Text, sfd.SelectedPath, burst))
+                    break;
+            }
+        }
+
+        private bool DownloadFile(string name, string folder, bool burst)
+        {
+            var path = treeView1.SelectedNode.FullPath + "/" + name;
+            return Work("Downloading " + name, (cancel, prd) =>
+            {
+                var ms = _mavftp.GetFile(path, cancel, burst);
                 if (cancel.IsCancellationRequested)
+                    return;
+                if (ms == null)
+                    throw new IOException("The vehicle couldn't open " + name);
+
+                // The vehicle chooses this name, and Path.Combine() honours a rooted
+                // or ".."-laden second argument. Reduce it the same way the upload
+                // path below already does.
+                var safeName = Path.GetFileName(name);
+                if (string.IsNullOrEmpty(safeName) || safeName == "." || safeName == "..")
                 {
-                    iprd.doWorkArgs.CancelAcknowledged = true;
-                    iprd.doWorkArgs.CancelRequested = true;
+                    log.Error("MAVFTP: refusing unsafe file name: " + name);
                     return;
                 }
 
-                prd.UpdateProgressAndStatus(-1, "Calc CRC");
+                // one that is there already stays
+                var file = Path.Combine(folder, safeName);
+                for (int a = 2; File.Exists(file); a++)
+                    file = Path.Combine(folder,
+                        Path.GetFileNameWithoutExtension(safeName) + " (" + a + ")" + Path.GetExtension(safeName));
+                File.WriteAllBytes(file, ms.ToArray());
+            });
+        }
+
+        private void UploadToolStripMenuItem_Click(object sender, EventArgs e)
+        {
+            OpenFileDialog ofd = new OpenFileDialog();
+            ofd.Multiselect = true;
+            if (ofd.ShowDialog() == DialogResult.OK)
+                UploadFiles(ofd.FileNames);
+        }
+
+        private void UploadFiles(string[] files)
+        {
+            if (files == null || _files.IsBusy)
+                return;
+
+            if (files.Any(Directory.Exists))
+                CustomMessageBox.Show("Only files can be uploaded. Open the folder and pick the files in it.", "Upload");
+            foreach (var file in files.Where(File.Exists))
+            {
+                if (!UploadFile(file))
+                    break;
+            }
+
+            RefreshFolder();
+        }
+
+        private bool UploadFile(string ofdFileName)
+        {
+            var name = Path.GetFileName(ofdFileName);
+            var fn = treeView1.SelectedNode.FullPath + "/" + name;
+            return Work("Uploading " + name, (cancel, prd) =>
+            {
+                _mavftp.UploadFile(fn, ofdFileName, cancel);
+                if (cancel.IsCancellationRequested)
+                    return;
+
+                prd.UpdateProgressAndStatus(-1, "Checking the copy");
                 uint crc = 0;
                 _mavftp.kCmdCalcFileCRC32(fn, ref crc, cancel);
                 var crc32a = MAVFtp.crc_crc32(0, File.ReadAllBytes(ofdFileName));
                 if (crc32a != crc)
                 {
-                    throw new BadCrcException();
+                    throw new BadCrcException("The copy on the vehicle isn't the same as the file. Upload it again.");
                 }
-            };
-            prd.RunBackgroundOperationAsync();
-            _mavftp.Progress -= progress;
-            toolStripStatusLabel1.Text = "Ready";
+            });
         }
 
         private void DeleteToolStripMenuItem_Click(object sender, EventArgs e)
         {
-            // a folder is deleted with everything in it, so ask first
-            var folders = listView1.SelectedItems.Cast<ListViewItem>().Where(IsDirectory).ToList();
-            if (folders.Count > 0 &&
-                CustomMessageBox.Show(folders.Count == 1
-                        ? "Delete the folder " + folders[0].Text + " and everything in it?"
-                        : "Delete " + folders.Count + " folders and everything in them?",
+            var items = listView1.SelectedItems.Cast<ListViewItem>().ToList();
+            if (items.Count == 0)
+                return;
+
+            // a folder is deleted with everything in it
+            bool folders = items.Any(FileBrowser.IsFolder);
+            var what = items.Count > 1
+                ? "these " + items.Count + (folders ? " files and folders, with everything in the folders," : " files")
+                : folders ? "the folder " + items[0].Text + " and everything in it" : items[0].Text;
+            if (CustomMessageBox.Show("Delete " + what + " from the vehicle? This can't be undone.",
                     "Delete", MessageBoxButtons.YesNo) != (int)DialogResult.Yes)
                 return;
 
-            foreach (ListViewItem listView1SelectedItem in listView1.SelectedItems)
+            foreach (ListViewItem listView1SelectedItem in items)
             {
-                toolStripStatusLabel1.Text = "Delete " + listView1SelectedItem.Text;
-                ProgressReporterDialogue prd = new ProgressReporterDialogue();
-                CancellationTokenSource cancel = new CancellationTokenSource();
-                prd.doWorkArgs.CancelRequestChanged += (o, args) =>
-                {
-                    prd.doWorkArgs.ErrorMessage = "User Cancel";
-                    cancel.Cancel();
-                    _mavftp.kCmdResetSessions();
-                };
-                prd.doWorkArgs.ForceExit = false;
                 string fullName = ((DirectoryInfo)listView1SelectedItem.Tag).FullName;
                 string text = listView1SelectedItem.Text;
-                bool isDirectory = IsDirectory(listView1SelectedItem);
-                Action<string, int> progress = (message, i) => prd.UpdateProgressAndStatus(-1, message);
-                _mavftp.Progress += progress;
-                prd.DoWork += (iprd) =>
+                bool isDirectory = FileBrowser.IsFolder(listView1SelectedItem);
+                bool goOn = Work("Deleting " + text, (cancel, prd) =>
                 {
                     bool success;
                     // the vehicle only removes an empty folder, so a folder's contents go first
@@ -496,29 +378,14 @@ namespace MissionPlanner.Controls
                         success = isDirectory
                             ? _mavftp.RemoveDirectoryRecursive(fullName + "/" + text, cancel)
                             : _mavftp.kCmdRemoveFile(fullName + "/" + text, cancel);
-                    if (cancel.IsCancellationRequested)
-                    {
-                        iprd.doWorkArgs.CancelAcknowledged = true;
-                        iprd.doWorkArgs.CancelRequested = true;
-                        return;
-                    }
-
-                    if (!success)
-                        CustomMessageBox.Show(isDirectory ? "Failed to delete folder" : "Failed to delete file", text);
-                };
-
-                prd.RunBackgroundOperationAsync();
-                _mavftp.Progress -= progress;
+                    if (!success && !cancel.IsCancellationRequested)
+                        throw new IOException("The vehicle didn't delete " + text);
+                });
+                if (!goOn)
+                    break;
             }
 
-            TreeView1_NodeMouseClick(null,
-                new TreeNodeMouseClickEventArgs(treeView1.SelectedNode, MouseButtons.Left, 1, 1, 1));
-            toolStripStatusLabel1.Text = "Ready";
-        }
-
-        private static bool IsDirectory(ListViewItem item)
-        {
-            return item.SubItems.Count > 1 && item.SubItems[1].Text == "Directory";
+            RefreshFolder();
         }
 
         private void RenameToolStripMenuItem_Click(object sender, EventArgs e)
@@ -530,190 +397,54 @@ namespace MissionPlanner.Controls
         {
             if (e.Label == null)
                 return;
-            
-            e.CancelEdit = true;
-            ProgressReporterDialogue prd = new ProgressReporterDialogue();
-            CancellationTokenSource cancel = new CancellationTokenSource();
-            prd.doWorkArgs.CancelRequestChanged += (o, args) =>
-            {
-                prd.doWorkArgs.ErrorMessage = "User Cancel";
-                cancel.Cancel();
-                _mavftp.kCmdResetSessions();
-            };
-            prd.doWorkArgs.ForceExit = false;
-            var selectedNodeFullPath = treeView1.SelectedNode.FullPath; 
-            var text = listView1.SelectedItems[0].Text;
-            string label = e.Label;
-            prd.DoWork += (iprd) =>
-            {               
-                _mavftp.kCmdRename(selectedNodeFullPath + "/" + text,
-                    selectedNodeFullPath + "/" + label, cancel);
-            };
 
-            prd.RunBackgroundOperationAsync();
-            TreeView1_NodeMouseClick(null,
-                new TreeNodeMouseClickEventArgs(treeView1.SelectedNode, MouseButtons.Left, 1, 1, 1));
-            toolStripStatusLabel1.Text = "Ready";
+            e.CancelEdit = true;
+            var selectedNodeFullPath = treeView1.SelectedNode.FullPath;
+            var text = listView1.Items[e.Item].Text;
+            string label = e.Label;
+            if (label.Trim().Length == 0 || label == text)
+                return;
+
+            Work("Renaming " + text, (cancel, prd) =>
+            {
+                if (!_mavftp.kCmdRename(selectedNodeFullPath + "/" + text,
+                        selectedNodeFullPath + "/" + label, cancel) && !cancel.IsCancellationRequested)
+                    throw new IOException("The vehicle didn't rename " + text);
+            });
+            RefreshFolder();
         }
 
         private void NewFolderToolStripMenuItem_Click(object sender, EventArgs e)
         {
             string folder = "";
-            var dr = InputBox.Show("Folder Name", "Enter folder name", ref folder);
-            if (dr == DialogResult.OK)
+            if (InputBox.Show("New Folder", "Name of the folder", ref folder) != DialogResult.OK || folder.Trim().Length == 0)
+                return;
+
+            string fullPath = treeView1.SelectedNode.FullPath;
+            Work("Making the folder " + folder, (cancel, prd) =>
             {
-                ProgressReporterDialogue prd = new ProgressReporterDialogue();
-                CancellationTokenSource cancel = new CancellationTokenSource();
-                prd.doWorkArgs.CancelRequestChanged += (o, args) =>
-                {
-                    prd.doWorkArgs.ErrorMessage = "User Cancel";
-                    cancel.Cancel();
-                    _mavftp.kCmdResetSessions();
-                };
-                prd.doWorkArgs.ForceExit = false;
-                string fullPath = treeView1.SelectedNode.FullPath;
-                prd.DoWork += (iprd) =>
-                {
-                    if (!_mavftp.kCmdCreateDirectory(fullPath + "/" + folder,
-                        cancel))
-                    {
-                        CustomMessageBox.Show("Failed to create directory", Strings.ERROR);
-                    }
-                };
-
-                prd.RunBackgroundOperationAsync();
-            }
-
-            TreeView1_NodeMouseClick(null,
-                new TreeNodeMouseClickEventArgs(treeView1.SelectedNode, MouseButtons.Left, 1, 1, 1));
-            toolStripStatusLabel1.Text = "Ready";
+                if (!_mavftp.kCmdCreateDirectory(fullPath + "/" + folder, cancel) && !cancel.IsCancellationRequested)
+                    throw new IOException("The vehicle didn't make the folder");
+            });
+            RefreshFolder();
         }
 
         private void GetCRC32ToolStripMenuItem_Click(object sender, EventArgs e)
         {
-            ProgressReporterDialogue prd = new ProgressReporterDialogue();
-            CancellationTokenSource cancel = new CancellationTokenSource();
-            prd.doWorkArgs.CancelRequestChanged += (o, args) =>
-            {
-                prd.doWorkArgs.ErrorMessage = "User Cancel";
-                cancel.Cancel();
-                _mavftp.kCmdResetSessions();
-            };
-            prd.doWorkArgs.ForceExit = false;
-            var crc = 0u;
+            uint? crc = null;
             string fullPath = treeView1.SelectedNode.FullPath;
             string text = listView1.SelectedItems[0].Text;
-            prd.DoWork += (iprd) =>
+            Work("Getting the checksum of " + text, (cancel, prd) =>
             {
+                var sum = 0u;
+                if (_mavftp.kCmdCalcFileCRC32(fullPath + "/" + text, ref sum, cancel))
+                    crc = sum;
+                else if (!cancel.IsCancellationRequested)
+                    throw new IOException("The vehicle didn't answer");
+            });
 
-                _mavftp.kCmdCalcFileCRC32(fullPath + "/" + text,
-                    ref crc, cancel);
-            };
-
-            prd.RunBackgroundOperationAsync();
-
-            CustomMessageBox.Show(listView1.SelectedItems[0].Text + ": 0x" + crc.ToString("X"));
-        }
-
-        private void ListView1_MouseDown(object sender, MouseEventArgs e)
-        {
-
-        }
-
-        private void ListView1_DragEnter(object sender, DragEventArgs e)
-        {
-            if (e.Data.GetDataPresent(DataFormats.FileDrop))
-                e.Effect = DragDropEffects.Copy;
-            else
-                e.Effect = DragDropEffects.None;
-        }
-
-        private void ListView1_MouseDoubleClick(object sender, MouseEventArgs e)
-        {
-            if (listView1.SelectedItems.Count > 0)
-            {
-                treeView1.SelectedNode?.Expand();
-                // find child node with name
-                foreach (TreeNode node in treeView1.SelectedNode?.Nodes)
-                {
-                    if (node.Text == listView1.SelectedItems[0].Text)
-                    {
-                        treeView1.SelectedNode = node;
-
-                        TreeView1_NodeMouseClick(null,
-                            new TreeNodeMouseClickEventArgs(treeView1.SelectedNode, MouseButtons.Left, 1, 1, 1));
-                        break;
-                    }
-                }
-            }
-        }
-
-        private void DownloadBurstToolStripMenuItem_Click(object sender, EventArgs e)
-        {
-            toolStripStatusLabel1.Text = "Download ";
-            var sfd = new FolderBrowserDialog();
-            sfd.SelectedPath = Settings.GetUserDataDirectory();
-            var dr = sfd.ShowDialog();
-            foreach (ListViewItem listView1SelectedItem in listView1.SelectedItems)
-            {
-                if (dr == DialogResult.OK)
-                {
-                    toolStripStatusLabel1.Text = "Download " + listView1SelectedItem.Text;
-                    var path = treeView1.SelectedNode.FullPath + "/" + listView1SelectedItem.Text;
-                    ProgressReporterDialogue prd = new ProgressReporterDialogue();
-                    CancellationTokenSource cancel = new CancellationTokenSource();
-                    prd.doWorkArgs.CancelRequestChanged += (o, args) =>
-                    {
-                        prd.doWorkArgs.ErrorMessage = "User Cancel";
-                        cancel.Cancel();
-                        _mavftp.kCmdResetSessions();
-                    };
-                    prd.doWorkArgs.ForceExit = false;
-
-                    Action<string, int> progress = delegate (string message, int i)
-                    {
-                        prd.UpdateProgressAndStatus(i, toolStripStatusLabel1.Text);
-                    };
-                    _mavftp.Progress += progress;
-
-                    prd.DoWork += (iprd) =>
-                    {
-                        var ms = _mavftp.GetFile(path, cancel);
-                        if (cancel.IsCancellationRequested)
-                        {
-                            iprd.doWorkArgs.CancelAcknowledged = true;
-                            iprd.doWorkArgs.CancelRequested = true;
-                            return;
-                        }
-
-                        // The vehicle chooses this name, and Path.Combine() honours a rooted
-                        // or ".."-laden second argument. Reduce it the same way the upload
-                        // path above already does.
-                        var safeName = Path.GetFileName(listView1SelectedItem.Text);
-                        if (string.IsNullOrEmpty(safeName) || safeName == "." || safeName == "..")
-                        {
-                            log.Error("MAVFTP: refusing unsafe file name: " + listView1SelectedItem.Text);
-                            return;
-                        }
-
-                        var file = Path.Combine(sfd.SelectedPath, safeName);
-                        int a = 0;
-                        while (File.Exists(file))
-                        {
-                            file = Path.Combine(sfd.SelectedPath, safeName) + a++;
-                        }
-                        File.WriteAllBytes(file, ms.ToArray());
-                    };
-                    prd.RunBackgroundOperationAsync();
-                    _mavftp.Progress -= progress;
-                }
-                else if (dr == DialogResult.Cancel)
-                {
-                    return;
-                }
-            }
-
-            toolStripStatusLabel1.Text = "Ready";
+            if (crc != null)
+                CustomMessageBox.Show(text + ": 0x" + crc.Value.ToString("X8"), "Checksum (CRC32)");
         }
 
         private void MavFTPUI_Load(object sender, EventArgs e)
@@ -732,8 +463,7 @@ namespace MissionPlanner.Controls
                 try
                 {
                     MavFtpDokan.Unmount(DefaultMountPoint);
-                    btnMountFuse.Text = "Mount as Drive";
-                    toolStripStatusLabel1.Text = "FUSE drive unmounted";
+                    _files.Say("The drive has been unmounted.");
                 }
                 catch (Exception ex)
                 {
@@ -752,8 +482,7 @@ namespace MissionPlanner.Controls
                 try
                 {
                     MavFtpDokan.Mount(_mavftp, mountPoint);
-                    btnMountFuse.Text = "Unmount Drive";
-                    toolStripStatusLabel1.Text = "FUSE drive mounted at " + mountPoint;
+                    _files.Say("The vehicle's files are at " + mountPoint);
                 }
                 catch (Exception ex)
                 {
@@ -761,6 +490,14 @@ namespace MissionPlanner.Controls
                     CustomMessageBox.Show("Failed to mount: " + ex.Message + "\n\nMake sure Dokan driver is installed.");
                 }
             }
+
+            ShowMounted();
+        }
+
+        // one mounted stays so after the page has gone
+        private void ShowMounted()
+        {
+            btnMountFuse.Text = MavFtpDokan.IsMounted ? "Unmount Drive" : "Mount as Drive";
         }
     }
 }

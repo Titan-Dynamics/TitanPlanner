@@ -12,12 +12,13 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 {
     /// <summary>
     /// Motor Setup for a fixed-wing plane. Its motors are the outputs set to Throttle, Throttle Left or Throttle Right
-    /// (<see cref="FixedWingMotors"/>): each row moves a motor to another output and spins it, and with two or more, its ?
-    /// spins it and asks which motor turned. ArduPlane has no motor test for a plane's motors, so a spin borrows the
+    /// (<see cref="FixedWingMotors"/>): each row moves a motor to another output and spins it, and with two or more, its
+    /// Identify spins it and asks which motor turned. ArduPlane has no motor test for a plane's motors, so a spin borrows the
     /// output: its function is set to none, DO_SET_SERVO drives it for the test, and the function is set back. Each
     /// borrowed output is kept in the settings until it is set back, so one a test leaves borrowed (the app closing, the
     /// link dropping) is set back the next time the page opens on that vehicle.
     /// </summary>
+    [KeyboardShortcutScope("Motor Setup", 5)]
     public class ConfigFixedWingMotorTest : MyUserControl, IActivate, IDeactivate
     {
         const int MaxServos = 32;
@@ -29,13 +30,21 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         // between the motors of a test in sequence
         const int SequenceGapMs = 500;
 
+        const int TestColumn = 3, SpinWidth = 62, IdentifyWidth = 76;
+
         // the warning is shown before the first test of each run of the app
         static bool _warned;
 
-        readonly Label _title;
-        readonly NumericUpDown _throttle, _duration;
-        readonly TableLayoutPanel _table;
-        readonly MyButton _testAll, _stopAll, _testSequence;
+        // of a test, in percent and seconds
+        int _throttle = 5, _duration = 2;
+
+        readonly SettingsCard _settings = new SettingsCard("Test");
+        readonly SettingsTable _table = new SettingsTable();
+        readonly CardText _none = new CardText("No output is set to a motor yet. Choose the one that the motor's ESC is plugged into.", 9.5F);
+        readonly CellRow _bar;
+
+        // what is going on beside the Stop; nothing while there is nothing to say
+        string _status;
         readonly List<Row> _rows = new List<Row>();
         List<FixedWingMotors.Motor> _motors = new List<FixedWingMotors.Motor>();
         Dictionary<int, string> _functionNames = new Dictionary<int, string>();
@@ -44,72 +53,72 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         readonly Dictionary<int, int> _borrowed = new Dictionary<int, int>();
 
         CancellationTokenSource _cancel;
-        bool _testing, _writing;
+        Task _test = Task.CompletedTask;
+        bool _testing, _writing, _sequence;
+
+        // the motors a test has the outputs of now, and the one that was spun to find out which one turns, while that is asked
+        List<FixedWingMotors.Motor> _spinning = new List<FixedWingMotors.Motor>();
+        FixedWingMotors.Motor _asked;
 
         sealed class Row
         {
             public FixedWingMotors.Motor Motor;
-            public GroupBox Box;
-            public ComboBox Output;
-            public MyButton Identify, Spin;
-        }
-
-        sealed class Item
-        {
-            public string Text;
-            public int Value;
-            public override string ToString() => Text;
+            public List<DropItem> Outputs;
         }
 
         public ConfigFixedWingMotorTest()
         {
-            AutoScroll = true;
+            Name = "ConfigFixedWingMotorTest";
+            Size = new Size(1076, 537);
 
-            _title = new Label
+            _settings.Add("Throttle", Cell.Number(() => _throttle, a => _throttle = (int)a, 0, 100, 1, 0, "%"));
+            _settings.Add("Duration", Cell.Number(() => _duration, a => _duration = (int)a, 1, 30, 1, 0, "s"));
+            _settings.Add("All motors", TestButton("Spin All", false), TestButton("One by One", true));
+
+            _table.AddColumn("Motor", 130, 1).AddColumn("Function", 130, 1).AddColumn("Output", 130, 2)
+                .AddColumn("Test", SpinWidth + IdentifyWidth);
+
+            var page = new CardPage("Motor Setup", "Spin each motor to check its direction");
+            page.Add(new CardWarning
             {
-                AutoSize = true,
-                Font = new Font(Font.FontFamily, 12f, FontStyle.Bold),
-                Location = new Point(8, 9)
-            };
-            var throttleLabel = new Label { AutoSize = true, Location = new Point(8, 50), Text = "Throttle %" };
-            _throttle = new NumericUpDown
-            {
-                Location = new Point(100, 48),
-                Size = new Size(72, 22),
-                Minimum = 0,
-                Maximum = 100,
-                Value = 5
-            };
-            var durationLabel = new Label { AutoSize = true, Location = new Point(193, 50), Text = "Duration (s)" };
-            _duration = new NumericUpDown
-            {
-                Location = new Point(285, 48),
-                Size = new Size(72, 22),
-                Minimum = 1,
-                Maximum = 30,
-                Value = 2
-            };
-            var note = new Label { AutoSize = true, Location = new Point(374, 53), Text = "Note: Remove props!" };
-            var hint = new Label
-            {
-                AutoSize = true,
-                Location = new Point(8, 82),
-                Text = "The motors are the outputs set to Throttle, Throttle Left or Throttle Right."
-            };
+                Text = "Remove the propellers before testing."
+            }, 16);
+            page.Add(_settings);
+            page.Add(_none, 20);
+            page.Add(_table);
 
-            _table = new TableLayoutPanel { Location = new Point(8, 112), Width = 498 };
+            // at the bottom of the page
+            _bar = new CellRow(
+                new ButtonCell(() => Several ? "Stop All Motors" : "Stop Motor", StopTest)
+                {
+                    Tone = ButtonTone.Stop, Width = 200,
+                    ToolTipWhen = () => KeyboardShortcuts.Label("Stop now", GetType(), nameof(StopByKey))
+                },
+                new ButtonCell(() => "Spin Again", () => Identify(_asked)) { VisibleWhen = () => _asked != null, EnabledWhen = () => Idle },
+                new ButtonCell(() => "Cancel", CancelAsking) { VisibleWhen = () => _asked != null },
+                new ValueCell(() => _status ?? "") { Live = true, Dim = true });
+            page.Add(_bar, 16);
 
-            _testAll = new MyButton { Text = "Test All Motors", Dock = DockStyle.Fill };
-            _stopAll = new MyButton { Text = "Stop All Motors", Dock = DockStyle.Fill };
-            _testSequence = new MyButton { Text = "Test Sequence", Dock = DockStyle.Fill };
-            _testAll.Click += (sender, e) => TestAll(false);
-            _testSequence.Click += (sender, e) => TestAll(true);
-            _stopAll.Click += (sender, e) => StopTest();
-
-            Controls.AddRange(new Control[]
-                { _title, throttleLabel, _throttle, durationLabel, _duration, note, hint, _table });
-
+            Controls.Add(page);
             Disposed += (sender, e) => StopTest();
+            ShowState();
+        }
+
+        bool Idle => !_testing && !_writing;
+
+        bool Several => _motors.Count > 1;
+
+        // what is going on is stopped by the button that started it
+        Cell TestButton(string text, bool sequence)
+        {
+            bool On() => _testing && _testingAll && _sequence == sequence;
+            return new ButtonCell(() => On() ? "Stop" : text, () =>
+            {
+                if (On())
+                    StopTest();
+                else
+                    TestAll(sequence);
+            }) { On = On, Width = 92, VisibleWhen = () => Several, EnabledWhen = () => On() || Idle && _asked == null };
         }
 
         public void Activate()
@@ -128,6 +137,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         public void Deactivate()
         {
             // a test running is stopped and its outputs set back, which goes on after the page is left
+            EndAsking();
             StopTest();
         }
 
@@ -145,7 +155,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             return _functionNames.TryGetValue(function, out name) ? name : "function " + function;
         }
 
-        /// <summary>Lays the page out again from the outputs' functions.</summary>
+        /// <summary>The motors and their outputs again, from the outputs' functions.</summary>
         void Rebuild()
         {
             if (IsDisposed)
@@ -172,150 +182,124 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 // no metadata: the functions are shown by number
             }
 
-            _motors = FixedWingMotors.Find(functions);
-            _title.Text = _motors.Count == 0 ? "Fixed Wing: no motor output"
-                : _motors.Count == 1 ? "Fixed Wing: 1 motor"
-                : $"Fixed Wing: {_motors.Count} motors";
-
+            var motors = FixedWingMotors.Find(functions);
             // with no motor, a row to choose its output
-            var shown = _motors.Count > 0
-                ? _motors
+            var shown = motors.Count > 0
+                ? motors
                 : new List<FixedWingMotors.Motor>
                     { new FixedWingMotors.Motor { Name = "Motor", Servo = 0, Function = FixedWingMotors.Throttle } };
-            bool several = _motors.Count > 1;
 
-            _table.SuspendLayout();
-            SuspendLayout();
-            try
+            // the rows stay while they are the same, and the keyboard where it is
+            if (_rows.Count != shown.Count || _rows.Zip(shown, (row, motor) => row.Motor.Name != motor.Name ||
+                    row.Motor.Servo != motor.Servo || row.Motor.Function != motor.Function).Any(differs => differs))
             {
-                foreach (Control control in _table.Controls.Cast<Control>().ToList())
-                {
-                    _table.Controls.Remove(control);
-                    if (control != _testAll && control != _stopAll && control != _testSequence)
-                        control.Dispose();
-                }
-
+                EndAsking();
+                _motors = motors;
                 _rows.Clear();
-                _table.RowStyles.Clear();
-                _table.ColumnStyles.Clear();
-                _table.ColumnCount = 3;
-                for (int column = 0; column < 3; column++)
-                    _table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 33.33F));
-                _table.RowCount = shown.Count + 1;
-
-                for (int i = 0; i < shown.Count; i++)
-                {
-                    _table.RowStyles.Add(new RowStyle(SizeType.Absolute, 56F));
-                    var row = CreateRow(shown[i], functions, several);
-                    _rows.Add(row);
-                    row.Box.Dock = DockStyle.Fill;
-                    _table.Controls.Add(row.Box, 0, i);
-                    _table.SetColumnSpan(row.Box, 3);
-                }
-
-                _table.RowStyles.Add(new RowStyle(SizeType.Absolute, 50F));
-                _stopAll.Text = several ? "Stop All Motors" : "Stop Motor";
-                if (several)
-                {
-                    _table.Controls.Add(_testAll, 0, shown.Count);
-                    _table.Controls.Add(_stopAll, 1, shown.Count);
-                    _table.Controls.Add(_testSequence, 2, shown.Count);
-                }
-                else
-                {
-                    _table.Controls.Add(_stopAll, 0, shown.Count);
-                }
-
-                _table.Height = shown.Count * 56 + 50;
-            }
-            finally
-            {
-                _table.ResumeLayout(true);
-                ResumeLayout(false);
+                _table.ClearRows();
+                foreach (var motor in shown)
+                    AddRow(motor);
             }
 
-            UpdateEnabled();
-            ThemeManager.ApplyThemeTo(this);
+            foreach (var row in _rows)
+                row.Outputs = OutputsFor(row.Motor, functions);
+            _none.Visible = _motors.Count == 0;
+            _settings.LayOut();
+            ShowState();
         }
 
-        Row CreateRow(FixedWingMotors.Motor motor, Dictionary<int, int> functions, bool identify)
+        // what else each is set to, so moving a motor onto it is a choice made knowingly
+        List<DropItem> OutputsFor(FixedWingMotors.Motor motor, Dictionary<int, int> functions)
         {
-            var box = new GroupBox { Text = motor.Name, Height = 50, Margin = new Padding(3) };
-            var row = new Row { Motor = motor, Box = box };
-            var inner = new TableLayoutPanel
+            var outputs = new List<DropItem> { new DropItem("Not assigned", 0) };
+            outputs.AddRange(functions.OrderBy(f => f.Key).Select(f => new DropItem($"Servo {f.Key}", f.Key)
             {
-                Dock = DockStyle.Fill,
-                ColumnCount = 4,
-                RowCount = 1,
-                Margin = new Padding(0),
-                Padding = new Padding(3, 0, 3, 0)
-            };
-            inner.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 100F));
-            inner.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            inner.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, identify ? 50F : 0F));
-            inner.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 50F));
-            inner.RowStyles.Add(new RowStyle(SizeType.Percent, 100F));
-
-            var function = new Label { Text = NameOf(motor.Function), Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleLeft };
-
-            row.Output = new ComboBox { Dock = DockStyle.Fill, DropDownStyle = ComboBoxStyle.DropDownList };
-            row.Output.MouseWheel += (sender, e) => ((HandledMouseEventArgs)e).Handled = true;
-            row.Output.Items.Add(new Item { Text = "Not assigned", Value = 0 });
-            foreach (var output in functions.OrderBy(f => f.Key))
-            {
-                // what else the output is set to, so moving a motor onto it is a choice made knowingly
-                string text = $"Servo {output.Key}";
-                if (output.Key != motor.Servo && output.Value != FixedWingMotors.None)
-                    text += $" ({NameOf(output.Value)})";
-                row.Output.Items.Add(new Item { Text = text, Value = output.Key });
-            }
-
-            row.Output.SelectedIndex = Math.Max(0, row.Output.Items.Cast<Item>().ToList().FindIndex(i => i.Value == motor.Servo));
-            row.Output.Tag = row;
-            row.Output.SelectedIndexChanged += Output_SelectedIndexChanged;
-
-            row.Spin = new MyButton { Text = "Spin", Dock = DockStyle.Fill, Tag = row };
-            row.Spin.Click += Spin_Click;
-
-            inner.Controls.Add(function, 0, 0);
-            inner.Controls.Add(row.Output, 1, 0);
-            if (identify)
-            {
-                row.Identify = new MyButton { Text = "?", Dock = DockStyle.Fill, Tag = row };
-                row.Identify.Click += Identify_Click;
-                inner.Controls.Add(row.Identify, 2, 0);
-            }
-
-            inner.Controls.Add(row.Spin, 3, 0);
-            box.Controls.Add(inner);
-            return row;
+                Detail = f.Key != motor.Servo && f.Value != FixedWingMotors.None ? NameOf(f.Value) : null
+            }));
+            return outputs;
         }
 
-        void UpdateEnabled()
+        void AddRow(FixedWingMotors.Motor motor)
+        {
+            var row = new Row { Motor = motor };
+            _rows.Add(row);
+            bool Spins() => _spinning.Any(m => m.Servo == motor.Servo);
+
+            // of two, the one that was spun is the left or the right; of more, the one that turned is picked among them
+            ButtonCell Answer(string text, int width, Func<bool> asks, Func<Dictionary<int, int>> writes)
+            {
+                return new ButtonCell(() => text, () => Turned(writes())) { Width = width, VisibleWhen = () => _asked != null && asks() };
+            }
+
+            int half = (SpinWidth + IdentifyWidth) / 2;
+            _table.AddRow(
+                new ValueCell(() => motor.Name) { Strong = true },
+                new ValueCell(() => NameOf(motor.Function)),
+                new ChoiceCell(() => row.Outputs, () => motor.Servo, a => MoveTo(motor, (int)a))
+                    { FaintWhen = () => motor.Servo == 0, EnabledWhen = () => Idle && _asked == null },
+                new Cell[]
+                {
+                    // the running one's button stops it
+                    new ButtonCell(() => Spins() ? "Stop" : "Spin", () =>
+                    {
+                        if (Spins())
+                            StopTest();
+                        else
+                            SpinMotor(motor);
+                    })
+                    {
+                        Width = SpinWidth, On = Spins, VisibleWhen = () => _asked == null,
+                        EnabledWhen = () => motor.Servo > 0 && (Spins() || Idle)
+                    },
+                    new ButtonCell(() => "Identify", () => Identify(motor))
+                    {
+                        Width = IdentifyWidth, VisibleWhen = () => _asked == null && Several, EnabledWhen = () => Idle && motor.Servo > 0,
+                        ToolTip = "Wrong motor? Spin it and say which one turned:\nthe outputs are then set to match"
+                    },
+                    Answer("Left", half, () => _motors.Count == 2 && motor == _asked,
+                        () => FixedWingMotors.AssignTwin(motor, _motors.First(m => m != motor), true)),
+                    Answer("Right", half, () => _motors.Count == 2 && motor == _asked,
+                        () => FixedWingMotors.AssignTwin(motor, _motors.First(m => m != motor), false)),
+                    Answer("This One", half * 2, () => _motors.Count > 2, () => motor == _asked
+                        ? null
+                        : FixedWingMotors.Move(_asked.Servo, _asked.Function, motor.Servo, motor.Function))
+                }).Mark = () => motor == _asked || Spins() ? Look.Accent : (Color?)null;
+        }
+
+        /// <summary>Shows what can be done now, and says what is going on.</summary>
+        void ShowState()
         {
             if (IsDisposed)
                 return;
 
-            bool idle = !_testing && !_writing;
-            foreach (var row in _rows)
-            {
-                row.Output.Enabled = idle;
-                row.Spin.Enabled = idle && row.Motor.Servo > 0;
-                if (row.Identify != null)
-                    row.Identify.Enabled = idle && row.Motor.Servo > 0;
-            }
-
-            _testAll.Enabled = idle;
-            _testSequence.Enabled = idle;
-            _stopAll.Enabled = true;
+            _table.LayOut();
+            _settings.Invalidate();
+            _bar.LayOut();
+            _status = _testing && _cancel.IsCancellationRequested ? "Stopping, and setting the output back"
+                : _asked != null ? AskedText()
+                : _spinning.Count > 1 ? "All motors are spinning"
+                : _spinning.Count > 0 ? _spinning[0].Name + " is spinning"
+                : _testing ? "On to the next motor"
+                : null;
+            _bar.RefreshLive();
         }
 
-        async void Output_SelectedIndexChanged(object sender, EventArgs e)
+        string AskedText()
         {
-            var combo = (ComboBox)sender;
-            var row = (Row)combo.Tag;
-            var motor = row.Motor;
-            int target = ((Item)combo.SelectedItem).Value;
+            string spun = $"Servo {_asked.Servo} was spun. ";
+            if (_motors.Count > 2)
+                return spun + "Which motor turned? Press This One at it, and the outputs are set to match.";
+
+            // both on Throttle: the answer sets them apart
+            bool sides = _motors.Any(m => m.Function == FixedWingMotors.ThrottleLeft) &&
+                         _motors.Any(m => m.Function == FixedWingMotors.ThrottleRight);
+            return spun + "Was it the left or the right motor that turned? " + (sides
+                ? "The outputs are then set to match."
+                : "The two outputs are then set to Throttle Left and Throttle Right, which also steer by differential thrust.");
+        }
+
+        async void MoveTo(FixedWingMotors.Motor motor, int target)
+        {
             if (target == motor.Servo || _testing || _writing)
                 return;
 
@@ -333,10 +317,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                         ? $"Servo {target} is set to {NameOf(targetFunction)}. Swap it with Servo {motor.Servo} ({NameOf(motor.Function)})?"
                         : $"Servo {target} is set to {NameOf(targetFunction)}. Set it to {NameOf(motor.Function)} instead?";
                     if (CustomMessageBox.Show(question, "Motor Setup", MessageBoxButtons.YesNo) != (int)DialogResult.Yes)
-                    {
-                        RebuildLater();
                         return;
-                    }
                 }
 
                 writes = FixedWingMotors.Move(motor.Servo, motor.Function, target, targetFunction);
@@ -346,7 +327,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             RebuildLater();
         }
 
-        // after the event that asks for it: rebuilding disposes the list whose event it is
+        // after what asks for it, which can be of a row it replaces
         void RebuildLater()
         {
             if (IsDisposed || !IsHandleCreated)
@@ -366,7 +347,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         async Task<bool> Write(Dictionary<int, int> writes)
         {
             _writing = true;
-            UpdateEnabled();
+            ShowState();
             try
             {
                 foreach (var write in writes)
@@ -393,138 +374,69 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             finally
             {
                 _writing = false;
-                UpdateEnabled();
+                ShowState();
             }
         }
 
-        void Spin_Click(object sender, EventArgs e)
+        void SpinMotor(FixedWingMotors.Motor motor)
         {
-            var motor = ((Row)((Control)sender).Tag).Motor;
             if (motor.Servo > 0 && ConfirmTest())
                 StartTest(new List<FixedWingMotors.Motor> { motor }, false);
         }
 
-        void TestAll(bool sequence)
+        // whether the test is of all the motors
+        bool _testingAll;
+
+        async void TestAll(bool sequence)
         {
             var motors = _motors.Where(m => m.Servo > 0).ToList();
-            if (motors.Count > 0 && ConfirmTest())
-                StartTest(motors, sequence);
+            if (motors.Count == 0 || !ConfirmTest())
+                return;
+
+            _testingAll = true;
+            await StartTest(motors, sequence);
+            _testingAll = false;
+            ShowState();
         }
 
-        async void Identify_Click(object sender, EventArgs e)
+        /// <summary>Spins a motor and asks which one turned, to set the outputs to match.</summary>
+        void Identify(FixedWingMotors.Motor motor)
         {
-            var motor = ((Row)((Control)sender).Tag).Motor;
             if (motor.Servo == 0 || _motors.Count < 2 || !ConfirmTest())
                 return;
 
-            var test = StartTest(new List<FixedWingMotors.Motor> { motor }, false);
-            Dictionary<int, int> writes = AskWhichTurned(motor);
+            _asked = motor;
+            _table.SetHeading(TestColumn, "Which one turned?");
+            StartTest(new List<FixedWingMotors.Motor> { motor }, false);
+        }
 
+        void EndAsking()
+        {
+            if (_asked == null)
+                return;
+            _asked = null;
+            _table.SetHeading(TestColumn, "Test");
+            ShowState();
+        }
+
+        void CancelAsking()
+        {
+            EndAsking();
+            StopTest();
+        }
+
+        /// <summary>It was answered which motor turned: the functions to write to make it so, or null.</summary>
+        async void Turned(Dictionary<int, int> writes)
+        {
+            EndAsking();
             // stopped and set back before the answer is written, or setting it back would undo the answer
             StopTest();
-            await test;
+            await _test;
 
             if (writes != null && !IsDisposed)
             {
                 await Write(writes);
                 RebuildLater();
-            }
-        }
-
-        /// <summary>
-        /// Asks which motor turned while one spins; the functions to write to make it so (with two, the one that
-        /// turned is made the left or right motor), or null.
-        /// </summary>
-        Dictionary<int, int> AskWhichTurned(FixedWingMotors.Motor spun)
-        {
-            bool twin = _motors.Count == 2;
-            var other = _motors.FirstOrDefault(m => m != spun);
-            bool sides = twin && _motors.Any(m => m.Function == FixedWingMotors.ThrottleLeft) &&
-                         _motors.Any(m => m.Function == FixedWingMotors.ThrottleRight);
-
-            using (var dialog = new Form())
-            {
-                dialog.Text = "Smart Assign";
-                dialog.FormBorderStyle = FormBorderStyle.FixedDialog;
-                dialog.StartPosition = FormStartPosition.CenterParent;
-                dialog.MaximizeBox = false;
-                dialog.MinimizeBox = false;
-                dialog.ClientSize = new Size(360, twin && !sides ? 190 : 140);
-
-                var question = new Label
-                {
-                    Text = $"Servo {spun.Servo} was spun.\nWhich motor turned?",
-                    Location = new Point(20, 15),
-                    Size = new Size(320, 36)
-                };
-
-                var choice = new ComboBox
-                {
-                    Location = new Point(20, 56),
-                    Size = new Size(320, 25),
-                    DropDownStyle = ComboBoxStyle.DropDownList
-                };
-                if (twin)
-                {
-                    choice.Items.Add(new Item { Text = "Left motor", Value = 0 });
-                    choice.Items.Add(new Item { Text = "Right motor", Value = 1 });
-                    choice.SelectedIndex = spun.Function == FixedWingMotors.ThrottleRight ? 1 : 0;
-                }
-                else
-                {
-                    for (int i = 0; i < _motors.Count; i++)
-                        choice.Items.Add(new Item { Text = $"{_motors[i].Name} (Servo {_motors[i].Servo})", Value = i });
-                    choice.SelectedIndex = _motors.IndexOf(spun);
-                }
-
-                dialog.Controls.Add(question);
-                dialog.Controls.Add(choice);
-
-                int buttonsTop = 96;
-                if (twin && !sides)
-                {
-                    // both on Throttle: the answer sets them apart
-                    dialog.Controls.Add(new Label
-                    {
-                        Text = "This sets the two outputs to Throttle Left and Throttle Right, which also steer by " +
-                               "differential thrust as RUDD_DT_GAIN sets.",
-                        Location = new Point(20, 90),
-                        Size = new Size(320, 44)
-                    });
-                    buttonsTop = 146;
-                }
-
-                var ok = new MyButton
-                {
-                    Text = "OK",
-                    DialogResult = DialogResult.OK,
-                    Location = new Point(96, buttonsTop),
-                    Size = new Size(80, 30)
-                };
-                var cancel = new MyButton
-                {
-                    Text = "Cancel",
-                    DialogResult = DialogResult.Cancel,
-                    Location = new Point(184, buttonsTop),
-                    Size = new Size(80, 30)
-                };
-                dialog.Controls.Add(ok);
-                dialog.Controls.Add(cancel);
-                dialog.AcceptButton = ok;
-                dialog.CancelButton = cancel;
-                ThemeManager.ApplyThemeTo(dialog);
-
-                if (dialog.ShowDialog(this) != DialogResult.OK || choice.SelectedItem == null)
-                    return null;
-
-                int answer = ((Item)choice.SelectedItem).Value;
-                if (twin)
-                    return FixedWingMotors.AssignTwin(spun, other, answer == 0);
-
-                var turned = _motors[answer];
-                return turned == spun
-                    ? null
-                    : FixedWingMotors.Move(spun.Servo, spun.Function, turned.Servo, turned.Function);
             }
         }
 
@@ -557,8 +469,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             var cancel = new CancellationTokenSource();
             _cancel = cancel;
             _testing = true;
-            UpdateEnabled();
-            return RunTest(motors, sequence, (int)_throttle.Value, (int)_duration.Value, cancel.Token);
+            _sequence = sequence;
+            ShowState();
+            return _test = RunTest(motors, sequence, _throttle, _duration, cancel.Token);
         }
 
         void StopTest()
@@ -570,6 +483,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             catch (ObjectDisposedException)
             {
             }
+
+            ShowState();
         }
 
         async Task RunTest(List<FixedWingMotors.Motor> motors, bool sequence, int percent, int seconds,
@@ -601,7 +516,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             finally
             {
                 _testing = false;
-                UpdateEnabled();
+                ShowState();
                 // the outputs as they are now
                 RebuildLater();
             }
@@ -616,6 +531,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             uint sysid = MainV2.comPort.sysidcurrent;
             byte compid = (byte)MainV2.comPort.compidcurrent;
             string error = null;
+            _spinning = motors;
+            ShowState();
             try
             {
                 foreach (var motor in motors)
@@ -645,6 +562,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             finally
             {
                 await SetBack(sysid, compid);
+                _spinning = new List<FixedWingMotors.Motor>();
+                ShowState();
             }
 
             // shown once the outputs are set back, not while a motor may still turn
@@ -702,7 +621,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                     _borrowed[function.Key] = function.Value;
 
             _writing = true;
-            UpdateEnabled();
+            ShowState();
             try
             {
                 await SetBack(sysid, (byte)MainV2.comPort.compidcurrent);
@@ -713,6 +632,24 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             }
 
             Rebuild();
+        }
+
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            return KeyboardShortcuts.Handle(this, ref msg, keyData) || base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        // not from a field being typed in, or a question, while nothing turns
+        [KeyboardShortcut(Keys.Escape, "Stop all motors")]
+        bool StopByKey()
+        {
+            if (_testing)
+                StopTest();
+            else if (_asked == null)
+                return false;
+            else
+                EndAsking();
+            return true;
         }
 
         void SaveBorrowed(uint sysid)

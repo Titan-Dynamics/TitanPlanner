@@ -505,7 +505,7 @@
     <value>46</value>
   </data>
   <data name="CHK_resetapmonconnect.Text" xml:space="preserve">
-    <value>Reset the autopilot on USB connect (toggles DTR)</value>
+    <value>Reset the autopilot on USB connect</value>
   </data>
   <data name="&gt;&gt;CHK_resetapmonconnect.Name" xml:space="preserve">
     <value>CHK_resetapmonconnect</value>
@@ -562,7 +562,7 @@
     <value>48</value>
   </data>
   <data name="label107.Text" xml:space="preserve">
-    <value>RC</value>
+    <value>RC channels</value>
   </data>
   <data name="&gt;&gt;label107.Name" xml:space="preserve">
     <value>label107</value>
@@ -655,7 +655,7 @@
     <value>50</value>
   </data>
   <data name="label104.Text" xml:space="preserve">
-    <value>Mode/Status</value>
+    <value>Status</value>
   </data>
   <data name="&gt;&gt;label104.Name" xml:space="preserve">
     <value>label104</value>
@@ -739,7 +739,7 @@
     <value>53</value>
   </data>
   <data name="label101.Text" xml:space="preserve">
-    <value>Telemetry Rates</value>
+    <value>Telemetry rates</value>
   </data>
   <data name="&gt;&gt;label101.Name" xml:space="preserve">
     <value>label101</value>
@@ -2377,7 +2377,7 @@
     <value>121</value>
   </data>
   <data name="label7.Text" xml:space="preserve">
-    <value>GCS ID</value>
+    <value>Ground station ID</value>
   </data>
   <data name="&gt;&gt;label7.Name" xml:space="preserve">
     <value>label7</value>
@@ -2497,7 +2497,7 @@
     <value>126</value>
   </data>
   <data name="label8.Text" xml:space="preserve">
-    <value>Messages at this severity or above are spoken.</value>
+    <value>Of messages on the HUD and spoken</value>
   </data>
   <data name="&gt;&gt;label8.Name" xml:space="preserve">
     <value>label8</value>

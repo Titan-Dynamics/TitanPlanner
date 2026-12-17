@@ -93,7 +93,7 @@ namespace OSDConfigurator.GUI.Osd56ItemsSetup
                 }
 
                 // OSD Panel Name
-                pContent.Controls.Add(new Label { Text = $"OSD {screenGroup.Key}", Dock = DockStyle.Top, Height = 30, TextAlign = ContentAlignment.MiddleCenter});
+                pContent.Controls.Add(new Label { Text = $"Screen {screenGroup.Key}", Dock = DockStyle.Top, Height = 30, TextAlign = ContentAlignment.MiddleCenter});
             }
         }
 

@@ -2,13 +2,15 @@ using MissionPlanner.Comms;
 using MissionPlanner.Utilities;
 using System;
 using System.Collections.Generic;
+using System.Drawing;
+using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Windows.Forms;
 
 namespace MissionPlanner.Controls
 {
-    public partial class SerialOutputPass : Form
+    public partial class SerialOutputPass : LinkWindow
     {
         // Track active connections with their listeners
         private List<ConnectionInfo> activeConnections = new List<ConnectionInfo>();
@@ -25,11 +27,81 @@ namespace MissionPlanner.Controls
             public int RowIndex { get; set; }
         }
 
+        // a serial port and its speed, picked rather than typed: the text boxes have them
+        private readonly ComboBox cmbPorts = new ComboBox {DropDownStyle = ComboBoxStyle.DropDownList};
+        private readonly ComboBox cmbBauds = new ComboBox();
+
         public SerialOutputPass()
         {
             InitializeComponent();
+            BuildWindow();
 
             MissionPlanner.Utilities.Tracking.AddPage(this.GetType().ToString(), this.Text);
+        }
+
+        private void BuildWindow()
+        {
+            bool Serial() => cmbType.Text == "Serial";
+            cmbPorts.Items.AddRange(SerialPort.GetPortNames());
+            cmbBauds.Items.AddRange(new object[] {"9600", "19200", "38400", "57600", "115200", "230400", "460800", "500000", "921600"});
+            Remember(cmbPorts, "SerialOutputPass_port");
+            Remember(cmbBauds, "SerialOutputPass_baud", "115200");
+            cmbPorts.TextChanged += (s, e) => txtPort.Text = cmbPorts.Text;
+            cmbPorts.SelectedIndexChanged += (s, e) => txtPort.Text = cmbPorts.Text;
+            cmbBauds.TextChanged += (s, e) => txtExtra.Text = cmbBauds.Text;
+
+            Cell When(Cell cell, Func<bool> shows)
+            {
+                cell.VisibleWhen = shows;
+                return cell;
+            }
+
+            var direction = (ChoiceCell) Cell.Of(cmbDirection);
+            direction.TextOf = a => a.ToString() == "Inbound" ? "Wait for the other end" : "Connect to the other end";
+            var add = (ButtonCell) Cell.Of(btnAdd, 110);
+            add.Tone = ButtonTone.Main;
+
+            var card = new SettingsCard("Add a link");
+            card.Add(lblType, Cell.Of(cmbType));
+            card.Add(lblDirection, direction);
+            card.Add(lblExtra, When(Cell.Of(txtExtra), () => !Serial()));
+            card.Add(lblPort, When(Cell.Of(txtPort), () => !Serial()));
+            card.Add("COM port", When(PortCell(cmbPorts), Serial));
+            card.Add("Baud rate", When(Cell.Of(cmbBauds), Serial));
+            card.Add("Can control the vehicle", Cell.Of(chkWriteAccess));
+            card.Add("", add);
+
+            TableLook.Of(dgvConnections).EmptyText = () => "No links yet";
+            Page.Add(card, 0);
+            Page.Add(new CardText("Links", 10.5F, FontStyle.Bold), 14);
+            Page.Add(new CardFrame(dgvConnections, 124), 8);
+            Page.Add(new CardText("Log", 10.5F, FontStyle.Bold), 14);
+            Page.Add(new CardFrame(txtLog, 90), 8);
+            Page.FillsDown = true;
+            SetUp(620, Cell.Of(btnClear));
+            KeepShowing(ShowStatus);
+        }
+
+        // a link that waits for the other end, or has lost it, isn't connected
+        private void ShowStatus()
+        {
+            foreach (DataGridViewRow row in dgvConnections.Rows)
+            {
+                var status = StatusOf(row.Tag as ConnectionInfo);
+                if (!Equals(row.Cells[colStatus.Index].Value, status))
+                    row.Cells[colStatus.Index].Value = status;
+            }
+
+            int links = dgvConnections.RowCount;
+            Say(links == 0 ? "No links" : links == 1 ? "1 link" : links + " links");
+        }
+
+        private static string StatusOf(ConnectionInfo link)
+        {
+            var stream = link?.Mirror?.MirrorStream;
+            if (stream is TcpSerial tcp)
+                return tcp.client?.Client?.Connected == true ? "Connected" : link.Direction == "Inbound" ? "Waiting" : "Connecting";
+            return stream?.IsOpen == true ? "Open" : "Closed";
         }
 
         private void SerialOutputPass_Load(object sender, EventArgs e)
@@ -41,7 +113,7 @@ namespace MissionPlanner.Controls
             // Refresh the grid with any existing mirrors
             RefreshConnectionsList();
 
-            Log("MAVLink Output ready");
+            ShowStatus();
         }
 
         private void cmbType_SelectedIndexChanged(object sender, EventArgs e)
@@ -64,10 +136,8 @@ namespace MissionPlanner.Controls
                 case "Serial":
                     lblDirection.Visible = false;
                     cmbDirection.Visible = false;
-                    lblPort.Text = "COM Port:";
-                    txtPort.Text = "";
-                    lblExtra.Text = "Baud Rate:";
-                    txtExtra.Text = "115200";
+                    txtPort.Text = cmbPorts.Text;
+                    txtExtra.Text = cmbBauds.Text;
                     break;
 
                 case "TCP":
@@ -77,7 +147,7 @@ namespace MissionPlanner.Controls
 
                     if (direction == "Inbound")
                     {
-                        lblPort.Text = "Listen Port:";
+                        lblPort.Text = "Port of this computer:";
                         txtPort.Text = "14550";
                         lblExtra.Text = "";
                         txtExtra.Text = "";

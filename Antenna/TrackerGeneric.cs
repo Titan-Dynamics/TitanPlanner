@@ -1,6 +1,7 @@
 ﻿using MissionPlanner.Comms;
 using MissionPlanner.Utilities;
 using System;
+using System.Linq;
 using System.Windows.Forms;
 
 namespace MissionPlanner.Antenna
@@ -8,8 +9,8 @@ namespace MissionPlanner.Antenna
     public class TrackerGeneric
     {
         private TrackerUI _tracker;
-        private System.Threading.Thread t12;
-        private static bool threadrun = false;
+        private static System.Threading.Thread t12;
+        private static volatile bool threadrun = false;
         private static ITrackerOutput tracker;
         private Func<MAVLinkInterface> _comPort;
 
@@ -24,11 +25,11 @@ namespace MissionPlanner.Antenna
             _tracker = tracker;
 
             _tracker.CMB_interface.SelectedIndexChanged += new System.EventHandler(CMB_interface_SelectedIndexChanged);
-            _tracker.TRK_pantrim.Scroll += new System.EventHandler(TRK_pantrim_Scroll);
+            _tracker.TRK_pantrim.ValueChanged += new System.EventHandler(TRK_pantrim_Scroll);
             _tracker.TXT_panrange.TextChanged += new System.EventHandler(TXT_panrange_TextChanged);
             _tracker.TXT_tiltrange.TextChanged += new System.EventHandler(TXT_tiltrange_TextChanged);
 
-            _tracker.TRK_tilttrim.Scroll += new System.EventHandler(TRK_tilttrim_Scroll);
+            _tracker.TRK_tilttrim.ValueChanged += new System.EventHandler(TRK_tilttrim_Scroll);
 
             _tracker.CHK_revpan.CheckedChanged += new System.EventHandler(CHK_revpan_CheckedChanged);
 
@@ -57,6 +58,28 @@ namespace MissionPlanner.Antenna
             saveconfig();
         }
 
+        /// <summary>Whether the antenna is being turned to the vehicle, which goes on while another page is open.</summary>
+        internal static bool Running => threadrun;
+
+        /// <summary>Lists the serial ports there are now, with the one that was picked.</summary>
+        internal void FindPorts()
+        {
+            var port = _tracker.CMB_serialport.Text;
+            _tracker.CMB_serialport.DataSource = SerialPort.GetPortNames();
+            _tracker.CMB_serialport.Text = port;
+        }
+
+        // while it runs only the trim can be changed
+        private void ShowRunning()
+        {
+            _tracker.BUT_connect.Text = threadrun ? Strings.Disconnect : Strings.Connect;
+            foreach (Control ctl in _tracker.Fields)
+            {
+                if (ctl.Name.StartsWith("TXT_") || ctl.Name.StartsWith("CMB_") || ctl.Name.StartsWith("CHK_"))
+                    ctl.Enabled = !threadrun;
+            }
+        }
+
         private enum interfaces
         {
             Maestro,
@@ -66,7 +89,7 @@ namespace MissionPlanner.Antenna
 
         private void saveconfig()
         {
-            foreach (Control ctl in _tracker.Controls)
+            foreach (Control ctl in _tracker.Fields)
             {
                 if (typeof(TextBox) == ctl.GetType() ||
                     typeof(ComboBox) == ctl.GetType())
@@ -91,16 +114,10 @@ namespace MissionPlanner.Antenna
             if (threadrun)
             {
                 threadrun = false;
-                _tracker.BUT_connect.Text = Strings.Connect;
+                // not while it is writing to the port
+                t12?.Join(500);
                 tracker.Close();
-                foreach (Control ctl in _tracker.Controls)
-                {
-                    if (ctl.Name.StartsWith("TXT_"))
-                        ctl.Enabled = true;
-
-                    if (ctl.Name.StartsWith("CMB_"))
-                        ctl.Enabled = true;
-                }
+                ShowRunning();
 
                 _tracker.BUT_find.Enabled = true;
                 //CustomMessageBox.Show("Disconnected!");
@@ -182,16 +199,9 @@ namespace MissionPlanner.Antenna
                         return;
                     }
 
-                    foreach (Control ctl in _tracker.Controls)
-                    {
-                        if (ctl.Name.StartsWith("TXT_"))
-                            ctl.Enabled = false;
-
-                        if (ctl.Name.StartsWith("CMB_"))
-                            ctl.Enabled = false;
-                    }
                     //BUT_find.Enabled = false;
 
+                    threadrun = true;
                     t12 = new System.Threading.Thread(new System.Threading.ThreadStart(mainloop))
                     {
                         IsBackground = true,
@@ -201,23 +211,23 @@ namespace MissionPlanner.Antenna
                 }
             }
 
-            _tracker.BUT_connect.Text = Strings.Disconnect;
+            ShowRunning();
         }
 
         private void mainloop()
         {
-            threadrun = true;
             while (threadrun)
             {
                 try
                 {
-                    // 10 hz - position updates default to 3 hz on the stream rate
                     tracker.PanAndTilt(comPort.MAV.cs.AZToMAV, comPort.MAV.cs.ELToMAV);
-                    System.Threading.Thread.Sleep(100);
                 }
                 catch
                 {
                 }
+
+                // 10 hz - position updates default to 3 hz on the stream rate
+                System.Threading.Thread.Sleep(100);
             }
         }
 
@@ -411,22 +421,13 @@ namespace MissionPlanner.Antenna
 
         public void Activate()
         {
-
-
-            _tracker.CMB_serialport.DataSource = SerialPort.GetPortNames();
-
-            if (threadrun)
-            {
-                _tracker.BUT_connect.Text = Strings.Disconnect;
-            }
+            FindPorts();
 
             foreach (string key in Settings.Instance.Keys)
             {
                 if (key.StartsWith("Tracker_"))
                 {
-                    var ctls = _tracker.Controls.Find(key.Replace("Tracker_", ""), true);
-
-                    foreach (Control ctl in ctls)
+                    foreach (Control ctl in _tracker.Fields.Where(a => a.Name == key.Replace("Tracker_", "")))
                     {
                         if (typeof(TextBox) == ctl.GetType() ||
                             typeof(ComboBox) == ctl.GetType())
@@ -445,6 +446,12 @@ namespace MissionPlanner.Antenna
                     }
                 }
             }
+
+            // one to start with, as it can't connect without
+            if (_tracker.CMB_baudrate.SelectedIndex < 0)
+                _tracker.CMB_baudrate.Text = "57600";
+
+            ShowRunning();
 
             // update other fields from load params
             TXT_panrange_TextChanged(null, null);

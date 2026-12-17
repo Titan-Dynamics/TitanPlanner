@@ -70,6 +70,7 @@ namespace MissionPlanner.Grid
             this.plugin = plugin;
 
             InitializeComponent();
+            BuildPage();
 
             loading = true;
 
@@ -104,12 +105,10 @@ namespace MissionPlanner.Grid
             // set and angle that is good
             NUM_angle.Value = (decimal)((getAngleOfLongestSide(list) + 360) % 360);
             TXT_headinghold.Text = (Math.Round(NUM_angle.Value)).ToString();
+            headingFor = (int)Math.Round(NUM_angle.Value);
 
             if (plugin.Host.cs.firmware == Firmwares.ArduPlane)
                 NUM_UpDownFlySpeed.Value = (decimal)(12 * CurrentState.multiplierspeed);
-
-            map.MapScaleInfoEnabled = true;
-            map.ScalePen = new Pen(Color.Orange);
 
             foreach (var temp in FlightData.kmlpolygons.Polygons)
             {
@@ -133,13 +132,10 @@ namespace MissionPlanner.Grid
             if (!loadedfromfile)
                 loadsettings();
 
-            // setup state before settings load
-            CHK_advanced_CheckedChanged(null, null);
-
             TRK_zoom.Value = (float)map.Zoom;
 
-            label1.Text += " (" + CurrentState.DistanceUnit + ")";
-            label24.Text += " (" + CurrentState.SpeedUnit + ")";
+            _altitude.Units = CurrentState.DistanceUnit;
+            _speed.Units = CurrentState.SpeedUnit;
 
             loading = false;
 
@@ -148,7 +144,7 @@ namespace MissionPlanner.Grid
 
         private void GridUI_Resize(object sender, EventArgs e)
         {
-            map.ZoomAndCenterMarkers("polygons");
+            map.ZoomAndCenterMarkers("routes");
         }
 
         // Load/Save
@@ -171,6 +167,10 @@ namespace MissionPlanner.Grid
                         loadgriddata(test);
                         loading = false;
                     }
+
+                    // in the open window; before that, it is worked out as the window loads
+                    if (IsHandleCreated)
+                        domainUpDown1_ValueChanged(this, null);
                 }
             }
         }
@@ -229,6 +229,7 @@ namespace MissionPlanner.Grid
             rad_trigdist.Checked = griddata.trigdist;
             rad_digicam.Checked = griddata.digicam;
             rad_repeatservo.Checked = griddata.repeatservo;
+            checkTrigger();
             chk_stopstart.Checked = griddata.breaktrigdist;
 
             NUM_reptservo.Value = griddata.repeatservo_no;
@@ -244,6 +245,7 @@ namespace MissionPlanner.Grid
             CHK_copter_headinghold.Checked = griddata.copter_headinghold_chk;
             chk_spline.Checked = griddata.copter_spline;
             TXT_headinghold.Text = griddata.copter_headinghold.ToString();
+            headingFor = (int)Math.Round(NUM_angle.Value);
 
             // Plane Settings
             NUM_Lane_Dist.Value = griddata.minlaneseparation;
@@ -259,6 +261,13 @@ namespace MissionPlanner.Grid
             CHK_advanced.Checked = griddata.advanced;
 
             loadedfromfile = true;
+        }
+
+        // the trigger saved is one of the other three, or none of them for this one
+        void checkTrigger()
+        {
+            if (!rad_trigdist.Checked && !rad_digicam.Checked && !rad_repeatservo.Checked)
+                rad_do_set_servo.Checked = true;
         }
 
         GridData savegriddata()
@@ -351,11 +360,16 @@ namespace MissionPlanner.Grid
                 loadsetting("grid_trigdist", rad_trigdist);
                 loadsetting("grid_digicam", rad_digicam);
                 loadsetting("grid_repeatservo", rad_repeatservo);
+                checkTrigger();
                 loadsetting("grid_breakstopstart", chk_stopstart);
 
                 loadsetting("grid_repeatservo_no", NUM_reptservo);
                 loadsetting("grid_repeatservo_pwm", num_reptpwm);
                 loadsetting("grid_repeatservo_cycle", NUM_repttime);
+
+                loadsetting("grid_setservo_no", num_setservono);
+                loadsetting("grid_setservo_low", num_setservolow);
+                loadsetting("grid_setservo_high", num_setservohigh);
 
                 // camera last to it invokes a reload
                 loadsetting("grid_camera", CMB_camera);
@@ -441,6 +455,14 @@ namespace MissionPlanner.Grid
             plugin.Host.config["grid_digicam"] = rad_digicam.Checked.ToString();
             plugin.Host.config["grid_repeatservo"] = rad_repeatservo.Checked.ToString();
             plugin.Host.config["grid_breakstopstart"] = chk_stopstart.Checked.ToString();
+
+            plugin.Host.config["grid_repeatservo_no"] = NUM_reptservo.Value.ToString();
+            plugin.Host.config["grid_repeatservo_pwm"] = num_reptpwm.Value.ToString();
+            plugin.Host.config["grid_repeatservo_cycle"] = NUM_repttime.Value.ToString();
+
+            plugin.Host.config["grid_setservo_no"] = num_setservono.Value.ToString();
+            plugin.Host.config["grid_setservo_low"] = num_setservolow.Value.ToString();
+            plugin.Host.config["grid_setservo_high"] = num_setservohigh.Value.ToString();
 
             // Copter Settings
             plugin.Host.config["grid_copter_spline"] = chk_spline.Checked.ToString();
@@ -626,7 +648,14 @@ namespace MissionPlanner.Grid
 
             if (grid.Count == 0)
             {
-                map.ZoomAndCenterMarkers("routes");
+                // the area all the same, whose corners can be moved
+                if (CHK_boundary.Checked)
+                    AddDrawPolygon();
+                map.HoldInvalidation = false;
+                if (!isMouseDown)
+                    map.ZoomAndCenterMarkers("routes");
+                map.Invalidate();
+                ShowResults();
                 return;
             }
 
@@ -803,10 +832,10 @@ namespace MissionPlanner.Grid
             {
                 // Area
                 float area = (float)calcpolygonarea(list) * 10.7639f; // Calculate the area in square feet
-                lbl_area.Text = area.ToString("#") + " ft^2";
+                lbl_area.Text = area.ToString("#") + " ft²";
                 if (area < 21780f)
                 {
-                    lbl_area.Text = area.ToString("#") + " ft^2";
+                    lbl_area.Text = area.ToString("#") + " ft²";
                 }
                 else
                 {
@@ -818,7 +847,7 @@ namespace MissionPlanner.Grid
                     else
                     {
                         area = area / 640f;
-                        lbl_area.Text = area.ToString("0.##") + " miles^2";
+                        lbl_area.Text = area.ToString("0.##") + " mi²";
                     }
                 }
 
@@ -844,7 +873,8 @@ namespace MissionPlanner.Grid
             else
             {
                 // Meters
-                lbl_area.Text = calcpolygonarea(list).ToString("#") + " m^2";
+                double area = calcpolygonarea(list);
+                lbl_area.Text = area < 1e4 ? area.ToString("0") + " m²" : area < 1e6 ? (area / 1e4).ToString("0.##") + " ha" : (area / 1e6).ToString("0.##") + " km²";
                 lbl_distance.Text = routetotal.ToString("0.##") + " km";
                 lbl_spacing.Text = NUM_spacing.Value.ToString("0.#") + " m";
                 lbl_grndres.Text = TXT_cmpixel.Text;
@@ -888,6 +918,7 @@ namespace MissionPlanner.Grid
                 map.ZoomAndCenterMarkers("routes");
 
             CalcHeadingHold();
+            ShowResults();
 
             map.Invalidate();
         }
@@ -918,8 +949,9 @@ namespace MissionPlanner.Grid
 
         string secondsToNice(double seconds)
         {
-            if (seconds < 0)
-                return "Infinity Seconds";
+            // at no speed at all
+            if (seconds < 0 || double.IsInfinity(seconds) || double.IsNaN(seconds))
+                return "–";
 
             double secs = seconds % 60;
             int mins = (int)(seconds / 60) % 60;
@@ -927,15 +959,15 @@ namespace MissionPlanner.Grid
 
             if (hours > 0)
             {
-                return hours + ":" + mins.ToString("00") + ":" + secs.ToString("00") + " Hours";
+                return hours + ":" + mins.ToString("00") + ":" + secs.ToString("00") + " h";
             }
             else if (mins > 0)
             {
-                return mins + ":" + secs.ToString("00") + " Minutes";
+                return mins + ":" + secs.ToString("00") + " min";
             }
             else
             {
-                return secs.ToString("0.00") + " Seconds";
+                return secs.ToString("0.00") + " s";
             }
         }
 
@@ -1117,10 +1149,18 @@ namespace MissionPlanner.Grid
             catch { return; }
         }
 
+        // the lines' direction that the heading goes with
+        private int headingFor;
+
         private void CalcHeadingHold()
         {
-            int previous = (int)Math.Round(Convert.ToDecimal(((UpDownBase)NUM_angle).Text)); //((UpDownBase)sender).Text
+            int previous = headingFor;
             int current = (int)Math.Round(NUM_angle.Value);
+            headingFor = current;
+
+            // one of its own stays as it is
+            if (CHK_copter_headingholdlock.Checked)
+                return;
 
             int change = current - previous;
 
@@ -1576,26 +1616,16 @@ namespace MissionPlanner.Grid
         {
             camerainfo camera = new camerainfo();
 
-            string camname = "Default";
+            string camname = CMB_camera.Text == "" ? "Default" : CMB_camera.Text;
 
-            if (MissionPlanner.Controls.InputBox.Show("Camera Name", "Please and a camera name", ref camname) != System.Windows.Forms.DialogResult.OK)
+            if (MissionPlanner.Controls.InputBox.Show("Save Camera", "Its name in the list of cameras", ref camname) != System.Windows.Forms.DialogResult.OK ||
+                string.IsNullOrWhiteSpace(camname))
                 return;
 
-            CMB_camera.Text = camname;
-
-            // check if camera exists alreay
-            if (cameras.ContainsKey(CMB_camera.Text))
-            {
-                camera = cameras[CMB_camera.Text];
-            }
-            else
-            {
-                cameras.Add(CMB_camera.Text, camera);
-            }
-
+            // read before its name is chosen, which shows what is kept under it
             try
             {
-                camera.name = CMB_camera.Text;
+                camera.name = camname;
                 camera.focallen = (float)NUM_focallength.Value;
                 camera.imageheight = float.Parse(TXT_imgheight.Text);
                 camera.imagewidth = float.Parse(TXT_imgwidth.Text);
@@ -1604,7 +1634,10 @@ namespace MissionPlanner.Grid
             }
             catch { CustomMessageBox.Show("One of your entries is not a valid number"); return; }
 
-            cameras[CMB_camera.Text] = camera;
+            cameras[camname] = camera;
+            if (!CMB_camera.Items.Contains(camname))
+                CMB_camera.Items.Add(camname);
+            CMB_camera.Text = camname;
 
             xmlcamera(true, Settings.GetUserDataDirectory() + "cameras.xml");
         }
@@ -1613,13 +1646,13 @@ namespace MissionPlanner.Grid
         {
             if (grid != null && grid.Count > 0)
             {
-                MainV2.instance.FlightPlanner.quickadd = true;
-
                 if (NUM_split.Value > 1 && CHK_toandland.Checked != true)
                 {
-                    CustomMessageBox.Show("You must use Land/RTL to split a mission", Strings.ERROR);
+                    CustomMessageBox.Show("Each flight of a split survey needs a takeoff and landing: add them, or don't split it.", Strings.ERROR);
                     return;
                 }
+
+                MainV2.instance.FlightPlanner.quickadd = true;
 
                 var gridobject = savegriddata();
 
@@ -1897,7 +1930,7 @@ namespace MissionPlanner.Grid
             }
             else
             {
-                CustomMessageBox.Show("Bad Grid", "Error");
+                CustomMessageBox.Show("There are no lines to fly: none crosses the area.", Strings.ERROR);
             }
         }
 
@@ -1936,9 +1969,9 @@ namespace MissionPlanner.Grid
             if (CMB_startfrom.Text == Utilities.Grid.StartPosition.Point.ToString())
             {
                 int pnt = 1;
-                InputBox.Show("Enter point #", "Please enter a boundary point number", ref pnt);
+                InputBox.Show("Start from", "The number of the corner to start from, 1 to " + list.Count, ref pnt);
 
-                if(list.Count > pnt)
+                if (pnt >= 1 && pnt <= list.Count)
                     Utilities.Grid.StartPointLatLngAlt = list[pnt - 1];
             }
 

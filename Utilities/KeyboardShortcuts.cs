@@ -56,10 +56,6 @@ namespace MissionPlanner.Utilities
             public int Order;
             public string Description;
             public List<Keys> Keys = new List<Keys>();
-
-            public string KeysText => Keys.Count > 2
-                ? Text(Keys[0]) + " … " + Text(Keys[Keys.Count - 1])
-                : string.Join(", ", Keys.Select(Text));
         }
 
         private const BindingFlags Methods =
@@ -200,6 +196,14 @@ namespace MissionPlanner.Utilities
         /// </summary>
         public static string Text(Keys keys)
         {
+            return string.Join("-", Parts(keys));
+        }
+
+        /// <summary>
+        /// The name of each key to press, in the order they are written: "Ctrl", "Shift", "R".
+        /// </summary>
+        public static string[] Parts(Keys keys)
+        {
             var parts = new List<string>();
             if ((keys & Keys.Control) != 0)
                 parts.Add("Ctrl");
@@ -208,7 +212,7 @@ namespace MissionPlanner.Utilities
             if ((keys & Keys.Alt) != 0)
                 parts.Add("Alt");
             parts.Add(KeyName(keys & Keys.KeyCode));
-            return string.Join("-", parts);
+            return parts.ToArray();
         }
 
         private static string KeyName(Keys key)

@@ -19,6 +19,10 @@ namespace MissionPlanner.Swarm
         {
             InitializeComponent();
 
+            var tips = new ToolTip(components);
+            foreach (var button in new[] { BUT_Arm, BUT_Disarm, BUT_Takeoff, but_guided, but_auto })
+                tips.SetToolTip(button, "All but the leader");
+
             SwarmInterface = new Formation();
 
             TopMost = true;
@@ -46,7 +50,7 @@ namespace MissionPlanner.Swarm
 
             this.MouseWheel += new MouseEventHandler(FollowLeaderControl_MouseWheel);
 
-            MessageBox.Show("this is beta, use at own risk");
+            CustomMessageBox.Show("This is in beta, use it at your own risk.");
 
             MissionPlanner.Utilities.Tracking.AddPage(this.GetType().ToString(), this.Text);
         }
@@ -336,11 +340,11 @@ namespace MissionPlanner.Swarm
 
                             if (mav == SwarmInterface.Leader)
                             {
-                                ((Status)ctl).ForeColor = Color.Red;
+                                ((Status)ctl).ForeColor = MissionPlanner.Controls.Look.AccentOn(MissionPlanner.Controls.Look.Page);
                             }
                             else
                             {
-                                ((Status)ctl).ForeColor = Color.Black;
+                                ((Status)ctl).ForeColor = MissionPlanner.Controls.Look.Ink;
                             }
                         }
                     }

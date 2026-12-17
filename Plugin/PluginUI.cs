@@ -13,16 +13,38 @@ using MissionPlanner.Utilities;
 
 namespace MissionPlanner.Controls
 {
-    public partial class PluginUI : Form
+    public partial class PluginUI : CardWindow
     {
         public PluginUI()
         {
             InitializeComponent();
+            BuildWindow();
             PopulateGridView();
-            PerformLayout();
-            labelWarning.Visible = Plugin.PluginLoader.bRestartRequired;
         }
 
+        private void BuildWindow()
+        {
+            dgvPlugins.Columns.Insert(pluginEnabled.Index, new DataGridViewTextBoxColumn
+                {Name = "pluginState", HeaderText = "State", ReadOnly = true, AutoSizeMode = DataGridViewAutoSizeColumnMode.AllCells});
+            pluginName.AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
+            pluginName.MinimumWidth = 120;
+            dgvPlugins.RowHeadersVisible = false;
+            dgvPlugins.SelectionMode = DataGridViewSelectionMode.FullRowSelect;
+            var look = TableLook.Of(dgvPlugins);
+            look.EmptyText = () => "There are no plugins";
+            look.Column(pluginDll).Dim = true;
+
+            if (Plugin.PluginLoader.bRestartRequired)
+                Page.Add(new CardWarning {Mild = true, Text = "Restart TitanPlanner to apply the changes."}, 8);
+            Page.Add(new CardFrame(dgvPlugins, 340), 10);
+            Page.FillsDown = true;
+            var save = (ButtonCell) Cell.Of(bSave, 110);
+            save.Tone = ButtonTone.Main;
+            SetUp(760, Cell.Of(but_errors), save);
+            int errors = PluginLoader.ErrorInfo.Count;
+            but_errors.Visible = errors > 0;
+            Say(errors == 0 ? "" : errors == 1 ? "One plugin couldn't be read" : errors + " plugins couldn't be read");
+        }
 
         private void PopulateGridView()
         {
@@ -31,7 +53,6 @@ namespace MissionPlanner.Controls
 
             dgvPlugins.Rows.Clear();
             //First iterate through loaded plugins.
-            //Not enabled but loaded plugins are Orange, loaded and enabed are Red
             foreach (Plugin.Plugin p in Plugin.PluginLoader.Plugins)
             {
                 int rowindex = dgvPlugins.Rows.Add();
@@ -42,11 +63,10 @@ namespace MissionPlanner.Controls
                 row.Cells["pluginDll"].Value = p.FileName.ToLower();
                 bool bEnabled = !Plugin.PluginLoader.DisabledPluginNames.Contains(p.FileName, StringComparer.OrdinalIgnoreCase);
                 row.Cells["pluginEnabled"].Value = bEnabled;
-                if (bEnabled) row.DefaultCellStyle.BackColor = Color.Green;
-                else row.DefaultCellStyle.BackColor = Color.DarkOrange;
+                row.Cells["pluginState"].Value = bEnabled ? "Running" : "Runs until the restart";
             }
 
-            //Go through names from config.xml, but do not display the ones that are loaded (Those are already displayed in Orange from previous iterate)
+            //Go through names from config.xml, but do not display the ones that are loaded (Those are already displayed from previous iterate)
             foreach (String s in Plugin.PluginLoader.DisabledPluginNames)
             {
                 //Iterate through loaded plugins, so do not add disabled but loaded plugins
@@ -59,12 +79,11 @@ namespace MissionPlanner.Controls
                 {
                     int rowindex = dgvPlugins.Rows.Add();
                     var row = dgvPlugins.Rows[rowindex];
-                    row.Cells["pluginName"].Value = "Not loaded";
-                    row.Cells["pluginAuthor"].Value = "--";
-                    row.Cells["pluginVersion"].Value = "--";
+                    // what it is called isn't known until it is loaded
+                    row.Cells["pluginName"].Value = Path.GetFileNameWithoutExtension(s);
+                    row.Cells["pluginState"].Value = "Off";
                     row.Cells["pluginDll"].Value = s;
                     row.Cells["pluginEnabled"].Value = false;
-                    row.DefaultCellStyle.BackColor = Color.DarkRed;
                 }
             }
         }
@@ -85,56 +104,12 @@ namespace MissionPlanner.Controls
 
         private void bSave_Click(object sender, EventArgs e)
         {
+            var before = Plugin.PluginLoader.DisabledPluginNames.ToList();
             UpdateDisabledPlugins();
-            Plugin.PluginLoader.bRestartRequired = true;
+            if (before.Union(Plugin.PluginLoader.DisabledPluginNames, StringComparer.OrdinalIgnoreCase).Count() != before.Count ||
+                before.Count != Plugin.PluginLoader.DisabledPluginNames.Count)
+                Plugin.PluginLoader.bRestartRequired = true;
             this.Close();
-        }
-
-        private void ResizeFormForDataGrid()
-        {
-            this.SuspendLayout();
-            Control vertical = dgvPlugins.Controls[1];
-            dgvPlugins.Width = dgvPlugins.PreferredSize.Width - vertical.Width + 1;
-            this.Width = dgvPlugins.Width + 15;
-            this.Height = dgvPlugins.PreferredSize.Height + 80;
-            //this.Height = dgvPlugins.RowCount * 30 + 40;
-            this.ResumeLayout(true);
-        }
-
-        private void dgvPlugins_RowHeadersWidthChanged(object sender, EventArgs e)
-        {
-            ResizeFormForDataGrid();
-        }
-
-        private void dgvPlugins_SelectionChanged(object sender, EventArgs e)
-        {
-            int selectedRow = dgvPlugins.CurrentCell.RowIndex;
-            string r = (string)dgvPlugins.Rows[selectedRow].Cells["pluginName"].Value;
-        }
-
-        private void btnLoadPlugin_Click(object sender, EventArgs e)
-        {
-
-            string path = Settings.GetRunningDirectory() + "plugins" +
-              Path.DirectorySeparatorChar;
-
-            int selectedRow = dgvPlugins.CurrentCell.RowIndex;
-            string filename = (string)dgvPlugins.Rows[selectedRow].Cells["pluginDLL"].Value;
-            //Remove from Disabled list to allow load
-            Plugin.PluginLoader.DisabledPluginNames.Remove(filename);
-            Plugin.PluginLoader.Load(path + filename);
-            //Add back to the Disabled list, since we did not enabled it, just loaded
-            Plugin.PluginLoader.DisabledPluginNames.Add(filename);
-
-            PopulateGridView();
-            dgvPlugins.CurrentCell = dgvPlugins.Rows[0].Cells[0];
-            dgvPlugins.Rows[0].Selected = true;
-            ResizeFormForDataGrid();
-        }
-
-        private void PluginUI_Shown(object sender, EventArgs e)
-        {
-            ResizeFormForDataGrid();
         }
 
         private void but_errors_Click(object sender, EventArgs e)

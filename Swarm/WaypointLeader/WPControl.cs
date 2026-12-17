@@ -222,11 +222,11 @@ namespace MissionPlanner.Swarm.WaypointLeader
 
                             if (MAV == DG.airmaster || MAV == DG.groundmaster)
                             {
-                                ((Status)ctl).ForeColor = Color.Red;
+                                ((Status)ctl).ForeColor = MissionPlanner.Controls.Look.AccentOn(MissionPlanner.Controls.Look.Page);
                             }
                             else
                             {
-                                ((Status)ctl).ForeColor = Color.Black;
+                                ((Status)ctl).ForeColor = MissionPlanner.Controls.Look.Ink;
                             }
                         }
                     }

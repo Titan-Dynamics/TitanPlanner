@@ -18,7 +18,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         private readonly ComboBox _releases = new ComboBox();
         private readonly CardWarning _warning = new CardWarning();
         private readonly StatusCard _status = new StatusCard();
-        private FirmwareTile[] _tiles;
+        private PictureTile[] _tiles;
         private ActionCard _allFirmware;
         private SegmentBox _releaseBox;
 
@@ -26,10 +26,10 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         {
             SuspendLayout();
 
-            _releases.Items.AddRange(new object[] {"Official", "Beta", "Dev"});
+            _releases.Items.AddRange(new object[] {"Stable", "Beta", "Dev"});
             _releases.SelectedIndex = 0;
             _releases.SelectedIndexChanged += (s, e) => ChooseRelease(Releases[_releases.SelectedIndex]);
-            _releaseBox = new SegmentBox(_releases, "Official", "Beta", "Dev");
+            _releaseBox = new SegmentBox(_releases, "Stable", "Beta", "Dev");
 
             _tiles = new[]
             {
@@ -44,37 +44,34 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             };
 
             _allFirmware = new ActionCard("All firmware",
-                "Choose from every board, vehicle and version, for a board that isn't recognized or another version.", 0,
+                "Find firmware for any board, vehicle and version", 0,
                 ActionCard.Button<SecondaryButton>("Browse", () => LookForPort(APFirmware.MAV_TYPE.Copter, true)));
 
-            var page = new CardPage("Install Firmware",
-                "Plug the flight controller in over USB, then pick what it's for. The firmware for its board is found, " +
-                "downloaded and installed.", _releaseBox);
+            var page = new CardPage("Install Firmware", "Install ArduPilot on the flight controller", _releaseBox);
             page.Add(_warning, 16);
             page.Add(new CardGrid(148, _tiles), 20);
             page.Add(_status);
             page.AddHeading("Other firmware");
             page.Add(new CardGrid(400, _allFirmware,
                 new ActionCard("Firmware file",
-                    "Install an .apj, .px4, .hex, .bin or .dfu file from this computer.", 0,
+                    "Install an .apj, .px4, .hex, .bin or .dfu file from this computer", 0,
                     ActionCard.Button<SecondaryButton>("Load File", LoadFile))));
             page.AddHeading("Bootloader");
             page.Add(new CardGrid(400,
                 new ActionCard("Force bootloader",
-                    "Restart the board on the port picked at the top right into its bootloader, ready to take firmware.", 0,
+                    "Restart the board on the selected port into its bootloader", 0,
                     ActionCard.Button<SecondaryButton>("Restart", ForceBootloader)),
                 new ActionCard("Update bootloader",
-                    "Replace the board's bootloader with the one in its firmware. It takes up to 5 minutes, and a board that " +
-                    "is unplugged while it does may not start again.", 0, DangerButton("Update", UpdateBootloader))));
+                    "Keep the board plugged in until it's done (up to 5 minutes)", 0, DangerButton("Update", UpdateBootloader))));
             Controls.Add(page);
 
             Name = "ConfigFirmwareManifest";
             ResumeLayout(false);
         }
 
-        private FirmwareTile Tile(string name, string covers, APFirmware.MAV_TYPE type, System.Drawing.Image picture)
+        private PictureTile Tile(string name, string covers, APFirmware.MAV_TYPE type, System.Drawing.Image picture)
         {
-            var tile = new FirmwareTile(name, covers, picture) {Tag = type, Enabled = false};
+            var tile = new PictureTile(name, covers, picture) {Tag = type, Enabled = false, Note = ""};
             tile.Click += (s, e) => Install(tile);
             return tile;
         }

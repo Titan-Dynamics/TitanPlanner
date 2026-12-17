@@ -61,8 +61,6 @@ namespace MissionPlanner.Controls
 
         static DialogResult ShowUI(string title, string promptText, string value, bool password = false, bool multiline = false)
         {
-            Form form = new Form();
-            Label label = new Label();
             TextBox textBox = new TextBox();
             if (password)
             {
@@ -91,81 +89,22 @@ namespace MissionPlanner.Controls
                 textBox.AcceptsTab = true;
                 textBox.WordWrap = true;
             }
-            MyButton buttonOk = new MyButton();
-            MyButton buttonCancel = new MyButton();
-            //System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(MainV2));
-            //form.Icon = ((System.Drawing.Icon)(resources.GetObject("$this.Icon")));
-
-            // Suspend form layout.
-            form.SuspendLayout();
-            const int yMargin = 10;
-
-            //
-            // label
-            //
-            var y = 20;
-            label.AutoSize = true;
-            label.Location = new Point(9, y);
-            label.Size = new Size(372, 13);
-            label.Text = promptText;
-            label.MaximumSize = new Size(372, 0);
-
-            //
-            // textBox
-            //
-            textBox.Size = new Size(372, 20);
             textBox.Text = value;
             textBox.TextChanged += TextBox_TextChanged;
-
             if (multiline)
-            {
-                textBox.Size = new Size(372, 400);
-            }
+                textBox.Height = 400;
 
-            //
-            // buttonOk
-            //
-            buttonOk.Size = new Size(75, 23);
-            buttonOk.Text = "OK";
-            buttonOk.DialogResult = DialogResult.OK;
-            
-            //
-            // buttonCancel
-            //
-            buttonCancel.Size = new Size(75, 23);
-            buttonCancel.Text = "Cancel";
-            buttonCancel.DialogResult = DialogResult.Cancel;
-            
-            //
-            // form
-            //
-            form.TopMost = true;
-            form.TopLevel = true;
-            form.Text = title;
-            form.ClientSize = new Size(396, 107);
-            form.Controls.AddRange(new Control[] { label, textBox, buttonOk, buttonCancel });
-            form.FormBorderStyle = FormBorderStyle.FixedSingle;
-            form.StartPosition = FormStartPosition.CenterScreen;
-            form.MinimizeBox = false;
-            form.MaximizeBox = false;
-            form.AcceptButton = buttonOk;
-            form.CancelButton = buttonCancel;
-
-            // Resume form layout
-            form.ResumeLayout(false);
-            form.PerformLayout();
-
-            // Adjust the location of textBox, buttonOk, buttonCancel based on the content of the label.
-            y = y + label.Height + yMargin;
-            textBox.Location = new Point(12, y);
-            y = y + textBox.Height + yMargin;
-            buttonOk.Location = new Point(228, y);
-            buttonCancel.Location = new Point(309, y);
-            // Increase the size of the form.
-            form.ClientSize = new Size(396, y + buttonOk.Height + yMargin);
+            var form = new DialogForm(title, promptText) {TopMost = true, StartPosition = FormStartPosition.CenterScreen};
+            form.AddContent(textBox);
+            form.AddButton("OK", DialogResult.OK, true);
+            form.CancelButton = form.AddButton("Cancel", DialogResult.Cancel);
+            // Enter is a new line in one of many
+            if (multiline)
+                form.AcceptButton = null;
+            form.ActiveControl = textBox;
 
             ApplyTheme?.Invoke(form);
-
+            form.LayOut();
 
             Console.WriteLine("Input Box " + System.Threading.Thread.CurrentThread.Name);
 

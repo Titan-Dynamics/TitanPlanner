@@ -8,7 +8,7 @@ using MissionPlanner.Utilities;
 
 namespace MissionPlanner.Controls
 {
-    public partial class FollowMe : Form
+    public partial class FollowMe : LinkWindow
     {
         System.Threading.Thread t12;
         static bool threadrun = false;
@@ -16,7 +16,7 @@ namespace MissionPlanner.Controls
         static internal ICommsSerial comPort = new SerialPort();
         static internal PointLatLngAlt lastgotolocation = new PointLatLngAlt(0, 0, 0, "Goto last");
         static internal PointLatLngAlt gotolocation = new PointLatLngAlt(0, 0, 0, "Goto");
-        static internal int intalt = 100;
+        static internal double intalt = 100;
         static float updaterate = 0.5f;
 
         public FollowMe()
@@ -24,22 +24,46 @@ namespace MissionPlanner.Controls
             Instance = this;
 
             InitializeComponent();
+            BuildWindow();
 
-            CMB_serialport.DataSource = SerialPort.GetPortNames();
+            CMB_serialport.Items.AddRange(SerialPort.GetPortNames());
 
-            CMB_updaterate.SelectedItem = updaterate;
+            Remember(CMB_serialport, "FollowMe_port");
+            Remember(CMB_baudrate, "FollowMe_baud", "9600");
+            Remember(CMB_updaterate, "FollowMe_rate", "1hz");
 
             if (threadrun)
             {
                 BUT_connect.Text = Strings.Stop;
                 CMB_baudrate.Text = comPort.BaudRate.ToString();
                 CMB_serialport.Text = comPort.PortName;
-                CMB_updaterate.Text = updaterate.ToString();
+            }
+            else
+            {
+                intalt = MainV2.comPort.MAV.cs.firmware == Firmwares.ArduCopter2 ? 10 : 100;
             }
 
             MissionPlanner.Utilities.Tracking.AddPage(
                 System.Reflection.MethodBase.GetCurrentMethod().DeclaringType.ToString(),
                 System.Reflection.MethodBase.GetCurrentMethod().Name);
+        }
+
+        private void BuildWindow()
+        {
+            LBL_location.Text = "None yet";
+            var card = new SettingsCard();
+            card.Add("GPS on", PortCell(CMB_serialport));
+            card.Add("Baud rate", BaudCell(CMB_baudrate, CMB_serialport));
+            card.Add("GPS position", Cell.Of(LBL_location));
+            card.Add("Height", new NumberCell(() => Math.Round(intalt * CurrentState.multiplieralt), a => intalt = a / CurrentState.multiplieralt,
+                () => 1, () => Math.Round(1000 * CurrentState.multiplieralt), 1) {Units = CurrentState.AltUnit});
+            card.Add("How often", RateCell(CMB_updaterate));
+            Page.Add(card, 0);
+            Page.Add(new CardWarning {Mild = true, Text = "The vehicle follows in Guided only."}, 8);
+            SetUp(440, ConnectCell(BUT_connect));
+            KeepShowing(() => Say(!threadrun ? "Not following"
+                : gotolocation.Lat == 0 && gotolocation.Lng == 0 ? "Waiting for the GPS to have a position"
+                : MainV2.comPort.MAV.cs.mode?.ToUpperInvariant() != "GUIDED" ? "The vehicle follows once it is in Guided" : "Following, " + gotolocation.Tag));
         }
 
         private void BUT_connect_Click(object sender, EventArgs e)
@@ -80,29 +104,9 @@ namespace MissionPlanner.Controls
                     return;
                 }
 
-
-                string alt = "100";
-
-                if (MainV2.comPort.MAV.cs.firmware == Firmwares.ArduCopter2)
-                {
-                    alt = (10 * CurrentState.multiplierdist).ToString("0");
-                }
-                else
-                {
-                    alt = (100 * CurrentState.multiplierdist).ToString("0");
-                }
-                if (DialogResult.Cancel == InputBox.Show("Enter Alt", "Enter Alt (relative to home alt)", ref alt))
-                    return;
-
-                intalt = (int)(100 * CurrentState.multiplierdist);
-                if (!int.TryParse(alt, out intalt))
-                {
-                    CustomMessageBox.Show(Strings.InvalidAlt, Strings.ERROR);
-                    return;
-                }
-
-                intalt = (int)(intalt / CurrentState.multiplierdist);
-
+                // not the last one's
+                gotolocation.Lat = gotolocation.Lng = 0;
+                threadrun = true;
                 t12 = new System.Threading.Thread(new System.Threading.ThreadStart(mainloop))
                 {
                     IsBackground = true,
@@ -120,7 +124,6 @@ namespace MissionPlanner.Controls
 
             StreamWriter sw = new StreamWriter(File.OpenWrite(Settings.GetUserDataDirectory() + "followmeraw.txt"));
 
-            threadrun = true;
             while (threadrun)
             {
                 try
@@ -162,7 +165,7 @@ namespace MissionPlanner.Controls
 
                         gotolocation.Alt = intalt;
 
-                        gotolocation.Tag = "Sats " + items[7] + " hdop " + items[8];
+                        gotolocation.Tag = items[7] + " satellites, HDOP " + items[8];
                     }
 
 
@@ -219,8 +222,7 @@ namespace MissionPlanner.Controls
                     (MethodInvoker)
                         delegate
                         {
-                            Instance.LBL_location.Text = gotolocation.Lat + " " + gotolocation.Lng + " " +
-                                                         gotolocation.Alt + " " + gotolocation.Tag;
+                            Instance.LBL_location.Text = plla.lat.ToString("0.000000") + ", " + plla.lng.ToString("0.000000");
                         }
                     );
             }
@@ -268,7 +270,7 @@ namespace MissionPlanner.Controls
         {
             try
             {
-                updaterate = float.Parse(CMB_updaterate.Text.Replace("hz", ""));
+                updaterate = HzOf(CMB_updaterate.Text);
             }
             catch
             {

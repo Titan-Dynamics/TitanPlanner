@@ -133,7 +133,7 @@
     <value>49</value>
   </data>
   <data name="label47.Text" xml:space="preserve">
-    <value>Sensor</value>
+    <value>Power module</value>
   </data>
   <data name="&gt;&gt;label47.Name" xml:space="preserve">
     <value>label47</value>
@@ -214,7 +214,7 @@
     <value>43</value>
   </data>
   <data name="label29.Text" xml:space="preserve">
-    <value>Battery Capacity</value>
+    <value>Capacity</value>
   </data>
   <data name="&gt;&gt;label29.Name" xml:space="preserve">
     <value>label29</value>
@@ -382,7 +382,7 @@
     <value>52</value>
   </data>
   <data name="label1.Text" xml:space="preserve">
-    <value>HW Ver</value>
+    <value>Autopilot</value>
   </data>
   <data name="&gt;&gt;label1.Name" xml:space="preserve">
     <value>label1</value>
@@ -442,7 +442,7 @@
     <value>65</value>
   </data>
   <data name="CHK_speechbattery.Text" xml:space="preserve">
-    <value>MP Low Batt Alert</value>
+    <value>Say when the battery is low</value>
   </data>
   <data name="&gt;&gt;CHK_speechbattery.Name" xml:space="preserve">
     <value>CHK_speechbattery</value>
@@ -523,7 +523,7 @@
     <value>33</value>
   </data>
   <data name="label35.Text" xml:space="preserve">
-    <value>Amps Per Volt:</value>
+    <value>Amps per volt</value>
   </data>
   <data name="&gt;&gt;label35.Name" xml:space="preserve">
     <value>label35</value>
@@ -580,7 +580,7 @@
     <value>32</value>
   </data>
   <data name="label34.Text" xml:space="preserve">
-    <value>Voltage Divider:</value>
+    <value>Voltage divider</value>
   </data>
   <data name="&gt;&gt;label34.Name" xml:space="preserve">
     <value>label34</value>
@@ -637,7 +637,7 @@
     <value>31</value>
   </data>
   <data name="label33.Text" xml:space="preserve">
-    <value>Battery Voltage:</value>
+    <value>Voltage</value>
   </data>
   <data name="&gt;&gt;label33.Name" xml:space="preserve">
     <value>label33</value>
@@ -670,7 +670,7 @@
     <value>30</value>
   </data>
   <data name="label32.Text" xml:space="preserve">
-    <value>Measured Voltage:</value>
+    <value>Calibrate the voltage</value>
   </data>
   <data name="&gt;&gt;label32.Name" xml:space="preserve">
     <value>label32</value>
@@ -775,7 +775,7 @@
     <value>41</value>
   </data>
   <data name="label4.Text" xml:space="preserve">
-    <value>Battery Current:</value>
+    <value>Current</value>
   </data>
   <data name="&gt;&gt;label4.Name" xml:space="preserve">
     <value>label4</value>
@@ -832,7 +832,7 @@
     <value>39</value>
   </data>
   <data name="label3.Text" xml:space="preserve">
-    <value>Measured Current:</value>
+    <value>Calibrate the current</value>
   </data>
   <data name="&gt;&gt;label3.Name" xml:space="preserve">
     <value>label3</value>
@@ -859,7 +859,7 @@
     <value>0</value>
   </data>
   <data name="btnCalcCurrent.Text" xml:space="preserve">
-    <value>Calc</value>
+    <value>Calibrate</value>
   </data>
   <data name="&gt;&gt;btnCalcCurrent.Name" xml:space="preserve">
     <value>btnCalcCurrent</value>
@@ -886,7 +886,7 @@
     <value>1</value>
   </data>
   <data name="btnCalcVoltage.Text" xml:space="preserve">
-    <value>Calc</value>
+    <value>Calibrate</value>
   </data>
   <data name="&gt;&gt;btnCalcVoltage.Name" xml:space="preserve">
     <value>btnCalcVoltage</value>

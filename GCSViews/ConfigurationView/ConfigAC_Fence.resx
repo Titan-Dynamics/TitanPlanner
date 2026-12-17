@@ -293,7 +293,7 @@
     <value>83</value>
   </data>
   <data name="label1gftitle.Text" xml:space="preserve">
-    <value>Geo Fence</value>
+    <value>Geofence</value>
   </data>
   <data name="label2rtlalt.AutoSize" type="System.Boolean, mscorlib">
     <value>True</value>
@@ -308,7 +308,7 @@
     <value>94</value>
   </data>
   <data name="label2rtlalt.Text" xml:space="preserve">
-    <value>RTL Altitude</value>
+    <value>RTL altitude</value>
   </data>
   <data name="label3enable.AutoSize" type="System.Boolean, mscorlib">
     <value>True</value>
@@ -368,7 +368,7 @@
     <value>92</value>
   </data>
   <data name="label6maxalt.Text" xml:space="preserve">
-    <value>Max Alt</value>
+    <value>Highest</value>
   </data>
   <data name="label7maxrad.AutoSize" type="System.Boolean, mscorlib">
     <value>True</value>
@@ -386,7 +386,7 @@
     <value>93</value>
   </data>
   <data name="label7maxrad.Text" xml:space="preserve">
-    <value>Max Radius</value>
+    <value>Farthest from home</value>
   </data>
   <data name="label8minalt.AutoSize" type="System.Boolean, mscorlib">
     <value>True</value>
@@ -404,7 +404,7 @@
     <value>97</value>
   </data>
   <data name="label8minalt.Text" xml:space="preserve">
-    <value>Min Alt</value>
+    <value>Lowest</value>
   </data>
   <data name="lineSeparator2.Location" type="System.Drawing.Point, System.Drawing">
     <value>23, 27</value>

@@ -29,7 +29,6 @@ namespace MissionPlanner.Controls
     public class HorizontalProgressBar : ProgressBar
     {
         private string m_Text;
-        int offset = 0;
         int _min = 0;
         int _max = 0;
         int _value = 0;
@@ -66,11 +65,44 @@ System.ComponentModel.Description("draw text under Bar")]
         public HorizontalProgressBar()
             : base()
         {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                     ControlStyles.ResizeRedraw, true);
             drawlbl();
             Maximum = 100;
             Minimum = 0;
         }
 
+        private Color _backgroundColor, _valueColor;
+
+        /// <summary>What the rest of it is in; the theme gives it.</summary>
+        [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public Color BackgroundColor
+        {
+            get { return _backgroundColor.IsEmpty ? Flat.Blend(Flat.Behind(this), Flat.InkOn(Flat.Behind(this)), 0.08) : _backgroundColor; }
+            set
+            {
+                if (_backgroundColor == value)
+                    return;
+                _backgroundColor = value;
+                Invalidate();
+            }
+        }
+
+        /// <summary>What it is filled in; the theme gives it.</summary>
+        [Browsable(false), DesignerSerializationVisibility(DesignerSerializationVisibility.Hidden)]
+        public Color ValueColor
+        {
+            get { return _valueColor.IsEmpty ? ForeColor : _valueColor; }
+            set
+            {
+                if (_valueColor == value)
+                    return;
+                _valueColor = value;
+                Invalidate();
+            }
+        }
+
+        // drawn here, so Windows isn't told it: its own would glide there, drawing over and over
         public new int Value
         {
             get { return _value; }
@@ -80,30 +112,9 @@ System.ComponentModel.Description("draw text under Bar")]
                     return;
 
                 _value = value;
-                int ans = value + offset;
-                if (ans <= base.Minimum)
-                {
-                    ans = base.Minimum + 1; // prevent an exception for the -1 hack
-                }
-                else if (ans >= base.Maximum)
-                {
-                    ans = base.Maximum;
-                }
-
-                // To get around this animation, we need to move the progress bar backwards.
-                if (ans == Maximum)
-                {
-                    // Special case (can't set value > Maximum).
-                    base.Value = ans;           // Set the value
-                    base.Value = ans - 1;       // Move it backwards
-                }
-                else
-                {
-                    base.Value = ans + 1;       // Move past
-                }
-                base.Value = ans;               // Move to correct value
 
                 drawlbl();
+                Invalidate();
 
                 if (this.Parent != null && ctladded == false)
                 {
@@ -121,14 +132,7 @@ System.ComponentModel.Description("draw text under Bar")]
             set
             {
                 _min = value;
-                if (_min < 0)
-                {
-                    base.Minimum = 0; offset = (_max - value) / 2; base.Maximum = _max - value;
-                }
-                else
-                {
-                    base.Minimum = value;
-                }
+                Invalidate();
 
                 if (this.DesignMode) return;
 
@@ -142,7 +146,7 @@ System.ComponentModel.Description("draw text under Bar")]
         }
 
         [System.ComponentModel.Browsable(true), DefaultValue(100)]
-        public new int Maximum { get { return _max; } set { _max = value; base.Maximum = value; } }
+        public new int Maximum { get { return _max; } set { _max = value; Invalidate(); } }
 
         [System.ComponentModel.Browsable(true),
 System.ComponentModel.Category("Mine"),
@@ -177,50 +181,40 @@ System.ComponentModel.Description("Text under Bar")]
                 lbl1.TextAlign = ContentAlignment.MiddleCenter;
                 lbl1.Text = Value.ToString();
             }
-
-            if (minline != 0 || maxline != 0)
-            {
-                float range = this.Maximum - this.Minimum;
-                float range2 = this.Width;
-                using (Graphics e = this.CreateGraphics())
-                {
-                    Pen redPen = new Pen(Color.Red, 2);
-
-                    if ((Type)this.GetType() == typeof(VerticalProgressBar))
-                    {
-                        range2 = this.Height;
-                        if (minline != 0)
-                            e.DrawLine(redPen, 0, (this.Maximum - minline) / range * range2 + 0, this.Width, (this.Maximum - minline) / range * range2 + 0);
-                        if (maxline != 0)
-                            e.DrawLine(redPen, 0, (this.Maximum - maxline) / range * range2 + 0, this.Width, (this.Maximum - maxline) / range * range2 + 0);
-                        if (minline != 0)
-                            e.DrawString(minline.ToString(), SystemFonts.DefaultFont, Brushes.Black, 5, (this.Maximum - minline) / range * range2 + 2);
-                        if (maxline != 0)
-                            e.DrawString(maxline.ToString(), SystemFonts.DefaultFont, Brushes.Black, 5, (this.Maximum - maxline) / range * range2 - 15);
-                    }
-                    else
-                    {
-                        if (minline != 0)
-                            e.DrawLine(redPen, (minline - this.Minimum) / range * range2 - 3, 0, (minline - this.Minimum) / range * range2 - 3, this.Height);
-                        if (maxline != 0)
-                            e.DrawLine(redPen, (maxline - this.Minimum) / range * range2 - 3, 0, (maxline - this.Minimum) / range * range2 - 3, this.Height);
-                        if (minline != 0)
-                            e.DrawString(minline.ToString(), SystemFonts.DefaultFont, Brushes.Black, (minline - this.Minimum) / range * range2 - 35, 5);
-                        if (maxline != 0)
-                            e.DrawString(maxline.ToString(), SystemFonts.DefaultFont, Brushes.Black, (maxline - this.Minimum) / range * range2 - 3, 5);
-                    }
-                }
-            }
         }
 
-        public int minline { get; set; }
-        public int maxline { get; set; }
+        private int _minline, _maxline;
 
-        protected new void OnPaint(PaintEventArgs e)
+        /// <summary>The limits marked on it, each 0 for none.</summary>
+        public int minline { get { return _minline; } set { SetLimit(ref _minline, value); } }
+        public int maxline { get { return _maxline; } set { SetLimit(ref _maxline, value); } }
+
+        private void SetLimit(ref int limit, int value)
         {
-            base.OnPaint(e);
-            drawlbl();
+            if (limit == value)
+                return;
+            limit = value;
+            Invalidate();
         }
+
+        /// <summary>Whether it stands, filled from its foot.</summary>
+        protected virtual bool Upright => false;
+
+        private double Part(int value)
+        {
+            return (value - Minimum) / (double)Math.Max(1, Maximum - Minimum);
+        }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var ink = Parent?.ForeColor ?? Flat.InkOn(Flat.Behind(this));
+            Flat.DrawBar(e.Graphics, ClientRectangle, 0, Part(Value), BackgroundColor, ValueColor, Upright);
+            if (minline != 0)
+                Flat.DrawLimit(e.Graphics, ClientRectangle, Part(minline), false, minline.ToString(), Font, ink, Upright);
+            if (maxline != 0)
+                Flat.DrawLimit(e.Graphics, ClientRectangle, Part(maxline), true, maxline.ToString(), Font, ink, Upright);
+        }
+
         protected override void WndProc(ref Message m)
         {
             base.WndProc(ref m);

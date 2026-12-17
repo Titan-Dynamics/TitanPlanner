@@ -136,7 +136,7 @@
     <value>0</value>
   </data>
   <data name="label1.Text" xml:space="preserve">
-    <value>Bytes</value>
+    <value>Received</value>
   </data>
   <data name="&gt;&gt;label1.Name" xml:space="preserve">
     <value>label1</value>
@@ -166,7 +166,7 @@
     <value>1</value>
   </data>
   <data name="label2.Text" xml:space="preserve">
-    <value>Bytes/s</value>
+    <value>a second</value>
   </data>
   <data name="&gt;&gt;label2.Name" xml:space="preserve">
     <value>label2</value>
@@ -226,7 +226,7 @@
     <value>3</value>
   </data>
   <data name="label4.Text" xml:space="preserve">
-    <value>Pkts Lost</value>
+    <value>Lost packets</value>
   </data>
   <data name="&gt;&gt;label4.Name" xml:space="preserve">
     <value>label4</value>
@@ -361,7 +361,7 @@
     <value>8</value>
   </data>
   <data name="label5.Text" xml:space="preserve">
-    <value>Quality</value>
+    <value>quality</value>
   </data>
   <data name="&gt;&gt;label5.Name" xml:space="preserve">
     <value>label5</value>
@@ -433,7 +433,7 @@
     <value>11</value>
   </data>
   <data name="label6.Text" xml:space="preserve">
-    <value>Total Bytes</value>
+    <value>Sent</value>
   </data>
   <data name="&gt;&gt;label6.Name" xml:space="preserve">
     <value>label6</value>
@@ -463,7 +463,7 @@
     <value>13</value>
   </data>
   <data name="label7.Text" xml:space="preserve">
-    <value>Bytes/s</value>
+    <value>a second</value>
   </data>
   <data name="&gt;&gt;label7.Name" xml:space="preserve">
     <value>label7</value>
@@ -514,7 +514,7 @@
     <value>15</value>
   </data>
   <data name="label8.Text" xml:space="preserve">
-    <value>Packets/s</value>
+    <value>packets/s</value>
   </data>
   <data name="&gt;&gt;label8.Name" xml:space="preserve">
     <value>label8</value>
@@ -562,7 +562,7 @@
     <value>16</value>
   </data>
   <data name="groupBox1.Text" xml:space="preserve">
-    <value>Download</value>
+    <value>From the vehicle</value>
   </data>
   <data name="&gt;&gt;groupBox1.Name" xml:space="preserve">
     <value>groupBox1</value>
@@ -592,7 +592,7 @@
     <value>16</value>
   </data>
   <data name="label10.Text" xml:space="preserve">
-    <value>Max time between packets (ms)</value>
+    <value>Longest gap between packets</value>
   </data>
   <data name="&gt;&gt;label10.Name" xml:space="preserve">
     <value>label10</value>
@@ -637,7 +637,7 @@
     <value>17</value>
   </data>
   <data name="groupBox2.Text" xml:space="preserve">
-    <value>Upload</value>
+    <value>To the vehicle</value>
   </data>
   <data name="&gt;&gt;groupBox2.Name" xml:space="preserve">
     <value>groupBox2</value>
@@ -697,7 +697,7 @@
     <value>22</value>
   </data>
   <data name="chk_mavlink2.Text" xml:space="preserve">
-    <value>Mavlink 2</value>
+    <value>MAVLink 2</value>
   </data>
   <data name="&gt;&gt;chk_mavlink2.Name" xml:space="preserve">
     <value>chk_mavlink2</value>
@@ -748,7 +748,7 @@
     <value>23</value>
   </data>
   <data name="but_reset.Text" xml:space="preserve">
-    <value>Reset</value>
+    <value>Start over</value>
   </data>
   <data name="&gt;&gt;but_reset.Name" xml:space="preserve">
     <value>but_reset</value>

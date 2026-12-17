@@ -16,7 +16,7 @@ namespace MissionPlanner.Controls
     public class ToolStripJoystickButton : ToolStripControlHost
     {
         // the GPS icon's box beside it, and the controller in it as large as the satellite in that one (the satellite
-        // fills 95 of its picture's 128 pixels, the controller its whole square)
+        // fills 95 of its picture's 128 pixels, the controller its square's width)
         private const int BoxSize = 28;
         private const int IconSize = 22;
 
@@ -141,7 +141,7 @@ namespace MissionPlanner.Controls
     }
 
     /// <summary>
-    /// A wired game controller drawn filled in one color, as the toolbar's GPS icon is.
+    /// A game controller drawn filled in one color, as the toolbar's GPS icon is.
     /// </summary>
     public static class JoystickIcon
     {
@@ -186,10 +186,10 @@ namespace MissionPlanner.Controls
             new PointF(26, 58.8f), new PointF(32, 52.7f), new PointF(38, 47.4f), new PointF(44, 45.8f),
         };
 
-        // the controller in the icon's 100 by 100 box: across it, at its bottom, under the cable
-        private const float Left = 2, Top = 35, Scale = 0.96f;
+        // the controller in the icon's 100 by 100 box: across it, in the middle of its height
+        private const float Left = 2, Scale = 0.96f, Top = (100 - 65.5f * Scale) / 2;
 
-        // the cable's width, and the plus's
+        // the plus's width
         private const float Stroke = 6;
 
         // the buttons, smaller than a gamepad's so that four stay apart at the toolbar's size
@@ -210,22 +210,12 @@ namespace MissionPlanner.Controls
                 outline.Add(At(100 - LeftHalf[i].X, LeftHalf[i].Y));
 
             using (var brush = new SolidBrush(color))
-            using (var pen = new Pen(color, Stroke) { StartCap = LineCap.Round, EndCap = LineCap.Round })
             {
                 // the body, filled, as the GPS's satellite is
                 using (var body = new GraphicsPath())
                 {
                     body.AddClosedCurve(outline.ToArray(), 0.5f);
                     g.FillPath(brush, body);
-                }
-
-                // the cable, out of the middle of the top
-                var start = At(50, 12);
-                var end = new PointF(68, 5);
-                using (var cable = new GraphicsPath())
-                {
-                    cable.AddBezier(start, new PointF(start.X, 22), new PointF(end.X, 20), end);
-                    g.DrawPath(pen, cable);
                 }
 
                 // the plus on the left and four buttons on the right, cut out of it

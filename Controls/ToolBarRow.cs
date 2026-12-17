@@ -45,14 +45,24 @@ namespace MissionPlanner.Controls
         {
             foreach (var button in buttons)
             {
-                button.Anchor = AnchorStyles.Top | AnchorStyles.Left;
-                button.Font = MapButton.TextFont;
-                button.Size = new Size(Math.Max(64, TextRenderer.MeasureText(button.Text, button.Font).Width + 18), LogStyle.ButtonHeight);
-                button.Margin = new Padding(6, (FieldBox.FieldHeight - LogStyle.ButtonHeight) / 2, 0,
-                    (FieldBox.FieldHeight - LogStyle.ButtonHeight) / 2);
+                Button(button);
+                button.Margin = new Padding(6, button.Margin.Top, 0, button.Margin.Bottom);
             }
 
             _right.Controls.AddRange(buttons);
+        }
+
+        /// <summary>A button among the settings, sized to its text, or as wide as it is given, and level with their middle.</summary>
+        public static MyButton Button(MyButton button, int width = 0)
+        {
+            button.AutoSize = false;
+            button.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+            button.Font = MapButton.TextFont;
+            button.Size = new Size(width > 0 ? width : Math.Max(64, TextRenderer.MeasureText(button.Text, button.Font).Width + 18),
+                LogStyle.ButtonHeight);
+            button.Margin = new Padding(0, (FieldBox.FieldHeight - LogStyle.ButtonHeight) / 2, 6,
+                (FieldBox.FieldHeight - LogStyle.ButtonHeight) / 2);
+            return button;
         }
 
         /// <summary>
@@ -73,7 +83,7 @@ namespace MissionPlanner.Controls
             {
                 Color back = ThemeManager.BGColor, ink = ThemeManager.TextColor;
                 e.Graphics.Clear(back);
-                LogGrid.DrawBox(e.Graphics, new Rectangle(0, 0, glyph, box.Height), box.Checked, back);
+                Look.DrawTick(e.Graphics, new Rectangle(0, 0, glyph, box.Height), box.Checked, back, box.Enabled);
                 TextRenderer.DrawText(e.Graphics, box.Text, box.Font, new Rectangle(glyph, 0, box.Width - glyph, box.Height),
                     box.Enabled ? ink : LogStyle.Blend(back, ink, 0.45),
                     TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix);

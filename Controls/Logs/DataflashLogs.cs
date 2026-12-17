@@ -161,7 +161,7 @@ namespace MissionPlanner.Controls.Logs
                 _viewRow.Controls.SetChildIndex(button, index++);
             }
 
-            _tools.DropDown.Items.Clear();
+            _tools.Choices.Clear();
             foreach (var action in tools ?? Enumerable.Empty<LogAction>())
                 AddTool(action);
         }
@@ -169,11 +169,8 @@ namespace MissionPlanner.Controls.Logs
         /// <summary>Adds one at the end of the Tools menu.</summary>
         public void AddTool(LogAction action)
         {
-            if (action.SeparatorBefore && _tools.DropDown.Items.Count > 0)
-                _tools.DropDown.Items.Add(new ToolStripSeparator());
-            var item = new ToolStripMenuItem(action.Text) {ToolTipText = action.ToolTip};
-            item.Click += (s, e) => Run(action);
-            _tools.DropDown.Items.Add(item);
+            _tools.Choices.Add(new DropItem(action.Text, (Action) (() => Run(action)))
+                {Apart = action.SeparatorBefore, ToolTip = action.ToolTip});
         }
 
         /// <summary>The page shows: until a list is asked for, how to get one.</summary>

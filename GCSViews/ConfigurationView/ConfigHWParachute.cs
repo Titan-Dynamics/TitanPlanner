@@ -1,75 +1,70 @@
 ﻿using MissionPlanner.Controls;
-using System;
 using System.Collections.Generic;
+using System.Linq;
+using System.Text.RegularExpressions;
 using System.Windows.Forms;
 
 namespace MissionPlanner.GCSViews.ConfigurationView
 {
-    public partial class ConfigHWParachute : MyUserControl, IActivate
+    public partial class ConfigHWParachute : MyUserControl, IActivate, IDeactivate
     {
-        private bool startup = true;
+        // what an output and a relay are set to for the parachute, in their own functions
+        private const int ServoFunction = 27, RelayFunction = 3;
 
         public ConfigHWParachute()
         {
-            InitializeComponent();
+            BuildPage();
         }
 
         public void Activate()
         {
-            var copy = new Dictionary<string, double>((Dictionary<string, double>)MainV2.comPort.MAV.param);
-
-            foreach (string item in copy.Keys)
+            if (MainV2.comPort.BaseStream?.IsOpen != true)
             {
-                if (item.EndsWith("_FUNCTION") && MainV2.comPort.MAV.param[item].ToString() == "27")
-                {
-                    mavlinkComboBoxServoNum.Text = item.Replace("_FUNCTION", "");
-                    break;
-                }
+                Enabled = false;
+                return;
             }
 
-            startup = false;
-
-            mavlinkCheckBoxEnable.setup(1, 0, "CHUTE_ENABLED", MainV2.comPort.MAV.param);
-
-            var options = new List<KeyValuePair<int, string>>();
-            options.Add(new KeyValuePair<int, string>(0, "First Relay"));
-            options.Add(new KeyValuePair<int, string>(1, "Second Relay"));
-            options.Add(new KeyValuePair<int, string>(2, "Third Relay"));
-            options.Add(new KeyValuePair<int, string>(3, "Fourth Relay"));
-            options.Add(new KeyValuePair<int, string>(10, "Servo"));
-            mavlinkComboBoxType.setup(options, "CHUTE_TYPE", MainV2.comPort.MAV.param);
-
-            mavlinkNumericUpDownResting.setup(1000, 2000, 1, 1, "CHUTE_SERVO_OFF", MainV2.comPort.MAV.param);
-            mavlinkNumericUpDownDeploy.setup(1000, 2000, 1, 1, "CHUTE_SERVO_ON", MainV2.comPort.MAV.param);
-            mavlinkNumericUpDownMinAlt.setup(0, 32000, 1, 1, "CHUTE_ALT_MIN", MainV2.comPort.MAV.param);
+            Enabled = true;
+            _params.Open();
         }
 
-        private void mavlinkComboBoxServoNum_SelectedIndexChanged(object sender, EventArgs e)
+        public void Deactivate()
         {
-            if (startup)
-                return;
-
-            ensureDisabled((ComboBox)sender, 27, mavlinkComboBoxServoNum.Text);
-
-            MainV2.comPort.setParam(mavlinkComboBoxServoNum.Text + "_FUNCTION", 27);
+            _params.Close();
         }
 
-        private void ensureDisabled(ComboBox cmb, int number, string exclude = "")
+        /// <summary>The functions of the vehicle's outputs (RC9 and so on in old firmware) or relays, by their numbers.</summary>
+        private static List<string> Functions(string kind)
         {
-            foreach (string item in cmb.Items)
+            return Param.Keys.Where(a => Regex.IsMatch(a, "^(" + kind + @")\d+_FUNCTION$")).OrderBy(NumberOf).ToList();
+        }
+
+        private static int NumberOf(string function)
+        {
+            return int.Parse(Regex.Match(function, @"\d+").Value);
+        }
+
+        /// <summary>Has one of them let the parachute go, and no other.</summary>
+        private void Assign(string kind, string name, int function)
+        {
+            ensureDisabled(kind, function, name);
+            ParamWriteQueue.Write(name, function, ok =>
             {
-                if (MainV2.comPort.MAV.param.ContainsKey(item + "_FUNCTION"))
-                {
-                    var ans = (float)MainV2.comPort.MAV.param[item + "_FUNCTION"];
+                if (!IsDisposed)
+                    _params.Refresh();
+            });
+        }
 
-                    if (item == exclude)
-                        continue;
-
-                    if (ans == number)
+        private void ensureDisabled(string kind, int number, string exclude = "")
+        {
+            foreach (var item in Functions(kind))
+            {
+                if (item != exclude && PageParams.Whole(item) == number)
+                    ParamWriteQueue.Write(item, 0, ok =>
                     {
-                        MainV2.comPort.setParam(item + "_FUNCTION", 0);
-                    }
-                }
+                        if (!IsDisposed)
+                            _params.Refresh();
+                    });
             }
         }
     }

@@ -1,12 +1,8 @@
 ﻿using MissionPlanner.Utilities;
 using System;
-using System.Collections.Generic;
-using System.ComponentModel;
-using System.Data;
 using System.Drawing;
 using System.IO;
 using System.Linq;
-using System.Text;
 using System.Threading.Tasks;
 using System.Windows.Forms;
 using SixLabors.ImageSharp;
@@ -14,138 +10,228 @@ using SixLabors.ImageSharp.Advanced;
 using SixLabors.ImageSharp.Formats.Png;
 using SixLabors.ImageSharp.PixelFormats;
 using ZedGraph;
-using Image = System.Drawing.Image;
+using Label = System.Windows.Forms.Label;
+using Size = System.Drawing.Size;
 
 namespace MissionPlanner.Controls
 {
-    public partial class SpectrogramUI : Form
+    /// <summary>
+    /// How the frequencies in what a gyro or accelerometer measured went through a flight: a picture for each of its axes, time
+    /// across and frequency up, colored by strength. It is drawn again as a setting is changed.
+    /// </summary>
+    public class SpectrogramUI : Form
     {
+        private static readonly string[] Axes = {"X", "Y", "Z"};
+
+        private readonly ComboBox cmb_sensor = new ComboBox {DropDownStyle = ComboBoxStyle.DropDownList, Width = 130};
+        private readonly NumericUpDown num_min = new NumericUpDown {Minimum = -1000, Maximum = 1000, Value = -80, Width = 60};
+        private readonly NumericUpDown num_max = new NumericUpDown {Minimum = -1000, Maximum = 1000, Value = -20, Width = 60};
+        private readonly Label _about;
+        private readonly ThemedGraph _graph = new ThemedGraph {Dock = DockStyle.Fill};
+
         private DFLogBuffer file;
+        private string _name;
+
+        // the pictures are being made, or are to be again after that
+        private bool _working, _again;
+
+        private sealed class Picture
+        {
+            public Bitmap Image;
+            // in seconds and Hz
+            public double Start, End, Wide, Most;
+        }
 
         public SpectrogramUI()
         {
-            InitializeComponent();
+            Text = "Spectrogram";
+            Font = Look.Text;
+            ClientSize = new Size(1200, 760);
+            MinimumSize = new Size(480, 360);
+            StartPosition = FormStartPosition.CenterScreen;
+            Icon = MainV2.instance?.Icon;
 
-            zedGraphControl1.MasterPane[0].Title.Text = "X";
-            zedGraphControl1.MasterPane[0].XAxis.Title.Text = "T";
-            zedGraphControl1.MasterPane[0].YAxis.Title.Text = "Frequency";
+            // by the messages a log has them in
+            cmb_sensor.Items.AddRange(Enumerable.Range(1, 5).Select(a => new DropItem("Gyro " + a, "GYR" + a))
+                .Concat(Enumerable.Range(1, 5).Select(a => new DropItem("Accelerometer " + a, "ACC" + a))).Cast<object>().ToArray());
+            cmb_sensor.DisplayMember = nameof(DropItem.Text);
+            cmb_sensor.SelectedIndex = 0;
 
-            zedGraphControl1.MasterPane.Add(new GraphPane());
-            zedGraphControl1.MasterPane[1].Title.Text = "Y";
-            zedGraphControl1.MasterPane[1].XAxis.Title.Text = "T";
-            zedGraphControl1.MasterPane[1].YAxis.Title.Text = "Frequency";
+            var bar = new GraphBar();
+            bar.AddButton<MyButton>("Open Log", "A log that has batches of IMU samples, or raw IMU data").Click += but_loadlog_Click;
+            bar.AddField("Sensor", cmb_sensor);
+            bar.AddField("Colors from", num_min, toolTip: "How strong a vibration is at the first color");
+            bar.AddField("to", num_max, "dB", "How strong a vibration is at the last color");
+            _about = bar.AddText("");
 
-            zedGraphControl1.MasterPane.Add(new GraphPane());
-            zedGraphControl1.MasterPane[2].Title.Text = "Z";
-            zedGraphControl1.MasterPane[2].XAxis.Title.Text = "T";
-            zedGraphControl1.MasterPane[2].YAxis.Title.Text = "Frequency";
+            for (int i = 1; i < Axes.Length; i++)
+                _graph.MasterPane.Add(new GraphPane());
+            for (int i = 0; i < Axes.Length; i++)
+            {
+                var pane = _graph.MasterPane[i];
+                pane.XAxis.Title.Text = "Time (s)";
+                pane.YAxis.Title.Text = "Frequency (Hz)";
+                pane.XAxis.Scale.Max = pane.YAxis.Scale.Max = 100;
+            }
 
-            zedGraphControl1.AxisChange();
+            _graph.Restyle();
+            ShowTitles();
+            Controls.Add(_graph);
+            Controls.Add(bar);
 
-            ThemeManager.ApplyThemeTo(zedGraphControl1);
+            cmb_sensor.SelectedIndexChanged += (s, e) => Draw();
+            num_min.ValueChanged += (s, e) => Draw();
+            num_max.ValueChanged += (s, e) => Draw();
+        }
 
-            zedGraphControl1.Invalidate();
+        protected override void OnLoad(EventArgs e)
+        {
+            ThemeManager.ApplyThemeTo(this);
+            base.OnLoad(e);
+            Arrange();
+        }
+
+        protected override void OnFormClosed(FormClosedEventArgs e)
+        {
+            base.OnFormClosed(e);
+            if (!_working)
+                file?.Dispose();
+        }
+
+        // one under another, as they share their time
+        private void Arrange()
+        {
+            using (var g = _graph.CreateGraphics())
+                _graph.MasterPane.SetLayout(g, PaneLayout.SingleColumn);
+            _graph.AxisChange();
+            _graph.Invalidate();
+        }
+
+        private void ShowTitles()
+        {
+            for (int i = 0; i < Axes.Length; i++)
+                _graph.MasterPane[i].Title.Text = ((DropItem) cmb_sensor.SelectedItem).Text + " " + Axes[i];
         }
 
         private void but_loadlog_Click(object sender, EventArgs e)
         {
-            using (
-                OpenFileDialog ofd = new OpenFileDialog())
+            using (OpenFileDialog ofd = new OpenFileDialog())
             {
                 ofd.Filter = "*.log;*.bin|*.log;*.bin;*.BIN;*.LOG";
 
-                ofd.ShowDialog();
-
-                if (!File.Exists(ofd.FileName))
-                    return;
-
-                file = new DFLogBuffer(File.OpenRead(ofd.FileName));
+                if (ofd.ShowDialog(this) == DialogResult.OK)
+                    Open(ofd.FileName);
             }
         }
 
-        private void SpectrogramUI_Resize(object sender, EventArgs e)
+        private async void Open(string name)
         {
-
-        }
-
-        private void cmb_sensor_SelectedIndexChanged(object sender, EventArgs e)
-        {
-            var field = new string[] {"AccX", "AccY", "AccZ"};
-
-            if (cmb_sensor.Text.Contains("GYR"))
+            Enabled = false;
+            Loading.ShowLoading("Reading " + Path.GetFileName(name), this);
+            DFLogBuffer read = null;
+            _about.Text = _name = Path.GetFileName(name);
+            try
             {
-                field = new string[] {"GyrX", "GyrY", "GyrZ"};
+                read = await Task.Run(() => new DFLogBuffer(name));
+            }
+            catch (Exception ex)
+            {
+                _about.Text += " couldn't be read: " + ex.Message;
+            }
+            finally
+            {
+                Loading.Close();
             }
 
-            List<(double timeus, double[] value)> allfftdata;
-            double[] freqt;
+            if (IsDisposed || read == null)
+            {
+                read?.Dispose();
+                if (!IsDisposed)
+                    Enabled = true;
+                return;
+            }
 
-            // create X Y Z
-            var img1 = Spectrogram.GenerateImage(file, out freqt, out allfftdata, cmb_sensor.Text, field[0],
-                min: (int) num_min.Value, max: (int) num_max.Value);
-            var img2 = Spectrogram.GenerateImage(file, out freqt, out allfftdata, cmb_sensor.Text, field[1],
-                min: (int) num_min.Value, max: (int) num_max.Value);
-            var img3 = Spectrogram.GenerateImage(file, out freqt, out allfftdata, cmb_sensor.Text, field[2],
-                min: (int) num_min.Value, max: (int) num_max.Value);
-
-            var mintime = allfftdata.Min(a => a.timeus)  / 1000000.0;
-            var maxtime = allfftdata.Max(a => a.timeus)  / 1000000.0;
-
-            var tdelta = (maxtime - mintime);
-            
-            zedGraphControl1.MasterPane[0].GraphObjList.Clear();
-            zedGraphControl1.MasterPane[0].GraphObjList.Add(new ImageObj(img1.ToBitmap(), mintime, freqt.Max(), tdelta, freqt.Max())
-                {ZOrder = ZOrder.F_BehindGrid});
-            zedGraphControl1.MasterPane[0].XAxis.Scale.Min = mintime;
-            zedGraphControl1.MasterPane[0].XAxis.Scale.Max = maxtime;
-            zedGraphControl1.MasterPane[0].YAxis.Scale.Min = 0;
-            zedGraphControl1.MasterPane[0].YAxis.Scale.Max = freqt.Max();
-
-            zedGraphControl1.MasterPane[1].GraphObjList.Clear();
-            zedGraphControl1.MasterPane[1].GraphObjList.Add(new ImageObj(img2.ToBitmap(), mintime, freqt.Max(), tdelta, freqt.Max())
-                {ZOrder = ZOrder.F_BehindGrid});
-            zedGraphControl1.MasterPane[1].XAxis.Scale.Min = mintime;
-            zedGraphControl1.MasterPane[1].XAxis.Scale.Max = maxtime;
-            zedGraphControl1.MasterPane[1].YAxis.Scale.Min = 0;
-            zedGraphControl1.MasterPane[1].YAxis.Scale.Max = freqt.Max();
-
-            zedGraphControl1.MasterPane[2].GraphObjList.Clear();
-            zedGraphControl1.MasterPane[2].GraphObjList.Add(new ImageObj(img3.ToBitmap(), mintime, freqt.Max(), tdelta, freqt.Max())
-                {ZOrder = ZOrder.F_BehindGrid});
-            zedGraphControl1.MasterPane[2].XAxis.Scale.Min = mintime;
-            zedGraphControl1.MasterPane[2].XAxis.Scale.Max = maxtime;
-            zedGraphControl1.MasterPane[2].YAxis.Scale.Min = 0;
-            zedGraphControl1.MasterPane[2].YAxis.Scale.Max = freqt.Max();
-
-            zedGraphControl1.MasterPane[0].YAxis.Scale.MajorStep = 20;
-            zedGraphControl1.MasterPane[0].YAxis.MajorGrid.IsVisible = true;
-            zedGraphControl1.MasterPane[1].YAxis.Scale.MajorStep = 20;
-            zedGraphControl1.MasterPane[1].YAxis.MajorGrid.IsVisible = true;
-            zedGraphControl1.MasterPane[2].YAxis.Scale.MajorStep = 20;
-            zedGraphControl1.MasterPane[2].YAxis.MajorGrid.IsVisible = true;
-
-            Bitmap bitmap = new Bitmap( 10, 10 );
-            Graphics g = Graphics.FromImage( bitmap );
-            zedGraphControl1.MasterPane.DoLayout(g);
-
-            zedGraphControl1.AxisChange();
-
-            zedGraphControl1.Invalidate();
+            Enabled = true;
+            if (!_working)
+                file?.Dispose();
+            file = read;
+            Draw();
         }
 
-        private void num_min_ValueChanged(object sender, EventArgs e)
+        /// <summary>Makes the pictures again, as it is all set now.</summary>
+        private async void Draw()
         {
-            cmb_sensor_SelectedIndexChanged(null, null);
+            // what is set while they are made is drawn after
+            _again = true;
+            if (_working || file == null)
+                return;
+
+            _working = true;
+            while (_again && !IsDisposed)
+            {
+                _again = false;
+                var log = file;
+                var sensor = (DropItem) cmb_sensor.SelectedItem;
+                int least = (int) num_min.Value, most = (int) num_max.Value;
+                var field = ((string) sensor.Value).StartsWith("GYR") ? "Gyr" : "Acc";
+
+                _about.Text = _name + ", drawing it...";
+                Picture[] pictures = null;
+                try
+                {
+                    pictures = await Task.Run(() => Axes.Select(a => MakePicture(log, (string) sensor.Value, field + a, least, most)).ToArray());
+                }
+                catch (Exception ex)
+                {
+                    // one the log hasn't, mostly
+                    this.LogError(ex);
+                }
+
+                if (_again || IsDisposed)
+                    continue;
+                _about.Text = _name;
+                Show(pictures, sensor.Text);
+            }
+
+            _working = false;
+            if (IsDisposed)
+                file?.Dispose();
         }
 
-        private void num_max_ValueChanged(object sender, EventArgs e)
+        private static Picture MakePicture(DFLogBuffer log, string sensor, string field, int least, int most)
         {
-            cmb_sensor_SelectedIndexChanged(null, null);
+            using (var image = Spectrogram.GenerateImage(log, out var freqt, out var allfftdata, sensor, field, min: least, max: most))
+            {
+                // a column for each part of the log, by when it starts, and at the end empty ones for parts that weren't whole
+                double start = allfftdata.Min(a => a.timeus) / 1000000.0, last = allfftdata.Max(a => a.timeus) / 1000000.0;
+                double wide = allfftdata.Count > 1 ? (last - start) / (allfftdata.Count - 1) : 1;
+                return new Picture {Image = image.ToBitmap(), Start = start, End = last + wide, Wide = wide * image.Width, Most = freqt.Max()};
+            }
         }
 
-        private void but_redraw_Click(object sender, EventArgs e)
+        private void Show(Picture[] pictures, string sensor)
         {
-            cmb_sensor_SelectedIndexChanged(null, null);
+            ShowTitles();
+            for (int i = 0; i < Axes.Length; i++)
+            {
+                var pane = _graph.MasterPane[i];
+                pane.GraphObjList.Clear();
+                if (pictures == null)
+                {
+                    pane.Title.Text = "The log has no batches or raw data of " + sensor.ToLowerInvariant();
+                    continue;
+                }
+
+                var picture = pictures[i];
+                pane.GraphObjList.Add(new ImageObj(picture.Image, picture.Start, picture.Most, picture.Wide, picture.Most)
+                    {ZOrder = ZOrder.F_BehindGrid, IsClippedToChartRect = true});
+                pane.XAxis.Scale.Min = picture.Start;
+                pane.XAxis.Scale.Max = picture.End;
+                pane.YAxis.Scale.Min = 0;
+                pane.YAxis.Scale.Max = picture.Most;
+            }
+
+            Arrange();
         }
     }
 

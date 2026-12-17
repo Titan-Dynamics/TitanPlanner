@@ -1,8 +1,9 @@
 #!/usr/bin/env bash
 # Release notes for the releases main.yml publishes, measured from the last
-# TitanPlanner-* release. The fork's own commits are listed first; the
-# ArduPilot/MissionPlanner commits brought in by upstream syncs follow in a
-# collapsed section.
+# TitanPlanner-* release. The fork's own changes are listed first: each commit,
+# and each pull request merged from a branch of its own as one line, its commits
+# in a collapsed section after them. The ArduPilot/MissionPlanner commits brought
+# in by upstream syncs follow in a collapsed section.
 #
 #   release-notes.sh <development|master> [notes.md] [ChangeLog.txt]
 #
@@ -63,20 +64,59 @@ esac
 # "<sha>\t<subject>" per commit, oldest first
 commits() { git log --no-merges --reverse --format='%H%x09%s' "$@"; }
 
-range=("$head")
-[ -n "$base" ] && range+=("^$base")
+# where the fork's changes stop: the release measured from, and upstream's history
+stop=()
+[ -n "$base" ] && stop+=("^$base")
+has_upstream=
+if git rev-parse -q --verify "$upstream_ref^{commit}" >/dev/null; then
+  has_upstream=1
+  stop+=("^$upstream_ref")
+fi
+
+# changes <tip> [^exclude...]: the fork's changes along tip's first parents,
+# oldest first. A commit is "c\t<sha>\t<subject>"; a pull request merged from a
+# branch of its own is one change, "p\t<sha>\t<number>\t<title>" (GitHub's merge
+# commit has the title under its subject). Any other merge (upstream, a release
+# from development, one made locally) is opened into the changes it brought.
+changes() {
+  local sha parents subject branch number title
+  local -a ps
+  while IFS=$'\t' read -r sha parents subject; do
+    read -r -a ps <<<"$parents"
+    if [ ${#ps[@]} -lt 2 ]; then
+      printf 'c\t%s\t%s\n' "$sha" "$subject"
+      continue
+    fi
+    title=
+    if [[ $subject =~ ^Merge\ pull\ request\ \#([0-9]+)\ from\ [^/]+/(.+)$ ]]; then
+      number=${BASH_REMATCH[1]}
+      branch=${BASH_REMATCH[2]}
+      if [ "$branch" != development ] && [ "$branch" != master ]; then
+        title=$(git log -1 --format=%b "$sha" | sed -n '/[^[:space:]]/{p;q;}')
+        [ -n "$title" ] || title=$branch
+      fi
+    elif [[ $subject =~ ^Merge\ PR\ \#([0-9]+):\ (.+)$ ]]; then
+      number=${BASH_REMATCH[1]}
+      title=${BASH_REMATCH[2]}
+    fi
+    if [ -n "$title" ]; then
+      printf 'p\t%s\t%s\t%s\n' "$sha" "$number" "$title"
+    else
+      changes "${ps[1]}" "^${ps[0]}"
+    fi
+  done < <(git log --first-parent --reverse --format='%H%x09%P%x09%s' "$@" ${stop[@]+"${stop[@]}"})
+}
+
 fork=()
 upstream=()
-if git rev-parse -q --verify "$upstream_ref^{commit}" >/dev/null; then
-  mapfile -t fork < <(commits "${range[@]}" "^$upstream_ref")
+mapfile -t fork < <(changes "$head")
+if [ -n "$has_upstream" ]; then
   # Upstream commits HEAD now contains that base did not. Skipped for a first
   # release, where it would be the whole of upstream's history.
   merged=$(git merge-base --all "$head" "$upstream_ref" || true)
   if [ -n "$base" ] && [ -n "$merged" ]; then
     mapfile -t upstream < <(commits $merged "^$base")
   fi
-else
-  mapfile -t fork < <(commits "${range[@]}")
 fi
 
 # list <md|txt> <entries...>: one bullet per commit, capped at $max
@@ -95,6 +135,48 @@ list() {
     else
       printf -- '* %s (%s)\n' "${entry#*$'\t'}" "${sha:0:7}"
     fi
+  done
+}
+
+# list_changes <md|txt> <changes...>: one bullet per commit or pull request,
+# capped at $max
+list_changes() {
+  local format=$1 n=0 entry kind sha rest number bullet=-
+  shift
+  [ "$format" = md ] || bullet='*'
+  for entry in "$@"; do
+    if [ $((n++)) -eq $max ]; then
+      printf -- '%s ...and %d more, see the full diff\n' "$bullet" $(($# - max))
+      break
+    fi
+    IFS=$'\t' read -r kind sha rest <<<"$entry"
+    if [ "$kind" = p ]; then
+      number=${rest%%$'\t'*}
+      if [ "$format" = md ]; then
+        printf -- '- %s ([#%s](%s/pull/%s))\n' "${rest#*$'\t'}" "$number" "$repo_url" "$number"
+      else
+        printf -- '* %s (#%s)\n' "${rest#*$'\t'}" "$number"
+      fi
+    else
+      list "$format" "$sha"$'\t'"$rest"
+    fi
+  done
+}
+
+# each pull request's commits, collapsed, after the list
+pull_commits() {
+  local entry kind sha number title count
+  local -a pr
+  for entry in "$@"; do
+    IFS=$'\t' read -r kind sha number title <<<"$entry"
+    [ "$kind" = p ] || continue
+    mapfile -t pr < <(commits "$sha^2" "^$sha^1" ${stop[@]+"${stop[@]}"})
+    [ ${#pr[@]} -gt 0 ] || continue
+    count="${#pr[@]} commit"
+    [ ${#pr[@]} -eq 1 ] || count+=s
+    printf '\n<details>\n<summary>%s in #%s</summary>\n\n' "$count" "$number"
+    list md "${pr[@]}" | md_escape
+    printf '\n</details>\n'
   done
 }
 
@@ -121,7 +203,8 @@ if [ -n "$md_out" ]; then exec 3>"$md_out"; else exec 3>&1; fi
   echo "$intro_md"
   if [ ${#fork[@]} -gt 0 ]; then
     printf '\n### TitanPlanner\n\n'
-    list md "${fork[@]}" | md_escape
+    list_changes md "${fork[@]}" | md_escape
+    pull_commits "${fork[@]}"
   fi
   if [ ${#upstream[@]} -gt 0 ]; then
     printf '\n### Upstream Mission Planner\n\n'
@@ -141,7 +224,7 @@ if [ -n "$md_out" ]; then exec 3>"$md_out"; else exec 3>&1; fi
   echo "$intro_txt"
   if [ ${#fork[@]} -gt 0 ]; then
     printf '\nTitanPlanner\n'
-    list txt "${fork[@]}"
+    list_changes txt "${fork[@]}"
   fi
   if [ ${#upstream[@]} -gt 0 ]; then
     printf '\nUpstream Mission Planner (%s)\n' "$upstream_count"

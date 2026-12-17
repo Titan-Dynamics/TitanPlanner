@@ -31,6 +31,20 @@ namespace MissionPlanner.Controls.Logs
                 (int) (from.B + (to.B - from.B) * amount));
         }
 
+        private static double Brightness(Color color)
+        {
+            return 0.299 * color.R + 0.587 * color.G + 0.114 * color.B;
+        }
+
+        /// <summary>The theme's accent for text on a color, or the text's own where the accent is too near it to read.</summary>
+        public static Color AccentOn(Color back)
+        {
+            return Math.Abs(Brightness(MapButton.Accent) - Brightness(back)) > 60 ? MapButton.Accent : ThemeManager.TextColor;
+        }
+
+        /// <summary>Dark or white, for text on the accent.</summary>
+        public static Color OnAccent => Brightness(MapButton.Accent) > 170 ? Color.FromArgb(25, 25, 25) : Color.White;
+
         /// <summary>A button as wide as its text needs and the room asked for, spaced for a row that wraps.</summary>
         public static T Button<T>(string text, Font font, int extra = 0) where T : MyButton, new()
         {

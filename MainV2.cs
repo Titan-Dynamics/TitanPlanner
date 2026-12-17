@@ -55,6 +55,37 @@ namespace MissionPlanner
             LogManager.GetLogger(System.Reflection.MethodBase.GetCurrentMethod().DeclaringType);
 
         public static menuicons displayicons; //do not initialize to allow update of custom icons
+
+        // the connect button's plug, apart to connect and together to disconnect, colored as the screens' icons are, but for
+        // the disconnecting one's red. Untagged: the timer that keeps the button to the link tags it once it has done the rest
+        // (the port boxes, the link stats), which a tag already there would have it skip
+        private static Image ConnectIcon(bool connected)
+        {
+            var plug = displayicons == null
+                ? connected ? Properties.Resources.light_disconnect_icon : Properties.Resources.light_connect_icon
+                : connected ? displayicons.disconnect : displayicons.connect;
+            var icon = ThemeManager.RecolorMenuIcon(plug, 32, connected ? Look.Error : (Color?) null);
+            // the plug as it is, where it couldn't be colored: never none, as the timer tags what it gets
+            if (icon == null)
+                return plug;
+            plug.Dispose();
+            return icon;
+        }
+
+        // the button's plug and its word, together, on the window's thread: a disconnect can come from another (the computer
+        // going to sleep). The timer finishes it.
+        private void ShowConnectButton(bool connected)
+        {
+            if (InvokeRequired)
+            {
+                BeginInvoke((MethodInvoker) (() => ShowConnectButton(connected)));
+                return;
+            }
+
+            MenuConnect.Image = ConnectIcon(connected);
+            MenuConnect.Text = connected ? Strings.DISCONNECTc : Strings.CONNECTc;
+        }
+
         public static string running_directory = Settings.GetRunningDirectory();
 
         public abstract class menuicons
@@ -973,16 +1004,21 @@ namespace MissionPlanner
                 //System.ArgumentException: Font 'Arial' does not support style 'Regular'.
 
                 log.Fatal(e);
-                CustomMessageBox.Show($"{e}\n\n Font Issues? Please install this http://www.microsoft.com/en-us/download/details.aspx?id=16083");
+                Tracking.AddException(e);
+                CustomMessageBox.Show($"{e}\n\n Font Issues? Please install this http://www.microsoft.com/en-us/download/details.aspx?id=16083", Strings.ERROR);
                 //splash.Close();
                 //this.Close();
-                Application.Exit();
+                // not Application.Exit, which leaves this window to be run half made, without the app's handler of what goes
+                // wrong: the process ends, its last events (this one) sent as it does
+                Environment.Exit(1);
             }
             catch (Exception e)
             {
                 log.Fatal(e);
-                CustomMessageBox.Show($"A Major error has occured : {e}");
-                Application.Exit();
+                Tracking.AddException(e);
+                CustomMessageBox.Show($"A major error has occurred: {e}", Strings.ERROR);
+                // as above
+                Environment.Exit(1);
             }
 
             //set first instance display configuration
@@ -1203,6 +1239,9 @@ namespace MissionPlanner
             // as tall as the bar, as the screens' buttons are, so its highlight fills it top to bottom
             MenuArduPilot.Height = MainMenu.DisplayRectangle.Height;
             MainMenu.SizeChanged += (s, e) => MenuArduPilot.Height = MainMenu.DisplayRectangle.Height;
+            // the bar's panel as high as the screens' buttons: it came out 11 px short of them, Connect's height, which the port
+            // boxes filled from edge to edge and the buttons' names ran off
+            panel1.MinimumSize = new Size(0, 58);
 
             Application.DoEvents();
 
@@ -1307,7 +1346,7 @@ namespace MissionPlanner
             MenuInitConfig.Image = ThemeManager.RecolorMenuIcon(Properties.Resources.icon_setup);
             MenuSimulation.Image = ThemeManager.RecolorMenuIcon(Properties.Resources.icon_sitl);
             MenuConfigTune.Image = ThemeManager.RecolorMenuIcon(Properties.Resources.icon_config);
-            MenuConnect.Image = displayicons.connect;
+            ShowConnectButton(comPort?.BaseStream?.IsOpen == true);
             MenuHelp.Image = ThemeManager.RecolorMenuIcon(displayicons.help);
 
 
@@ -1568,10 +1607,8 @@ namespace MissionPlanner
             if (!string.IsNullOrEmpty(picked) && !items.Contains(picked))
                 items.Insert(afterPorts, picked);
 
-            // names may have come in with this read: the box's, and the list's when it is open
+            // names may have come in with this read
             combo.Invalidate();
-            if (combo.DroppedDown)
-                _connectionControl.RedrawPortList();
 
             if (items.SequenceEqual(combo.Items.Cast<object>().Select(a => a?.ToString())))
                 return;
@@ -1777,7 +1814,7 @@ namespace MissionPlanner
             {
             }
 
-            this.MenuConnect.Image = global::MissionPlanner.Properties.Resources.light_connect_icon;
+            ShowConnectButton(false);
         }
 
         /// <summary>
@@ -2134,7 +2171,7 @@ namespace MissionPlanner
                     HUD.Custom.src = MainV2.comPort.MAV.cs;
 
                     // set connected icon
-                    this.MenuConnect.Image = displayicons.disconnect;
+                    ShowConnectButton(true);
                 });
             }
             catch (Exception ex)
@@ -2923,7 +2960,7 @@ namespace MissionPlanner
                     {
                         this.BeginInvoke((MethodInvoker) delegate
                         {
-                            this.MenuConnect.Image = displayicons.disconnect;
+                            this.MenuConnect.Image = ConnectIcon(true);
                             this.MenuConnect.Image.Tag = "Disconnect";
                             this.MenuConnect.Text = Strings.DISCONNECTc;
                             _connectionControl.IsConnected(true);
@@ -2936,7 +2973,7 @@ namespace MissionPlanner
                     {
                         this.BeginInvoke((MethodInvoker) delegate
                         {
-                            this.MenuConnect.Image = displayicons.connect;
+                            this.MenuConnect.Image = ConnectIcon(false);
                             this.MenuConnect.Image.Tag = "Connect";
                             this.MenuConnect.Text = Strings.CONNECTc;
                             _connectionControl.IsConnected(false);

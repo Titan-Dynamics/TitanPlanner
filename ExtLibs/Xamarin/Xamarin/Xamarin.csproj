@@ -56,6 +56,7 @@
     <Compile Include="..\..\..\GCSViews\ConfigurationView\ConfigRawParams.Designer.cs" Link="GCSViews\ConfigurationView\ConfigRawParams.Designer.cs" />
     <None Include="..\..\..\Utilities\ExtensionsMP.cs" Link="GCSViews\ExtensionsMP.cs" />
     <Compile Include="..\..\Controls\IDynamicParameterControl.cs" Link="GCSViews\IDynamicParameterControl.cs" />
+    <Compile Include="..\..\Controls\Flat.cs" Link="GCSViews\Flat.cs" />
     <Compile Include="..\..\Controls\MyButton.cs" Link="GCSViews\MyButton.cs" />
     <Compile Include="..\..\Controls\MyUserControl.cs" Link="GCSViews\MyUserControl.cs" />
   </ItemGroup>

@@ -14,12 +14,27 @@ namespace MissionPlanner.Controls
     public class MAVLinkGraphWindow : Form
     {
         private readonly MAVLinkFieldGraph _graph;
+        private readonly Action _stop;
 
         /// <param name="derivative">Whether it starts graphing the rate of change, as the graph it came from was.</param>
         public MAVLinkGraphWindow(MAVLinkInterface mav, MAVLinkFieldKey key, IEnumerable<MAVLinkFieldGraph.Sample> seed,
-            bool derivative = false)
+            bool derivative = false) : this(key.Title, derivative)
         {
-            Text = key.Title;
+            _graph.Follow(mav, key, seed);
+        }
+
+        /// <summary>
+        /// A graph of what is given to it, such as a DroneCAN field (<see cref="MAVLinkFieldGraph.Add"/>): <paramref name="follow"/>
+        /// starts it following, and gives what stops that as the window closes.
+        /// </summary>
+        public MAVLinkGraphWindow(string title, bool derivative, Func<MAVLinkFieldGraph, Action> follow) : this(title, derivative)
+        {
+            _stop = follow(_graph);
+        }
+
+        private MAVLinkGraphWindow(string title, bool derivative)
+        {
+            Text = title;
             ClientSize = new Size(720, 400);
             MinimumSize = new Size(320, 220);
             StartPosition = FormStartPosition.WindowsDefaultLocation;
@@ -31,11 +46,11 @@ namespace MissionPlanner.Controls
             Controls.Add(_graph);
 
             ThemeManager.ApplyThemeTo(this);
-            _graph.Follow(mav, key, seed);
         }
 
         protected override void OnFormClosed(FormClosedEventArgs e)
         {
+            _stop?.Invoke();
             _graph.Stop();
             base.OnFormClosed(e);
         }

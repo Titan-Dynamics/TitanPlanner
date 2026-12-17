@@ -153,7 +153,7 @@
     <value>30</value>
   </data>
   <data name="groupBox22.Text" xml:space="preserve">
-    <value>Board Orientation</value>
+    <value>Board orientation</value>
   </data>
   <data name="&gt;&gt;groupBox22.Name" xml:space="preserve">
     <value>groupBox22</value>
@@ -508,7 +508,7 @@
     <value>33</value>
   </data>
   <data name="groupBox25.Text" xml:space="preserve">
-    <value>Yaw Servo</value>
+    <value>Yaw servo</value>
   </data>
   <data name="&gt;&gt;groupBox25.Name" xml:space="preserve">
     <value>groupBox25</value>
@@ -868,7 +868,7 @@
     <value>34</value>
   </data>
   <data name="groupBox3.Text" xml:space="preserve">
-    <value>Pitch Servo</value>
+    <value>Pitch servo</value>
   </data>
   <data name="&gt;&gt;groupBox3.Name" xml:space="preserve">
     <value>groupBox3</value>
@@ -922,7 +922,7 @@
     <value>16</value>
   </data>
   <data name="label4.Text" xml:space="preserve">
-    <value>Range (deg)</value>
+    <value>Range of movement</value>
   </data>
   <data name="&gt;&gt;label4.Name" xml:space="preserve">
     <value>label4</value>
@@ -1000,7 +1000,7 @@
     <value>18</value>
   </data>
   <data name="label18.Text" xml:space="preserve">
-    <value>Max (deg)</value>
+    <value>Highest angle</value>
   </data>
   <data name="&gt;&gt;label18.Name" xml:space="preserve">
     <value>label18</value>
@@ -1054,7 +1054,7 @@
     <value>16</value>
   </data>
   <data name="label5.Text" xml:space="preserve">
-    <value>Min (deg)</value>
+    <value>Lowest angle</value>
   </data>
   <data name="&gt;&gt;label5.Name" xml:space="preserve">
     <value>label5</value>
@@ -1228,7 +1228,7 @@
     <value>15</value>
   </data>
   <data name="label9.Text" xml:space="preserve">
-    <value>Rate Max</value>
+    <value>Time for the full range</value>
   </data>
   <data name="&gt;&gt;label9.Name" xml:space="preserve">
     <value>label9</value>
@@ -1288,7 +1288,7 @@
     <value>1</value>
   </data>
   <data name="label88.Text" xml:space="preserve">
-    <value>IMAX</value>
+    <value>I max</value>
   </data>
   <data name="&gt;&gt;label88.Name" xml:space="preserve">
     <value>label88</value>
@@ -1372,7 +1372,7 @@
     <value>77</value>
   </data>
   <data name="groupBox6.Text" xml:space="preserve">
-    <value>Yaw Gain</value>
+    <value>Yaw gains</value>
   </data>
   <data name="&gt;&gt;groupBox6.Name" xml:space="preserve">
     <value>groupBox6</value>
@@ -1522,7 +1522,7 @@
     <value>15</value>
   </data>
   <data name="label10.Text" xml:space="preserve">
-    <value>Rate Max</value>
+    <value>Time for the full range</value>
   </data>
   <data name="&gt;&gt;label10.Name" xml:space="preserve">
     <value>label10</value>
@@ -1582,7 +1582,7 @@
     <value>1</value>
   </data>
   <data name="label12.Text" xml:space="preserve">
-    <value>IMAX</value>
+    <value>I max</value>
   </data>
   <data name="&gt;&gt;label12.Name" xml:space="preserve">
     <value>label12</value>
@@ -1666,7 +1666,7 @@
     <value>78</value>
   </data>
   <data name="groupBox7.Text" xml:space="preserve">
-    <value>Pitch Gain</value>
+    <value>Pitch gains</value>
   </data>
   <data name="&gt;&gt;groupBox7.Name" xml:space="preserve">
     <value>groupBox7</value>
@@ -1714,7 +1714,7 @@
     <value>31</value>
   </data>
   <data name="groupBox1.Text" xml:space="preserve">
-    <value>Altitude Source</value>
+    <value>Altitude source</value>
   </data>
   <data name="&gt;&gt;groupBox1.Name" xml:space="preserve">
     <value>groupBox1</value>

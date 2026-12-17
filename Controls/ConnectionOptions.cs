@@ -6,7 +6,7 @@ using MissionPlanner.Utilities;
 
 namespace MissionPlanner.Controls
 {
-    public partial class ConnectionOptions : Form
+    public partial class ConnectionOptions : LinkWindow
     {
         // Thread signal. 
         public static ManualResetEvent tcpClientConnected = new ManualResetEvent(false);
@@ -14,21 +14,32 @@ namespace MissionPlanner.Controls
         public ConnectionOptions()
         {
             InitializeComponent();
+            BuildWindow();
 
             CMB_serialport.Items.AddRange(SerialPort.GetPortNames());
             CMB_serialport.Items.Add("TCP");
             CMB_serialport.Items.Add("UDP");
             CMB_serialport.Items.Add("UDPCl");
             CMB_serialport.Items.Add("WS");
-
-            ThemeManager.ApplyThemeTo(this);
+            Remember(CMB_serialport, "ConnectionOptions_port");
+            Remember(CMB_baudrate, "ConnectionOptions_baud", "57600");
 
             MissionPlanner.Utilities.Tracking.AddPage(this.GetType().ToString(), this.Text);
+        }
+
+        private void BuildWindow()
+        {
+            var card = new SettingsCard();
+            card.Add("Link", PortCell(CMB_serialport));
+            card.Add("Baud rate", BaudCell(CMB_baudrate, CMB_serialport));
+            Page.Add(card, 0);
+            SetUp(440, ConnectCell(BUT_connect));
         }
 
         private void BUT_connect_Click(object sender, EventArgs e)
         {
             var mav = new MAVLinkInterface();
+            Say("Connecting");
 
             try
             {
@@ -36,6 +47,13 @@ namespace MissionPlanner.Controls
                 // read from this port until we add it to Comports, and it cannot be added to Comports
                 // until the BaseStream is open.
                 MainV2.instance.doConnect(mav, CMB_serialport.Text, CMB_baudrate.Text, getparams:false);
+
+                // it has said why
+                if (!mav.BaseStream.IsOpen)
+                {
+                    Say("Not connected", true);
+                    return;
+                }
 
                 MainV2.Comports.Add(mav);
 
@@ -46,9 +64,11 @@ namespace MissionPlanner.Controls
                 VehicleParamLoader.Instance.PortReady(mav);
 
                 MainV2._connectionControl.UpdateSysIDS();
+                Say("Connected over " + NameOf(CMB_serialport.Text));
             }
-            catch (Exception)
+            catch (Exception ex)
             {
+                Say(ex.Message, true);
             }
         }
     }

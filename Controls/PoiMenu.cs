@@ -15,10 +15,10 @@ namespace MissionPlanner.Controls
         /// <param name="here">Where the map was right-clicked.</param>
         public static void Fill(ToolStripMenuItem menu, Func<PointLatLngAlt> here)
         {
-            menu.DropDownItems.Add("Insert Here", null, (s, e) => POI.POIAdd(here()));
+            menu.DropDownItems.Add("Insert here", null, (s, e) => POI.POIAdd(here()));
             menu.DropDownItems.Add("Import", null, (s, e) => POI.POILoad());
             var export = menu.DropDownItems.Add("Export", null, (s, e) => POI.POISave());
-            var clear = menu.DropDownItems.Add("Clear All", null, (s, e) => POI.POIClear());
+            var clear = menu.DropDownItems.Add("Clear all", null, (s, e) => POI.POIClear());
             menu.DropDownOpening += (s, e) => export.Enabled = clear.Enabled = POI.Count > 0;
         }
 

@@ -144,6 +144,9 @@ namespace MissionPlanner.Controls
         private const int RoundSize = 30;
 
         private static readonly Color Chip = Color.FromArgb(26, 255, 255, 255);
+
+        // what the app's buttons are on here, as the glass is over most maps, for theirs to be as the chips are
+        private static readonly Color ChipBack = Color.FromArgb(46, 46, 48);
         // measured and drawn alike, without GDI+'s padding, so a column starts where it was measured
         private static readonly StringFormat Typographic =
             new StringFormat(StringFormat.GenericTypographic) {FormatFlags = StringFormatFlags.MeasureTrailingSpaces};
@@ -572,7 +575,8 @@ namespace MissionPlanner.Controls
 
             if (tool.Look == Look.AppButton)
             {
-                tool.Button.DrawAt(g, r, hover, tool == _pressed);
+                // in a light theme they are light here too, for the text's color
+                tool.Button.DrawAt(g, r, hover, tool == _pressed, Utilities.ThemeManager.IsDarkTheme ? ChipBack : (Color?) null);
                 return;
             }
 

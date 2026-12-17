@@ -6,417 +6,220 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using Timer = System.Windows.Forms.Timer;
 
 namespace MissionPlanner.GCSViews.ConfigurationView
 {
-    public partial class ConfigRadioOutput : MyUserControl, IActivate, IDeactivate
+    /// <summary>
+    /// Setup's Servo Output page: each output's position now, whether it is reversed, its function and range, and buttons to
+    /// test it, in a table. What is changed is written to the vehicle in the background.
+    /// </summary>
+    public class ConfigRadioOutput : MyUserControl, IActivate, IDeactivate
     {
-        // PWM range the min/trim/max boxes and trim slider allow
-        private const int ServoMin = 500;
-        private const int ServoMax = 2500;
+        // a number is written once it has been left alone for this long, as while its slider is dragged
+        private const int EditDelayMs = 250;
+        private const int TestWidth = 54;
+
+        private readonly SettingsTable _table = new SettingsTable();
+        private readonly List<ServoRow> _rows = new List<ServoRow>();
+        private readonly Timer _timer = new Timer {Interval = 100};
+        private List<DropItem> _functions = new List<DropItem>();
+        // the parameters being written: what their rows have is on its way to the vehicle
+        private readonly Dictionary<string, int> _writing = new Dictionary<string, int>();
 
         public ConfigRadioOutput()
         {
-            InitializeComponent();
+            Name = "ConfigRadioOutput";
+            Size = new System.Drawing.Size(1076, 537);
 
-            // the Test column, after Equidistant
-            tableLayoutPanel1.ColumnCount = TestColumn + 1;
-            tableLayoutPanel1.ColumnStyles.Add(new ColumnStyle());
-            tableLayoutPanel1.Controls.Add(new Label { Text = "Test", AutoSize = true }, TestColumn, 0);
+            // a page as Motor Setup's: what it is for, over the table as wide as its columns need, which scrolls sideways where the
+            // page is narrower
+            _table.AddColumn("#", 48, 0, TextFormatFlags.HorizontalCenter).AddColumn("Position", 120, 22)
+                .AddColumn("Reverse", 72, 0, TextFormatFlags.HorizontalCenter).AddColumn("Function", 150, 26)
+                .AddColumn("Min", 84, 0, TextFormatFlags.Right).AddColumn("", 150, 52).AddColumn("Trim", 84, 0, TextFormatFlags.Right)
+                .AddColumn("Max", 92, 0, TextFormatFlags.Right).AddColumn("Equidistant", 118).AddColumn("Test", 4 * TestWidth + 8);
+            var page = new CardPage("Servo Output", "Set each output's function, range and direction");
+            page.Add(_table, 20);
+            page.LeastWidth = page.MostWidth = _table.LeastWidth;
+            Controls.Add(page);
+            _timer.Tick += timer1_Tick;
 
             // the output is set back after the page is gone
-            Disposed += (sender, e) => _ = StopTest();
-
-            bindingSource1.DataSource = typeof(CurrentState);
-
-            var num_servos = 16;
-
-            // See if 32 servo support is enabled
-            if (MainV2.comPort.MAV.param.ContainsKey("SERVO_32_ENABLE") &&
-                    (MainV2.comPort.MAV.param["SERVO_32_ENABLE"].Value > 0))
+            Disposed += (sender, e) =>
             {
-                num_servos = 32;
-            }
+                _timer.Dispose();
+                _ = StopTest();
+            };
 
-            SuspendLayout();
-            foreach (var i in Enumerable.Range(1, num_servos))
-            {
-                setup(i);
-            }
-
-            ResumeLayout(true);
+            ReadRows();
         }
 
-        private void setup(int servono)
+        /// <summary>The outputs as the vehicle has them: 16, or 32 where that is enabled.</summary>
+        private void ReadRows()
         {
-            var servo = String.Format("SERVO{0}", servono);
-            var initializing = true;
-            var applyingEquidistant = false;
-            var syncingTrimSlider = false;
-
-            const int controlHeight = 25;
-            var horizontalMargin = new System.Windows.Forms.Padding(2, 0, 2, 0);
-
-            var label = new Label()
+            int count = Param.ContainsKey("SERVO_32_ENABLE") && Param["SERVO_32_ENABLE"].Value > 0 ? 32 : 16;
+            if (_rows.Count != count)
             {
-                Text = servono.ToString(),
-                AutoSize = false,
-                Height = controlHeight,
-                Width = 20,
-                TextAlign = System.Drawing.ContentAlignment.MiddleCenter,
-                Anchor = AnchorStyles.None,
-                Margin = horizontalMargin
-            };
-            var bAR1 = new HorizontalProgressBar2()
-            {
-                Minimum = 500,
-                Maximum = 2500,
-                Value = 1500,
-                DrawLabel = true,
-                Name = "BAR" + servono,
-                Height = controlHeight,
-                Width = 200,
-                Anchor = AnchorStyles.None,
-                Margin = horizontalMargin
-            };
-            var rev1 = new MissionPlanner.Controls.MavlinkCheckBox()
-            {
-                WriteInBackground = true,
-                Enabled = false,
-                AutoSize = false,
-                Height = controlHeight,
-                Width = 20,
-                Anchor = AnchorStyles.None,
-                Margin = horizontalMargin,
-                CheckAlign = System.Drawing.ContentAlignment.MiddleCenter
-            };
-            var func1 = new MavlinkComboBox()
-            {
-                WriteInBackground = true,
-                Enabled = false,
-                DropDownStyle = ComboBoxStyle.DropDownList,
-                Width = 160,
-                Height = controlHeight,
-                Anchor = AnchorStyles.None,
-                Margin = horizontalMargin
-            };
-            var min1 = new MavlinkNumericUpDown()
-            {
-                WriteInBackground = true,
-                Minimum = 500,
-                Maximum = 2500,
-                Value = 1500,
-                Enabled = false,
-                Width = 50,
-                Height = controlHeight,
-                Anchor = AnchorStyles.None,
-                Margin = horizontalMargin
-            };
-            var trimSlider = new TrackBar()
-            {
-                Minimum = 500,
-                Maximum = 2500,
-                Value = 1500,
-                Width = 420,
-                Height = controlHeight,
-                AutoSize = false,
-                TickFrequency = 100,
-                SmallChange = 10,
-                LargeChange = 10,
-                Enabled = false,
-                Anchor = AnchorStyles.None,
-                Margin = horizontalMargin
-            };
-            var trim1 = new MavlinkNumericUpDown()
-            {
-                WriteInBackground = true,
-                Minimum = 500,
-                Maximum = 2500,
-                Value = 1500,
-                Enabled = false,
-                Width = 50,
-                Height = controlHeight,
-                Anchor = AnchorStyles.None,
-                Margin = horizontalMargin
-            };
-            var max1 = new MavlinkNumericUpDown()
-            {
-                WriteInBackground = true,
-                Minimum = 500,
-                Maximum = 2500,
-                Value = 1500,
-                Enabled = false,
-                Width = 50,
-                Height = controlHeight,
-                Anchor = AnchorStyles.None,
-                Margin = horizontalMargin
-            };
-            var minMaxFromTrim1 = new NumericUpDown()
-            {
-                Minimum = 0,
-                Maximum = 1000,
-                Value = 0,
-                Width = 50,
-                Height = controlHeight,
-                Visible = false,
-                Increment = 10
-            };
-            var equidistantCheck = new CheckBox()
-            {
-                Text = "",
-                AutoSize = false,
-                Height = controlHeight,
-                Width = 20,
-                Anchor = AnchorStyles.None,
-                Margin = new System.Windows.Forms.Padding(8, 0, 0, 0)
-            };
-            var equidistantPanel = new FlowLayoutPanel()
-            {
-                AutoSize = false,
-                Height = controlHeight,
-                Width = 80,
-                FlowDirection = FlowDirection.LeftToRight,
-                WrapContents = false,
-                Anchor = AnchorStyles.None,
-                Margin = horizontalMargin
-            };
-            equidistantPanel.Controls.Add(equidistantCheck);
-            equidistantPanel.Controls.Add(minMaxFromTrim1);
-            var test1 = new FlowLayoutPanel()
-            {
-                AutoSize = true,
-                FlowDirection = FlowDirection.LeftToRight,
-                WrapContents = false,
-                Anchor = AnchorStyles.None,
-                Margin = horizontalMargin
-            };
-            var testButtons = new Dictionary<TestMode, MyButton>();
-            foreach (TestMode mode in Enum.GetValues(typeof(TestMode)))
-            {
-                var button = new MyButton()
-                {
-                    Text = mode.ToString(),
-                    Width = 46,
-                    Height = controlHeight - 2,
-                    Margin = new System.Windows.Forms.Padding(1, 0, 1, 0)
-                };
-                testButtons[mode] = button;
-                test1.Controls.Add(button);
+                _functions = ParameterMetaDataRepository.GetParameterOptionsInt("SERVO1_FUNCTION", MainV2.comPort.MAV.cs.firmware.ToString())
+                    .Select(a => new DropItem(a.Value, a.Key)).ToList();
+                _rows.Clear();
+                _rows.AddRange(Enumerable.Range(1, count).Select(a => new ServoRow {Servo = a}));
+                _table.ClearRows();
+                foreach (var row in _rows)
+                    AddRow(row);
+                _table.Height = _table.FullHeight;
             }
 
-            this.tableLayoutPanel1.Controls.Add(label, 0, servono);
-            this.tableLayoutPanel1.Controls.Add(bAR1, 1, servono);
-            this.tableLayoutPanel1.Controls.Add(rev1, 2, servono);
-            this.tableLayoutPanel1.Controls.Add(func1, 3, servono);
-            this.tableLayoutPanel1.Controls.Add(min1, 4, servono);
-            this.tableLayoutPanel1.Controls.Add(trimSlider, 5, servono);
-            this.tableLayoutPanel1.Controls.Add(trim1, 6, servono);
-            this.tableLayoutPanel1.Controls.Add(max1, 7, servono);
-            this.tableLayoutPanel1.Controls.Add(equidistantPanel, 8, servono);
-            this.tableLayoutPanel1.Controls.Add(test1, TestColumn, servono);
+            foreach (var row in _rows)
+                Read(row);
+            UpdateTestButtons();
+        }
 
-            bAR1.DataBindings.Add("Value", bindingSource1, "ch" + servono + "out");
-            rev1.setup(1, 0, servo + "_REVERSED", MainV2.comPort.MAV.param);
-            func1.setup(ParameterMetaDataRepository.GetParameterOptionsInt(servo + "_FUNCTION",
-                    MainV2.comPort.MAV.cs.firmware.ToString()), servo + "_FUNCTION", MainV2.comPort.MAV.param);
-            min1.setup(ServoMin, ServoMax, 1, 1, servo + "_MIN", MainV2.comPort.MAV.param);
-            trim1.setup(ServoMin, ServoMax, 1, 1, servo + "_TRIM", MainV2.comPort.MAV.param);
-            max1.setup(ServoMin, ServoMax, 1, 1, servo + "_MAX", MainV2.comPort.MAV.param);
-            // range and step like the trim slider; set after setup, which takes them from the param metadata
-            foreach (var pwm in new[] { min1, trim1, max1 })
+        private void AddRow(ServoRow row)
+        {
+            const int step = 10;
+            NumberCell Pulse(Func<int> get, Action<int> set, Func<bool> when)
             {
-                pwm.Minimum = Math.Min(ServoMin, pwm.Value);
-                pwm.Maximum = Math.Max(ServoMax, pwm.Value);
-                pwm.Increment = 10;
+                return new NumberCell(() => get(), a => set((int) a), () => ServoRow.Least, () => ServoRow.Most, step) {EnabledWhen = when};
             }
 
-            var row = new TestRow { Servo = servono, Function = func1, Min = min1, Trim = trim1, Max = max1, Buttons = testButtons };
-            _testRows.Add(row);
-            foreach (var testButton in testButtons)
+            // moved on its own, trim is no longer in the middle
+            void SetTrim(double to)
             {
-                var mode = testButton.Key;
-                // the running mode's button stops the test
-                testButton.Value.Click += async (sender, e) =>
-                {
-                    if (_testRow == row && _testMode == mode)
-                        await StopTest();
-                    else
-                        StartTest(row, mode);
-                };
-            }
-            func1.SelectedIndexChanged += (sender, e) => UpdateTestButtons();
-            UpdateTestButton(row);
-
-            // Enable slider if trim parameter exists
-            if (MainV2.comPort.MAV.param.ContainsKey(servo + "_TRIM"))
-            {
-                trimSlider.Enabled = true;
+                row.Trim = (int) to;
+                row.Offset = null;
+                Write(row, "TRIM", row.Trim, EditDelayMs);
             }
 
-            equidistantCheck.CheckedChanged += (sender, e) =>
+            void WriteRange()
             {
-                if (initializing)
-                    return;
-
-                var checkedState = equidistantCheck.Checked;
-                min1.Enabled = !checkedState;
-                max1.Enabled = !checkedState;
-                minMaxFromTrim1.Visible = checkedState;
-
-                if (checkedState)
-                {
-                    applyingEquidistant = true;
-                    ApplyEquidistantRange(servo, trim1, min1, max1, minMaxFromTrim1);
-                    applyingEquidistant = false;
-                }
-            };
-
-            // Add event handler for min/max from trim control
-            minMaxFromTrim1.ValueChanged += (sender, e) =>
-            {
-                if (initializing)
-                    return;
-
-                if (!equidistantCheck.Checked)
-                    return;
-
-                applyingEquidistant = true;
-                ApplyEquidistantRange(servo, trim1, min1, max1, minMaxFromTrim1);
-                applyingEquidistant = false;
-            };
-
-            // Add event handler for trim changes - uncheck equidistant when trim changes in ANY way
-            trim1.ValueChanged += (sender, e) =>
-            {
-                if (initializing || applyingEquidistant)
-                    return;
-
-                // Sync slider with trim value (only if not already syncing)
-                if (!syncingTrimSlider)
-                {
-                    syncingTrimSlider = true;
-                    try
-                    {
-                        var newSliderValue = Math.Max(trimSlider.Minimum, Math.Min(trimSlider.Maximum, (int)trim1.Value));
-                        if (trimSlider.Value != newSliderValue)
-                        {
-                            trimSlider.Value = newSliderValue;
-                        }
-                    }
-                    finally
-                    {
-                        syncingTrimSlider = false;
-                    }
-                }
-
-                // Always uncheck equidistant when trim changes
-                if (equidistantCheck.Checked)
-                {
-                    equidistantCheck.Checked = false;
-                }
-            };
-
-            // Add event handler for slider changes - sync with trim
-            trimSlider.ValueChanged += (sender, e) =>
-            {
-                if (initializing || syncingTrimSlider)
-                    return;
-
-                // Round to nearest 10 immediately for visual feedback
-                var roundedValue = (int)(Math.Round(trimSlider.Value / 10.0) * 10);
-                if (trimSlider.Value != roundedValue)
-                {
-                    syncingTrimSlider = true;
-                    try
-                    {
-                        trimSlider.Value = roundedValue;
-                    }
-                    finally
-                    {
-                        syncingTrimSlider = false;
-                    }
-                    // Don't return - continue to sync the rounded value
-                }
-
-                // Sync trim with slider value
-                syncingTrimSlider = true;
-                try
-                {
-                    if (trim1.Value != trimSlider.Value)
-                    {
-                        trim1.Value = trimSlider.Value;
-                    }
-                }
-                finally
-                {
-                    syncingTrimSlider = false;
-                }
-            };
-
-            // Add event handlers for min/max changes - uncheck equidistant if values change
-            min1.ValueChanged += (sender, e) =>
-            {
-                if (initializing || applyingEquidistant)
-                    return;
-
-                if (equidistantCheck.Checked)
-                {
-                    equidistantCheck.Checked = false;
-                }
-            };
-
-            max1.ValueChanged += (sender, e) =>
-            {
-                if (initializing || applyingEquidistant)
-                    return;
-
-                if (equidistantCheck.Checked)
-                {
-                    equidistantCheck.Checked = false;
-                }
-            };
-
-            if (IsEquidistant(min1.Value, trim1.Value, max1.Value, out var offset))
-            {
-                minMaxFromTrim1.Value = Math.Min(minMaxFromTrim1.Maximum, Math.Max(minMaxFromTrim1.Minimum, offset));
-                equidistantCheck.Checked = true;
+                Write(row, "MIN", row.Min, EditDelayMs);
+                Write(row, "MAX", row.Max, EditDelayMs);
             }
 
-            // Sync slider with trim value after all setup is complete
-            if (MainV2.comPort.MAV.param.ContainsKey(servo + "_TRIM"))
+            // the running one's button stops it
+            var test = new[] {ServoTest.Min, ServoTest.Trim, ServoTest.Max, ServoTest.Sweep}.Select(a => (Cell) new ButtonCell(
+                () => row.Testing == a ? "Stop" : a.ToString(), () => Test(row, a))
             {
-                trimSlider.Value = Math.Max(trimSlider.Minimum, Math.Min(trimSlider.Maximum, (int)trim1.Value));
-            }
+                Width = TestWidth, EnabledWhen = () => row.CanTest, On = () => row.Testing == a,
+                ToolTipWhen = () => IsMotorFunction(row.Function) ? "Motors are tested on Motor Setup" : null
+            }).ToArray();
 
-            initializing = false;
-
-            if (equidistantCheck.Checked)
-            {
-                min1.Enabled = false;
-                max1.Enabled = false;
-                minMaxFromTrim1.Visible = true;
-            }
-
-            // Subscribe to trim1 value changes that happen after setup (e.g., param refresh)
-            trim1.EnabledChanged += (sender, e) =>
-            {
-                if (trim1.Enabled && !syncingTrimSlider)
+            _table.AddRow(
+                new ValueCell(() => row.Servo.ToString()) {Dim = true, Middle = true},
+                Cell.Bar(() => row.Position, ServoRow.Least, ServoRow.Most, () => row.Position.ToString()),
+                new TickCell(() => row.Reversed, a =>
                 {
-                    syncingTrimSlider = true;
-                    try
+                    row.Reversed = a;
+                    Write(row, "REVERSED", a ? 1 : 0);
+                }) {EnabledWhen = () => row.HasReversed},
+                new ChoiceCell(() => _functions, () => row.Function, a =>
+                {
+                    row.Function = (int) a;
+                    Write(row, "FUNCTION", row.Function);
+                    UpdateTestButtons();
+                }) {Strong = true, FaintWhen = () => row.Function == 0, EnabledWhen = () => row.HasFunction && !row.FunctionHeld},
+                Pulse(() => row.Min, a => Write(row, "MIN", row.Min = a, EditDelayMs), () => row.HasMin && row.Offset == null),
+                new SliderCell(() => row.Trim, SetTrim, () => ServoRow.Least, () => ServoRow.Most)
+                    {Grain = step, Ticks = 5, Range = () => (row.Min, row.Max), EnabledWhen = () => row.HasTrim},
+                Pulse(() => row.Trim, a => SetTrim(a), () => row.HasTrim),
+                Pulse(() => row.Max, a => Write(row, "MAX", row.Max = a, EditDelayMs), () => row.HasMax && row.Offset == null),
+                new Cell[]
+                {
+                    new TickCell(() => row.Offset != null, a =>
                     {
-                        var newValue = Math.Max(trimSlider.Minimum, Math.Min(trimSlider.Maximum, (int)trim1.Value));
-                        if (trimSlider.Value != newValue)
-                        {
-                            trimSlider.Value = newValue;
-                        }
-                    }
-                    finally
+                        if (a)
+                            row.Center();
+                        else
+                            row.Offset = null;
+                        // let go of, min and max stay where they are
+                        if (a)
+                            WriteRange();
+                    })
                     {
-                        syncingTrimSlider = false;
-                    }
-                }
-            };
+                        ToolTip = "Keep Min and Max the same distance from Trim",
+                        // with trim at an end there is no room on one side of it
+                        EnabledWhen = () => row.HasMin && row.HasTrim && row.HasMax && (row.Offset != null || row.MostOffset > 0)
+                    },
+                    new NumberCell(() => row.Offset ?? 0, a =>
+                    {
+                        row.Spread((int) a);
+                        WriteRange();
+                    }, () => 0, () => row.MostOffset, step) {VisibleWhen = () => row.Offset != null}
+                },
+                test);
+        }
+
+        private async void Test(ServoRow row, ServoTest mode)
+        {
+            if (_testRow == row && _testMode == mode)
+                await StopTest();
+            else
+                StartTest(row, mode);
+        }
+
+        private static string NameOf(ServoRow row, string setting)
+        {
+            return "SERVO" + row.Servo + "_" + setting;
+        }
+
+        private void Read(ServoRow row)
+        {
+            bool Has(string setting, ref int value)
+            {
+                var name = NameOf(row, setting);
+                var param = Param[name];
+                if (param == null)
+                    return false;
+
+                if (!_writing.ContainsKey(name))
+                    value = (int) Math.Round(param.Value);
+                return true;
+            }
+
+            int reversed = row.Reversed ? 1 : 0;
+            row.HasReversed = Has("REVERSED", ref reversed);
+            row.Reversed = reversed == 1;
+            // the vehicle has none for the output while it is borrowed for a test
+            if (_borrowedFunction == null)
+                row.HasFunction = Has("FUNCTION", ref row.Function);
+
+            var was = (row.HasTrim, row.Min, row.Trim, row.Max);
+            row.HasMin = Has("MIN", ref row.Min);
+            row.HasTrim = Has("TRIM", ref row.Trim);
+            row.HasMax = Has("MAX", ref row.Max);
+            // as the user left it while they are as they were: Equidistant can be off for ones that are
+            if (was.Equals((row.HasTrim, row.Min, row.Trim, row.Max)))
+                return;
+            row.Offset = null;
+            if (row.HasMin && row.HasTrim && row.HasMax)
+                row.FindOffset();
+        }
+
+        private void Write(ServoRow row, string setting, int value, int delayMs = 0)
+        {
+            var name = NameOf(row, setting);
+            if (MainV2.comPort?.BaseStream == null || !MainV2.comPort.BaseStream.IsOpen || !Param.ContainsKey(name))
+            {
+                // it can't be changed now
+                Read(row);
+                return;
+            }
+
+            _writing.TryGetValue(name, out int writes);
+            _writing[name] = writes + 1;
+            ParamWriteQueue.Write(name, value, ok =>
+            {
+                if (--_writing[name] > 0)
+                    return;
+
+                _writing.Remove(name);
+                if (IsDisposed)
+                    return;
+                // what the vehicle has now, which is what it had if it didn't take this
+                Read(row);
+                UpdateTestButtons();
+            }, delayMs);
         }
 
         // Output test. DO_SET_SERVO only drives an output with no function, so a test borrows the output as the fixed-wing
@@ -424,7 +227,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         // the settings until it is set back, so one left borrowed (the app closing, the link dropping) is set back the
         // next time the page opens on that vehicle. One output is tested at a time.
 
-        private const int TestColumn = 9;
         private const string BorrowedSetting = "ServoOutputTest_Borrowed";
         // a sweep goes once from trim to max, to min and back to trim in this time, a step at a time, and stops
         private const int SweepPeriodMs = 4000;
@@ -434,21 +236,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         // a held pulse is sent again this often, in case one is lost
         private const int ResendMs = 1000;
 
-        private enum TestMode { Min, Trim, Max, Sweep }
-
-        private sealed class TestRow
-        {
-            public int Servo;
-            public MavlinkComboBox Function;
-            public NumericUpDown Min, Trim, Max;
-            public Dictionary<TestMode, MyButton> Buttons;
-        }
-
-        private readonly List<TestRow> _testRows = new List<TestRow>();
-
         // the row under test, its mode, and the function to set back (null when the output had none)
-        private TestRow _testRow;
-        private TestMode _testMode;
+        private ServoRow _testRow;
+        private ServoTest _testMode;
         private int? _borrowedFunction;
         private uint _borrowedSysid;
         private CancellationTokenSource _testCancel;
@@ -469,36 +259,21 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                    (function >= 160 && function <= 179); // motor 13 to 32
         }
 
-        private static int FunctionOf(TestRow row)
-        {
-            // the dropdown has a change not written yet; the param the vehicle's value
-            if (row.Function.SelectedValue is int selected)
-                return selected;
-            var name = $"SERVO{row.Servo}_FUNCTION";
-            return Param.ContainsKey(name) ? (int)Math.Round(Param[name].Value) : 0;
-        }
-
         private void UpdateTestButtons()
         {
-            foreach (var row in _testRows)
-                UpdateTestButton(row);
-        }
-
-        private void UpdateTestButton(TestRow row)
-        {
-            bool testing = _testRow == row;
-            bool motor = !testing && IsMotorFunction(FunctionOf(row));
-            bool enabled = !_testBusy && !motor && Param.ContainsKey($"SERVO{row.Servo}_FUNCTION");
-            foreach (var button in row.Buttons)
+            foreach (var row in _rows)
             {
-                button.Value.Enabled = enabled;
-                button.Value.Text = testing && _testMode == button.Key ? "Stop" : button.Key.ToString();
+                bool testing = _testRow == row;
+                row.CanTest = !_testBusy && row.HasFunction && (testing || !IsMotorFunction(row.Function));
+                row.Testing = testing ? _testMode : (ServoTest?) null;
+                // its function stays as it was set while the output is borrowed
+                row.FunctionHeld = testing;
             }
-            // its function stays as it was set while the output is borrowed
-            row.Function.Enabled = !testing && Param.ContainsKey($"SERVO{row.Servo}_FUNCTION");
+
+            _table.LayOut();
         }
 
-        private async void StartTest(TestRow row, TestMode mode)
+        private async void StartTest(ServoRow row, ServoTest mode)
         {
             if (row == null || _testBusy)
                 return;
@@ -507,7 +282,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             if (_testRow == row)
             {
                 _testMode = mode;
-                UpdateTestButton(row);
+                UpdateTestButtons();
                 return;
             }
 
@@ -524,7 +299,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             uint sysid = MainV2.comPort.sysidcurrent;
             byte compid = (byte)MainV2.comPort.compidcurrent;
-            int function = FunctionOf(row);
+            int function = row.Function;
 
             _testBusy = true;
             UpdateTestButtons();
@@ -558,11 +333,15 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             _testMode = mode;
             _testCancel = new CancellationTokenSource();
             UpdateTestButtons();
-            _testTask = RunTest(row, sysid, compid, _testCancel.Token);
+            // not if the page was left while the output was being borrowed
+            if (_timer.Enabled)
+                _testTask = RunTest(row, sysid, compid, _testCancel.Token);
+            else
+                await StopTest();
         }
 
         /// <summary>Drives the output until the test is stopped: the pulse its mode asks for, sent when it changes.</summary>
-        private async Task RunTest(TestRow row, uint sysid, byte compid, CancellationToken token)
+        private async Task RunTest(ServoRow row, uint sysid, byte compid, CancellationToken token)
         {
             int sent = -1;
             var sentAt = DateTime.MinValue;
@@ -584,12 +363,12 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                     }
 
                     double elapsed = (DateTime.Now - start).TotalMilliseconds;
-                    if (elapsed >= (mode == TestMode.Sweep ? SweepPeriodMs : HoldMs))
+                    if (elapsed >= (mode == ServoTest.Sweep ? SweepPeriodMs : HoldMs))
                         break;
 
                     int pwm = TestPwm(row, elapsed);
                     // a held value edited during the hold is held its full time again
-                    if (mode != TestMode.Sweep && sent >= 0 && pwm != sent)
+                    if (mode != ServoTest.Sweep && sent >= 0 && pwm != sent)
                         start = DateTime.Now;
                     if (pwm != sent || (DateTime.Now - sentAt).TotalMilliseconds >= ResendMs)
                     {
@@ -621,16 +400,16 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 _ = StopTest();
         }
 
-        private int TestPwm(TestRow row, double elapsedMs)
+        private int TestPwm(ServoRow row, double elapsedMs)
         {
-            int min = (int)row.Min.Value, trim = (int)row.Trim.Value, max = (int)row.Max.Value;
+            int min = row.Min, trim = row.Trim, max = row.Max;
             switch (_testMode)
             {
-                case TestMode.Min:
+                case ServoTest.Min:
                     return min;
-                case TestMode.Max:
+                case ServoTest.Max:
                     return max;
-                case TestMode.Trim:
+                case ServoTest.Trim:
                     return trim;
                 default:
                     // a triangle, starting at trim on its way to max
@@ -721,7 +500,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                     continue;
                 }
 
-                var row = _testRows.FirstOrDefault(r => r.Servo == function.Key);
+                var row = _rows.FirstOrDefault(r => r.Servo == function.Key);
                 if (row == null)
                     continue;
 
@@ -733,8 +512,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 try
                 {
                     await SetBack(sysid, (byte)MainV2.comPort.compidcurrent);
-                    if (_borrowedFunction == null && row.Function.DataSource != null)
-                        row.Function.SelectedValue = function.Value;
+                    if (_borrowedFunction == null)
+                        Read(row);
                 }
                 finally
                 {
@@ -770,88 +549,30 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 throw new Exception($"{name} is not on the vehicle");
         }
 
-        private static void ApplyEquidistantRange(string servo, NumericUpDown trim, NumericUpDown min, NumericUpDown max,
-            NumericUpDown offset)
-        {
-            var trimValue = trim.Value;
-            var newMin = ClampServoValue(trimValue - offset.Value);
-            var newMax = ClampServoValue(trimValue + offset.Value);
-
-            min.Value = newMin;
-            max.Value = newMax;
-
-            // Explicitly write the new limits so the change is not UI-only
-            WriteServoRange(servo, newMin, newMax);
-        }
-
-        private static decimal ClampServoValue(decimal value)
-        {
-            if (value < ServoMin) return ServoMin;
-            if (value > ServoMax) return ServoMax;
-            return value;
-        }
-
-        private static bool IsEquidistant(decimal min, decimal trim, decimal max, out decimal offset)
-        {
-            offset = 0;
-            if (trim < min || trim > max)
-                return false;
-
-            var diffLow = trim - min;
-            var diffHigh = max - trim;
-
-            if (diffLow == diffHigh)
-            {
-                offset = diffLow;
-                return true;
-            }
-
-            return false;
-        }
-
-        private static void WriteServoRange(string servo, decimal newMin, decimal newMax)
-        {
-            if (MainV2.comPort?.BaseStream == null || !MainV2.comPort.BaseStream.IsOpen)
-                return;
-
-            var minParam = servo + "_MIN";
-            var maxParam = servo + "_MAX";
-
-            if (MainV2.comPort.MAV?.param == null)
-                return;
-
-            if (MainV2.comPort.MAV.param.ContainsKey(minParam))
-                ParamWriteQueue.Write(minParam, (double)newMin);
-
-            if (MainV2.comPort.MAV.param.ContainsKey(maxParam))
-                ParamWriteQueue.Write(maxParam, (double)newMax);
-        }
-
         public void Activate()
         {
-            timer1.Start();
+            // what was changed elsewhere since it was last open
+            ReadRows();
+            _timer.Start();
             if (MainV2.comPort?.BaseStream != null && MainV2.comPort.BaseStream.IsOpen)
                 SetBackLeftOver();
         }
 
         public void Deactivate()
         {
-            timer1.Stop();
+            _timer.Stop();
+            ParamWriteQueue.Flush();
             // a test running is stopped and its output set back, which goes on after the page is left
             _ = StopTest();
         }
 
-
         private void timer1_Tick(object sender, EventArgs e)
         {
-            try
-            {
-                MainV2.comPort.MAV.cs.UpdateCurrentSettings(bindingSource1.UpdateDataSource(MainV2.comPort.MAV.cs));
-            }
-            catch (Exception ex)
-            {
-                Console.WriteLine(ex.ToString());
-            }
+            var cs = MainV2.comPort.MAV.cs;
+            cs.UpdateCurrentSettings(null);
+            foreach (var row in _rows)
+                row.Position = (int) (StatusValues.Read(cs, "ch" + row.Servo + "out") ?? 0);
+            _table.RefreshLive();
         }
     }
 }

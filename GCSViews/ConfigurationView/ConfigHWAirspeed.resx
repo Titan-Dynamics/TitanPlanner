@@ -217,7 +217,7 @@
     <value>73</value>
   </data>
   <data name="CHK_airspeeduse.Text" xml:space="preserve">
-    <value>Use Airspeed</value>
+    <value>Use airspeed</value>
   </data>
   <data name="&gt;&gt;CHK_airspeeduse.Name" xml:space="preserve">
     <value>CHK_airspeeduse</value>

@@ -47,13 +47,6 @@ namespace MissionPlanner.Controls
         // the most lines of an array field the statistics list, one row each
         private const int StatsRows = 4;
 
-        private static readonly Color[] Palette =
-        {
-            Color.FromArgb(0x4F, 0xC3, 0xF7), Color.FromArgb(0x81, 0xC7, 0x84), Color.FromArgb(0xF0, 0x62, 0x92),
-            Color.FromArgb(0xBA, 0x68, 0xC8), Color.FromArgb(0xFF, 0xD5, 0x4F), Color.FromArgb(0x4D, 0xD0, 0xE1),
-            Color.FromArgb(0xE5, 0x73, 0x73), Color.FromArgb(0xA1, 0x88, 0x7F), Color.FromArgb(0x90, 0xA4, 0xAE)
-        };
-
         /// <summary>A reading: when it came, and the field's numbers then.</summary>
         public struct Sample
         {
@@ -61,7 +54,7 @@ namespace MissionPlanner.Controls
             public double[] Values;
         }
 
-        // A type of its own, which the theme doesn't take for a ZedGraphControl, so its colors are only Style's. The
+        // A type of its own, which the theme doesn't take for a ZedGraphControl, so its colors are only GraphLook's. The
         // theme is applied again whenever a window is activated (MainV2's WM_NCACTIVATE), and its graph colors (the
         // grid in the text color, other fills) would make a popped-out graph look unlike the inspector's.
         private class GraphControl : ZedGraphControl
@@ -188,6 +181,8 @@ namespace MissionPlanner.Controls
 
         private MAVLinkInterface _mav;
         private volatile MAVLinkFieldKey _key;
+        // or readings it is given (Add)
+        private volatile bool _given;
         // or the Status values it samples, on _sampler, a line each
         private volatile string[] _statuses;
         private readonly Timer _sampler;
@@ -581,6 +576,43 @@ namespace MissionPlanner.Controls
         }
 
         /// <summary>
+        /// Follows the readings it is given (<see cref="Add"/>), of something other than a MAVLink field, such as a DroneCAN
+        /// message's, starting from those in <paramref name="seed"/>.
+        /// </summary>
+        /// <param name="name">What its lines are called.</param>
+        /// <param name="fileName">What its data is saved as.</param>
+        public void Follow(string name, string fileName, string units, IEnumerable<Sample> seed)
+        {
+            Stop();
+
+            _name = name;
+            _fileName = fileName;
+            _units = units ?? "";
+            foreach (var sample in seed)
+                _samples.Enqueue(sample);
+            while (_samples.Count > _capacity)
+                _samples.Dequeue();
+            Redraw();
+
+            _given = true;
+            _timer.Start();
+        }
+
+        /// <summary>A reading of what it follows, from any thread; none while it follows something else.</summary>
+        public void Add(Sample sample)
+        {
+            if (!_given)
+                return;
+
+            lock (_lock)
+            {
+                _pending.Add(sample);
+                if (_pending.Count > _capacity * 2)
+                    _pending.RemoveRange(0, _pending.Count - _capacity);
+            }
+        }
+
+        /// <summary>
         /// Follows a Status value (<see cref="StatusValues"/>) of the vehicle selected, read 20 times a second, starting
         /// with no readings.
         /// </summary>
@@ -669,6 +701,7 @@ namespace MissionPlanner.Controls
             }
 
             _key = null;
+            _given = false;
             _statuses = null;
             _lineNames = null;
             _yHeld = false;
@@ -758,7 +791,8 @@ namespace MissionPlanner.Controls
         // the curves, the statistics and the axes from the readings, with the tools as they are set
         private void Redraw()
         {
-            Style();
+            // on every redraw, so a new theme shows
+            GraphLook.Style(_zg.GraphPane);
 
             int n = _samples.Count;
             int lines = 0;
@@ -904,7 +938,7 @@ namespace MissionPlanner.Controls
             var fits = new List<CurveItem>();
             for (int j = 0; j < lines; j++)
             {
-                var color = lines > 1 ? Palette[j % Palette.Length] : MapButton.Accent;
+                var color = lines > 1 ? GraphLook.Lines[j % GraphLook.Lines.Length] : MapButton.Accent;
                 var name = LineName(j, lines);
                 var series = new Series();
 
@@ -1184,40 +1218,6 @@ namespace MissionPlanner.Controls
             }
 
             return text.ToString();
-        }
-
-        // the theme's colors, the grid a little lighter than the background; on every redraw, so a new theme shows
-        private void Style()
-        {
-            var pane = _zg.GraphPane;
-            var text = ThemeManager.TextColor;
-            var back = ThemeManager.BGColor;
-            var grid = Blend(back, text, 0.16);
-            pane.Fill = new Fill(back);
-            pane.Chart.Fill = new Fill(back);
-            pane.Chart.Border.Color = grid;
-            pane.Legend.Fill = new Fill(back);
-            pane.Legend.FontSpec.FontColor = text;
-            foreach (var axis in new Axis[] {pane.XAxis, pane.YAxis})
-            {
-                axis.Color = grid;
-                axis.Scale.FontSpec.FontColor = text;
-                axis.Title.FontSpec.FontColor = text;
-                axis.MajorTic.Color = grid;
-                axis.MinorTic.Color = grid;
-                axis.MajorGrid.IsVisible = true;
-                axis.MajorGrid.Color = grid;
-                axis.MajorGrid.DashOn = 1;
-                axis.MajorGrid.DashOff = 0;
-            }
-        }
-
-        private static Color Blend(Color from, Color to, double amount)
-        {
-            return Color.FromArgb(
-                (int) (from.R + (to.R - from.R) * amount),
-                (int) (from.G + (to.G - from.G) * amount),
-                (int) (from.B + (to.B - from.B) * amount));
         }
 
         protected override void OnVisibleChanged(EventArgs e)

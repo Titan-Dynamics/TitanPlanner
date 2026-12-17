@@ -42,7 +42,7 @@
             this.button1.Name = "button1";
             this.button1.Size = new System.Drawing.Size(117, 23);
             this.button1.TabIndex = 2;
-            this.button1.Text = "Done && Refresh";
+            this.button1.Text = "Write and Refresh";
             this.button1.UseVisualStyleBackColor = true;
             // 
             // panel1
@@ -75,7 +75,7 @@
             this.MaximizeBox = false;
             this.MinimizeBox = false;
             this.Name = "SetupDialog";
-            this.Text = "OSD/Telemetry Parameters Setup";
+            this.Text = "Screen 5 and 6 Parameters";
             this.panel1.ResumeLayout(false);
             this.ResumeLayout(false);
             this.PerformLayout();

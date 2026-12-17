@@ -39,8 +39,6 @@ namespace MissionPlanner.Controls
         int displayvalue = 0;
         bool _drawlabel = true;
 
-        //BSE.Windows.Forms.ProgressBar basepb = new BSE.Windows.Forms.ProgressBar();
-
         [System.ComponentModel.Browsable(true),
 System.ComponentModel.Category("Mine"),
 System.ComponentModel.Description("draw text under Bar")]
@@ -56,24 +54,8 @@ System.ComponentModel.Description("draw text under Bar")]
             }
         }
 
-        internal class proxyvpb: BSE.Windows.Forms.ProgressBar
-        {
-            protected override void OnPaint(PaintEventArgs e)
-            {
-                e.Graphics.TranslateTransform(0, e.Graphics.ClipBounds.Height);
-                e.Graphics.RotateTransform(270);
-                e.Graphics.ScaleTransform((float)this.Height / (float)this.Width, (float)this.Width / (float)this.Height);
-                base.OnPaint(e);
-            }
-        }
-
         public HorizontalProgressBar2()
         {
-            if ((Type) this.GetType() == typeof (VerticalProgressBar2))
-            {
-                //basepb = new proxyvpb();
-            }
-
             this.SetStyle(
     ControlStyles.ResizeRedraw |
     ControlStyles.OptimizedDoubleBuffer |
@@ -87,7 +69,7 @@ System.ComponentModel.Description("draw text under Bar")]
             get { return _value; }
             set
             {
-                if (_value == value)
+                if (displayvalue == value)
                     return;
                 _value = value;
                 displayvalue = _value;
@@ -164,74 +146,17 @@ System.ComponentModel.Description("values scaled for display")]
 
         private float _displayscale = 1;
 
-        StringFormat drawFormat = new StringFormat() { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
+        private static readonly StringFormat standing = new StringFormat(StringFormatFlags.DirectionVertical)
+            { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center };
 
-        private void drawlbl(Graphics e)
+        /// <summary>Whether it stands, filled from its foot.</summary>
+        protected virtual bool Upright => false;
+
+        // reversed, it is filled from its other end
+        private double Part(int value)
         {
-            if (DrawLabel)
-            {
-                var rect = new RectangleF(0, 0, Width, Height);
-                var tran = e.Transform;
-                e.ResetTransform();
-                if (Width < Height)
-                {
-                    drawFormat.FormatFlags = StringFormatFlags.DirectionVertical;
-                }
-                else
-                {
-                    drawFormat.FormatFlags = 0;
-                }
-
-                e.DrawString((m_Text + "  " + (displayvalue * _displayscale).ToString()+" ").Trim(), this.Font, new SolidBrush(this.ForeColor), rect, drawFormat);
-                e.Transform = tran;
-            }
-
-            if (minline != 0 && maxline != 0)
-            {
-                float range = this.Maximum - this.Minimum;
-                float range2 = this.Width;
-                Pen redPen = new Pen(Color.Red, 2);
-
-                SolidBrush mybrush = new SolidBrush(Color.FromArgb(0x40, 0x57, 0x04));
-
-                if ((Type)this.GetType() == typeof(VerticalProgressBar2))
-                {
-                    e.ResetTransform();
-                    range2 = base.Height;
-                    if (reverse)
-                    {
-                        e.DrawLine(redPen, 0, (maxline - this.Minimum) / range * range2 + 0, this.Width, (maxline - this.Minimum) / range * range2 + 0);
-                        e.DrawLine(redPen, 0, (minline - this.Minimum) / range * range2 + 6, this.Width, (minline - this.Minimum) / range * range2 + 6);
-                        e.DrawString((maxline * _displayscale).ToString(), SystemFonts.DefaultFont, mybrush, 5, (maxline - this.Minimum) / range * range2 + 2);
-                        e.DrawString((minline * _displayscale).ToString(), SystemFonts.DefaultFont, Brushes.White, 5, (minline - this.Minimum) / range * range2 - 10);
-                    }
-                    else
-                    {
-                        e.DrawLine(redPen, 0, (this.Maximum - minline) / range * range2 + 0, this.Width, (this.Maximum - minline) / range * range2 + 0);
-                        e.DrawLine(redPen, 0, (this.Maximum - maxline) / range * range2 + 6, this.Width, (this.Maximum - maxline) / range * range2 + 6);
-                        e.DrawString((minline * _displayscale).ToString(), SystemFonts.DefaultFont, mybrush, 5, (this.Maximum - minline) / range * range2 + 2);
-                        e.DrawString((maxline * _displayscale).ToString(), SystemFonts.DefaultFont, Brushes.White, 5, (this.Maximum - maxline) / range * range2 - 10);
-                    }
-                }
-                else
-                {
-                    float textY = (this.Height - SystemFonts.DefaultFont.Height) / 2f;
-                    if (reverse)
-                    {
-                        e.DrawLine(redPen, (this.Maximum - minline) / range * range2 - 0, 0, (this.Maximum - minline) / range * range2 - 0, this.Height);
-                        e.DrawLine(redPen, (this.Maximum - maxline) / range * range2 - 0, 0, (this.Maximum - maxline) / range * range2 - 0, this.Height);
-                        e.DrawString((minline * _displayscale).ToString(), SystemFonts.DefaultFont, mybrush, (this.Maximum - minline) / range * range2 - 30, textY);
-                        e.DrawString((maxline * _displayscale).ToString(), SystemFonts.DefaultFont, Brushes.White, (this.Maximum - maxline) / range * range2 - 0, textY);
-                    }
-                    else
-                    {
-                        e.DrawLine(redPen, (minline - this.Minimum) / range * range2 - 0, 0, (minline - this.Minimum) / range * range2 - 0, this.Height);
-                        e.DrawLine(redPen, (maxline - this.Minimum) / range * range2 - 0, 0, (maxline - this.Minimum) / range * range2 - 0, this.Height);
-                        e.DrawString((minline * _displayscale).ToString(), SystemFonts.DefaultFont, mybrush, (minline - this.Minimum) / range * range2 - 30, textY);
-                        e.DrawString((maxline * _displayscale).ToString(), SystemFonts.DefaultFont, Brushes.White, (maxline - this.Minimum) / range * range2 - 0, textY);
-                    }
-                }
-            }
+            double part = (value - Minimum) / (double)Math.Max(1, Maximum - Minimum);
+            return reverse ? 1 - part : part;
         }
 
         protected override void OnResize(EventArgs e)
@@ -241,62 +166,48 @@ System.ComponentModel.Description("values scaled for display")]
             base.OnResize(e);
         }
 
-        public int minline { get; set; }
-        public int maxline { get; set; }
+        private int _minline, _maxline;
+
+        /// <summary>The limits marked on it, both 0 for none.</summary>
+        public int minline { get { return _minline; } set { SetLimit(ref _minline, value); } }
+        public int maxline { get { return _maxline; } set { SetLimit(ref _maxline, value); } }
+
+        private void SetLimit(ref int limit, int value)
+        {
+            if (limit == value)
+                return;
+            limit = value;
+            Invalidate();
+        }
 
         protected override void OnPaint(PaintEventArgs e)
         {
-            if (reverse)
+            var g = e.Graphics;
+            var r = ClientRectangle;
+            double at = Part(displayvalue);
+            Flat.DrawBar(g, r, reverse ? at : 0, reverse ? 1 : at, BackgroundColor, ValueColor, Upright);
+
+            if (minline != 0 && maxline != 0)
             {
-                // Custom drawing for reversed bar - draw from the right side
-                DrawReversedProgressBar(e.Graphics);
+                Flat.DrawLimit(g, r, Part(minline), reverse, (minline * _displayscale).ToString(), Font, ForeColor, Upright);
+                Flat.DrawLimit(g, r, Part(maxline), !reverse, (maxline * _displayscale).ToString(), Font, ForeColor, Upright);
+            }
+
+            if (!DrawLabel)
+                return;
+
+            var text = (m_Text + "  " + (displayvalue * _displayscale).ToString()).Trim();
+            if (Width < Height)
+            {
+                using (var brush = new SolidBrush(ForeColor))
+                    g.DrawString(text, Font, brush, r, standing);
             }
             else
             {
-                base.OnPaint(e);
-            }
-            drawlbl(e.Graphics);
-        }
-
-        private void DrawReversedProgressBar(Graphics graphics)
-        {
-            graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-
-            Rectangle outerRect = this.ClientRectangle;
-            outerRect.Inflate(-1, -1);
-
-            // Draw background
-            using (var bgBrush = new SolidBrush(this.BackgroundColor))
-            {
-                graphics.FillRectangle(bgBrush, outerRect);
-            }
-
-            // Calculate value width
-            int range = base.Maximum - base.Minimum;
-            int valueRange = base.Value - base.Minimum;
-            int valueWidth = (int)((float)valueRange / (float)range * outerRect.Width);
-
-            if (valueWidth > 0)
-            {
-                // Draw value rectangle from the RIGHT side
-                Rectangle valueRect = new Rectangle(
-                    outerRect.Right - valueWidth,
-                    outerRect.Y,
-                    valueWidth,
-                    outerRect.Height);
-
-                using (var valueBrush = new SolidBrush(this.ValueColor))
-                {
-                    graphics.FillRectangle(valueBrush, valueRect);
-                }
-            }
-
-            // Draw border
-            using (var borderPen = new Pen(this.BorderColor))
-            {
-                graphics.DrawRectangle(borderPen, outerRect);
+                Flat.DrawText(g, text, Font, ForeColor, r);
             }
         }
+
         protected override void WndProc(ref Message m)
         {
             base.WndProc(ref m);

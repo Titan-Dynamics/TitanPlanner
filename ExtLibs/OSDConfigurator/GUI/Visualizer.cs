@@ -19,6 +19,9 @@ namespace OSDConfigurator.GUI
         private static Font hdNoteFont = new Font("Arial", 8, FontStyle.Regular);
 
         private static List<Bitmap> font;
+
+        /// <summary>The outline of the item picked.</summary>
+        public Color SelectionColor { get; set; } = Color.Yellow;
         
         public Visualizer(IItemCaptionProvider captionProvider)
         {
@@ -40,9 +43,10 @@ namespace OSDConfigurator.GUI
         
         public Point ToOSDLocation(Point screenPoint)
         {
-            screenPoint.X = screenPoint.X < 0 ? 0 : screenPoint.X;
-            screenPoint.Y = screenPoint.Y < 0 ? 0 : screenPoint.Y;
-            return new Point(screenPoint.X / charSizePix.Width, screenPoint.Y / charSizePix.Height);
+            // on the screen, also while it is dragged past its edge
+            return new Point(
+                Math.Max(0, Math.Min(screenSizeChar.Width - 1, screenPoint.X / charSizePix.Width)),
+                Math.Max(0, Math.Min(screenSizeChar.Height - 1, screenPoint.Y / charSizePix.Height)));
         }
 
         public Point ToScreenPoint(OSDItem item, int xOffset)
@@ -77,7 +81,8 @@ namespace OSDConfigurator.GUI
             var rect = ToScreenRectangle(item);
             rect.Inflate(5, 5);
 
-            graphics.DrawRectangle(Pens.Yellow, rect);
+            using (var pen = new Pen(SelectionColor, 2))
+                graphics.DrawRectangle(pen, rect);
         }
 
         private List<Bitmap> MakeFont(Bitmap source, int horCount, int vertCount, int margin)

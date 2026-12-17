@@ -1,25 +1,47 @@
-﻿using log4net;
-using MissionPlanner.ArduPilot;
+﻿using MissionPlanner.ArduPilot;
 using MissionPlanner.Controls;
 using System;
-using System.Reflection;
+using System.ComponentModel;
+using System.Linq;
 using System.Windows.Forms;
-using Transitions;
 
 namespace MissionPlanner.GCSViews.ConfigurationView
 {
-    public partial class ConfigFrameType : MyUserControl, IActivate, IDeactivate
+    /// <summary>
+    /// Frame Type for a copter from before ArduCopter 3.5, whose firmware is for one class of frame, so only the type is
+    /// picked: <see cref="ConfigFrameClassType"/>'s tiles of them.
+    /// </summary>
+    public class ConfigFrameType : MyUserControl, IActivate, IDeactivate
     {
-        private const float DisabledOpacity = 0.2F;
-        private const float EnabledOpacity = 1.0F;
-        private static readonly ILog Log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);
-        private bool indochange;
+        private readonly DefaultSettings configDefaultSettings1 = new DefaultSettings();
+        private readonly PictureTile[] _tiles;
 
         public ConfigFrameType()
         {
-            InitializeComponent();
+            Name = "ConfigFrameType";
+            var texts = new ComponentResourceManager(typeof(ConfigFrameType));
 
+            // as the vehicle says its class: the rest are a quad's, or the Y6's
+            var vehicle = MainV2.comPort.MAV.aptype;
+            int own = (int) (vehicle == MAVLink.MAV_TYPE.HEXAROTOR ? motor_frame_class.MOTOR_FRAME_HEXA
+                : vehicle == MAVLink.MAV_TYPE.OCTOROTOR ? motor_frame_class.MOTOR_FRAME_OCTA : motor_frame_class.MOTOR_FRAME_QUAD);
+            const int quad = (int) motor_frame_class.MOTOR_FRAME_QUAD, y6 = (int) motor_frame_class.MOTOR_FRAME_Y6;
+            _tiles = new[] {(Frame.X, own), (Frame.Plus, own), (Frame.H, quad), (Frame.V, quad), (Frame.VTail, quad), (Frame.Y, y6)}
+                .Select(a =>
+                {
+                    var tile = ConfigFrameClassType.ShapeTile(a.Item2, (int) a.Item1, a.Item1 == Frame.X ? "Y6A too" : null);
+                    tile.Click += (s, e) => DoChange(a.Item1);
+                    return tile;
+                }).ToArray();
+
+            configDefaultSettings1.Title = texts.GetString("groupBox1.Text");
             configDefaultSettings1.OnChange += configDefaultSettings1_OnChange;
+
+            var page = new CardPage(texts.GetString("groupBox2.Text"), "Choose how the motors are laid out");
+            page.Add(new CardText(ConfigFrameClassType.ShapesAbout, 9.5F, dim: true));
+            page.Add(new CardGrid(ConfigFrameClassType.LeastTile, _tiles.ToArray<Control>()) {Tiled = true});
+            page.Add(configDefaultSettings1, 20);
+            Controls.Add(page);
         }
 
         public void Activate()
@@ -30,7 +52,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 return;
             }
 
-            DoChange((Frame)Enum.Parse(typeof(Frame), MainV2.comPort.MAV.param["FRAME"].ToString()));
+            ShowFrame((Frame) (int) Math.Round(MainV2.comPort.MAV.param["FRAME"].Value));
         }
 
         public void Deactivate()
@@ -43,194 +65,26 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             Activate();
         }
 
+        private void ShowFrame(Frame frame)
+        {
+            foreach (var tile in _tiles)
+                tile.Picked = (int) tile.Tag == (int) frame;
+        }
+
         private void DoChange(Frame frame)
         {
-            if (indochange)
-                return;
-
-            indochange = true;
-
-            switch (frame)
-            {
-                case Frame.Plus:
-                    FadePicBoxes(pictureBoxPlus, EnabledOpacity);
-                    FadePicBoxes(pictureBoxX, DisabledOpacity);
-                    FadePicBoxes(pictureBoxV, DisabledOpacity);
-                    FadePicBoxes(pictureBoxH, DisabledOpacity);
-                    FadePicBoxes(pictureBoxY, DisabledOpacity);
-                    FadePicBoxes(pictureBoxVTail, DisabledOpacity);
-                    radioButton_VTail.Checked = false;
-                    radioButton_Plus.Checked = true;
-                    radioButton_V.Checked = false;
-                    radioButton_X.Checked = false;
-                    radioButton_H.Checked = false;
-                    radioButton_Y.Checked = false;
-                    SetFrameParam(frame);
-                    break;
-                case Frame.X:
-                    FadePicBoxes(pictureBoxPlus, DisabledOpacity);
-                    FadePicBoxes(pictureBoxX, EnabledOpacity);
-                    FadePicBoxes(pictureBoxV, DisabledOpacity);
-                    FadePicBoxes(pictureBoxH, DisabledOpacity);
-                    FadePicBoxes(pictureBoxY, DisabledOpacity);
-                    FadePicBoxes(pictureBoxVTail, DisabledOpacity);
-                    radioButton_VTail.Checked = false;
-                    radioButton_Plus.Checked = false;
-                    radioButton_V.Checked = false;
-                    radioButton_X.Checked = true;
-                    radioButton_H.Checked = false;
-                    radioButton_Y.Checked = false;
-                    SetFrameParam(frame);
-                    break;
-                case Frame.V:
-                    FadePicBoxes(pictureBoxPlus, DisabledOpacity);
-                    FadePicBoxes(pictureBoxX, DisabledOpacity);
-                    FadePicBoxes(pictureBoxV, EnabledOpacity);
-                    FadePicBoxes(pictureBoxH, DisabledOpacity);
-                    FadePicBoxes(pictureBoxY, DisabledOpacity);
-                    FadePicBoxes(pictureBoxVTail, DisabledOpacity);
-                    radioButton_VTail.Checked = false;
-                    radioButton_Plus.Checked = false;
-                    radioButton_V.Checked = true;
-                    radioButton_X.Checked = false;
-                    radioButton_H.Checked = false;
-                    radioButton_Y.Checked = false;
-                    SetFrameParam(frame);
-                    break;
-                case Frame.H:
-                    FadePicBoxes(pictureBoxPlus, DisabledOpacity);
-                    FadePicBoxes(pictureBoxX, DisabledOpacity);
-                    FadePicBoxes(pictureBoxV, DisabledOpacity);
-                    FadePicBoxes(pictureBoxH, EnabledOpacity);
-                    FadePicBoxes(pictureBoxY, DisabledOpacity);
-                    FadePicBoxes(pictureBoxVTail, DisabledOpacity);
-                    radioButton_VTail.Checked = false;
-                    radioButton_Plus.Checked = false;
-                    radioButton_V.Checked = false;
-                    radioButton_X.Checked = false;
-                    radioButton_H.Checked = true;
-                    radioButton_Y.Checked = false;
-                    SetFrameParam(frame);
-                    break;
-                case Frame.Y:
-                    FadePicBoxes(pictureBoxPlus, DisabledOpacity);
-                    FadePicBoxes(pictureBoxX, DisabledOpacity);
-                    FadePicBoxes(pictureBoxV, DisabledOpacity);
-                    FadePicBoxes(pictureBoxH, DisabledOpacity);
-                    FadePicBoxes(pictureBoxY, EnabledOpacity);
-                    FadePicBoxes(pictureBoxVTail, DisabledOpacity);
-                    radioButton_VTail.Checked = false;
-                    radioButton_Plus.Checked = false;
-                    radioButton_V.Checked = false;
-                    radioButton_X.Checked = false;
-                    radioButton_H.Checked = false;
-                    radioButton_Y.Checked = true;
-                    SetFrameParam(frame);
-                    break;
-                case Frame.VTail:
-                    FadePicBoxes(pictureBoxPlus, DisabledOpacity);
-                    FadePicBoxes(pictureBoxX, DisabledOpacity);
-                    FadePicBoxes(pictureBoxV, DisabledOpacity);
-                    FadePicBoxes(pictureBoxH, DisabledOpacity);
-                    FadePicBoxes(pictureBoxY, DisabledOpacity);
-                    FadePicBoxes(pictureBoxVTail, EnabledOpacity);
-                    radioButton_VTail.Checked = true;
-                    radioButton_Plus.Checked = false;
-                    radioButton_V.Checked = false;
-                    radioButton_X.Checked = false;
-                    radioButton_H.Checked = false;
-                    radioButton_Y.Checked = false;
-                    SetFrameParam(frame);
-                    break;
-                default:
-                    radioButton_Plus.Checked = false;
-                    radioButton_V.Checked = false;
-                    radioButton_X.Checked = false;
-                    radioButton_H.Checked = false;
-                    radioButton_Y.Checked = false;
-                    break;
-            }
-            indochange = false;
+            ShowFrame(frame);
+            SetFrameParam(frame);
         }
 
         private void SetFrameParam(Frame frame)
         {
-            try
+            // one that fails is reported, and the page shows what the vehicle has
+            ParamWriteQueue.Write("FRAME", (int) frame, ok =>
             {
-                MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "FRAME", (int)frame);
-            }
-            catch
-            {
-                CustomMessageBox.Show(string.Format(Strings.ErrorSetValueFailed, "FRAME"), Strings.ERROR,
-                    MessageBoxButtons.OK, MessageBoxIcon.Warning);
-            }
-        }
-
-        private void FadePicBoxes(Control picbox, float Opacity)
-        {
-            var fade = new Transition(new TransitionType_Linear(400));
-            fade.add(picbox, "Opacity", Opacity);
-            fade.run();
-        }
-
-        private void radioButton_Plus_CheckedChanged(object sender, EventArgs e)
-        {
-            DoChange(Frame.Plus);
-        }
-
-        private void radioButton_X_CheckedChanged(object sender, EventArgs e)
-        {
-            DoChange(Frame.X);
-        }
-
-        private void pictureBoxPlus_Click(object sender, EventArgs e)
-        {
-            DoChange(Frame.Plus);
-        }
-
-        private void pictureBoxX_Click(object sender, EventArgs e)
-        {
-            DoChange(Frame.X);
-        }
-
-        private void pictureBoxV_Click(object sender, EventArgs e)
-        {
-            DoChange(Frame.V);
-        }
-
-        private void radioButton_V_CheckedChanged(object sender, EventArgs e)
-        {
-            DoChange(Frame.V);
-        }
-
-        private void pictureBoxH_Click(object sender, EventArgs e)
-        {
-            DoChange(Frame.H);
-        }
-
-        private void radioButton_H_CheckedChanged(object sender, EventArgs e)
-        {
-            DoChange(Frame.H);
-        }
-
-        private void pictureBoxY_Click(object sender, EventArgs e)
-        {
-            DoChange(Frame.Y);
-        }
-
-        private void radioButton_Y_CheckedChanged(object sender, EventArgs e)
-        {
-            DoChange(Frame.Y);
-        }
-
-        private void radioButton_VTail_CheckedChanged(object sender, EventArgs e)
-        {
-            DoChange(Frame.VTail);
-        }
-
-        private void pictureBoxVTail_Click(object sender, EventArgs e)
-        {
-            DoChange(Frame.VTail);
+                if (!ok && !IsDisposed)
+                    Activate();
+            });
         }
     }
 }

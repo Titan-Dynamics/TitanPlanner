@@ -11,9 +11,6 @@ namespace MissionPlanner.MsgBox
 {
     public static class CustomMessageBox
     {
-        const int FORM_Y_MARGIN = 10;
-        const int FORM_X_MARGIN = 16;
-
        public delegate void ThemeManager(Control ctl);
 
         public static event ThemeManager ApplyTheme;
@@ -109,83 +106,12 @@ namespace MissionPlanner.MsgBox
 
             // ensure we are always in a known state
             _state = DialogResult.None;
-            
-            SizeF sz = TextRenderer.MeasureText ("The quick brown Fox", SystemFonts.DefaultFont);
-            var perchar = sz.Width / 20;
-            // convert to nice wrapped lines.
-            text = AddNewLinesToText(text, Screen.PrimaryScreen.Bounds.Width / (int)perchar);
-            // get pixel width and height
-            Size textSize = TextRenderer.MeasureText(text, SystemFonts.DefaultFont);
-            // allow for icon
-            if (icon != MessageBoxIcon.None)
-                textSize.Width += SystemIcons.Question.Width;
 
-            using (var msgBoxFrm = new Form
+            using (var dialog = new DialogForm(caption, text, icon, !label) {ShowInTaskbar = true, TopMost = true})
             {
-                FormBorderStyle = FormBorderStyle.FixedDialog,
-                ShowInTaskbar = true,
-                StartPosition = FormStartPosition.CenterParent,
-                Text = caption,
-                MaximizeBox = false,
-                MinimizeBox = false,
-                Width = textSize.Width + 20,
-                Height = textSize.Height + 120,
-                TopMost = true,
-                AutoScaleMode = AutoScaleMode.None,
-            })
-            {
-
-                Rectangle screenRectangle = msgBoxFrm.RectangleToScreen(msgBoxFrm.ClientRectangle);
-                int titleHeight = screenRectangle.Top - msgBoxFrm.Top;
-
-                Control lblMessage = null;
-
-                if (label)
-                {
-                    lblMessage = new Label()
-                    {
-                        Left = 58,
-                        Top = 15,
-                        Width = textSize.Width + 10,
-                        Height = textSize.Height + 10,
-                        Text = text,
-                        AutoSize = true
-                    };
-                }
-                else
-                {
-                    lblMessage = new TextBox()
-                    {
-                        ReadOnly = true,
-                        Multiline = true,
-                        Left = 58,
-                        Top = 15,
-                        Width = textSize.Width + 10,
-                        Height = Math.Min( textSize.Height + 10, 500),
-                        Text = text,
-                        AutoSize = true,
-                        ScrollBars = ScrollBars.Vertical
-                    };
-                }
-
-                msgBoxFrm.Controls.Add(lblMessage);
-
-                msgBoxFrm.Width = lblMessage.Right + 50;
-
                 if (link != "" && linktext != "")
                 {
-                    linktext = AddNewLinesToText(LinkDisplayText(link, linktext));
-                    Size textSize2 = TextRenderer.MeasureText(linktext, SystemFonts.DefaultFont);
-                    var linklbl = new LinkLabel
-                    {
-                        Left = FORM_X_MARGIN,
-                        Top = lblMessage.Bottom,
-                        Width = textSize2.Width,
-                        Height = textSize2.Height,
-                        Text = linktext,
-                        Tag = link,
-                        AutoSize = true
-                    };
+                    var linklbl = new LinkLabel {Text = LinkDisplayText(link, linktext), Tag = link, AutoSize = true};
                     linklbl.Click += (sender, args) =>
                     {
                         var target = ((LinkLabel)sender).Tag.ToString();
@@ -209,49 +135,25 @@ namespace MissionPlanner.MsgBox
                             Show("Failed to open link " + ((LinkLabel)sender).Tag.ToString());
                         }
                     };
-
-                    msgBoxFrm.Controls.Add(linklbl);
-
-                    msgBoxFrm.Width = Math.Max(msgBoxFrm.Width, linklbl.Right + 16);
+                    dialog.AddContent(linklbl);
                 }
 
-                var actualIcon = getMessageBoxIcon(icon);
-
-                if (actualIcon == null)
-                {
-                    lblMessage.Location = new Point(FORM_X_MARGIN, FORM_Y_MARGIN);
-                }
-                else
-                {
-                    var iconPbox = new PictureBox
-                    {
-                        Image = actualIcon.ToBitmap(),
-                        Location = new Point(FORM_X_MARGIN, FORM_Y_MARGIN)
-                    };
-                    msgBoxFrm.Controls.Add(iconPbox);
-                }
-
-
+                AddButtons(dialog, buttons, YesText, NoText);
                 if (copyText != null)
-                    msgBoxFrm.Width = Math.Max(msgBoxFrm.Width, 75 * 3 + FORM_X_MARGIN * 4);
-
-                AddButtonsToForm(msgBoxFrm, buttons, YesText, NoText);
-
-                if (copyText != null)
-                    AddCopyButton(msgBoxFrm, copyText);
+                    AddCopyButton(dialog, copyText);
 
                 // display even if theme fails
                 try
                 {
                     if (ApplyTheme != null)
-                        ApplyTheme(msgBoxFrm);
-                    //ThemeManager.ApplyThemeTo(msgBoxFrm);
+                        ApplyTheme(dialog);
                 }
                 catch
                 {
                 }
 
-                DialogResult test = msgBoxFrm.ShowDialog();
+                dialog.LayOut();
+                dialog.ShowDialog();
 
                 answer = _state;
             }
@@ -273,124 +175,31 @@ namespace MissionPlanner.MsgBox
             return label + " (" + uri.Host + ")";
         }
 
-        // from http://stackoverflow.com/questions/2512781/winforms-big-paragraph-tooltip/2512895#2512895
-
-        private static string AddNewLinesToText(string text, int length = 85)
+        private static void AddButtons(DialogForm dialog, MessageBoxButtons buttons, string YesText, string NoText)
         {
-            if (text.Length < length)
-                return text;
-            int lineLength = length;
-            StringBuilder sb = new StringBuilder();
-            int currentLinePosition = 0;
-            for (int textIndex = 0; textIndex < text.Length; textIndex++)
+            MyButton Add(string text, DialogResult result, bool main)
             {
-                // If we have reached the target line length and the next      
-                // character is whitespace then begin a new line.   
-                if (currentLinePosition >= lineLength &&
-                    char.IsWhiteSpace(text[textIndex]))
-                {
-                    sb.Append(Environment.NewLine);
-                    currentLinePosition = 0;
-                }
-                // reset line lnegth counter on existing new line
-                if (text[textIndex] == Environment.NewLine[Environment.NewLine.Length -1])
-                {
-                    currentLinePosition = 1;
-                }
-                // If we have just started a new line, skip all the whitespace.    
-                if (currentLinePosition == 0)
-                    while (textIndex < text.Length && char.IsWhiteSpace(text[textIndex]))
-                        textIndex++;
-                // Append the next character.     
-                if (textIndex < text.Length) sb.Append(text[textIndex]);
-                currentLinePosition++;
+                var button = dialog.AddButton(text, result, main);
+                // none where it is closed by its corner
+                button.Click += delegate { _state = result; };
+                return button;
             }
-            return sb.ToString();
-        }
-
-        private static void AddButtonsToForm(Form msgBoxFrm, MessageBoxButtons buttons, string YesText = "Yes", string NoText = "No")
-        {
-            Rectangle screenRectangle = msgBoxFrm.RectangleToScreen(msgBoxFrm.ClientRectangle);
-            int titleHeight = screenRectangle.Top - msgBoxFrm.Top;
-
-            var t = Type.GetType("Mono.Runtime");
-            if ((t != null))
-                titleHeight = 25;
 
             switch (buttons)
             {
                 case MessageBoxButtons.OK:
-                    var but = new MyButton
-                                  {
-                                      Size = new Size(75, 23),
-                                      Text = "OK",
-                                      Left = msgBoxFrm.Width - 100 - FORM_X_MARGIN,
-                                      Top = msgBoxFrm.Height - 40 - FORM_Y_MARGIN - titleHeight
-                                  };
-
-                    but.Click += delegate { _state = DialogResult.OK; msgBoxFrm.Close(); };
-                    msgBoxFrm.Controls.Add(but);
-                    msgBoxFrm.AcceptButton = but;
+                    // Escape closes it too
+                    dialog.CancelButton = Add("OK", DialogResult.OK, true);
                     break;
 
                 case MessageBoxButtons.YesNo:
-
-                    if (msgBoxFrm.Width < (75 * 2 + FORM_X_MARGIN * 3))
-                        msgBoxFrm.Width = (75 * 2 + FORM_X_MARGIN * 3);
-
-                    var butyes = new MyButton
-                    {
-                        Size = new Size(75, 23),
-                        Text = YesText,
-                        Left = msgBoxFrm.Width - 75 * 2 - FORM_X_MARGIN * 2,
-                        Top = msgBoxFrm.Height - 23 - FORM_Y_MARGIN - titleHeight
-                    };
-
-                    butyes.Click += delegate { _state = DialogResult.Yes; msgBoxFrm.Close(); };
-                    msgBoxFrm.Controls.Add(butyes);
-                    msgBoxFrm.AcceptButton = butyes;
-
-                    var butno = new MyButton
-                    {
-                        Size = new Size(75, 23),
-                        Text = NoText,
-                        Left = msgBoxFrm.Width - 75 - FORM_X_MARGIN,
-                        Top = msgBoxFrm.Height - 23 - FORM_Y_MARGIN - titleHeight
-                    };
-
-                    butno.Click += delegate { _state = DialogResult.No; msgBoxFrm.Close(); };
-                    msgBoxFrm.Controls.Add(butno);
-                    msgBoxFrm.CancelButton = butno;
+                    Add(YesText, DialogResult.Yes, true);
+                    dialog.CancelButton = Add(NoText, DialogResult.No, false);
                     break;
 
                 case MessageBoxButtons.OKCancel:
-
-                    if (msgBoxFrm.Width < (75 * 2 + FORM_X_MARGIN * 3))
-                        msgBoxFrm.Width = (75 * 2 + FORM_X_MARGIN * 3);
-
-                    var butok = new MyButton
-                    {
-                        Size = new Size(75, 23),
-                        Text = "OK",
-                        Left = msgBoxFrm.Width - 75 * 2 - FORM_X_MARGIN * 2,
-                        Top = msgBoxFrm.Height - 23 - FORM_Y_MARGIN - titleHeight
-                    };
-
-                    butok.Click += delegate { _state = DialogResult.OK; msgBoxFrm.Close(); };
-                    msgBoxFrm.Controls.Add(butok);
-                    msgBoxFrm.AcceptButton = butok;
-
-                    var butcancel = new MyButton
-                    {
-                        Size = new Size(75, 23),
-                        Text = "Cancel",
-                        Left = msgBoxFrm.Width - 75 - FORM_X_MARGIN,
-                        Top = msgBoxFrm.Height - 23 - FORM_Y_MARGIN - titleHeight
-                    };
-
-                    butcancel.Click += delegate { _state = DialogResult.Cancel; msgBoxFrm.Close(); };
-                    msgBoxFrm.Controls.Add(butcancel);
-                    msgBoxFrm.CancelButton = butcancel;
+                    Add("OK", DialogResult.OK, true);
+                    dialog.CancelButton = Add("Cancel", DialogResult.Cancel, false);
                     break;
 
                 default:
@@ -399,16 +208,9 @@ namespace MissionPlanner.MsgBox
         }
 
         // a Copy button at the left end of the button row; the dialog stays open
-        private static void AddCopyButton(Form msgBoxFrm, string copyText)
+        private static void AddCopyButton(DialogForm dialog, string copyText)
         {
-            var butcopy = new MyButton
-            {
-                Size = new Size(75, 23),
-                Text = "Copy",
-                Left = FORM_X_MARGIN,
-                Top = ((Control) msgBoxFrm.AcceptButton).Top
-            };
-
+            var butcopy = new MyButton {Text = "Copy", Quiet = true};
             butcopy.Click += delegate
             {
                 try
@@ -422,29 +224,7 @@ namespace MissionPlanner.MsgBox
                     Console.WriteLine(ex);
                 }
             };
-            msgBoxFrm.Controls.Add(butcopy);
-        }
-
-        /// <summary>
-        /// Get system icon for MessageBoxIcon.
-        /// </summary>
-        /// <param name="icon">The MessageBoxIcon value.</param>
-        /// <returns>SystemIcon type Icon.</returns>
-        private static Icon getMessageBoxIcon(MessageBoxIcon icon)
-        {
-            switch (icon)
-            {
-                case MessageBoxIcon.Asterisk:
-                    return SystemIcons.Asterisk;
-                case MessageBoxIcon.Error:
-                    return SystemIcons.Error;
-                case MessageBoxIcon.Exclamation:
-                    return SystemIcons.Exclamation;
-                case MessageBoxIcon.Question:
-                    return SystemIcons.Question;
-                default:
-                    return null;
-            }
+            dialog.AddAtLeft(butcopy);
         }
 
         public static DialogResult ShowTextBox(string text, string caption, MessageBoxButtons buttons, MessageBoxIcon icon, string YesText = "Yes", string NoText = "No")

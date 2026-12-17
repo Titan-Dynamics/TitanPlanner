@@ -29,7 +29,7 @@
         private void InitializeComponent()
         {
             this.pnlPages = new System.Windows.Forms.Panel();
-            this.pnlMenu = new MissionPlanner.Controls.BackstageView.BackStageViewMenuPanel();
+            this.pnlMenu = new MissionPlanner.Controls.BackstageView.BackstageViewMenu();
             this.SuspendLayout();
             // 
             // pnlPages
@@ -44,7 +44,6 @@
             // 
             // pnlMenu
             // 
-            this.pnlMenu.AutoScroll = true;
             this.pnlMenu.Dock = System.Windows.Forms.DockStyle.Left;
             this.pnlMenu.Location = new System.Drawing.Point(0, 0);
             this.pnlMenu.Margin = new System.Windows.Forms.Padding(4);
@@ -59,7 +58,6 @@
             this.Margin = new System.Windows.Forms.Padding(4);
             this.Name = "BackstageView";
             this.Size = new System.Drawing.Size(636, 360);
-            this.Load += new System.EventHandler(this.BackstageView_Load);
             this.ResumeLayout(false);
 
         }
@@ -67,6 +65,6 @@
         #endregion
 
         private System.Windows.Forms.Panel pnlPages;
-        private BackStageViewMenuPanel pnlMenu;
+        private BackstageViewMenu pnlMenu;
     }
 }

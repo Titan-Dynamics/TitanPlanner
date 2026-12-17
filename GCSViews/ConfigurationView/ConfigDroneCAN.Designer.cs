@@ -41,7 +41,7 @@
             this.menu_passthrough = new System.Windows.Forms.ToolStripMenuItem();
             this.menu_passthrough4 = new System.Windows.Forms.ToolStripMenuItem();
             this.label1 = new System.Windows.Forms.Label();
-            this.but_uavcaninspector = new MissionPlanner.Controls.MyButton();
+            this.but_uavcaninspector = new MissionPlanner.Controls.SecondaryButton();
             this.tableLayoutPanel1 = new System.Windows.Forms.TableLayoutPanel();
             this.textBox3 = new System.Windows.Forms.TextBox();
             this.uAVCANModelBindingSource = new System.Windows.Forms.BindingSource(this.components);
@@ -67,8 +67,7 @@
             this.Source = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.UAVText = new System.Windows.Forms.DataGridViewTextBoxColumn();
             this.chk_canonclose = new System.Windows.Forms.CheckBox();
-            this.but_filter = new MissionPlanner.Controls.MyButton();
-            this.but_stats = new MissionPlanner.Controls.MyButton();
+            this.but_filter = new MissionPlanner.Controls.MenuButton();
             this.cmb_interfacetype = new System.Windows.Forms.ComboBox();
             this.cmb_networkinterface = new System.Windows.Forms.ComboBox();
             this.but_connect = new MissionPlanner.Controls.MyButton();
@@ -449,17 +448,6 @@
             this.but_filter.UseVisualStyleBackColor = true;
             this.but_filter.Click += new System.EventHandler(this.but_filter_Click);
             // 
-            // but_stats
-            // 
-            this.but_stats.Location = new System.Drawing.Point(290, 60);
-            this.but_stats.Name = "but_stats";
-            this.but_stats.Size = new System.Drawing.Size(42, 23);
-            this.but_stats.TabIndex = 93;
-            this.but_stats.Text = "Stats";
-            this.but_stats.TextColorNotEnabled = System.Drawing.Color.FromArgb(((int)(((byte)(64)))), ((int)(((byte)(87)))), ((int)(((byte)(4)))));
-            this.but_stats.UseVisualStyleBackColor = true;
-            this.but_stats.Click += new System.EventHandler(this.but_stats_Click);
-            // 
             // cmb_interfacetype
             // 
             this.cmb_interfacetype.FormattingEnabled = true;
@@ -516,7 +504,6 @@
             this.myDataGridView1.Size = new System.Drawing.Size(788, 229);
             this.myDataGridView1.TabIndex = 1;
             this.myDataGridView1.CellClick += new System.Windows.Forms.DataGridViewCellEventHandler(this.myDataGridView1_CellClick);
-            this.myDataGridView1.RowEnter += new System.Windows.Forms.DataGridViewCellEventHandler(this.myDataGridView1_RowEnter);
             this.myDataGridView1.RowsAdded += new System.Windows.Forms.DataGridViewRowsAddedEventHandler(this.myDataGridView1_RowsAdded);
             // 
             // iDDataGridViewTextBoxColumn
@@ -614,7 +601,6 @@
             this.Controls.Add(this.but_connect);
             this.Controls.Add(this.cmb_networkinterface);
             this.Controls.Add(this.cmb_interfacetype);
-            this.Controls.Add(this.but_stats);
             this.Controls.Add(this.but_filter);
             this.Controls.Add(this.chk_canonclose);
             this.Controls.Add(this.DGDebug);
@@ -686,7 +672,6 @@
         private System.Windows.Forms.DataGridViewTextBoxColumn SoftwareCRC;
         private System.Windows.Forms.DataGridViewButtonColumn Menu;
         private System.Windows.Forms.ToolStripMenuItem menu_passthrough4;
-        private Controls.MyButton but_stats;
         private System.Windows.Forms.ComboBox cmb_interfacetype;
         private System.Windows.Forms.ComboBox cmb_networkinterface;
         private Controls.MyButton but_connect;

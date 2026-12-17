@@ -3,7 +3,9 @@ using System.IO;
 using System.Drawing;
 using System.Drawing.Imaging;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using MissionPlanner.Controls.Logs;
 using MissionPlanner.Utilities;
 
 namespace MissionPlanner
@@ -29,6 +31,27 @@ namespace MissionPlanner
             Console.WriteLine(strVersion);
 
             Console.WriteLine("Splash .ctor");
+        }
+
+        private const int DWMWA_WINDOW_CORNER_PREFERENCE = 33, DWMWCP_ROUND = 2;
+
+        [DllImport("dwmapi.dll")]
+        private static extern int DwmSetWindowAttribute(IntPtr hwnd, int attribute, ref int value, int size);
+
+        // rounded as Windows 11's own windows are, smoothly, by Windows where it can; elsewhere its corners are cut off
+        protected override void OnHandleCreated(EventArgs e)
+        {
+            base.OnHandleCreated(e);
+            if (Program.MONO)
+                return;
+
+            int round = DWMWCP_ROUND;
+            if (Environment.OSVersion.Version.Build >= 22000 &&
+                DwmSetWindowAttribute(Handle, DWMWA_WINDOW_CORNER_PREFERENCE, ref round, sizeof(int)) == 0)
+                return;
+
+            using (var path = LogStyle.Rounded(new RectangleF(0, 0, Width, Height), 12))
+                Region = new Region(path);
         }
 
         protected override void OnBackgroundImageChanged(EventArgs e)

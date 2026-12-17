@@ -1,5 +1,7 @@
+using MissionPlanner.Controls.Logs;
 using MissionPlanner.Utilities;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -34,12 +36,16 @@ namespace MissionPlanner.Controls
     }
 
     /// <summary>
-    /// The main menu as Windows draws it, but for the button under the pointer: the theme's accent (the buttons'
-    /// colour) at half strength over the button's own background, where Windows puts a light blue fill and a blue
-    /// border. The screens (FLY, PLAN, SETUP, CONFIG, SITL) and Help and Connect are buttons; a menu has menu items.
+    /// The main menu's buttons: the screen showing (in the color MainV2 gives it) and the one under the pointer (the theme's
+    /// accent at half strength over that) as cards, rounded and set in from the button's edges, where Windows fills the whole
+    /// button in light blue. The screens (FLY, PLAN, SETUP, CONFIG, SITL) and Help and Connect are buttons; a menu has menu
+    /// items.
     /// </summary>
     internal class MainMenuRenderer : ToolStripProfessionalRenderer
     {
+        // how far in from a button's edges its card is, and how round
+        private const int Inset = 3, Radius = 6;
+
         protected override void OnRenderButtonBackground(ToolStripItemRenderEventArgs e)
         {
             if (!Highlight(e))
@@ -52,11 +58,46 @@ namespace MissionPlanner.Controls
                 base.OnRenderMenuItemBackground(e);
         }
 
-        /// <summary>Paints an item on the bar that is under the pointer or pressed; false for any other.</summary>
+        protected override void OnRenderItemImage(ToolStripItemImageRenderEventArgs e)
+        {
+            var at = Stacked(e.Item, e.Graphics);
+            base.OnRenderItemImage(at == null ? e : new ToolStripItemImageRenderEventArgs(e.Graphics, e.Item, e.Image, at.Value.Image));
+        }
+
+        protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
+        {
+            var at = Stacked(e.Item, e.Graphics);
+            if (at != null)
+            {
+                e.TextRectangle = at.Value.Text;
+                e.TextFormat = TextFormatFlags.HorizontalCenter | TextFormatFlags.Top | TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix |
+                               TextFormatFlags.SingleLine;
+            }
+
+            base.OnRenderItemText(e);
+        }
+
+        // a button's picture over its name, the two in the middle of its card, whatever the picture's size
+        private static (Rectangle Image, Rectangle Text)? Stacked(ToolStripItem item, Graphics g)
+        {
+            if (item.IsOnDropDown || item.Image == null || item.TextImageRelation != TextImageRelation.ImageAboveText)
+                return null;
+
+            const int gap = 3;
+            var image = item.ImageScaling == ToolStripItemImageScaling.SizeToFit && item.Owner != null ? item.Owner.ImageScalingSize : item.Image.Size;
+            bool named = !string.IsNullOrEmpty(item.Text);
+            int text = named ? TextRenderer.MeasureText(g, item.Text, item.Font, Size.Empty, TextFormatFlags.NoPadding).Height : 0;
+            var card = Rectangle.Inflate(new Rectangle(Point.Empty, item.Size), -Inset, -Inset);
+            int top = card.Y + (card.Height - image.Height - (named ? gap + text : 0)) / 2;
+            return (new Rectangle(card.X + (card.Width - image.Width) / 2, top, image.Width, image.Height),
+                new Rectangle(card.X, top + image.Height + gap, card.Width, text));
+        }
+
+        /// <summary>Paints an item on the bar; false for one on a drop-down.</summary>
         private static bool Highlight(ToolStripItemRenderEventArgs e)
         {
             var item = e.Item;
-            if (item.IsOnDropDown || !(item.Selected || item.Pressed))
+            if (item.IsOnDropDown)
                 return false;
 
             var g = e.Graphics;
@@ -73,13 +114,28 @@ namespace MissionPlanner.Controls
                 else
                     g.DrawImage(item.BackgroundImage, bounds);
             }
-            else if (item.BackColor.A > 0)
-                using (var back = new SolidBrush(item.BackColor))
-                    g.FillRectangle(back, bounds);
 
-            // a touch stronger while pressed
-            using (var accent = new SolidBrush(Color.FromArgb(item.Pressed ? 170 : 128, ThemeManager.ButBG)))
-                g.FillRectangle(accent, bounds);
+            // the screen showing has a color of its own, where the others are the bar's
+            bool shown = item.BackColor.A == 255 && item.Owner != null && item.BackColor != item.Owner.BackColor;
+            bool lit = item.Selected || item.Pressed;
+            if (!shown && !lit)
+                return true;
+
+            var card = Rectangle.Inflate(bounds, -Inset, -Inset);
+            var smoothing = g.SmoothingMode;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var path = LogStyle.Rounded(new RectangleF(card.X, card.Y, card.Width, card.Height), Radius))
+            {
+                if (shown)
+                    using (var back = new SolidBrush(item.BackColor))
+                        g.FillPath(back, path);
+                // a touch stronger while pressed
+                if (lit)
+                    using (var accent = new SolidBrush(Color.FromArgb(item.Pressed ? 170 : 128, ThemeManager.ButBG)))
+                        g.FillPath(accent, path);
+            }
+
+            g.SmoothingMode = smoothing;
             return true;
         }
     }

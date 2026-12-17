@@ -187,7 +187,8 @@ namespace MissionPlanner.GCSViews
                 AddBackstageViewPage(typeof(ConfigTradHeli4), rm.GetString("backstageViewPagetradheli.Text"), isHeli && gotAllParams, mand);
                 AddBackstageViewPage(typeof(ConfigFrameType), rm.GetString("backstageViewPageframetype.Text"), isCopter && gotAllParams && !isCopter35plus, mand);
                 AddBackstageViewPage(typeof(ConfigFrameClassType), rm.GetString("backstageViewPageframetype.Text"),
-                    MainV2.comPort.MAV.param.ContainsKey("FRAME_CLASS") || isCopter && gotAllParams && isCopter35plus,
+                    MainV2.comPort.MAV.param.ContainsKey("FRAME_CLASS") || MainV2.comPort.MAV.param.ContainsKey("Q_FRAME_CLASS") ||
+                    isCopter && gotAllParams && isCopter35plus,
                     mand);
             }
 
@@ -232,6 +233,11 @@ namespace MissionPlanner.GCSViews
             {
                 AddBackstageViewPage(typeof(ConfigESCCalibration), "ESC Calibration", isConnected && gotAllParams, mand);
             }
+            // under Optional Hardware in upstream: the battery failsafe needs it
+            if (MainV2.DisplayConfiguration.displayBattMonitor)
+            {
+                AddBackstageViewPage(typeof(ConfigBatteryMonitoring), rm.GetString("backstageViewPagebatmon.Text"), isConnected && gotAllParams, mand);
+            }
             if (MainV2.DisplayConfiguration.displayFlightModes)
             {
                 AddBackstageViewPage(typeof(ConfigFlightModes), rm.GetString("backstageViewPageflmode.Text"), isConnected && gotAllParams, mand);
@@ -274,10 +280,6 @@ namespace MissionPlanner.GCSViews
             if (MainV2.DisplayConfiguration.displayGPSOrder)
                 AddBackstageViewPage(typeof(ConfigGPSOrder), "CAN GPS Order", isConnected && gotAllParams, opt);
 
-            if (MainV2.DisplayConfiguration.displayBattMonitor)
-            {
-                AddBackstageViewPage(typeof(ConfigBatteryMonitoring), rm.GetString("backstageViewPagebatmon.Text"), isConnected && gotAllParams, opt);
-            }
             if (MainV2.DisplayConfiguration.displayCAN)
             {
                 //AddBackstageViewPage(typeof(ConfigHWCAN), "CAN", isConnected, opt);
@@ -353,6 +355,8 @@ namespace MissionPlanner.GCSViews
             if (MainV2.DisplayConfiguration.isAdvancedMode)
             {
                 var adv = AddBackstageViewPage(typeof(ConfigAdvanced), "Advanced");
+                // a section has no page of its own, and this one's has tools on it
+                AddBackstageViewPage(typeof(ConfigAdvanced), "Tools", true, adv);
 
                 if (MainV2.DisplayConfiguration.displayTerminal)
                 {

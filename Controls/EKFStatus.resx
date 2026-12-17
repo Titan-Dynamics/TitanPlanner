@@ -346,7 +346,7 @@
     <value>20</value>
   </data>
   <data name="label3.Text" xml:space="preserve">
-    <value>Position (Horiz)</value>
+    <value>Horizontal position</value>
   </data>
   <data name="label3.TextAlign" type="System.Drawing.ContentAlignment, System.Drawing">
     <value>MiddleCenter</value>
@@ -379,7 +379,7 @@
     <value>21</value>
   </data>
   <data name="label4.Text" xml:space="preserve">
-    <value>Position (Vert)</value>
+    <value>Vertical position</value>
   </data>
   <data name="label4.TextAlign" type="System.Drawing.ContentAlignment, System.Drawing">
     <value>MiddleCenter</value>

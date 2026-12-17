@@ -84,9 +84,9 @@ namespace MissionPlanner.Radio
                     {
                         DestID.ComboBox.Name = Prefix + "NODEDESTINATION";
                         TXENCAP.ComboBox.Name = Prefix + "SYNCANY";
-                        TXENCAP.Label.Text = "Sync Any";
+                        TXENCAP.Label.Text = "Sync to any";
                         RXENCAP.ComboBox.Name = Prefix + "NODECOUNT";
-                        RXENCAP.Label.Text = "Node Count";
+                        RXENCAP.Label.Text = "Nodes";
                         NodeID.ComboBox.DataSource = Sikradio.Range(0, 1, 29);
                         var Temp = new List<int>(Sikradio.Range(0, 1, 29));
                         Temp.Add(65535);
@@ -103,11 +103,11 @@ namespace MissionPlanner.Radio
                 case Model.ASYNC:
                     DestID.ComboBox.Name = Prefix + "DESTID";
                     TXENCAP.ComboBox.Name = Prefix + "TX_ENCAP_METHOD";
-                    TXENCAP.Label.Text = "TXENCAP";
+                    TXENCAP.Label.Text = "Sends packets as";
                     RXENCAP.ComboBox.Name = Prefix + "RX_ENCAP_METHOD";
-                    RXENCAP.Label.Text = "RXENCAP";
+                    RXENCAP.Label.Text = "Receives packets as";
                     MAX_DATA.ComboBox.Name = Prefix + "MAX_DATA";
-                    MAX_DATA.Label.Text = "Max Data";
+                    MAX_DATA.Label.Text = "Max data";
                     NodeID.ComboBox.DataSource = Sikradio.Range(1, 1, 32767);
                     DestID.ComboBox.DataSource = Sikradio.Range(1, 1, 65535);
                     TXENCAP.ComboBox.DataSource = Sikradio.Range(0, 1, 2);
@@ -121,22 +121,22 @@ namespace MissionPlanner.Radio
                         if (Settings.ContainsKey("NETCOUNT"))
                         {
                             TXENCAP.ComboBox.Name = Prefix + "NETCOUNT";
-                            TXENCAP.Label.Text = "Net Count";
+                            TXENCAP.Label.Text = "Networks";
                         }
                         else
                         {
                             TXENCAP.ComboBox.Name = Prefix + "NODECOUNT";
-                            TXENCAP.Label.Text = "Node Count";
+                            TXENCAP.Label.Text = "Nodes";
                         }
                         RXENCAP.ComboBox.Name = Prefix + "SERBREAKMS10";
-                        RXENCAP.Label.Text = "Ser. brk. x10ms";
+                        RXENCAP.Label.Text = "Serial break (x10 ms)";
                         if (Settings.ContainsKey("MASTERBACKUP"))
                         {
                             MAX_DATA.ComboBox.Name = Prefix + "MASTERBACKUP";
-                            MAX_DATA.Label.Text = "Master Bckp";
+                            MAX_DATA.Label.Text = "Backup master";
                         }
                         MAX_RETRIES.ComboBox.Name = Prefix + "RXFRAME";
-                        MAX_RETRIES.Label.Text = "Rx Frame";
+                        MAX_RETRIES.Label.Text = "Receive frame";
                         NodeID.ComboBox.DataSource = Sikradio.Range(0, 1, 29);
                         var Temp = new List<int>(Sikradio.Range(0, 1, 29));
                         Temp.Add(65535);

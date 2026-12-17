@@ -93,7 +93,11 @@ namespace MissionPlanner.Utilities
 
         public static bool TryGetFileName(int frameClass, int frameType, out string fileName)
         {
-            return FileNames.TryGetValue((frameClass, frameType), out fileName);
+            return FileNames.TryGetValue((frameClass, frameType), out fileName) ||
+                   // a Y6 or a tricopter of a type that isn't its own (X, as new ones are set) is flown as the plain one
+                   (frameClass == 5 || frameClass == 7) && FileNames.TryGetValue((frameClass, 0), out fileName) ||
+                   // a deca X has its motors clockwise already
+                   frameClass == 14 && frameType == 14 && FileNames.TryGetValue((14, 1), out fileName);
         }
 
         /// <summary>The newest local copy of a frame's diagram (cached, else shipped), or null when there is none.</summary>
@@ -103,23 +107,39 @@ namespace MissionPlanner.Utilities
             return TryGetFileName(frameClass, frameType, out fileName) ? LoadLocal(fileName) : null;
         }
 
+        /// <summary>What the newest local copy that can be read is of, or null when there is none.</summary>
+        public static MotorFrame LoadFrame(int frameClass, int frameType)
+        {
+            string fileName;
+            return TryGetFileName(frameClass, frameType, out fileName)
+                ? LocalCopies(fileName).Select(MotorFrame.Parse).FirstOrDefault(f => f != null)
+                : null;
+        }
+
         private static string LoadLocal(string fileName)
+        {
+            return LocalCopies(fileName).FirstOrDefault();
+        }
+
+        private static IEnumerable<string> LocalCopies(string fileName)
         {
             foreach (var directory in new[] { CacheDirectory, ShippedDirectory })
             {
+                string copy = null;
                 try
                 {
                     var path = Path.Combine(directory, fileName);
                     if (File.Exists(path))
-                        return File.ReadAllText(path);
+                        copy = File.ReadAllText(path);
                 }
                 catch (Exception ex)
                 {
                     log.Debug(ex);
                 }
-            }
 
-            return null;
+                if (copy != null)
+                    yield return copy;
+            }
         }
 
         /// <summary><see cref="RefreshAsync"/> on a worker thread, once per session.</summary>

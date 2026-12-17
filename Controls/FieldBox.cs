@@ -1,8 +1,6 @@
 using System;
 using System.Drawing;
-using System.Drawing.Drawing2D;
 using System.Windows.Forms;
-using MissionPlanner.Controls.Logs;
 using MissionPlanner.Utilities;
 
 namespace MissionPlanner.Controls
@@ -77,6 +75,9 @@ namespace MissionPlanner.Controls
                 Size = new Size(wide + Pad * 2, FieldHeight);
                 choice.Visible = false;
                 choice.SelectedIndexChanged += (s, e) => Invalidate();
+                // what can't be changed for now
+                Enabled = choice.Enabled;
+                choice.EnabledChanged += (s, e) => Enabled = choice.Enabled;
             }
         }
 
@@ -89,28 +90,16 @@ namespace MissionPlanner.Controls
             bool active = _box != null ? _box.Focused : Focused;
             g.Clear(Parent?.BackColor ?? ThemeManager.BGColor);
 
-            g.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var path = LogStyle.Rounded(new RectangleF(0.5f, 0.5f, Width - 1, Height - 1), 6))
-            using (var fill = new SolidBrush(back))
-            using (var edge = new Pen(active ? MapButton.Accent : LogStyle.Blend(back, ink, _hover ? 0.35 : 0.12)))
-            {
-                g.FillPath(fill, path);
-                g.DrawPath(edge, path);
-            }
-
-            const TextFormatFlags flags = TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine |
-                                          TextFormatFlags.EndEllipsis;
+            Look.DrawField(g, ClientRectangle, back, _hover, active, Enabled);
             TextRenderer.DrawText(g, _name, NameFont, new Rectangle(Pad, NameTop, Width - Pad, 13),
-                active ? MapButton.Accent : LogStyle.Blend(back, ink, 0.66), flags);
+                active ? Look.AccentOn(back) : Look.Dim(back), Look.OneLine);
             if (_choice == null)
                 return;
 
+            var value = new Rectangle(0, ValueTop, Width, 16);
             TextRenderer.DrawText(g, _choice.GetItemText(_choice.SelectedItem), Font,
-                new Rectangle(Pad, ValueTop, Width - Pad * 2 - 14, 16), ink, flags);
-            float cx = Width - Pad - 4.5f, cy = ValueTop + 8;
-            using (var pen = new Pen(LogStyle.Blend(back, ink, _hover ? 0.9 : 0.6), 1.6f)
-                   {StartCap = LineCap.Round, EndCap = LineCap.Round, LineJoin = LineJoin.Round})
-                g.DrawLines(pen, new[] {new PointF(cx - 3.5f, cy - 2), new PointF(cx, cy + 1.8f), new PointF(cx + 3.5f, cy - 2)});
+                new Rectangle(Pad, value.Y, Width - Pad - Look.ArrowRoom, value.Height), Enabled ? ink : Look.Off(back), Look.OneLine);
+            Look.DrawListArrow(g, value, back, _hover || active, Enabled);
         }
 
         protected override void OnMouseEnter(EventArgs e)
@@ -153,7 +142,7 @@ namespace MissionPlanner.Controls
 
         private void OpenList()
         {
-            if (_choice.Items.Count == 0 || DropList.IsOpen)
+            if (_choice.Items.Count == 0)
                 return;
 
             // over or under it on its screen, not only on this bar
@@ -179,6 +168,12 @@ namespace MissionPlanner.Controls
                 _choice.SelectedIndex--;
             else if (e.KeyCode == Keys.Down && _choice.SelectedIndex < _choice.Items.Count - 1)
                 _choice.SelectedIndex++;
+        }
+
+        protected override void OnEnabledChanged(EventArgs e)
+        {
+            base.OnEnabledChanged(e);
+            Invalidate();
         }
 
         protected override void OnGotFocus(EventArgs e)

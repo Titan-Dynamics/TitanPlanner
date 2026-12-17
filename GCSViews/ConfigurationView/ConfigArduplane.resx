@@ -157,7 +157,7 @@
     <value>12</value>
   </data>
   <data name="label5.Text" xml:space="preserve">
-    <value>SlewRate</value>
+    <value>Slew rate</value>
   </data>
   <data name="&gt;&gt;label5.Name" xml:space="preserve">
     <value>label5</value>
@@ -334,7 +334,7 @@
     <value>12</value>
   </data>
   <data name="groupBox3.Text" xml:space="preserve">
-    <value>Throttle 0-100%</value>
+    <value>Throttle</value>
   </data>
   <data name="&gt;&gt;groupBox3.Name" xml:space="preserve">
     <value>groupBox3</value>
@@ -385,7 +385,7 @@
     <value>1</value>
   </data>
   <data name="label1.Text" xml:space="preserve">
-    <value>Ratio</value>
+    <value>Sensor ratio</value>
   </data>
   <data name="&gt;&gt;label1.Name" xml:space="preserve">
     <value>label1</value>
@@ -562,7 +562,7 @@
     <value>13</value>
   </data>
   <data name="groupBox1.Text" xml:space="preserve">
-    <value>Airspeed m/s</value>
+    <value>Airspeed</value>
   </data>
   <data name="&gt;&gt;groupBox1.Name" xml:space="preserve">
     <value>groupBox1</value>
@@ -613,7 +613,7 @@
     <value>10</value>
   </data>
   <data name="label39.Text" xml:space="preserve">
-    <value>Pitch Min</value>
+    <value>Pitch min</value>
   </data>
   <data name="&gt;&gt;label39.Name" xml:space="preserve">
     <value>label39</value>
@@ -664,7 +664,7 @@
     <value>11</value>
   </data>
   <data name="label38.Text" xml:space="preserve">
-    <value>Pitch Max</value>
+    <value>Pitch max</value>
   </data>
   <data name="&gt;&gt;label38.Name" xml:space="preserve">
     <value>label38</value>
@@ -715,7 +715,7 @@
     <value>12</value>
   </data>
   <data name="label37.Text" xml:space="preserve">
-    <value>Bank Max</value>
+    <value>Bank max</value>
   </data>
   <data name="&gt;&gt;label37.Name" xml:space="preserve">
     <value>label37</value>
@@ -766,7 +766,7 @@
     <value>14</value>
   </data>
   <data name="label84.Text" xml:space="preserve">
-    <value>Pitch Trim</value>
+    <value>Pitch trim</value>
   </data>
   <data name="&gt;&gt;label84.Name" xml:space="preserve">
     <value>label84</value>
@@ -790,7 +790,7 @@
     <value>14</value>
   </data>
   <data name="groupBox2.Text" xml:space="preserve">
-    <value>Navigation Angles</value>
+    <value>Navigation angles</value>
   </data>
   <data name="&gt;&gt;groupBox2.Name" xml:space="preserve">
     <value>groupBox2</value>
@@ -841,7 +841,7 @@
     <value>14</value>
   </data>
   <data name="label83.Text" xml:space="preserve">
-    <value>P to T</value>
+    <value>Throttle to pitch</value>
   </data>
   <data name="&gt;&gt;label83.Name" xml:space="preserve">
     <value>label83</value>
@@ -892,7 +892,7 @@
     <value>15</value>
   </data>
   <data name="label78.Text" xml:space="preserve">
-    <value>Rudder Mix</value>
+    <value>Rudder mix</value>
   </data>
   <data name="&gt;&gt;label78.Name" xml:space="preserve">
     <value>label78</value>
@@ -916,7 +916,7 @@
     <value>16</value>
   </data>
   <data name="groupBox16.Text" xml:space="preserve">
-    <value>Other Mix's</value>
+    <value>Mixing</value>
   </data>
   <data name="&gt;&gt;groupBox16.Name" xml:space="preserve">
     <value>groupBox16</value>
@@ -967,7 +967,7 @@
     <value>12</value>
   </data>
   <data name="label73.Text" xml:space="preserve">
-    <value>INT_MAX</value>
+    <value>I max</value>
   </data>
   <data name="&gt;&gt;label73.Name" xml:space="preserve">
     <value>label73</value>
@@ -1144,7 +1144,7 @@
     <value>17</value>
   </data>
   <data name="groupBox14.Text" xml:space="preserve">
-    <value>Energy/Alt Pid</value>
+    <value>Throttle from energy PID</value>
   </data>
   <data name="groupBox14.Visible" type="System.Boolean, mscorlib">
     <value>False</value>
@@ -1198,7 +1198,7 @@
     <value>1</value>
   </data>
   <data name="label69.Text" xml:space="preserve">
-    <value>INT_MAX</value>
+    <value>I max</value>
   </data>
   <data name="&gt;&gt;label69.Name" xml:space="preserve">
     <value>label69</value>
@@ -1375,7 +1375,7 @@
     <value>18</value>
   </data>
   <data name="groupBox13.Text" xml:space="preserve">
-    <value>Nav Pitch Alt Pid</value>
+    <value>Pitch from altitude PID</value>
   </data>
   <data name="groupBox13.Visible" type="System.Boolean, mscorlib">
     <value>False</value>
@@ -1429,7 +1429,7 @@
     <value>1</value>
   </data>
   <data name="label65.Text" xml:space="preserve">
-    <value>INT_MAX</value>
+    <value>I max</value>
   </data>
   <data name="&gt;&gt;label65.Name" xml:space="preserve">
     <value>label65</value>
@@ -1606,7 +1606,7 @@
     <value>19</value>
   </data>
   <data name="groupBox12.Text" xml:space="preserve">
-    <value>Nav Pitch AS Pid</value>
+    <value>Pitch from airspeed PID</value>
   </data>
   <data name="groupBox12.Visible" type="System.Boolean, mscorlib">
     <value>False</value>
@@ -1660,7 +1660,7 @@
     <value>12</value>
   </data>
   <data name="label57.Text" xml:space="preserve">
-    <value>Intergrator Max</value>
+    <value>Integral max</value>
   </data>
   <data name="&gt;&gt;label57.Name" xml:space="preserve">
     <value>label57</value>
@@ -1711,7 +1711,7 @@
     <value>13</value>
   </data>
   <data name="label58.Text" xml:space="preserve">
-    <value>Dampening</value>
+    <value>Damping</value>
   </data>
   <data name="&gt;&gt;label58.Name" xml:space="preserve">
     <value>label58</value>
@@ -1813,7 +1813,7 @@
     <value>15</value>
   </data>
   <data name="label60.Text" xml:space="preserve">
-    <value>Yaw 2 roll</value>
+    <value>Turn coordination</value>
   </data>
   <data name="&gt;&gt;label60.Name" xml:space="preserve">
     <value>label60</value>
@@ -1837,7 +1837,7 @@
     <value>21</value>
   </data>
   <data name="groupBox10.Text" xml:space="preserve">
-    <value>Servo Yaw</value>
+    <value>Yaw</value>
   </data>
   <data name="&gt;&gt;groupBox10.Name" xml:space="preserve">
     <value>groupBox10</value>
@@ -1888,7 +1888,7 @@
     <value>12</value>
   </data>
   <data name="label53.Text" xml:space="preserve">
-    <value>INT_MAX</value>
+    <value>I max</value>
   </data>
   <data name="&gt;&gt;label53.Name" xml:space="preserve">
     <value>label53</value>
@@ -2065,7 +2065,7 @@
     <value>22</value>
   </data>
   <data name="groupBox9.Text" xml:space="preserve">
-    <value>Servo Pitch Pid</value>
+    <value>Pitch PID</value>
   </data>
   <data name="&gt;&gt;groupBox9.Name" xml:space="preserve">
     <value>groupBox9</value>
@@ -2116,7 +2116,7 @@
     <value>12</value>
   </data>
   <data name="label49.Text" xml:space="preserve">
-    <value>INT_MAX</value>
+    <value>I max</value>
   </data>
   <data name="&gt;&gt;label49.Name" xml:space="preserve">
     <value>label49</value>
@@ -2293,7 +2293,7 @@
     <value>23</value>
   </data>
   <data name="groupBox8.Text" xml:space="preserve">
-    <value>Servo Roll Pid</value>
+    <value>Roll PID</value>
   </data>
   <data name="&gt;&gt;groupBox8.Name" xml:space="preserve">
     <value>groupBox8</value>
@@ -2482,7 +2482,7 @@
     <value>16</value>
   </data>
   <data name="groupBox4.Text" xml:space="preserve">
-    <value>L1 Control - Turn Control</value>
+    <value>Turns (L1)</value>
   </data>
   <data name="&gt;&gt;groupBox4.Name" xml:space="preserve">
     <value>groupBox4</value>
@@ -2533,7 +2533,7 @@
     <value>15</value>
   </data>
   <data name="label15.Text" xml:space="preserve">
-    <value>Sink Max (m/s)</value>
+    <value>Sink max (m/s)</value>
   </data>
   <data name="&gt;&gt;label15.Name" xml:space="preserve">
     <value>label15</value>
@@ -2584,7 +2584,7 @@
     <value>13</value>
   </data>
   <data name="label14.Text" xml:space="preserve">
-    <value>Time Const</value>
+    <value>Time constant (s)</value>
   </data>
   <data name="&gt;&gt;label14.Name" xml:space="preserve">
     <value>label14</value>
@@ -2635,7 +2635,7 @@
     <value>11</value>
   </data>
   <data name="label13.Text" xml:space="preserve">
-    <value>Pitch Dampening</value>
+    <value>Pitch damping</value>
   </data>
   <data name="&gt;&gt;label13.Name" xml:space="preserve">
     <value>label13</value>
@@ -2686,7 +2686,7 @@
     <value>8</value>
   </data>
   <data name="label11.Text" xml:space="preserve">
-    <value>Sink Min (m/s)</value>
+    <value>Sink min (m/s)</value>
   </data>
   <data name="&gt;&gt;label11.Name" xml:space="preserve">
     <value>label11</value>
@@ -2737,7 +2737,7 @@
     <value>9</value>
   </data>
   <data name="label12.Text" xml:space="preserve">
-    <value>Climb Max (m/s)</value>
+    <value>Climb max (m/s)</value>
   </data>
   <data name="&gt;&gt;label12.Name" xml:space="preserve">
     <value>label12</value>
@@ -2761,7 +2761,7 @@
     <value>17</value>
   </data>
   <data name="groupBox5.Text" xml:space="preserve">
-    <value>TECS</value>
+    <value>Climb and descent (TECS)</value>
   </data>
   <data name="&gt;&gt;groupBox5.Name" xml:space="preserve">
     <value>groupBox5</value>
@@ -2791,7 +2791,7 @@
     <value>77</value>
   </data>
   <data name="BUT_refreshpart.Text" xml:space="preserve">
-    <value>Refresh Screen</value>
+    <value>Refresh</value>
   </data>
   <data name="&gt;&gt;BUT_refreshpart.Name" xml:space="preserve">
     <value>BUT_refreshpart</value>

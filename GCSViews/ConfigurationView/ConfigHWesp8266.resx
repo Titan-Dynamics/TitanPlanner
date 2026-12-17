@@ -343,7 +343,7 @@
     <value>83</value>
   </data>
   <data name="label1.Text" xml:space="preserve">
-    <value>SSID</value>
+    <value>Network name</value>
   </data>
   <data name="&gt;&gt;label1.Name" xml:space="preserve">
     <value>label1</value>
@@ -373,7 +373,7 @@
     <value>84</value>
   </data>
   <data name="label2.Text" xml:space="preserve">
-    <value>Baud</value>
+    <value>Baud rate</value>
   </data>
   <data name="&gt;&gt;label2.Name" xml:space="preserve">
     <value>label2</value>
@@ -574,7 +574,7 @@
     <value>91</value>
   </data>
   <data name="chk_mode.Text" xml:space="preserve">
-    <value>Client Mode</value>
+    <value>Join another network</value>
   </data>
   <data name="&gt;&gt;chk_mode.Name" xml:space="preserve">
     <value>chk_mode</value>
@@ -700,7 +700,7 @@
     <value>97</value>
   </data>
   <data name="label7.Text" xml:space="preserve">
-    <value>IP</value>
+    <value>IP address</value>
   </data>
   <data name="&gt;&gt;label7.Name" xml:space="preserve">
     <value>label7</value>
@@ -754,7 +754,7 @@
     <value>99</value>
   </data>
   <data name="label8.Text" xml:space="preserve">
-    <value>Subnet</value>
+    <value>Subnet mask</value>
   </data>
   <data name="&gt;&gt;label8.Name" xml:space="preserve">
     <value>label8</value>

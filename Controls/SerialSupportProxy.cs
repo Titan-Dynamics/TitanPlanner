@@ -12,11 +12,12 @@ using System.Windows.Forms;
 
 namespace MissionPlanner.Controls
 {
-    public partial class SerialSupportProxy : Form
+    public partial class SerialSupportProxy : LinkWindow
     {
         public SerialSupportProxy()
         {
             InitializeComponent();
+            BuildWindow();
 
             // If the mirror stream is open, change the "Connect" button to "Stop"
             if (MainV2.comPort.MirrorStream != null && MainV2.comPort.MirrorStream.IsOpen)
@@ -37,13 +38,29 @@ namespace MissionPlanner.Controls
             TXT_host.Text = Settings.Instance[settings_prefix + "_host_SerialSupportProxy"] ?? "support.ardupilot.org";
             NUM_port.Value = int.Parse(Settings.Instance[settings_prefix + "_port_SerialSupportProxy"] ?? "1");
 
-            // Highlight the port for immediate typing
-            NUM_port.Select();
-            NUM_port.Select(0, 5);
-
             // Assign AcceptButton so that hitting "enter" starts the connection
             this.AcceptButton = BUT_connect;
 
+        }
+
+        private void BuildWindow()
+        {
+            var protocol = Cell.OfGroup(rad_udp, rad_tcp);
+            foreach (TickCell cell in protocol)
+            {
+                cell.Text = cell.Control.Text;
+                // as the others are, while connected
+                cell.EnabledWhen = () => TXT_host.Enabled;
+            }
+
+            var card = new SettingsCard();
+            // first, so what is typed as the window opens goes there
+            card.Add(label2, Cell.Of(NUM_port));
+            card.Add(label1, Cell.Of(TXT_host));
+            card.Add(label3, protocol);
+            Page.Add(card, 0);
+            SetUp(440, ConnectCell(BUT_connect));
+            KeepShowing(() => Say(MainV2.comPort.MirrorStream != null && MainV2.comPort.MirrorStream.IsOpen ? "Sharing the link" : "Not sharing"));
         }
 
         private void BUT_connect_Click(object sender, EventArgs e)

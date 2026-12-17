@@ -15,12 +15,21 @@ using System.Windows.Forms;
 
 namespace MissionPlanner.GCSViews.ConfigurationView
 {
-    public partial class ConfigCubeID : MyUserControl, IActivate
+    public partial class ConfigCubeID : MyUserControl, IActivate, IDeactivate
     {
+        private readonly System.Windows.Forms.Timer _watch = new System.Windows.Forms.Timer { Interval = 500 };
+        private bool? _cubeIdWas;
+
         public ConfigCubeID()
         {
             InitializeComponent();
+            BuildPage();
+            _watch.Tick += (s, e) => ShowPicked();
         }
+
+        // the component picked at the top right is the CubeID
+        private static bool CubeIDPicked =>
+            MainV2.comPort.compidcurrent == (int)MAVLink.MAV_COMPONENT.MAV_COMP_ID_ODID_TXRX_1;
 
         bool done = false;
         double progress = 0.0;
@@ -147,22 +156,38 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         public void Activate()
         {
-            if (MainV2.comPort.compidcurrent != (int)MAVLink.MAV_COMPONENT.MAV_COMP_ID_ODID_TXRX_1)
+            _cubeIdWas = null;
+            ShowPicked();
+            _watch.Start();
+        }
+
+        public void Deactivate()
+        {
+            _watch.Stop();
+        }
+
+        // what can be done with the component picked, as it changes
+        private void ShowPicked()
+        {
+            bool cubeId = CubeIDPicked;
+            but_upfw.Enabled = cubeId;
+            if (cubeId != _cubeIdWas)
             {
-                if (MainV2.comPort.MAVlist.Contains(1, 1))
+                _cubeIdWas = cubeId;
+                // the autopilot's SERIAL_PASS2 and SERIAL_PASSTIMO, which these write to the component picked
+                if (!cubeId && MainV2.comPort.MAVlist.Contains(1, 1))
                 {
                     mavpasscombo.setup(new[] { "SERIAL_PASS2" }, MainV2.comPort.MAVlist[1, 1].param);
                     mavnumtimeout.setup(0, 60, 1, 1, "SERIAL_PASSTIMO", MainV2.comPort.MAVlist[1, 1].param);
                 }
-                but_upfw.Enabled = false;
+                else
+                {
+                    mavpasscombo.Enabled = false;
+                    mavnumtimeout.Enabled = false;
+                }
             }
-            else 
-            {
-                this.Enabled = true;
-                but_upfw.Enabled = true;
-            }
-            //SERIAL_PASS2
-            //SERIAL_PASSTIMO
+
+            _steps.RefreshLive();
         }
 
         private void but_customfw_Click(object sender, EventArgs e)

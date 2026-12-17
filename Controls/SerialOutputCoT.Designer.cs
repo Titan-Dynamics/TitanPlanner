@@ -122,7 +122,7 @@
             this.BTN_clear_TB.Name = "BTN_clear_TB";
             this.BTN_clear_TB.Size = new System.Drawing.Size(88, 23);
             this.BTN_clear_TB.TabIndex = 26;
-            this.BTN_clear_TB.Text = "Clear Window";
+            this.BTN_clear_TB.Text = "Clear";
             this.BTN_clear_TB.UseVisualStyleBackColor = true;
             this.BTN_clear_TB.Click += new System.EventHandler(this.BTN_clear_TB_Click);
             // 
@@ -303,7 +303,7 @@
             this.label2.Name = "label2";
             this.label2.Size = new System.Drawing.Size(68, 13);
             this.label2.TabIndex = 22;
-            this.label2.Text = "Interval (sec)";
+            this.label2.Text = "Every";
             // 
             // myDataGridView1
             // 
@@ -330,7 +330,7 @@
             // sysid
             // 
             this.sysid.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.ColumnHeader;
-            this.sysid.HeaderText = "sysid";
+            this.sysid.HeaderText = "System ID";
             this.sysid.MinimumWidth = 8;
             this.sysid.Name = "sysid";
             this.sysid.Width = 55;
@@ -350,14 +350,14 @@
             // 
             // ContactCallsign
             // 
-            this.ContactCallsign.HeaderText = "ContactCallsign";
+            this.ContactCallsign.HeaderText = "Callsign";
             this.ContactCallsign.MinimumWidth = 8;
             this.ContactCallsign.Name = "ContactCallsign";
             this.ContactCallsign.ToolTipText = "If you don\'t know what this is then leave it blank or use the UID";
             // 
             // ContactEndPointIP
             // 
-            this.ContactEndPointIP.HeaderText = "ContactEndPointIP";
+            this.ContactEndPointIP.HeaderText = "Endpoint";
             this.ContactEndPointIP.MinimumWidth = 8;
             this.ContactEndPointIP.Name = "ContactEndPointIP";
             this.ContactEndPointIP.ToolTipText = "If you don\'t know what this is then leave it blank";
@@ -386,7 +386,7 @@
             this.Controls.Add(this.LBL_status);
             this.Controls.Add(this.TB_output);
             this.Name = "SerialOutputCoT";
-            this.Text = "Output Cursor on Target";
+            this.Text = "Cursor on Target Output";
             this.FormClosing += new System.Windows.Forms.FormClosingEventHandler(this.SerialOutputCoT_FormClosing);
             this.Load += new System.EventHandler(this.SerialOutputCoT_Load);
             this.GB_connection.ResumeLayout(false);

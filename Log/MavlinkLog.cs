@@ -33,6 +33,9 @@ namespace MissionPlanner.Log
         {
             InitializeComponent();
 
+            // the fields are what can be graphed
+            TreeLook.Apply(treeView1).HasTick = node => node.Parent != null;
+
             zg1.GraphPane.YAxis.Title.IsVisible = false;
             zg1.GraphPane.Y2Axis.Title.Text = "";
             zg1.GraphPane.Title.IsVisible = true;

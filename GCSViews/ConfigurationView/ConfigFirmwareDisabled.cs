@@ -12,7 +12,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             // in the Install Firmware page's look, with the designer's (translated) texts
             Controls.Clear();
-            var page = new CardPage("Install Firmware", label1.Text);
+            var page = new CardPage("Install Firmware", "New firmware cannot be loaded while connected. Disconnect to flash firmware");
             page.AddHeading("Bootloader");
             page.Add(new ActionCard("Update bootloader",
                 label2.Text + " It takes up to 5 minutes, and a board that is unplugged while it does may not start again.", 0,

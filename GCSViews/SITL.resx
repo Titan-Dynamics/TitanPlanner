@@ -223,7 +223,7 @@
     <value>15</value>
   </data>
   <data name="label4.Text" xml:space="preserve">
-    <value>Multirotor</value>
+    <value>Copter</value>
   </data>
   <data name="&gt;&gt;label4.Name" xml:space="preserve">
     <value>label4</value>
@@ -2062,7 +2062,7 @@
     <value>9</value>
   </data>
   <data name="findLoc.Text" xml:space="preserve">
-    <value>Find Location</value>
+    <value>Find</value>
   </data>
   <data name="&gt;&gt;findLoc.Name" xml:space="preserve">
     <value>findLoc</value>
@@ -2089,7 +2089,7 @@
     <value>8</value>
   </data>
   <data name="removeCustomLoc.Text" xml:space="preserve">
-    <value>Remove Location</value>
+    <value>Remove</value>
   </data>
   <data name="&gt;&gt;removeCustomLoc.Name" xml:space="preserve">
     <value>removeCustomLoc</value>
@@ -2116,7 +2116,7 @@
     <value>7</value>
   </data>
   <data name="addCustomLoc.Text" xml:space="preserve">
-    <value>Add Location</value>
+    <value>Add</value>
   </data>
   <data name="&gt;&gt;addCustomLoc.Name" xml:space="preserve">
     <value>addCustomLoc</value>
@@ -2236,7 +2236,7 @@
     <value>4</value>
   </data>
   <data name="groupBox3.Text" xml:space="preserve">
-    <value>Options</value>
+    <value>Home</value>
   </data>
   <data name="&gt;&gt;groupBox3.Name" xml:space="preserve">
     <value>groupBox3</value>
@@ -2266,7 +2266,7 @@
     <value>16</value>
   </data>
   <data name="label9.Text" xml:space="preserve">
-    <value>Version</value>
+    <value>Firmware</value>
   </data>
   <data name="&gt;&gt;label9.Name" xml:space="preserve">
     <value>label9</value>
@@ -2434,7 +2434,7 @@
     <value>9</value>
   </data>
   <data name="chk_wipe.Text" xml:space="preserve">
-    <value>Wipe</value>
+    <value>Default parameters</value>
   </data>
   <data name="&gt;&gt;chk_wipe.Name" xml:space="preserve">
     <value>chk_wipe</value>
@@ -2659,7 +2659,7 @@
     <value>7</value>
   </data>
   <data name="label2.Text" xml:space="preserve">
-    <value>Sim Speed</value>
+    <value>Simulation speed</value>
   </data>
   <data name="&gt;&gt;label2.Name" xml:space="preserve">
     <value>label2</value>
@@ -2704,7 +2704,7 @@
     <value>5</value>
   </data>
   <data name="groupBox4.Text" xml:space="preserve">
-    <value>Advanced</value>
+    <value>Options</value>
   </data>
   <data name="&gt;&gt;groupBox4.Name" xml:space="preserve">
     <value>groupBox4</value>

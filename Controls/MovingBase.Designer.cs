@@ -166,7 +166,7 @@
             this.Controls.Add(this.CMB_serialport);
             this.Icon = ((System.Drawing.Icon)(resources.GetObject("$this.Icon")));
             this.Name = "MovingBase";
-            this.Text = "MovingBase";
+            this.Text = "Moving Base";
             this.FormClosing += new System.Windows.Forms.FormClosingEventHandler(this.SerialOutput_FormClosing);
             this.ResumeLayout(false);
             this.PerformLayout();

@@ -205,7 +205,7 @@ namespace MissionPlanner.Controls
             this.btnAdd.Name = "btnAdd";
             this.btnAdd.Size = new System.Drawing.Size(98, 24);
             this.btnAdd.TabIndex = 9;
-            this.btnAdd.Text = "Add Connection";
+            this.btnAdd.Text = "Add";
             this.btnAdd.UseVisualStyleBackColor = true;
             this.btnAdd.Click += new System.EventHandler(this.btnAdd_Click);
             //
@@ -257,7 +257,7 @@ namespace MissionPlanner.Controls
             this.colDirection.HeaderText = "Direction";
             this.colDirection.Name = "colDirection";
             this.colDirection.ReadOnly = true;
-            this.colDirection.Width = 70;
+            this.colDirection.Width = 84;
             //
             // colAddress
             //
@@ -271,23 +271,23 @@ namespace MissionPlanner.Controls
             this.colStatus.HeaderText = "Status";
             this.colStatus.Name = "colStatus";
             this.colStatus.ReadOnly = true;
-            this.colStatus.Width = 80;
+            this.colStatus.Width = 96;
             //
             // colWrite
             //
-            this.colWrite.HeaderText = "Write";
+            this.colWrite.HeaderText = "Control";
             this.colWrite.Name = "colWrite";
             this.colWrite.ReadOnly = true;
-            this.colWrite.Width = 45;
+            this.colWrite.Width = 64;
             //
             // colStop
             //
-            this.colStop.HeaderText = "Action";
+            this.colStop.HeaderText = "";
             this.colStop.Name = "colStop";
             this.colStop.ReadOnly = true;
             this.colStop.Text = "Stop";
             this.colStop.UseColumnTextForButtonValue = true;
-            this.colStop.Width = 60;
+            this.colStop.Width = 72;
             //
             // gbLog
             //
@@ -310,7 +310,7 @@ namespace MissionPlanner.Controls
             this.btnClear.Name = "btnClear";
             this.btnClear.Size = new System.Drawing.Size(75, 23);
             this.btnClear.TabIndex = 1;
-            this.btnClear.Text = "Clear";
+            this.btnClear.Text = "Clear log";
             this.btnClear.UseVisualStyleBackColor = true;
             this.btnClear.Click += new System.EventHandler(this.btnClear_Click);
             //
@@ -338,7 +338,7 @@ namespace MissionPlanner.Controls
             this.Icon = ((System.Drawing.Icon)(resources.GetObject("$this.Icon")));
             this.MinimumSize = new System.Drawing.Size(500, 400);
             this.Name = "SerialOutputPass";
-            this.Text = "MAVLink Output";
+            this.Text = "MAVLink Mirror";
             this.FormClosing += new System.Windows.Forms.FormClosingEventHandler(this.SerialOutputPass_FormClosing);
             this.Load += new System.EventHandler(this.SerialOutputPass_Load);
             this.gbAddConnection.ResumeLayout(false);

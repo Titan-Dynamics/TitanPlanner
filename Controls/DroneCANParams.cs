@@ -5,6 +5,7 @@ using System.Collections;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Drawing;
+using System.Globalization;
 using System.Linq;
 using System.Reflection;
 using System.Text;
@@ -14,6 +15,8 @@ using System.Threading.Tasks;
 using System.Timers;
 using System.Windows.Forms;
 using DroneCAN;
+using MissionPlanner.GCSViews.ConfigurationView;
+using static DroneCAN.DroneCAN;
 
 namespace MissionPlanner.Controls
 {
@@ -44,8 +47,9 @@ namespace MissionPlanner.Controls
             _node = node;
 
             InitializeComponent();
+            InitLayout();
 
-            this.Text = "UAVCAN Params - " + node;
+            this.Text = "Parameters of node " + node + ", " + can.GetNodeName(node);
 
             Params.CellValidating += CellValidatingEvtHdlr;
         }
@@ -60,20 +64,16 @@ namespace MissionPlanner.Controls
 
             BUT_writePIDS.Enabled = true;
             BUT_rerequestparams.Enabled = true;
-            BUT_reset_params.Enabled = true;
             BUT_commitToFlash.Visible = true;
 
-
-            Params.Enabled = false;
-
+            ShowGroups(!Settings.Instance.GetBoolean(GroupsSetting));
             foreach (DataGridViewColumn col in Params.Columns)
             {
-                if (!String.IsNullOrEmpty(Settings.Instance["rawparamuavcan_" + col.Name + "_width"]))
-                {
-                    col.Width = Math.Max(50, Settings.Instance.GetInt32("rawparamuavcan_" + col.Name + "_width"));
-                    log.InfoFormat("{0} to {1}", col.Name, col.Width);
-                }
+                if (col.AutoSizeMode != DataGridViewAutoSizeColumnMode.Fill)
+                    col.Width = Math.Max(30, Settings.Instance.GetInt32(WidthKey(col), col.Width));
             }
+
+            Params.Enabled = false;
 
             processToScreen();
 
@@ -88,46 +88,82 @@ namespace MissionPlanner.Controls
         {
             foreach (DataGridViewColumn col in Params.Columns)
             {
-                Settings.Instance["rawparamuavcan_" + col.Name + "_width"] = col.Width.ToString();
+                if (col.AutoSizeMode != DataGridViewAutoSizeColumnMode.Fill)
+                    Settings.Instance[WidthKey(col)] = col.Width.ToString();
             }
+        }
+
+        private string NameOf(DataGridViewRow row)
+        {
+            return row.Cells[Command.Index].Value?.ToString() ?? "";
+        }
+
+        private uavcan_protocol_param_GetSet_res ParamOf(string name)
+        {
+            return _paramlist.FirstOrDefault(a => ASCIIEncoding.ASCII.GetString(a.name, 0, a.name_len) == name);
+        }
+
+        // whether its value is text, such as the node's name, and not a number
+        private bool IsText(string name)
+        {
+            return ParamOf(name)?.value.uavcan_protocol_param_Value_type == uavcan_protocol_param_Value.uavcan_protocol_param_Value_type_t
+                .UAVCAN_PROTOCOL_PARAM_VALUE_TYPE_STRING_VALUE;
+        }
+
+        // a value or a limit, as the table has it; nothing for one that isn't given
+        private static string TextOf(object value)
+        {
+            return value == null || value.Equals("Empty") ? "" : Convert.ToString(value, CultureInfo.InvariantCulture);
+        }
+
+        private static bool TryNumber(string text, out double number)
+        {
+            return double.TryParse((text ?? "").Replace(',', '.'), NumberStyles.Float, CultureInfo.InvariantCulture, out number);
+        }
+
+        // the node's own limits, or (documented) those ArduPilot's documentation gives
+        private bool RangeOf(string name, bool documented, out double min, out double max)
+        {
+            min = max = 0;
+            var param = ParamOf(name);
+            if (param != null && TryNumber(TextOf(param.min_value.GetValue()), out min) &&
+                TryNumber(TextOf(param.max_value.GetValue()), out max) && min < max)
+                return true;
+            return documented && ParameterMetaDataRepository.GetParameterRange(name, ref min, ref max, Documented);
         }
 
         internal void processToScreen()
         {
-            toolTip1.RemoveAll();
+            var current = Params.CurrentRow == null ? null : NameOf(Params.CurrentRow);
             Params.Rows.Clear();
 
             log.Info("processToScreen");
 
-            var list = new List<string>();
-            foreach (string item in _paramlist.Select(a => ASCIIEncoding.ASCII.GetString(a.name, 0, a.name_len)))
-                list.Add(item);
-
             var rowlist = new List<DataGridViewRow>();
+            var fav_params = Settings.Instance.GetList("fav_params");
 
             // process hashdefines and update display
-            Parallel.ForEach(list, value =>
+            foreach (var param in _paramlist)
             {
-                if (value == null || value == "")
-                    return;
+                var value = ASCIIEncoding.ASCII.GetString(param.name, 0, param.name_len);
+                if (value == "")
+                    continue;
 
-                var row = new DataGridViewRow();
-                lock (rowlist)
-                    rowlist.Add(row);
+                var row = new DataGridViewRow() { Height = 36 };
+                rowlist.Add(row);
                 row.CreateCells(Params);
                 row.Cells[Command.Index].Value = value;
-                row.Cells[Value.Index].Value = _paramlist
-                    .First(a => ASCIIEncoding.ASCII.GetString(a.name, 0, a.name_len) == value).value.GetValue();
-                row.Cells[Min.Index].Value = _paramlist
-                    .First(a => ASCIIEncoding.ASCII.GetString(a.name, 0, a.name_len) == value).min_value.GetValue();
-                row.Cells[Max.Index].Value = _paramlist
-                    .First(a => ASCIIEncoding.ASCII.GetString(a.name, 0, a.name_len) == value).max_value.GetValue();
-                row.Cells[Default.Index].Value = _paramlist
-                    .First(a => ASCIIEncoding.ASCII.GetString(a.name, 0, a.name_len) == value).default_value.GetValue();
-                var fav_params = Settings.Instance.GetList("fav_params");
+                row.Cells[Value.Index].Value = TextOf(param.value.GetValue());
+                row.Cells[Min.Index].Value = TextOf(param.min_value.GetValue());
+                row.Cells[Max.Index].Value = TextOf(param.max_value.GetValue());
+                row.Cells[Default.Index].Value = TextOf(param.default_value.GetValue());
                 row.Cells[Fav.Index].Value = fav_params.Contains(value);
+            }
 
-            });
+            // only what the node gives
+            foreach (var column in new DataGridViewColumn[] { Min, Max, Default })
+                column.Visible = rowlist.Any(a => (string)a.Cells[column.Index].Value != "");
+            _notDefault.Visible = Default.Visible;
 
             log.Info("about to add all");
 
@@ -139,13 +175,25 @@ namespace MissionPlanner.Controls
 
             log.Info("about to sort");
 
+            Params.SortCompare -= OnParamsOnSortCompare;
             Params.SortCompare += OnParamsOnSortCompare;
 
             Params.Sort(Params.Columns[Command.Index], ListSortDirection.Ascending);
 
+            // on the parameter it was on, or the first
+            var first = Params.Rows.Cast<DataGridViewRow>().FirstOrDefault(a => current == null || NameOf(a) == current);
+            if (first != null)
+                Params.CurrentCell = first.Cells[Value.Index];
+
             Params.Enabled = true;
             Params.Visible = true;
             Params.ResumeLayout();
+
+            var names = rowlist.Select(NameOf).ToList();
+            ConfigRawParams.BuildTree(_groups, names);
+            txt_search.SetAutoCompleteSource(names);
+            filterList(txt_search.Text);
+            Document();
 
             log.Info("Done");
         }
@@ -201,76 +249,76 @@ namespace MissionPlanner.Controls
         }
         
         /// <summary>
-        /// Returns true if the edit is within min-to-max range or there is no min/max.  Otherwise false.
-        /// </summary>
-        /// <param name="e"></param>
-        /// <returns></returns>
-        private bool GetIsInRange(DataGridViewCellValidatingEventArgs e)
-        {
-            float mi, ma;
-
-            //If there's a min and max value...
-            if (float.TryParse(Params[Min.Index, e.RowIndex].Value.ToString(), out mi) &&
-                float.TryParse(Params[Max.Index, e.RowIndex].Value.ToString(), out ma))
-            {
-                float v;
-
-                //If the proposed new value is a number...
-                if (float.TryParse(Params.EditingControl.Text, out v))
-                {
-                    //Return whether it's within min and max.
-                    return v >= mi && v <= ma;
-                }
-                else
-                {
-                    //Existing value is a number, but new value isn't.  Not in range.
-                    return false;
-                }
-            }
-            else
-            {
-                //The existing value isn't a number.  Assume it can be any text.
-                return true;
-            }
-        }
-
-        /// <summary>
-        /// Checks that a value edit is within min and max.
+        /// Checks that a value edit is a number, where the parameter is one, and within the limits.
         /// </summary>
         /// <param name="sender">ignored</param>
         /// <param name="e"></param>
         private void CellValidatingEvtHdlr(object sender, DataGridViewCellValidatingEventArgs e)
         {
-            try
-            {   
-                //If it's the value column, but the new value isn't in min-to-max range...
-                if (GetIsValue(e) && !GetIsInRange(e))
-                {
-                    CustomMessageBox.Show("Invalid value \"" + Params.EditingControl.Text + "\"");
-                    //Replace the editor's text with the existing cell text.
-                    Params.EditingControl.Text = Params[e.ColumnIndex, e.RowIndex].Value.ToString();
-                }
-            }
-            catch
+            var editor = Params.EditingControl;
+            if (!GetIsValue(e) || editor == null)
+                return;
+
+            var before = Params[e.ColumnIndex, e.RowIndex].Value?.ToString() ?? "";
+            var name = NameOf(Params.Rows[e.RowIndex]);
+            if (editor.Text == before || IsText(name))
+                return;
+
+            if (!TryNumber(editor.Text, out var number))
             {
+                CustomMessageBox.Show("\"" + editor.Text + "\" isn't a number.", name);
+                editor.Text = before;
+            }
+            else if (RangeOf(name, false, out var min, out var max) && (number < min || number > max))
+            {
+                CustomMessageBox.Show("It has to be from " + ParamFileLoad.Format(min) + " to " + ParamFileLoad.Format(max) + ".", name);
+                editor.Text = before;
+            }
+            else if (RangeOf(name, true, out min, out max) && (number < min || number > max) &&
+                     CustomMessageBox.Show("It should be from " + ParamFileLoad.Format(min) + " to " + ParamFileLoad.Format(max) +
+                                           ". Set it to " + ParamFileLoad.Format(number) + " anyway?", name,
+                         MessageBoxButtons.YesNo) == (int)DialogResult.No)
+            {
+                editor.Text = before;
+            }
+            else
+            {
+                // as it is written: 77 for 077, and 1.5 for 1,5
+                editor.Text = ParamFileLoad.Format(number);
             }
         }
 
         private void BUT_commitToFlash_Click(object sender, EventArgs e)
         {
-            try
-            {
-                if (!_can.SaveConfig(_node))
-                    CustomMessageBox.Show("Failed to save");
-            }
-            catch
-            {
-                CustomMessageBox.Show("Invalid command");
-                return;
-            }
+            var saved = false;
+            Work("Commit Params", dialogue => saved = _can.SaveConfig(_node));
+            if (saved)
+                CustomMessageBox.Show("The node keeps its parameters as they are now.", "Commit Params");
+            else
+                CustomMessageBox.Show("The node didn't say that it keeps its parameters.", "Commit Params");
+        }
 
-            CustomMessageBox.Show("Parameters committed to non-volatile memory");
-            return;
+        // has the node do something, behind a window that says what. Whether it wasn't canceled
+        private bool Work(string what, Action<IProgressReporterDialogue> work)
+        {
+            using (var prd = new PlainWorkDialog(what))
+            {
+                prd.UpdateProgressAndStatus(-1, "Waiting for node " + _node);
+                prd.DoWork += dialogue =>
+                {
+                    work(dialogue);
+                    dialogue.doWorkArgs.CancelAcknowledged = dialogue.doWorkArgs.CancelRequested;
+                };
+                prd.RunBackgroundOperationAsync();
+                return !prd.doWorkArgs.CancelRequested;
+            }
+        }
+
+        private void RestartNode()
+        {
+            var restarted = false;
+            if (Work("Restart Node", dialogue => restarted = _can.RestartNode(_node)) && !restarted)
+                CustomMessageBox.Show("Node " + _node + " didn't restart.", "Restart Node");
         }
 
         private void BUT_compare_Click(object sender, EventArgs e)
@@ -290,12 +338,25 @@ namespace MissionPlanner.Controls
                 {
                     param2 = ParamFile.loadParamFile(ofd.FileName);
 
-                    Form paramCompareForm = new ParamCompare(Params, MainV2.comPort.MAV.param, param2);
+                    Form paramCompareForm = new ParamCompare(Params, Numbers(), param2);
 
                     ThemeManager.ApplyThemeTo(paramCompareForm);
                     paramCompareForm.ShowDialog();
                 }
             }
+        }
+
+        // those in the table whose values are numbers, which is what a parameter file has
+        private Dictionary<string, double> Numbers()
+        {
+            var numbers = new Dictionary<string, double>();
+            foreach (DataGridViewRow row in Params.Rows)
+            {
+                if (!IsText(NameOf(row)) && TryNumber(row.Cells[Value.Index].Value?.ToString(), out var number))
+                    numbers[NameOf(row)] = number;
+            }
+
+            return numbers;
         }
 
         private void BUT_load_Click(object sender, EventArgs e)
@@ -312,39 +373,35 @@ namespace MissionPlanner.Controls
 
                 if (dr == DialogResult.OK)
                 {
-                    loadparamsfromfile(ofd.FileName, true);
+                    loadparamsfromfile(ofd.FileName);
                 }
             }
         }
 
         private void BUT_rerequestparams_Click(object sender, EventArgs e)
         {
+            if (_changes.Count > 0 && (int)DialogResult.OK !=
+                CustomMessageBox.Show(Strings.WarningUpdateParamList, "Refresh", MessageBoxButtons.OKCancel))
+                return;
 
-            if ((int)DialogResult.OK ==
-                CustomMessageBox.Show(Strings.WarningUpdateParamList, Strings.ERROR, MessageBoxButtons.OKCancel))
+            List<uavcan_protocol_param_GetSet_res> list = null;
+            if (!Work(Strings.GettingParams, dialogue => list = _can.GetParameters(_node)) || list == null)
+                return;
+
+            if (list.Count == 0)
             {
-                ((Control)sender).Enabled = false;
-
-                try
-                {
-
-                    _paramlist = _can.GetParameters(_node);
-                }
-                catch (Exception ex)
-                {
-                    log.Error("Exception getting param list", ex);
-                    CustomMessageBox.Show(Strings.ErrorReceivingParams, Strings.ERROR);
-                }
-
-
-                ((Control)sender).Enabled = true;
-
-                startup = true;
-
-                processToScreen();
-
-                startup = false;
+                CustomMessageBox.Show(Strings.ErrorReceivingParams, Strings.ERROR);
+                return;
             }
+
+            _paramlist = list;
+            _changes.Clear();
+
+            startup = true;
+
+            processToScreen();
+
+            startup = false;
         }
 
         private void BUT_reset_params_Click(object sender, EventArgs e)
@@ -385,20 +442,7 @@ namespace MissionPlanner.Controls
                 var dr = sfd.ShowDialog();
                 if (dr == DialogResult.OK)
                 {
-                    var data = new Hashtable();
-                    foreach (DataGridViewRow row in Params.Rows)
-                    {
-                        try
-                        {
-                            var value = double.Parse(row.Cells[1].Value.ToString());
-
-                            data[row.Cells[0].Value.ToString()] = value;
-                        }
-                        catch (Exception)
-                        {
-                            CustomMessageBox.Show(Strings.InvalidNumberEntered + " " + row.Cells[0].Value);
-                        }
-                    }
+                    var data = new Hashtable(Numbers());
 
                     ParamFile.SaveParamFile(sfd.FileName, data);
                 }
@@ -407,7 +451,7 @@ namespace MissionPlanner.Controls
 
         private void BUT_writePIDS_Click(object sender, EventArgs e)
         {
-            if (Common.MessageShowAgain("Write Raw Params", "Are you Sure?") != DialogResult.OK)
+            if (_changes.Count == 0)
                 return;
 
             // sort with enable at the bottom - this ensures params are set before the function is disabled
@@ -419,58 +463,103 @@ namespace MissionPlanner.Controls
 
             temp.SortENABLE();
 
-            int failed = 0;
-
-            foreach (string value in temp)
+            // what the node says each is as it is set, which can be another value than it was given
+            var now = new System.Collections.Concurrent.ConcurrentDictionary<string, string>();
+            DroneCAN.DroneCAN.MessageRecievedDel hear = (frame, msg, id) =>
             {
-                try
-                {
-                    _can.SetParameter(_node, value, _changes[value]);
+                if (frame.SourceNode == _node && msg is uavcan_protocol_param_GetSet_res answer)
+                    now[ASCIIEncoding.ASCII.GetString(answer.name, 0, answer.name_len)] = TextOf(answer.value.GetValue());
+            };
 
-                    try
+            var done = 0;
+            var saved = false;
+            var failed = new List<string>();
+            _can.MessageReceived += hear;
+            try
+            {
+                Work("Write Params", dialogue =>
+                {
+                    foreach (string value in temp)
                     {
-                        // set control as well
-                        var textControls = Controls.Find(value, true);
-                        if (textControls.Length > 0)
+                        if (dialogue.doWorkArgs.CancelRequested)
+                            break;
+
+                        dialogue.UpdateProgressAndStatus(100 * done / temp.Count, value);
+                        try
                         {
-                            ThemeManager.ApplyThemeTo(textControls[0]);
+                            if (!_can.SetParameter(_node, value, _changes[value]))
+                                failed.Add(value);
                         }
-                    }
-                    catch
-                    {
+                        catch (Exception ex)
+                        {
+                            log.Error(ex);
+                            failed.Add(value);
+                        }
+
+                        done++;
                     }
 
-                    try
-                    {
-                        // set param table as well
-                        foreach (DataGridViewRow row in Params.Rows)
-                        {
-                            if (row.Cells[0].Value.ToString() == value)
-                            {
-                                row.Cells[1].Style.BackColor = ThemeManager.ControlBGColor;
-                                _changes.Remove(value);
-                                break;
-                            }
-                        }
-                    }
-                    catch
-                    {
-                    }
-                }
-                catch (Exception ex)
-                {
-                    log.Error(ex);
-                    failed++;
-                    CustomMessageBox.Show("Set " + value + " Failed " + ex.ToString());
-                }
+                    if (done > failed.Count)
+                        saved = _can.SaveConfig(_node);
+                });
+            }
+            finally
+            {
+                _can.MessageReceived -= hear;
             }
 
-            _can.SaveConfig(_node);
+            var notWritten = new ParamReportSection
+                {Title = "Not written", Columns = new[] { "Parameter", "Value" }, Note = "No answer from the node."};
+            var changed = new ParamReportSection
+                {Title = "Set to another value by the node", Columns = new[] { "Parameter", "Value", "Node" }};
+            var restart = false;
+            startup = true;
+            foreach (DataGridViewRow row in Params.Rows)
+            {
+                var name = NameOf(row);
+                if (temp.IndexOf(name) < 0 || temp.IndexOf(name) >= done)
+                    continue;
 
-            if (failed > 0)
-                CustomMessageBox.Show("Some Parameters Failed to be saved.", "Saved");
-            else
-                CustomMessageBox.Show("Parameters successfully saved.", "Saved");
+                var cell = row.Cells[Value.Index];
+                var asked = TextOf(_changes[name]);
+                if (failed.Contains(name))
+                {
+                    cell.Style.BackColor = Color.Red;
+                    notWritten.Rows.Add(new[] { name, asked });
+                    continue;
+                }
+
+                if (now.TryGetValue(name, out var taken) && !IsSame(taken, asked))
+                {
+                    cell.Value = taken;
+                    changed.Rows.Add(new[] { name, asked, taken });
+                }
+
+                cell.Style.BackColor = ThemeManager.ControlBGColor;
+                _changes.Remove(name);
+                restart |= ParameterMetaDataRepository.GetParameterRebootRequired(name, Documented);
+            }
+
+            startup = false;
+            // those still changed, where only they show
+            if (chk_modified.Checked)
+                filterList(txt_search.Text);
+
+            var message = new List<string>();
+            if (done > failed.Count && !saved)
+                message.Add("The node didn't say that it keeps the changes, so they can be lost as it restarts.");
+            if (restart)
+                message.Add("Restart the node to apply some of the changes.");
+            if (message.Count + notWritten.Rows.Count + changed.Rows.Count > 0 &&
+                ParamReportDialog.ShowReport(this, "Write Params", string.Join(" ", message), new[] { notWritten, changed },
+                    restart ? "Restart Node" : null) == DialogResult.Retry)
+                RestartNode();
+        }
+
+        // a number comes back as the node has it, in fewer digits
+        private static bool IsSame(string taken, string asked)
+        {
+            return taken == asked || TryNumber(taken, out var a) && TryNumber(asked, out var b) && ((float)a == (float)b || (long)a == (long)b && a == (long)a);
         }
 
         private void chk_modified_CheckedChanged(object sender, EventArgs e)
@@ -478,46 +567,43 @@ namespace MissionPlanner.Controls
             FilterTimerOnElapsed(null, null);
         }
 
+        private bool IsNotDefault(DataGridViewRow row)
+        {
+            var usual = row.Cells[Default.Index].Value?.ToString() ?? "";
+            return usual.Length > 0 && !IsSame(row.Cells[Value.Index].Value?.ToString(), usual);
+        }
+
         void filterList(string searchfor)
         {
             DateTime start = DateTime.Now;
-            Params.SuspendLayout();
-            Params.Enabled = false;
-            if (searchfor.Length >= 2 || searchfor.Length == 0)
+            // one letter would find nearly all of them
+            var text = searchfor.Length == 1 ? "" : searchfor.Replace("*", ".*").Replace("..*", ".*");
+            Regex filter;
+            try
             {
-                Regex filter = new Regex(searchfor.Replace("*", ".*").Replace("..*", ".*"), RegexOptions.IgnoreCase | RegexOptions.Compiled | RegexOptions.Singleline);
-
-                foreach (DataGridViewRow row in Params.Rows)
-                {
-                    foreach (DataGridViewCell cell in row.Cells)
-                    {
-                        if (cell.Value != null && filter.IsMatch(cell.Value.ToString()))
-                        {
-                            row.Visible = true;
-                            break;
-                        }
-                        row.Visible = false;
-                    }
-                }
+                filter = new Regex(text, RegexOptions.IgnoreCase | RegexOptions.Singleline);
+            }
+            catch (ArgumentException)
+            {
+                // as it is, such as a bracket on its own
+                filter = new Regex(Regex.Escape(searchfor), RegexOptions.IgnoreCase | RegexOptions.Singleline);
             }
 
-            if (chk_modified.Checked)
+            Params.Visible = false;
+            foreach (DataGridViewRow row in Params.Rows)
             {
-                foreach (DataGridViewRow row in Params.Rows)
-                {
-                    // is it modified? - always show
-                    if (_changes.ContainsKey(row.Cells[Command.Index].Value))
-                    {
-                        row.Visible = true;
-                    }
-                    else
-                    {
-                        row.Visible = false;
-                    }
-                }
+                var name = NameOf(row);
+                row.Visible = (_group.Length == 0 || name == _group || name.StartsWith(_group + "_")) &&
+                              (!chk_modified.Checked || _changes.ContainsKey(name)) &&
+                              (!_notDefault.Checked || IsNotDefault(row)) &&
+                              row.Cells.Cast<DataGridViewCell>().Any(a => filter.IsMatch(a.Value?.ToString() ?? ""));
             }
-            Params.Enabled = true;
-            Params.ResumeLayout();
+
+            Params.Visible = true;
+            // from the first one found
+            var first = Params.Rows.GetFirstRow(DataGridViewElementStates.Visible);
+            if (first >= 0 && Params.DisplayedRowCount(false) > 0)
+                Params.FirstDisplayedScrollingRowIndex = first;
 
             log.InfoFormat("Filter: {0}ms", (DateTime.Now - start).TotalMilliseconds);
         }
@@ -531,58 +617,47 @@ namespace MissionPlanner.Controls
            });
         }
 
-        private void loadparamsfromfile(string fn, bool offline = false)
+        private void loadparamsfromfile(string fn)
         {
             var param2 = ParamFile.loadParamFile(fn);
 
-            var loaded = 0;
-            var missed = 0;
-            List<string> missing = new List<string>();
+            var rows = Params.Rows.Cast<DataGridViewRow>().ToDictionary(NameOf);
+            var sorted = ParamFileLoad.Sort(param2,
+                name => rows.TryGetValue(name, out var row) ? row.Cells[Value.Index].Value?.ToString() ?? "" : null,
+                name => false, (string name, out double min, out double max) => RangeOf(name, true, out min, out max));
 
-            foreach (string name in param2.Keys)
+            void Put(string name, double value) => rows[name].Cells[Value.Index].Value = ParamFileLoad.Format(value);
+
+            foreach (var item in sorted.Load)
+                Put(item.Key, item.Value);
+            if (!sorted.HasIssues)
+                return;
+
+            var sections = ParamFileLoad.Sections(sorted);
+            foreach (var section in sections)
+                section.Columns = section.Columns.Select(a => a == "Vehicle" ? "Node" : a).ToArray();
+            sections[0].Choice = "Skip, keep the node's calibration";
+            sections[1].Choice = "Load anyway";
+            sections[2].Title = "Not on the node";
+            sections[2].Note = "Not loaded.";
+            sections[0].Chosen = sections[1].Chosen = true;
+            if (ParamReportDialog.ShowReport(this, "Load",
+                    sorted.Load.Count + " changes from " + System.IO.Path.GetFileName(fn) + " are ready to write.", sections) == DialogResult.Cancel)
+                return;
+
+            if (!sections[0].Chosen)
             {
-                var set = false;
-                var value = param2[name].ToString();
-                // set param table as well
-                foreach (DataGridViewRow row in Params.Rows)
-                {
-                    if (name == "FORMAT_VERSION")
-                        continue;
-                    if (row.Cells[0].Value.ToString() == name)
-                    {
-                        set = true;
-                        if (row.Cells[1].Value.ToString() != value)
-                            row.Cells[1].Value = value;
-                        break;
-                    }
-                }
-
-                if (offline && !set)
-                {
-                    set = true;                    
-                }
-
-                if (set)
-                {
-                    loaded++;
-                }
-                else
-                {
-                    missed++;
-                    missing.Add(name);
-                }
+                foreach (var item in sorted.Own.Where(a => !sorted.OwnMissing.Contains(a.Key)))
+                    Put(item.Key, item.Value);
             }
 
-            if (missed > 0)
+            if (sections[1].Chosen)
             {
-                string list = "";
-                foreach (var item in missing)
-                {
-                    list += item + " ";
-                }
-                Common.MessageShowAgain("No matching Params", "Missing " + missed + " params\n" + list);
+                foreach (var item in sorted.OutOfRange)
+                    Put(item.Name, item.Value);
             }
         }
+
         private void OnParamsOnSortCompare(object sender, DataGridViewSortCompareEventArgs args)
         {
             var fav1obj = Params[Fav.Index, args.RowIndex1].Value;
@@ -652,19 +727,18 @@ namespace MissionPlanner.Controls
                         Params[e.ColumnIndex, e.RowIndex].Value = "-1";
                 }
 
-                var value = (string)Params[e.ColumnIndex, e.RowIndex].Value;
+                var value = Params[e.ColumnIndex, e.RowIndex].Value?.ToString() ?? "";
+                var name = Params[Command.Index, e.RowIndex].Value.ToString();
 
-                Params[e.ColumnIndex, e.RowIndex].Style.BackColor = Color.Green;
                 double asdouble = 0;
-                if (double.TryParse((string)Params[e.ColumnIndex, e.RowIndex].Value, out asdouble))
-                {
-                    _changes[Params[Command.Index, e.RowIndex].Value] = asdouble;
-                }
+                if (IsText(name))
+                    _changes[name] = value;
+                else if (TryNumber(value, out asdouble))
+                    _changes[name] = asdouble;
                 else
-                {
-                    _changes[Params[Command.Index, e.RowIndex].Value] =
-                        ((string)Params[e.ColumnIndex, e.RowIndex].Value);
-                }
+                    // the node would be given 0 for it
+                    throw new FormatException();
+                Params[e.ColumnIndex, e.RowIndex].Style.BackColor = Color.Green;
             }
             catch (Exception)
             {

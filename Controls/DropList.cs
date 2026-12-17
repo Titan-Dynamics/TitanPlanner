@@ -1,87 +1,739 @@
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
-using MissionPlanner.Utilities;
+using MissionPlanner.Controls.Logs;
 
 namespace MissionPlanner.Controls
 {
-    /// <summary>
-    /// A list to choose one thing from, dropped from something that draws itself (the PLAN map's type, a
-    /// <see cref="FieldBox"/>): in the theme, the one in use in the accent, over or under it, whichever has the room. A
-    /// click or Enter chooses, Escape or a click elsewhere leaves it as it was, and typing finds a name.
-    /// </summary>
-    public static class DropList
+    /// <summary>A line of a <see cref="DropList"/>: something to pick, or a section's name.</summary>
+    public sealed class DropItem
     {
-        private const int ItemHeight = 22;
+        public DropItem(string text, object value = null)
+        {
+            Text = text ?? "";
+            Value = value;
+        }
 
-        // kept to be let go of when the next one opens: not from its own events
-        private static ToolStripDropDown _last;
+        public string Text { get; }
 
-        /// <param name="owner">The control it drops from.</param>
-        /// <param name="at">What it drops from, on that control.</param>
-        /// <param name="room">Where it has to stay, on that control.</param>
+        public object Value { get; }
+
+        /// <summary>A section's name, which can't be picked.</summary>
+        public bool Heading { get; set; }
+
+        /// <summary>A line over it, as it is apart from what comes before it.</summary>
+        public bool Apart { get; set; }
+
+        /// <summary>A tick box before its text, or null for none. Picking it turns the tick over and leaves the list open.</summary>
+        public bool? Ticked { get; set; }
+
+        public bool Enabled { get; set; } = true;
+
+        /// <summary>Dim text at its right.</summary>
+        public string Detail { get; set; }
+
+        public string ToolTip { get; set; }
+
+        /// <summary>Draws it in place of its text (a color, say), in the rectangle for it, on the first color in the second.</summary>
+        public Action<Graphics, Rectangle, Color, Color> Draw { get; set; }
+
+        /// <summary>Small buttons at its right, from the left: a pin, a star.</summary>
+        public DropMark[] Marks { get; set; } = new DropMark[0];
+    }
+
+    /// <summary>A small button at the right of a <see cref="DropItem"/>, filled while it is on. Pressing it leaves the list open.</summary>
+    public sealed class DropMark
+    {
+        public enum Shape
+        {
+            Pin,
+            Star
+        }
+
+        public DropMark(Shape shape, bool on, Action press)
+        {
+            Is = shape;
+            On = on;
+            Press = press;
+        }
+
+        public Shape Is { get; }
+
+        public bool On { get; }
+
+        public Action Press { get; }
+    }
+
+    /// <summary>
+    /// The app's one drop-down list: every combo box opens it (<see cref="ComboLook"/>), as do the fields, tables and buttons
+    /// that draw themselves, and the menus have its look (<see cref="ThemedMenuRenderer"/>). Its rows can be in sections, have
+    /// ticks, and have small buttons of their own. A long one scrolls, and is searched by typing. The keyboard stays with what
+    /// it is for while it is open, which sends it its keys.
+    /// </summary>
+    public sealed class DropList : Control
+    {
+        private const int Row = Look.MenuRowHeight, Pad = Look.MenuPad;
+        private const int HeadingHeight = 24, ApartHeight = 9, FindHeight = 30, MarkWidth = 28, TickWidth = 24, ThumbWidth = 6;
+
+        // no taller than is easy to look through, and with a search over this many
+        private const int MostRows = 20, SearchOver = 15;
+
+        private static Popup _open;
+
+        // what had one that a press closed, where it was on the screen: the same press isn't to open it again
+        private static (Control Owner, Rectangle At, int Time) _justClosed;
+
+        private readonly List<(DropItem Item, int Top, int Height)> _rows = new List<(DropItem, int, int)>();
+        private List<DropItem> _items;
+        private object _chosen;
+        private readonly Action<DropItem> _pick;
+        private readonly bool _searches;
+        private readonly HoverTip _tip;
+        private Popup _popup;
+        private string _typed = "";
+        private int _typedAt, _at = -1, _atMark = -1, _offset, _length, _dragFrom = -1;
+        private bool _overThumb;
+        private Point _mouse;
+
+        /// <summary>As it closes, whether or not something was picked.</summary>
+        public event Action Closed;
+
+        private DropList(List<DropItem> items, object chosen, Action<DropItem> pick)
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+            SetStyle(ControlStyles.Selectable, false);
+            _items = items;
+            _chosen = chosen;
+            _pick = pick;
+            _tip = new HoverTip(this);
+            _searches = items.Count(CanPick) > SearchOver && items.All(a => !a.Heading);
+            Arrange();
+            _at = _rows.FindIndex(IsChosen);
+        }
+
+        #region Opening
+
+        /// <summary>Opens a list of things by their text, with one of them chosen.</summary>
+        /// <param name="at">What it is for, in the owner's client space.</param>
+        /// <param name="room">Where it can be, in the owner's client space.</param>
         public static void Show(Control owner, Rectangle at, Rectangle room, IEnumerable items, object chosen,
             Func<object, string> text, Action<object> choose)
         {
-            var list = new ListBox
-            {
-                IntegralHeight = false, BorderStyle = BorderStyle.None, Font = MapButton.TextFont,
-                BackColor = ThemeManager.BGColor, ForeColor = ThemeManager.TextColor,
-                // the one picked in the accent, not the system's blue
-                DrawMode = DrawMode.OwnerDrawFixed, ItemHeight = ItemHeight, FormattingEnabled = true
-            };
-            list.Format += (s, e) => e.Value = text(e.ListItem);
-            list.DrawItem += (s, e) =>
-            {
-                if (e.Index < 0)
-                    return;
-                bool picked = (e.State & DrawItemState.Selected) != 0;
-                using (var fill = new SolidBrush(picked ? MapButton.Accent : list.BackColor))
-                    e.Graphics.FillRectangle(fill, e.Bounds);
-                TextRenderer.DrawText(e.Graphics, list.GetItemText(list.Items[e.Index]), list.Font,
-                    Rectangle.Inflate(e.Bounds, -8, 0), picked ? Color.White : list.ForeColor,
-                    TextFormatFlags.VerticalCenter | TextFormatFlags.Left | TextFormatFlags.EndEllipsis |
-                    TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
-            };
-            list.Items.AddRange(items.Cast<object>().ToArray());
-            list.SelectedItem = chosen;
+            Open(owner, at, items.Cast<object>().Select(a => new DropItem(text(a), a)), chosen, a => choose(a.Value), room);
+        }
 
-            int over = at.Top - room.Top, under = room.Bottom - at.Bottom;
-            int high = ItemHeight * list.Items.Count + 2;
+        /// <summary>
+        /// Opens a list under a part of a control, or over it where there is more room. Null if it was open there, and the press
+        /// that asks for it has closed it.
+        /// </summary>
+        /// <param name="at">The part, in the owner's client space.</param>
+        /// <param name="chosen">The value of the item chosen now, or null.</param>
+        /// <param name="pick">Has the item picked, once the list has closed.</param>
+        /// <param name="room">Where it can be, in the owner's client space; the whole screen by default.</param>
+        public static DropList Open(Control owner, Rectangle at, IEnumerable<DropItem> items, object chosen, Action<DropItem> pick,
+            Rectangle? room = null)
+        {
+            var place = owner.RectangleToScreen(at);
+            if (_justClosed.Owner == owner && _justClosed.At == place && Environment.TickCount - _justClosed.Time < 250)
+                return null;
+
+            Close();
+            var list = new DropList(items.ToList(), chosen, pick);
+            var within = room ?? owner.RectangleToClient(Screen.FromControl(owner).WorkingArea);
+            int over = at.Top - within.Top - 4, under = within.Bottom - at.Bottom - 4;
             // under it where it fits, as lists open
-            bool down = under >= high || under >= over;
-            int wide = list.Items.Cast<object>().Select(a => TextRenderer.MeasureText(text(a), list.Font).Width).DefaultIfEmpty(0).Max();
-            list.Size = new Size(Math.Max(at.Width, wide + 16 + (high > Math.Max(over, under) ? SystemInformation.VerticalScrollBarWidth : 0)),
-                Math.Min(high, Math.Max(ItemHeight * 4, Math.Max(over, under) - 6)));
+            bool down = under >= list.HeightWanted || under >= over;
+            list.Size = new Size(Math.Max(at.Width - 2, list.WidthWanted()),
+                Math.Min(list.HeightWanted, Math.Max(Row * 4, down ? under : over)));
+            list.Reveal(Math.Max(0, list._at), middle: true);
 
-            _last?.Dispose();
-            var drop = _last = new ToolStripDropDown {Padding = new Padding(1), BackColor = list.BackColor};
-            drop.Items.Add(new ToolStripControlHost(list)
-                {Margin = Padding.Empty, Padding = Padding.Empty, AutoSize = false, Size = list.Size});
-
-            Action done = () =>
+            var popup = _open = list._popup = new Popup(list);
+            popup.Closed += (s, e) =>
             {
-                drop.Close();
-                if (list.SelectedItem != null)
-                    choose(list.SelectedItem);
+                if (_open == popup)
+                    _open = null;
+                if (e.CloseReason == ToolStripDropDownCloseReason.AppClicked)
+                    _justClosed = (owner, place, Environment.TickCount);
+                list.Closed?.Invoke();
+                // not while it is closing
+                LogStyle.Post(owner, popup.Dispose);
             };
-            list.MouseClick += (s, e) =>
-            {
-                if (list.IndexFromPoint(e.Location) >= 0)
-                    done();
-            };
-            list.KeyDown += (s, e) =>
-            {
-                if (e.KeyCode == Keys.Enter)
-                    done();
-            };
-            drop.Opened += (s, e) => list.Focus();
-            drop.Show(owner, new Point(Math.Min(at.Left, room.Right - list.Width - 2), down ? at.Bottom + 2 : at.Top - list.Height - 4));
+            int left = Math.Max(within.Left, Math.Min(at.Left, within.Right - list.Width - 2));
+            popup.Show(owner, new Point(left, down ? at.Bottom + 1 : at.Top - list.Height - 3));
+            return list;
         }
 
         /// <summary>Whether one is open.</summary>
-        public static bool IsOpen => _last != null && !_last.IsDisposed && _last.Visible;
+        public static bool IsOpen => _open != null;
+
+        /// <summary>Closes the one open, if one is.</summary>
+        public static void Close()
+        {
+            _open?.Close(ToolStripDropDownCloseReason.CloseCalled);
+        }
+
+        /// <summary>Other items, or another chosen, while it is open: it stays where it was scrolled to, on the one it was on.</summary>
+        public void SetItems(IEnumerable<DropItem> items, object chosen)
+        {
+            var on = _at >= 0 && _at < _rows.Count ? _rows[_at].Item : null;
+            _chosen = chosen;
+            _items = items.ToList();
+            Arrange();
+            _at = on == null ? -1 : _rows.FindIndex(a => CanPick(a.Item) && Equals(a.Item.Value, on.Value) && a.Item.Text == on.Text);
+
+            int high = Math.Min(HeightWanted, Math.Max(Height, Row * 4));
+            if (high != Height)
+                _popup?.Resize(new Size(Width, high));
+            Scroll(_offset);
+            Invalidate();
+        }
+
+        #endregion
+
+        #region Layout
+
+        private static bool CanPick(DropItem item)
+        {
+            return !item.Heading && item.Enabled;
+        }
+
+        private bool IsChosen((DropItem Item, int Top, int Height) row)
+        {
+            return _chosen != null && !row.Item.Heading && Equals(row.Item.Value, _chosen);
+        }
+
+        // the rows there are, by what is typed
+        private void Arrange()
+        {
+            _rows.Clear();
+            int y = 0;
+            foreach (var item in _items)
+            {
+                if (_searches && _typed.Length > 0 && (item.Text + " " + item.Detail).IndexOf(_typed, StringComparison.CurrentCultureIgnoreCase) < 0)
+                    continue;
+                if (item.Apart && _rows.Count > 0)
+                    y += ApartHeight;
+                int high = item.Heading ? HeadingHeight : Row;
+                _rows.Add((item, y, high));
+                y += high;
+            }
+
+            _length = y;
+        }
+
+        private int HeadRoom => _searches ? FindHeight : 0;
+
+        private int HeightWanted => HeadRoom + Math.Min(Math.Max(Row, _length), MostRows * Row);
+
+        private int WidthWanted()
+        {
+            int text = 0;
+            foreach (var item in _items)
+            {
+                int wide = Look.WidthOf(item.Text, item.Heading ? Look.Small : Look.Text) + item.Marks.Length * MarkWidth +
+                           (item.Ticked != null ? TickWidth : 0);
+                if (!string.IsNullOrEmpty(item.Detail))
+                    wide += Look.WidthOf(item.Detail, Look.Small) + Pad * 2;
+                text = Math.Max(text, wide);
+            }
+
+            return text + Pad * 2 + (Scrolls ? ThumbWidth + 4 : 0);
+        }
+
+        private int View => Height - HeadRoom;
+
+        private bool Scrolls => _length > (Height > 0 ? View : MostRows * Row);
+
+        // the rows' room, beside the scroll bar
+        private int RowWidth => Width - (Scrolls ? ThumbWidth + 4 : 0);
+
+        private Rectangle BoundsOf(int row)
+        {
+            return new Rectangle(0, HeadRoom + _rows[row].Top - _offset, RowWidth, _rows[row].Height);
+        }
+
+        private Rectangle MarkBounds(int row, int mark)
+        {
+            var r = BoundsOf(row);
+            return new Rectangle(r.Right - (_rows[row].Item.Marks.Length - mark) * MarkWidth - 2, r.Y, MarkWidth, r.Height);
+        }
+
+        private void Scroll(int offset)
+        {
+            offset = Math.Max(0, Math.Min(_length - View, offset));
+            if (offset == _offset)
+                return;
+            _offset = offset;
+            Invalidate();
+        }
+
+        private void Reveal(int row, bool middle = false)
+        {
+            if (row < 0 || row >= _rows.Count)
+                return;
+
+            int top = _rows[row].Top, bottom = top + _rows[row].Height;
+            if (middle)
+                Scroll(top - (View - Row) / 2);
+            else if (top < _offset)
+                Scroll(top);
+            else if (bottom > _offset + View)
+                Scroll(bottom - View);
+        }
+
+        #endregion
+
+        #region Picking
+
+        private void Pick(int row)
+        {
+            if (row < 0 || row >= _rows.Count || !CanPick(_rows[row].Item))
+                return;
+
+            var item = _rows[row].Item;
+            if (item.Ticked != null)
+            {
+                item.Ticked = !item.Ticked;
+                Invalidate();
+                _pick(item);
+                return;
+            }
+
+            _popup.Close(ToolStripDropDownCloseReason.ItemClicked);
+            _pick(item);
+        }
+
+        private void Move(int by)
+        {
+            int row = _at;
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                row = row < 0 ? by > 0 ? 0 : _rows.Count - 1 : (row + Math.Sign(by) + _rows.Count) % _rows.Count;
+                if (CanPick(_rows[row].Item))
+                    break;
+            }
+
+            GoTo(row);
+        }
+
+        private void GoTo(int row)
+        {
+            if (row < 0 || row >= _rows.Count)
+                return;
+            _at = row;
+            _atMark = -1;
+            Reveal(row);
+            Invalidate();
+        }
+
+        /// <summary>A key while it is open; whether it was for the list.</summary>
+        private bool Key(Keys key)
+        {
+            int page = Math.Max(1, View / Row - 1);
+            switch (key)
+            {
+                case Keys.Down:
+                    Move(1);
+                    return true;
+                case Keys.Up:
+                    Move(-1);
+                    return true;
+                case Keys.PageDown:
+                case Keys.PageUp:
+                    for (int i = 0; i < page; i++)
+                    {
+                        if (key == Keys.PageDown ? _at < _rows.Count - 1 : _at > 0)
+                            Move(key == Keys.PageDown ? 1 : -1);
+                    }
+
+                    return true;
+                case Keys.Home:
+                    GoTo(_rows.FindIndex(a => CanPick(a.Item)));
+                    return true;
+                case Keys.End:
+                    GoTo(_rows.FindLastIndex(a => CanPick(a.Item)));
+                    return true;
+                case Keys.Enter:
+                case Keys.Tab:
+                    Pick(_at);
+                    return true;
+                case Keys.Back:
+                    if (_typed.Length > 0)
+                        Search(_typed.Substring(0, _typed.Length - 1));
+                    return true;
+                case Keys.Escape:
+                    if (_searches && _typed.Length > 0)
+                        Search("");
+                    else
+                        _popup.Close(ToolStripDropDownCloseReason.Keyboard);
+                    return true;
+                case Keys.F4:
+                case Keys.Alt | Keys.Up:
+                case Keys.Alt | Keys.Down:
+                    _popup.Close(ToolStripDropDownCloseReason.Keyboard);
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
+        private void Type(char typed)
+        {
+            if (char.IsControl(typed))
+                return;
+
+            if (_searches)
+            {
+                // no search starts with a space, which can be the one that pressed the button the list is of
+                if (typed != ' ' || _typed.Length > 0)
+                    Search(_typed + typed);
+                return;
+            }
+
+            // to the next that starts with what is typed
+            if (typed == ' ' && _typed.Length == 0)
+            {
+                Pick(_at);
+                return;
+            }
+
+            bool goesOn = Environment.TickCount - _typedAt < 1000;
+            _typedAt = Environment.TickCount;
+            _typed = goesOn ? _typed + typed : typed.ToString();
+            int from = Math.Max(0, _typed.Length == 1 ? _at + 1 : _at);
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                int row = (from + i) % _rows.Count;
+                if (!CanPick(_rows[row].Item) ||
+                    !_rows[row].Item.Text.StartsWith(_typed, StringComparison.CurrentCultureIgnoreCase))
+                    continue;
+                GoTo(row);
+                break;
+            }
+        }
+
+        private void Search(string typed)
+        {
+            _typed = typed;
+            Arrange();
+            _offset = 0;
+            // the one that starts with it before one that only has it
+            _at = typed.Length == 0 ? _rows.FindIndex(IsChosen)
+                : Math.Max(0, _rows.FindIndex(a => a.Item.Text.StartsWith(typed, StringComparison.CurrentCultureIgnoreCase)));
+            if (_at >= _rows.Count)
+                _at = -1;
+            Reveal(_at, middle: typed.Length == 0);
+            Invalidate();
+        }
+
+        #endregion
+
+        #region Mouse
+
+        private int RowAt(Point point)
+        {
+            if (point.Y < HeadRoom || point.X < 0 || point.X >= RowWidth)
+                return -1;
+            int y = point.Y - HeadRoom + _offset;
+            return _rows.FindIndex(a => y >= a.Top && y < a.Top + a.Height);
+        }
+
+        private Rectangle Thumb()
+        {
+            if (!Scrolls)
+                return Rectangle.Empty;
+            int high = Math.Max(24, View * View / _length);
+            int y = HeadRoom + (int) ((long) _offset * (View - high) / Math.Max(1, _length - View));
+            return new Rectangle(Width - ThumbWidth - 3, y + 2, ThumbWidth, high - 4);
+        }
+
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            if (e.Location == _mouse)
+                return;
+            _mouse = e.Location;
+
+            if (_dragFrom >= 0)
+            {
+                int high = Thumb().Height + 4;
+                Scroll((int) ((long) (e.Y - _dragFrom) * (_length - View) / Math.Max(1, View - high)));
+                return;
+            }
+
+            bool overThumb = Scrolls && e.X >= RowWidth;
+            int row = RowAt(e.Location), mark = -1;
+            if (row >= 0 && CanPick(_rows[row].Item))
+                mark = Array.FindIndex(Enumerable.Range(0, _rows[row].Item.Marks.Length).ToArray(), a => MarkBounds(row, a).Contains(e.Location));
+            else
+                row = _at;
+            if (row == _at && mark == _atMark && overThumb == _overThumb)
+                return;
+
+            _at = row;
+            _atMark = mark;
+            _overThumb = overThumb;
+            _tip.Set(row < 0 ? null : _rows[row].Item.ToolTip, row < 0 ? Rectangle.Empty : BoundsOf(row));
+            Invalidate();
+        }
+
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            base.OnMouseDown(e);
+            if (e.Button != MouseButtons.Left || !Scrolls || e.X < RowWidth)
+                return;
+
+            var thumb = Thumb();
+            if (!thumb.Contains(thumb.X, e.Y))
+                Scroll(_offset + (e.Y < thumb.Y ? -View : View));
+            _dragFrom = e.Y - (Thumb().Y - HeadRoom - 2);
+        }
+
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            base.OnMouseUp(e);
+            if (_dragFrom >= 0)
+            {
+                _dragFrom = -1;
+                return;
+            }
+
+            int row = RowAt(e.Location);
+            if (e.Button != MouseButtons.Left || row < 0 || !CanPick(_rows[row].Item))
+                return;
+
+            for (int i = 0; i < _rows[row].Item.Marks.Length; i++)
+            {
+                if (!MarkBounds(row, i).Contains(e.Location))
+                    continue;
+                _rows[row].Item.Marks[i].Press();
+                return;
+            }
+
+            Pick(row);
+        }
+
+        protected override void OnMouseWheel(MouseEventArgs e)
+        {
+            base.OnMouseWheel(e);
+            Scroll(_offset - e.Delta * Row * 3 / 120);
+            if (e is HandledMouseEventArgs handled)
+                handled.Handled = true;
+        }
+
+        #endregion
+
+        #region Drawing
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            var back = Look.Page;
+            g.Clear(back);
+            for (int i = 0; i < _rows.Count; i++)
+            {
+                var r = BoundsOf(i);
+                if (r.Bottom > HeadRoom && r.Top < Height)
+                    DrawRow(g, r, i, back);
+            }
+
+            if (_rows.Count == 0)
+                Look.DrawText(g, "Nothing found", Look.Text, Look.Dim(back), new Rectangle(0, HeadRoom, Width, Row), pad: Pad);
+            if (_searches)
+                DrawSearch(g, back);
+
+            if (Scrolls)
+            {
+                using (var thumb = new SolidBrush(Look.Blend(back, Look.Ink, _overThumb || _dragFrom >= 0 ? 0.5 : 0.28)))
+                    g.FillRectangle(thumb, Thumb());
+            }
+        }
+
+        private void DrawRow(Graphics g, Rectangle r, int index, Color back)
+        {
+            var item = _rows[index].Item;
+            if (item.Apart && index > 0)
+            {
+                using (var line = new Pen(Look.Blend(back, Look.Ink, 0.2)))
+                    g.DrawLine(line, Pad, r.Y - ApartHeight / 2 - 1, Width - Pad, r.Y - ApartHeight / 2 - 1);
+            }
+
+            if (item.Heading)
+            {
+                Look.DrawText(g, item.Text, Look.Small, Look.Dim(back), new Rectangle(r.X, r.Y + 2, r.Width, r.Height - 2), pad: Pad);
+                return;
+            }
+
+            bool on = index == _at && item.Enabled, chosen = IsChosen(_rows[index]);
+            if (on)
+            {
+                back = Look.Accent;
+                using (var fill = new SolidBrush(back))
+                    g.FillRectangle(fill, r);
+            }
+            else if (chosen)
+            {
+                using (var bar = new SolidBrush(Look.Accent))
+                    g.FillRectangle(bar, r.X, r.Y, 3, r.Height);
+            }
+
+            var ink = on ? Look.OnAccent : !item.Enabled ? Look.Off(back) : chosen ? Look.AccentOn(back) : Look.Ink;
+            int left = r.X + Pad, right = r.Right - Pad;
+            if (item.Ticked != null)
+            {
+                var box = new Rectangle(left - 4, r.Y, TickWidth, r.Height);
+                if (on)
+                    DrawTickOn(g, box, item.Ticked.Value, ink);
+                else
+                    Look.DrawTick(g, box, item.Ticked, back, item.Enabled);
+                left += TickWidth;
+            }
+
+            for (int i = 0; i < item.Marks.Length; i++)
+                DrawMark(g, MarkBounds(index, i), item.Marks[i], back, on, on && i == _atMark);
+            if (item.Marks.Length > 0)
+                right = MarkBounds(index, 0).X;
+
+            if (!string.IsNullOrEmpty(item.Detail))
+            {
+                int wide = Look.WidthOf(item.Detail, Look.Small);
+                TextRenderer.DrawText(g, item.Detail, Look.Small, new Rectangle(right - wide, r.Y, wide, r.Height),
+                    Look.Blend(back, ink, on ? 0.8 : 0.6), Look.OneLine | TextFormatFlags.Right);
+                right -= wide + Pad;
+            }
+
+            var text = Rectangle.FromLTRB(left, r.Y, Math.Max(left, right), r.Bottom);
+            if (item.Draw != null)
+                item.Draw(g, text, back, ink);
+            else
+                TextRenderer.DrawText(g, item.Text, chosen && !on ? Look.Strong : Look.Text, text, ink, Look.OneLine);
+        }
+
+        // on the accent the box's own tick wouldn't show
+        private static void DrawTickOn(Graphics g, Rectangle cell, bool ticked, Color ink)
+        {
+            var box = new RectangleF(cell.X + (cell.Width - 14) / 2f, cell.Y + (cell.Height - 14) / 2f, 14, 14);
+            var was = g.SmoothingMode;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using (var path = LogStyle.Rounded(box, 3))
+            using (var pen = new Pen(ink, 1.5f))
+                g.DrawPath(pen, path);
+            g.SmoothingMode = was;
+            if (ticked)
+                Look.DrawStroke(g, ink, 1.8f, new PointF(box.X + 3.4f, box.Y + 7.2f), new PointF(box.X + 6, box.Y + 9.8f),
+                    new PointF(box.X + 10.8f, box.Y + 4.4f));
+        }
+
+        private static void DrawMark(Graphics g, Rectangle cell, DropMark mark, Color back, bool rowOn, bool lit)
+        {
+            var color = rowOn ? Look.OnAccent : mark.On ? Look.AccentOn(back) : Look.Blend(back, Look.Ink, 0.45);
+            if (rowOn && !lit && !mark.On)
+                color = Look.Blend(back, color, 0.7);
+            Look.DrawMark(g, mark.Is, color, cell.X + cell.Width / 2f, cell.Y + cell.Height / 2f, mark.On, lit);
+        }
+
+        private void DrawSearch(Graphics g, Color back)
+        {
+            using (var fill = new SolidBrush(back))
+                g.FillRectangle(fill, 0, 0, Width, FindHeight);
+            using (var line = new Pen(Look.Line(back)))
+                g.DrawLine(line, 0, FindHeight - 1, Width, FindHeight - 1);
+
+            var color = Look.Blend(back, Look.Ink, 0.6);
+            var was = g.SmoothingMode;
+            g.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using (var pen = new Pen(color, 1.5f))
+                g.DrawEllipse(pen, Pad, 9, 8, 8);
+            g.SmoothingMode = was;
+            Look.DrawStroke(g, color, 1.6f, new PointF(Pad + 7.2f, 16.2f), new PointF(Pad + 10.5f, 19.5f));
+
+            var text = new Rectangle(Pad + 18, 0, Width - Pad * 2 - 18, FindHeight - 1);
+            if (_typed.Length == 0)
+            {
+                TextRenderer.DrawText(g, "Type to search", Look.Text, text, Look.Blend(back, Look.Ink, 0.45), Look.OneLine);
+                return;
+            }
+
+            TextRenderer.DrawText(g, _typed, Look.Text, text, Look.Ink, Look.OneLine);
+            int caret = text.X + Math.Min(text.Width, Look.WidthOf(_typed, Look.Text)) + 1;
+            using (var pen = new Pen(Look.AccentOn(back)))
+                g.DrawLine(pen, caret, 8, caret, FindHeight - 9);
+        }
+
+        #endregion
+
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing)
+                _tip.Dispose();
+            base.Dispose(disposing);
+        }
+
+        /// <summary>
+        /// The window it is in, which closes by a press elsewhere, as a menu does. Windows Forms sends it the keys while it is
+        /// open, though the keyboard stays where it was, so what it is for doesn't hear of being left.
+        /// </summary>
+        private sealed class Popup : ToolStripDropDown, IMessageFilter
+        {
+            private const int WM_MOUSEWHEEL = 0x020A;
+
+            private readonly DropList _list;
+            private readonly ToolStripControlHost _host;
+
+            public Popup(DropList list)
+            {
+                _list = list;
+                Padding = new Padding(1);
+                BackColor = Look.Page;
+                Renderer = new ThemedMenuRenderer();
+                _host = new ToolStripControlHost(list)
+                    {Margin = Padding.Empty, Padding = Padding.Empty, AutoSize = false, Size = list.Size};
+                Items.Add(_host);
+            }
+
+            public void Resize(Size size)
+            {
+                _host.Size = size;
+                PerformLayout();
+            }
+
+            protected override void OnOpened(EventArgs e)
+            {
+                base.OnOpened(e);
+                Application.AddMessageFilter(this);
+            }
+
+            protected override void OnClosed(ToolStripDropDownClosedEventArgs e)
+            {
+                Application.RemoveMessageFilter(this);
+                base.OnClosed(e);
+            }
+
+            // the wheel goes to what has the keyboard, where Windows isn't set to scroll what is under the pointer
+            public bool PreFilterMessage(ref Message m)
+            {
+                if (m.Msg != WM_MOUSEWHEEL || !_list.IsHandleCreated)
+                    return false;
+
+                var at = _list.PointToClient(MousePosition);
+                if (_list.ClientRectangle.Contains(at))
+                    _list.OnMouseWheel(new MouseEventArgs(MouseButtons.None, 0, at.X, at.Y, (short) ((long) m.WParam >> 16)));
+                return true;
+            }
+
+            protected override bool ProcessCmdKey(ref Message m, Keys keyData)
+            {
+                return _list.Key(keyData) || base.ProcessCmdKey(ref m, keyData);
+            }
+
+            protected override bool ProcessDialogChar(char charCode)
+            {
+                _list.Type(charCode);
+                return true;
+            }
+        }
     }
 }

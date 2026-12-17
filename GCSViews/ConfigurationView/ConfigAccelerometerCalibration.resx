@@ -326,7 +326,7 @@ This will ask you to place your autopilot on each edge.</value>
     <value>0</value>
   </data>
   <data name="groupBoxAccelCal.Text" xml:space="preserve">
-    <value>Calibrate Accelerometer (3 Axis)</value>
+    <value>Full calibration</value>
   </data>
   <data name="&gt;&gt;groupBoxAccelCal.Name" xml:space="preserve">
     <value>groupBoxAccelCal</value>
@@ -386,7 +386,7 @@ This will ask you to place your autopilot on each edge.</value>
     <value>1</value>
   </data>
   <data name="groupBoxLevel.Text" xml:space="preserve">
-    <value>Calibrate Level (1 Axis / AHRS Trims)</value>
+    <value>Level</value>
   </data>
   <data name="&gt;&gt;groupBoxLevel.Name" xml:space="preserve">
     <value>groupBoxLevel</value>
@@ -446,7 +446,7 @@ This will ask you to place your autopilot on each edge.</value>
     <value>2</value>
   </data>
   <data name="groupBoxSimple.Text" xml:space="preserve">
-    <value>Simple Accelerometer Calibration (1 Axis)</value>
+    <value>Simple calibration</value>
   </data>
   <data name="&gt;&gt;groupBoxSimple.Name" xml:space="preserve">
     <value>groupBoxSimple</value>

@@ -56,7 +56,8 @@ namespace MissionPlanner.Controls
             if (_owner.PointToScreen(new Point(0, y + height)).Y > screen.Bottom)
                 y = _area.Top - height - 4;
 
-            _tip.Show(_text, _owner, _area.Left, y, 6000);
+            // a long one for as long as it takes to read, up to the most Windows has
+            _tip.Show(_text, _owner, _area.Left, y, Math.Max(6000, Math.Min(32000, _text.Length * 50)));
         }
 
         public void Dispose()

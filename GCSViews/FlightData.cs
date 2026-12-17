@@ -825,6 +825,12 @@ namespace MissionPlanner.GCSViews
             AddMapTabs();
             AddAspectRatioItems();
 
+            // the map's side and the HUD's go to the screen's edges and the bars between them, with no outline round them or
+            // their cells and no gap inside those
+            MainH.BorderStyle = SubMainLeft.BorderStyle = BorderStyle.None;
+            tableMap.CellBorderStyle = TableLayoutPanelCellBorderStyle.None;
+            splitContainer1.Margin = Padding.Empty;
+
             // swapped with the map, the HUD is letterboxed in the map's panel (CenterHudInPanel), the bars black as
             // in its own window
             MainH.Panel2.Paint += (sender, e) =>
@@ -933,6 +939,10 @@ namespace MissionPlanner.GCSViews
             flightDataActions1.CMB_setwp.SelectedIndex = 0;
 
             // Wire up event handlers to FlightDataActions controls
+            flightDataActions1.BUT_ARM.Click += BUT_ARM_Click;
+            flightDataActions1.BUT_quickauto.Click += BUT_quickauto_Click;
+            flightDataActions1.BUT_quickmanual.Click += BUT_quickmanual_Click;
+            flightDataActions1.BUT_quickrtl.Click += BUT_quickrtl_Click;
             flightDataActions1.BUTactiondo.Click += BUTactiondo_Click;
             flightDataActions1.BUT_setwp.Click += BUT_setwp_Click;
             flightDataActions1.BUT_setmode.Click += BUT_setmode_Click;
@@ -1983,6 +1993,10 @@ namespace MissionPlanner.GCSViews
                             CustomMessageBox.MessageBoxButtons.YesNo) !=
                         CustomMessageBox.DialogResult.Yes)
                         return;
+                // as the toolbar's button asks, until either is told not to again (ToolStripVehicleState)
+                if (!isitarmed && Common.MessageShowAgain("Arm Vehicle", "Please confirm you'd like to ARM the vehicle.", true,
+                        "ArmVehicleConfirmation") != DialogResult.OK)
+                    return;
                 StringBuilder sb = new StringBuilder();
                 var sub = MainV2.comPort.SubscribeToPacketType(MAVLink.MAVLINK_MSG_ID.STATUSTEXT, message =>
                 {
@@ -2768,7 +2782,7 @@ namespace MissionPlanner.GCSViews
             }
 
             if (
-                CustomMessageBox.Show("Are you sure you want to do " + flightDataActions1.CMB_action.Text + " ?", "Action",
+                CustomMessageBox.Show("Are you sure you want to do " + flightDataActions1.CMB_action.Text.Replace('_', ' ') + "?", "Action",
                     MessageBoxButtons.YesNo) == (int) DialogResult.Yes)
             {
                 try
@@ -3801,23 +3815,24 @@ namespace MissionPlanner.GCSViews
             if (count == _lastWaypointCount)
                 return;
 
+            // the main loop asks for it too; the list itself, as it opens, needs it filled at once
+            if (InvokeRequired)
+            {
+                BeginInvoke((Action) UpdateWaypointDropdown);
+                return;
+            }
+
             _lastWaypointCount = count;
 
-            this.BeginInvoke((Action)(() =>
-            {
-                flightDataActions1.CMB_setwp.Items.Clear();
+            // the one picked stays, if the mission still goes that far
+            var list = flightDataActions1.CMB_setwp;
+            int picked = list.SelectedIndex;
+            list.Items.Clear();
+            list.Items.Add("0 (Home)");
+            for (int z = 1; z < count; z++)
+                list.Items.Add(z.ToString());
 
-                for (int z = 0; z < count; z++)
-                {
-                    if (z == 0)
-                        flightDataActions1.CMB_setwp.Items.Add("0 (Home)");
-                    else
-                        flightDataActions1.CMB_setwp.Items.Add(z.ToString());
-                }
-
-                if (flightDataActions1.CMB_setwp.Items.Count > 0)
-                    flightDataActions1.CMB_setwp.SelectedIndex = 0;
-            }));
+            list.SelectedIndex = picked > 0 && picked < list.Items.Count ? picked : 0;
         }
 
         /// <summary>
@@ -4184,55 +4199,19 @@ namespace MissionPlanner.GCSViews
                 MainV2.cam.camimage += cam_camimage;
             }
 
-            // QUAD
-            if (MainV2.comPort.MAV.param.ContainsKey("WP_SPEED_MAX"))
+            // the speed it flies at, to change it from: in m/s, as it is sent (modifyandSetSpeed_Click)
+            try
             {
-                try
-                {
-                    flightDataActions1.modifyandSetSpeed.Value = (decimal) ((float) MainV2.comPort.MAV.param["WP_SPEED_MAX"] / 100.0);
-                }
-                catch
-                {
-                    flightDataActions1.modifyandSetSpeed.Enabled = false;
-                }
+                var param = MainV2.comPort.MAV.param;
+                double speed = Utilities.Mission.MissionEstimate.Vehicle
+                    .Of(MainV2.comPort.MAV.cs.vehicleClass, 0, name => param[name]?.Value).Speed;
+                flightDataActions1.modifyandSetSpeed.Value =
+                    (decimal) Math.Min(speed, (double) flightDataActions1.modifyandSetSpeed.Maximum);
             }
-            // plane 3.7 and below with airspeed, uses ARSPD_ENABLE:
-            else if ((MainV2.comPort.MAV.param.ContainsKey("TRIM_ARSPD_CM") &&
-                      MainV2.comPort.MAV.param.ContainsKey("ARSPD_ENABLE")
-                      && MainV2.comPort.MAV.param.ContainsKey("ARSPD_USE") &&
-                      (float) MainV2.comPort.MAV.param["ARSPD_ENABLE"] == 1
-                      && (float) MainV2.comPort.MAV.param["ARSPD_USE"] == 1) ||
-                     // plane 3.8 and above with airspeed as per plane 3.7 to plane 3.8 migration wiki page, no longer uses ARSPD_ENABLE, uses ARSPD_TYPE instead:
-                     (MainV2.comPort.MAV.param.ContainsKey("TRIM_ARSPD_CM") &&
-                      MainV2.comPort.MAV.param.ContainsKey("ARSPD_TYPE")
-                      && MainV2.comPort.MAV.param.ContainsKey("ARSPD_USE") &&
-                      (float) MainV2.comPort.MAV.param["ARSPD_TYPE"] > 0
-                      && (float) MainV2.comPort.MAV.param["ARSPD_USE"] == 1))
+            catch (Exception ex)
             {
-                try
-                {
-                    flightDataActions1.modifyandSetSpeed.Value = (decimal) ((float) MainV2.comPort.MAV.param["TRIM_ARSPD_CM"] / 100.0);
-                }
-                catch
-                {
-                    flightDataActions1.modifyandSetSpeed.Enabled = false;
-                }
-            } // plane without airspeed
-            else if (MainV2.comPort.MAV.param.ContainsKey("TRIM_THROTTLE") &&
-                     MainV2.comPort.MAV.param.ContainsKey("ARSPD_USE")
-                     && (float) MainV2.comPort.MAV.param["ARSPD_USE"] == 0)
-            {
-                try
-                {
-                    flightDataActions1.modifyandSetSpeed.Value = (decimal) (float) MainV2.comPort.MAV.param["TRIM_THROTTLE"];
-                }
-                catch
-                {
-                    flightDataActions1.modifyandSetSpeed.Enabled = false;
-                }
-
-                // percent
-                flightDataActions1.modifyandSetSpeed.ButtonText = "Apply";
+                // a parameter read gives up while a download holds the list, which raises this again once done
+                log.Warn("Could not read the vehicle's speed", ex);
             }
 
             try
@@ -5947,9 +5926,11 @@ namespace MissionPlanner.GCSViews
         {
             try
             {
-                await MainV2.comPort.doCommandAsync(MainV2.comPort.MAV.sysid, MainV2.comPort.MAV.compid,
+                // a plane only takes it in Auto and Guided, within its airspeed limits
+                if (!await MainV2.comPort.doCommandAsync(MainV2.comPort.MAV.sysid, MainV2.comPort.MAV.compid,
                         MAVLink.MAV_CMD.DO_CHANGE_SPEED, 0, (float) flightDataActions1.modifyandSetSpeed.Value, 0, 0, 0, 0, 0)
-                    .ConfigureAwait(true);
+                    .ConfigureAwait(true))
+                    CustomMessageBox.Show(Strings.CommandFailed, Strings.ERROR);
             }
             catch
             {
@@ -6180,7 +6161,7 @@ namespace MissionPlanner.GCSViews
         // the fly-to items and the POIs, which stay as they are there, the rest of flying, then the camera and home
         private void ArrangeMapMenu()
         {
-            var camera = new ToolStripMenuItem("Camera/Gimbal") {Name = "cameraToolStripMenuItem"};
+            var camera = new ToolStripMenuItem("Camera/gimbal") {Name = "cameraToolStripMenuItem"};
             camera.DropDownItems.AddRange(new ToolStripItem[]
             {
                 pointCameraHereToolStripMenuItem, PointCameraCoordsToolStripMenuItem1, triggerCameraToolStripMenuItem,
@@ -6189,7 +6170,7 @@ namespace MissionPlanner.GCSViews
             });
 
             // the point clicked becomes the center the Swarm tab stacks its aircraft around
-            var orbit = new ToolStripMenuItem("Stacked Orbit Here", null, stackedOrbitHereToolStripMenuItem_Click)
+            var orbit = new ToolStripMenuItem("Stacked orbit here", null, stackedOrbitHereToolStripMenuItem_Click)
                 {Name = "stackedOrbitHereToolStripMenuItem"};
 
             // upstream's, which opens the planner in place of this map: the PLAN screen is for that here
@@ -7470,6 +7451,10 @@ namespace MissionPlanner.GCSViews
             {
                 _swarmControl.Activate();
             }
+            else if (tab == tabActions)
+            {
+                flightDataActions1.Activate();
+            }
             else if (tab == tabPagemessages)
             {
                 Messagetabtimer.Start();
@@ -7530,6 +7515,8 @@ namespace MissionPlanner.GCSViews
                 _statusControl.Stop();
             else if (tab == tabSwarm)
                 _swarmControl.Deactivate();
+            else if (tab == tabActions)
+                flightDataActions1.Deactivate();
             else if (tab == tabPagemessages)
                 Messagetabtimer.Stop();
             else if (tab == tabParams)
@@ -8102,7 +8089,7 @@ namespace MissionPlanner.GCSViews
         private void flyToCoordsToolStripMenuItem_Click(object sender, EventArgs e)
         {
             var location = "";
-            InputBox.Show("Enter Fly To Coords", "Please enter the coords 'lat;long;alt' or 'lat;long'", ref location);
+            InputBox.Show("Go to coords", "Please enter the coords 'lat;long;alt' or 'lat;long'", ref location);
 
             byte frame = (byte)MAVLink.MAV_FRAME.GLOBAL_RELATIVE_ALT;
             if (!MainV2.comPort.MAV.GuidedMode.Equals(new MAVLink.mavlink_mission_item_int_t()))

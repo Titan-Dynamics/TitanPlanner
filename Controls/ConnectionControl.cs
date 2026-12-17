@@ -1,5 +1,7 @@
 ﻿using MissionPlanner.Comms;
 using System;
+using System.Collections.Generic;
+using System.Linq;
 using System.Drawing;
 using MissionPlanner.Utilities;
 using System.Windows.Forms;
@@ -22,7 +24,7 @@ namespace MissionPlanner.Controls
         private const int DesignWidth = 238;
         private const int RowHeight = 22;
         private const int RowGap = 3;
-        private bool arranging;
+        private bool ready, arranging;
 
         // MainV2 scales its controls to its font (AutoScaleMode.Font), this one's designer widths with them, to about
         // three quarters: the boxes keep to the widths that gives
@@ -32,12 +34,9 @@ namespace MissionPlanner.Controls
         private static readonly string[] NoBaud = {"UDP", "UDPCl", "TCP", "WS", "AUTO"};
         private bool baudShown = true;
 
-        // the boxes, each in its flat frame
-        private FlatComboFrame portFrame, baudFrame, sysidFrame;
-
         /// <summary>
-        /// The corner's look, nothing of what it does: the boxes in flat frames in the theme (FlatComboFrame) in Segoe
-        /// UI, their lists' rows taller and picked out in the accent, and two even rows (Arrange).
+        /// The corner's look, nothing of what it does: the boxes as the app's fields are (<see cref="ComboLook"/>), in two even
+        /// rows (Arrange).
         /// </summary>
         private void Restyle()
         {
@@ -47,23 +46,13 @@ namespace MissionPlanner.Controls
             foreach (var combo in new[] {cmb_Connection, cmb_Baud, cmb_sysid})
             {
                 combo.Font = font;
-                if (combo.DrawMode == DrawMode.Normal)
-                {
-                    // the port's list draws its own rows, with the ports' names
-                    combo.DrawMode = DrawMode.OwnerDrawFixed;
-                    combo.DrawItem += DrawListItem;
-                }
-
-                // the field as well as the list rows: two rows have to fit the menu bar
-                combo.ItemHeight = 16;
+                ComboLook.SetHeight(combo, RowHeight);
             }
 
-            portFrame = new FlatComboFrame(cmb_Connection);
-            baudFrame = new FlatComboFrame(cmb_Baud);
-            sysidFrame = new FlatComboFrame(cmb_sysid);
-            Controls.Add(portFrame);
-            Controls.Add(baudFrame);
-            Controls.Add(sysidFrame);
+            // a port with the name MainV2 looked up as it read the ports: a lookup here (WMI, up to a second a port) would hold
+            // the list up as it opens
+            ComboLook.Apply(cmb_Connection, port => (port + " " + SerialPort.GetCachedNiceName(port.ToString())).Trim());
+            ready = true;
 
             linkLabel1.Font = font;
             linkLabel1.LinkBehavior = LinkBehavior.HoverUnderline;
@@ -115,25 +104,25 @@ namespace MissionPlanner.Controls
             arranging = true;
             try
             {
-                if (portFrame == null)
+                if (!ready)
                     return;
 
                 int width = Scaled(DesignWidth);
                 if (baudShown)
                 {
-                    portFrame.SetBounds(0, 0, Scaled(121), RowHeight);
-                    baudFrame.SetBounds(Scaled(127), 0, width - Scaled(127), RowHeight);
+                    cmb_Connection.SetBounds(0, 0, Scaled(121), RowHeight);
+                    cmb_Baud.SetBounds(Scaled(127), 0, width - Scaled(127), RowHeight);
                 }
                 else
                 {
                     // the port across the row
-                    portFrame.SetBounds(0, 0, width, RowHeight);
+                    cmb_Connection.SetBounds(0, 0, width, RowHeight);
                 }
 
                 int second = RowHeight + RowGap;
                 linkLabel1.Location = new Point(2, second + (RowHeight - linkLabel1.Height) / 2);
                 int left = Math.Min(linkLabel1.Right + 4, width / 2);
-                sysidFrame.SetBounds(left, second, width - left, RowHeight);
+                cmb_sysid.SetBounds(left, second, width - left, RowHeight);
 
                 Size = new Size(width, second + RowHeight);
             }
@@ -154,38 +143,8 @@ namespace MissionPlanner.Controls
             if (baud == baudShown)
                 return;
             baudShown = baud;
-            if (baudFrame != null)
-                baudFrame.Visible = baud;
+            cmb_Baud.Visible = baud;
             Arrange();
-        }
-
-        /// <summary>A list's row: the box's colours, the one under the pointer picked out in the accent.</summary>
-        private static void DrawRow(ComboBox combo, DrawItemEventArgs e, string text)
-        {
-            bool selected = (e.State & DrawItemState.Selected) == DrawItemState.Selected &&
-                            (e.State & DrawItemState.ComboBoxEdit) != DrawItemState.ComboBoxEdit;
-            var back = combo.BackColor;
-            var accent = ThemeManager.ButBG;
-            var fill = selected
-                ? Color.FromArgb(back.R + (accent.R - back.R) * 45 / 100, back.G + (accent.G - back.G) * 45 / 100,
-                    back.B + (accent.B - back.B) * 45 / 100)
-                : back;
-            using (var brush = new SolidBrush(fill))
-                e.Graphics.FillRectangle(brush, e.Bounds);
-
-            var bounds = new Rectangle(e.Bounds.X + 6, e.Bounds.Y, e.Bounds.Width - 8, e.Bounds.Height);
-            TextRenderer.DrawText(e.Graphics, text, e.Font, bounds, combo.ForeColor,
-                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis |
-                TextFormatFlags.NoPrefix);
-        }
-
-        private void DrawListItem(object sender, DrawItemEventArgs e)
-        {
-            if (e.Index < 0)
-                return;
-            var combo = (ComboBox) sender;
-            // as the box shows it (the vehicles' through their Format)
-            DrawRow(combo, e, combo.GetItemText(combo.Items[e.Index]));
         }
 
         public event EventHandler ShowLinkStats;
@@ -220,63 +179,6 @@ namespace MissionPlanner.Controls
 
         }
 
-        [System.Runtime.InteropServices.StructLayout(System.Runtime.InteropServices.LayoutKind.Sequential)]
-        private struct ComboBoxInfo
-        {
-            public int cbSize;
-            public Rectangle rcItem;
-            public Rectangle rcButton;
-            public int stateButton;
-            public IntPtr hwndCombo;
-            public IntPtr hwndItem;
-            public IntPtr hwndList;
-        }
-
-        [System.Runtime.InteropServices.DllImport("user32.dll")]
-        private static extern bool GetComboBoxInfo(IntPtr hwnd, ref ComboBoxInfo info);
-
-        [System.Runtime.InteropServices.DllImport("user32.dll")]
-        private static extern bool InvalidateRect(IntPtr hwnd, IntPtr rect, bool erase);
-
-        /// <summary>
-        /// Draws the open port list again, for names that came in while it was open: the list is a window of its own,
-        /// which the box's Invalidate doesn't reach.
-        /// </summary>
-        public void RedrawPortList()
-        {
-            if (MainV2.MONO || !cmb_Connection.IsHandleCreated)
-                return;
-            try
-            {
-                var info = new ComboBoxInfo();
-                info.cbSize = System.Runtime.InteropServices.Marshal.SizeOf(info);
-                if (GetComboBoxInfo(cmb_Connection.Handle, ref info) && info.hwndList != IntPtr.Zero)
-                    InvalidateRect(info.hwndList, IntPtr.Zero, true);
-            }
-            catch (Exception)
-            {
-                // drawn at its next paint
-            }
-        }
-
-        private void cmb_Connection_DrawItem(object sender, DrawItemEventArgs e)
-        {
-            if (e.Index < 0)
-                return;
-
-            ComboBox combo = sender as ComboBox;
-
-            string text = combo.Items[e.Index].ToString();
-            if (!MainV2.MONO)
-            {
-                // the name MainV2 looked up as it read the ports: a lookup here (WMI, up to a second a port) would
-                // hold the list up as it draws
-                text = text + " " + SerialPort.GetCachedNiceName(text);
-            }
-
-            DrawRow(combo, e, text);
-        }
-
         public void UpdateSysIDS()
         {
             cmb_sysid.SelectedIndexChanged -= CMB_sysid_SelectedIndexChanged;
@@ -287,6 +189,7 @@ namespace MissionPlanner.Controls
 
             int selectidx = -1;
 
+            var all = new List<port_sysid>();
             foreach (var port in MainV2.Comports.ToArray())
             {
                 var list = port.MAVlist.GetRawIDS();
@@ -299,12 +202,19 @@ namespace MissionPlanner.Controls
                     if (temp.compid == (int)MAVLink.MAV_COMPONENT.MAV_COMP_ID_MISSIONPLANNER)
                         continue;
 
-                    var idx = cmb_sysid.Items.Add(temp);
+                    all.Add(temp);
+                }
+            }
 
-                    if (temp.port == MainV2.comPort && temp.sysid == MainV2.comPort.sysidcurrent && temp.compid == MainV2.comPort.compidcurrent)
-                    {
-                        selectidx = idx;
-                    }
+            // by the vehicles' numbers, then their components', the links' order where those are alike: not as they were first
+            // heard, which a swarm's are from the last
+            foreach (var temp in all.OrderBy(a => a.sysid).ThenBy(a => a.compid))
+            {
+                var idx = cmb_sysid.Items.Add(temp);
+
+                if (temp.port == MainV2.comPort && temp.sysid == MainV2.comPort.sysidcurrent && temp.compid == MainV2.comPort.compidcurrent)
+                {
+                    selectidx = idx;
                 }
             }
 
@@ -392,9 +302,33 @@ namespace MissionPlanner.Controls
                             mavComponentString =
                                 temp.compid + " " + temp.port.MAVlist[temp.sysid, temp.compid].VersionString;
                     }
-                    e.Value = temp.port.BaseStream.PortName + "-" + temp.sysid + "-" + mavComponentString.Replace("_", " ");
+                    // the vehicle's number first, where there are several, then what of it and on which link
+                    var several = cmb_sysid.Items.Cast<port_sysid>().Select(a => a.sysid).Distinct().Skip(1).Any();
+                    e.Value = (several ? temp.sysid + " \u00B7 " : "") + Words(mavComponentString) + " \u00B7 " +
+                              temp.port.BaseStream.PortName;
                 }
             }
+        }
+
+        private static readonly HashSet<string> Acronyms = new HashSet<string>
+            {"ADSB", "CAN", "ESC", "GCS", "GPS", "IMU", "ODID", "OSD", "RC", "TXRX", "UART", "UAV", "UDP", "VTOL"};
+
+        // an enum's name, such as FIXED_WING, as Fixed wing, but for acronyms and numbers; one written otherwise as it is
+        private static string Words(string name)
+        {
+            if (name.Any(char.IsLower))
+                return name.Replace('_', ' ');
+            var words = name.Replace('_', ' ').Split(new[] {' '}, StringSplitOptions.RemoveEmptyEntries);
+            for (int i = 0; i < words.Length; i++)
+            {
+                var word = words[i];
+                if (Acronyms.Contains(word.ToUpperInvariant()) || word.Any(char.IsDigit))
+                    continue;
+                word = word.ToLowerInvariant();
+                words[i] = i == 0 ? char.ToUpperInvariant(word[0]) + word.Substring(1) : word;
+            }
+
+            return string.Join(" ", words);
         }
     }
 }

@@ -247,7 +247,7 @@
     <value>26</value>
   </data>
   <data name="label8.Text" xml:space="preserve">
-    <value>Controller Axis</value>
+    <value>Axis</value>
   </data>
   <data name="&gt;&gt;label8.Name" xml:space="preserve">
     <value>label8</value>
@@ -391,7 +391,7 @@
     <value>57</value>
   </data>
   <data name="label14.Text" xml:space="preserve">
-    <value>Loaded Config for</value>
+    <value>Settings for</value>
   </data>
   <data name="&gt;&gt;label14.Name" xml:space="preserve">
     <value>label14</value>
@@ -421,7 +421,7 @@
     <value>58</value>
   </data>
   <data name="chk_manualcontrol.Text" xml:space="preserve">
-    <value>Manual Control</value>
+    <value>Manual control</value>
   </data>
   <data name="&gt;&gt;chk_manualcontrol.Name" xml:space="preserve">
     <value>chk_manualcontrol</value>

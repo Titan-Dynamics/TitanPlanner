@@ -48,8 +48,11 @@ namespace MissionPlanner.Controls
 
         // the dropdowns, text boxes and buttons beside them are all this tall: a dropdown in this font
         private static readonly Font InputFont = new Font("Microsoft Sans Serif", 9.75F);
+        // Start and Stop, as the main bar's ARMED and DISARMED
+        private static readonly Font StartFont = new Font("Segoe UI Semibold", 10F);
         private const int MinBoxWidth = 350;
-        private const int BoxMargin = 6;
+        // between the cards, and round them, as on the Actions tab
+        private const int BoxMargin = 8;
         // above and below each control, so neighbouring rows have twice this between them
         private const int RowGap = 5;
         // the status and the Start/Stop button across the top
@@ -59,11 +62,11 @@ namespace MissionPlanner.Controls
 
         private int _rowHeight;
         private FlowLayoutPanel _boxes;
-        private GroupBox grpSource;
+        private VideoCard grpSource;
         private TableLayoutPanel tableSource;
-        private GroupBox grpDisplay;
+        private VideoCard grpDisplay;
         private TableLayoutPanel tableDisplay;
-        private GroupBox grpRecording;
+        private VideoCard grpRecording;
         private TableLayoutPanel tableRecording;
 
         private ComboBox cmbSource;
@@ -215,7 +218,7 @@ namespace MissionPlanner.Controls
             grpDisplay = NewBox("Display", tableDisplay);
 
             // Recording: the HUD with its video, to the log folder
-            btnRecord = new StartStopButton("Record HUD", "Stop Recording", recordMark: true)
+            btnRecord = new StartStopButton("Record HUD", "Stop Recording")
             {
                 Anchor = AnchorStyles.Left,
                 Size = new Size(170, _rowHeight),
@@ -234,8 +237,9 @@ namespace MissionPlanner.Controls
                 Height = TopHeight,
                 Margin = new Padding(0, 0, 8, 0),
             };
-            btnStartStop = new StartStopButton("Start", "Stop", recordMark: false)
+            btnStartStop = new StartStopButton("Start", "Stop")
             {
+                ButtonFont = StartFont,
                 Margin = Padding.Empty,
                 Size = new Size(150, TopHeight),
             };
@@ -300,7 +304,7 @@ namespace MissionPlanner.Controls
         }
 
         // sizes the box to the width and to the height of its rows at that width, and returns that height
-        private static int FitToRows(GroupBox box, TableLayoutPanel rows, int width)
+        private static int FitToRows(VideoCard box, TableLayoutPanel rows, int width)
         {
             box.Width = width;
             var inner = box.DisplayRectangle;
@@ -308,9 +312,9 @@ namespace MissionPlanner.Controls
             return box.Height;
         }
 
-        private static GroupBox NewBox(string title, TableLayoutPanel rows)
+        private static VideoCard NewBox(string title, TableLayoutPanel rows)
         {
-            var box = new GroupBox { Margin = new Padding(BoxMargin / 2), Padding = new Padding(6), Text = title };
+            var box = new VideoCard(title) { Margin = new Padding(BoxMargin / 2) };
             box.Controls.Add(rows);
             return box;
         }
@@ -389,10 +393,7 @@ namespace MissionPlanner.Controls
             };
         }
 
-        /// <summary>
-        /// A text box as tall as the dropdowns, its text centred. The theme takes text boxes' borders off, which leaves
-        /// them only a line of text tall; this draws the box's background around it.
-        /// </summary>
+        /// <summary>A text box in a field as tall as the dropdowns, its text in the middle.</summary>
         private class InputHost : Panel
         {
             private const int Inset = 5;
@@ -402,10 +403,20 @@ namespace MissionPlanner.Controls
             public InputHost(TextBox box, int height)
             {
                 Box = box;
+                DoubleBuffered = true;
+                ResizeRedraw = true;
                 box.BorderStyle = BorderStyle.None;
                 box.BackColorChanged += (sender, e) => Invalidate();
+                box.GotFocus += (sender, e) => Invalidate();
+                box.LostFocus += (sender, e) => Invalidate();
                 Height = height;
                 Controls.Add(box);
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                e.Graphics.Clear(Look.Behind(this));
+                Look.DrawField(e.Graphics, ClientRectangle, BackColor, false, Box.Focused, Box.Enabled);
             }
 
             // always the text box's, whatever the theme gives the panel
@@ -523,30 +534,65 @@ namespace MissionPlanner.Controls
         }
 
         /// <summary>
-        /// A button that starts something in green and stops it in red: a mark (play or record, a square to stop) beside
-        /// its words, lighter under the pointer, darker pressed.
+        /// A card as the Tuning and Actions tabs have them (a tight SettingsCard): its title as far in from the corner as its
+        /// rows are from the sides. A group box still, so what is on it is themed as on a card.
+        /// </summary>
+        private sealed class VideoCard : GroupBox
+        {
+            private const int Pad = 10;
+
+            public VideoCard(string title)
+            {
+                SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw |
+                         ControlStyles.UserPaint, true);
+                // drawn here, not by the theme
+                Tag = "custom";
+                Text = title;
+                // the rows' controls have 3 at their sides and RowGap over and under them; a card's rows start 3 under its
+                // title's line and end Pad / 2 from its foot
+                Padding = new Padding(Pad - 3, Pad + Look.Strong.Height + 8 - RowGap, Pad - 3, Pad / 2 + 3 - RowGap);
+            }
+
+            public override Color BackColor
+            {
+                get => Look.Surface;
+                set { }
+            }
+
+            public override Rectangle DisplayRectangle => new Rectangle(Padding.Left, Padding.Top,
+                Math.Max(0, Width - Padding.Horizontal), Math.Max(0, Height - Padding.Vertical));
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                var g = e.Graphics;
+                g.Clear(Parent?.BackColor ?? Look.Page);
+                Look.DrawCard(g, ClientRectangle);
+                TextRenderer.DrawText(g, Text, Look.Strong, new Rectangle(Pad, Pad, Math.Max(0, Width - Pad * 2), Look.Strong.Height),
+                    Look.Blend(Look.Surface, Look.Ink, Enabled ? 0.72 : 0.4),
+                    TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+            }
+        }
+
+        /// <summary>
+        /// A button that starts something in green and stops it in red, drawn as the app's other buttons are.
         /// </summary>
         private class StartStopButton : Control
         {
-            private static readonly Color StartColor = Color.FromArgb(46, 160, 87);
-            private static readonly Color StopColor = Color.FromArgb(205, 65, 60);
-
             private readonly string _startText;
             private readonly string _stopText;
-            private readonly bool _recordMark;
             private bool _running;
             private bool _hover;
             private bool _pressed;
 
-            public StartStopButton(string startText, string stopText, bool recordMark)
+            /// <summary>Its text's font: the app's buttons' unless given another.</summary>
+            public Font ButtonFont { get; set; } = Look.Text;
+
+            public StartStopButton(string startText, string stopText)
             {
                 SetStyle(ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
                          ControlStyles.ResizeRedraw | ControlStyles.UserPaint, true);
                 _startText = startText;
                 _stopText = stopText;
-                _recordMark = recordMark;
-                Cursor = Cursors.Hand;
-                Font = new Font("Microsoft Sans Serif", 9.75F, FontStyle.Bold);
             }
 
             /// <summary>
@@ -597,44 +643,18 @@ namespace MissionPlanner.Controls
                 base.OnMouseUp(e);
             }
 
+            protected override void OnEnabledChanged(EventArgs e)
+            {
+                Invalidate();
+                base.OnEnabledChanged(e);
+            }
+
             protected override void OnPaint(PaintEventArgs e)
             {
-                var g = e.Graphics;
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                g.Clear(Parent?.BackColor ?? BackColor);
-
-                var color = _running ? StopColor : StartColor;
-                if (_pressed)
-                    color = ControlPaint.Dark(color, 0.05f);
-                else if (_hover)
-                    color = ControlPaint.Light(color, 0.25f);
-
-                using (var path = RoundedRect(new Rectangle(0, 0, Width - 1, Height - 1), CornerRadius))
-                using (var fill = new SolidBrush(color))
-                    g.FillPath(fill, path);
-
-                // the mark and the words, centred together
-                string text = _running ? _stopText : _startText;
-                var textSize = TextRenderer.MeasureText(g, text, Font, Size.Empty, TextFormatFlags.NoPadding);
-                int mark = Height * 2 / 5;
-                const int gap = 8;
-                int x = (Width - (mark + gap + textSize.Width)) / 2;
-                int y = (Height - mark) / 2;
-                using (var white = new SolidBrush(Color.White))
-                {
-                    if (_running)
-                        g.FillRectangle(white, x, y, mark, mark);
-                    else if (_recordMark)
-                        g.FillEllipse(white, x, y, mark, mark);
-                    else
-                        g.FillPolygon(white, new[]
-                        {
-                            new Point(x, y), new Point(x + mark, y + mark / 2), new Point(x, y + mark),
-                        });
-                }
-
-                TextRenderer.DrawText(g, text, Font, new Point(x + mark + gap, (Height - textSize.Height) / 2),
-                    Color.White, TextFormatFlags.NoPadding);
+                var back = Parent?.BackColor ?? BackColor;
+                e.Graphics.Clear(back);
+                Flat.DrawButton(e.Graphics, ClientRectangle, _running ? _stopText : _startText, ButtonFont,
+                    _running ? Look.Error : Look.Go, Color.White, back, _hover, _pressed, Enabled);
             }
         }
 

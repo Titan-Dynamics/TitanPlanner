@@ -24,19 +24,20 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         {
             InitializeComponent();
             TuningLayout.StyleWrite(BUT_writePIDS);
-            BUT_refreshpart.Text = "Refresh";
-            tuning = TuningLayout.Apply(this, new Control[] {BUT_writePIDS, BUT_refreshpart, BUT_rerequestparams},
-                new Control[] {CHK_lockrollpitch, lblUnitWarning},
-                new TuningLayout.Extra("Transmitter Tuning", ("Parameter", TUNE), ("Min", TUNE_LOW), ("Max", TUNE_HIGH)),
-                new TuningLayout.Extra("RC Options", ("RC6", CH6_OPTION), ("RC7", CH7_OPTION), ("RC8", CH8_OPTION),
+            tuning = TuningLayout.Apply(this, changes, numeric_ValueUpdated,
+                new[] {BUT_writePIDS, BUT_refreshpart, BUT_rerequestparams}, new Control[] {CHK_lockrollpitch, lblUnitWarning},
+                new TuningLayout.Extra("Transmitter tuning", ("Tunes", TUNE), ("Min", TUNE_LOW), ("Max", TUNE_HIGH)),
+                new TuningLayout.Extra("RC options", ("RC6", CH6_OPTION), ("RC7", CH7_OPTION), ("RC8", CH8_OPTION),
                     ("RC9", CH9_OPTION), ("RC10", CH10_OPTION)));
+            tuning.Entered = OnEnter_NumUpDown;
         }
 
         public void Activate()
         {
-            if (!MainV2.comPort.BaseStream.IsOpen)
+            if (MainV2.comPort.BaseStream?.IsOpen != true)
             {
                 Enabled = false;
+                tuning.ShowNone("Connect to the vehicle to tune it.");
                 return;
             }
 
@@ -47,6 +48,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             else
             {
                 Enabled = false;
+                tuning.ShowNone("");
                 return;
             }
 
@@ -183,7 +185,11 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             // unlock entries if they differ
             if (RATE_RLL_P.Value != RATE_PIT_P.Value || RATE_RLL_I.Value != RATE_PIT_I.Value
                                                      || RATE_RLL_D.Value != RATE_PIT_D.Value ||
-                                                     RATE_RLL_IMAX.Value != RATE_PIT_IMAX.Value)
+                                                     RATE_RLL_IMAX.Value != RATE_PIT_IMAX.Value ||
+                                                     RATE_RLL_FILT.Value != RATE_PIT_FILT.Value ||
+                                                     ATC_RAT_RLL_FLTD.Value != ATC_RAT_PIT_FLTD.Value ||
+                                                     ATC_RAT_RLL_FLTT.Value != ATC_RAT_PIT_FLTT.Value ||
+                                                     STB_RLL_P.Value != STB_PIT_P.Value)
             {
                 CHK_lockrollpitch.Checked = false;
             }
@@ -197,52 +203,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             // only the parameters this vehicle has
             tuning.ShowPresent(MainV2.comPort.MAV.param);
-
-            // Add tooltips asynchronously to prevent UI freeze
-            var firmwareStr = MainV2.comPort.MAV.cs.firmware.ToString();
-            var controlsToProcess = new System.Collections.Generic.List<(Control control, string paramName)>();
-
-            // the inputs sit in tables in the groups (TuningLayout)
-            foreach (var control2 in TuningLayout.Descendants(this))
-            {
-                if (control2 is MavlinkNumericUpDown nud)
-                {
-                    controlsToProcess.Add((control2, nud.ParamName));
-                }
-                else if (control2 is MavlinkComboBox cmb)
-                {
-                    controlsToProcess.Add((control2, cmb.ParamName));
-                }
-            }
-
-            // Run tooltip generation on background thread
-            System.Threading.Tasks.Task.Run(() =>
-            {
-                var tooltipData = new System.Collections.Generic.List<(Control control, string tooltip)>();
-                foreach (var (control, paramName) in controlsToProcess)
-                {
-                    var description = ParameterMetaDataRepository.GetParameterMetaData(
-                        paramName, ParameterMetaDataConstants.Description, firmwareStr);
-                    tooltipData.Add((control, $"{paramName}:\n{description}"));
-                }
-
-                // Apply tooltips on UI thread
-                try
-                {
-                    this.BeginInvoke((Action)(() =>
-                    {
-                        foreach (var (control, tooltip) in tooltipData)
-                        {
-                            try
-                            {
-                                toolTip1.SetToolTip(control, tooltip);
-                            }
-                            catch { }
-                        }
-                    }));
-                }
-                catch { }
-            });
         }
 
         protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
@@ -254,6 +214,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         [KeyboardShortcut(Keys.Control | Keys.S, "Write the changed parameters")]
         private void ShortcutWrite()
         {
+            tuning.EndTyping();
             BUT_writePIDS_Click(null, null);
         }
 
@@ -283,21 +244,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 currentLinePosition++;
             }
             return sb.ToString();
-        }
-
-        private void disableNumericUpDownControls(Control inctl)
-        {
-            foreach (Control ctl in inctl.Controls)
-            {
-                if (ctl.Controls.Count > 0)
-                {
-                    disableNumericUpDownControls(ctl);
-                }
-                if (ctl.GetType() == typeof(NumericUpDown))
-                {
-                    ctl.Enabled = false;
-                }
-            }
         }
 
         internal void EEPROM_View_float_TextChanged(object sender, EventArgs e)
@@ -333,31 +279,17 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 // enable roll and pitch pairing for ac2
                 if (CHK_lockrollpitch.Checked)
                 {
-                    if (name.StartsWith("RATE_") || name.StartsWith("STB_") || name.StartsWith("ACRO_"))
+                    // as they are called since Copter 3.4, and a quadplane's too
+                    if (name.StartsWith("RATE_") || name.StartsWith("STB_") || name.StartsWith("ACRO_") ||
+                        name.StartsWith("ATC_") || name.StartsWith("Q_A_"))
                     {
                         if (name.Contains("_RLL_"))
                         {
-                            var newname = name.Replace("_RLL_", "_PIT_");
-                            var arr = Controls.Find(newname, true);
-                            changes[newname] = value;
-
-                            if (arr.Length > 0)
-                            {
-                                arr[0].Text = ((Control)sender).Text;
-                                arr[0].BackColor = Color.Green;
-                            }
+                            tuning.Follow(name.Replace("_RLL_", "_PIT_"), (Control)sender);
                         }
                         else if (name.Contains("_PIT_"))
                         {
-                            var newname = name.Replace("_PIT_", "_RLL_");
-                            var arr = Controls.Find(newname, true);
-                            changes[newname] = value;
-
-                            if (arr.Length > 0)
-                            {
-                                arr[0].Text = ((Control)sender).Text;
-                                arr[0].BackColor = Color.Green;
-                            }
+                            tuning.Follow(name.Replace("_PIT_", "_RLL_"), (Control)sender);
                         }
                     }
                 }
@@ -365,7 +297,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 if (name.Contains("NAV_LAT_"))
                 {
                     var newname = name.Replace("NAV_LAT_", "NAV_LON_");
-                    var arr = Controls.Find(newname, true);
+                    var arr = tuning.Find(newname);
                     changes[newname] = value;
 
                     if (arr.Length > 0)
@@ -378,7 +310,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 if (name.Contains("LOITER_LAT_"))
                 {
                     var newname = name.Replace("LOITER_LAT_", "LOITER_LON_");
-                    var arr = Controls.Find(newname, true);
+                    var arr = tuning.Find(newname);
                     changes[newname] = value;
 
                     if (arr.Length > 0)
@@ -401,25 +333,13 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             {
                 try
                 {
-                    if ((float)changes[value] > (float)MainV2.comPort.MAV.param[value] * 2.0f)
+                    if (tuning.IsAmount(value) && (float)changes[value] > (float)MainV2.comPort.MAV.param[value] * 2.0f)
                         if (
                             CustomMessageBox.Show(value + " has more than doubled the last input. Are you sure?",
                                 "Large Value", MessageBoxButtons.YesNo) == (int)DialogResult.No)
                         {
-                            try
-                            {
-                                // set control as well
-                                var textControls = Controls.Find(value, true);
-                                if (textControls.Length > 0)
-                                {
-                                    // restore old value
-                                    textControls[0].Text = MainV2.comPort.MAV.param[value].Value.ToString();
-                                    textControls[0].BackColor = Color.FromArgb(0x43, 0x44, 0x45);
-                                }
-                            }
-                            catch
-                            {
-                            }
+                            // restore old value
+                            tuning.Undo(value);
                             return;
                         }
 
@@ -429,22 +349,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                         return;
                     }
 
-                    MainV2.comPort.setParam(value, (float)changes[value]);
-
-                    changes.Remove(value);
-
-                    try
-                    {
-                        // set control as well
-                        var textControls = Controls.Find(value, true);
-                        if (textControls.Length > 0)
-                        {
-                            textControls[0].BackColor = Color.FromArgb(0x43, 0x44, 0x45);
-                        }
-                    }
-                    catch
-                    {
-                    }
+                    // it stays in the changes until the vehicle has it
+                    tuning.Write(value, (float)changes[value]);
                 }
                 catch
                 {
@@ -486,37 +392,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             if (!MainV2.comPort.BaseStream.IsOpen)
                 return;
 
-            ((Control)sender).Enabled = false;
-
-
-            updateparam(this);
-
-            ((Control)sender).Enabled = true;
-
-
-            Activate();
-        }
-
-        private void updateparam(Control parentctl)
-        {
-            foreach (Control ctl in parentctl.Controls)
-            {
-                if (typeof(MavlinkNumericUpDown) == ctl.GetType() || typeof(ComboBox) == ctl.GetType())
-                {
-                    try
-                    {
-                        MainV2.comPort.GetParam(ctl.Name);
-                    }
-                    catch
-                    {
-                    }
-                }
-
-                if (ctl.Controls.Count > 0)
-                {
-                    updateparam(ctl);
-                }
-            }
+            tuning.Refresh((Control)sender);
         }
 
         private void numeric_ValueUpdated(object sender, EventArgs e)
@@ -531,11 +407,11 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 && sender is MavlinkNumericUpDown mnud)
             {
                 var warning = ParamChanges47.changedByNewParamWarning(mnud.ParamName);
-                if (warning != null)
+                // not for one that only has another name
+                if (warning != null && !warning.EndsWith("name only"))
                 {
-                    lblUnitWarning.Text = "Change in 4.7: " + warning;
+                    lblUnitWarning.Text = "New in 4.7: " + warning.Substring(warning.IndexOf(": ") + 2);
                     lblUnitWarning.Visible = true;
-                    lblUnitWarning.ForeColor = Color.Red;
                     return;
                 }
             }

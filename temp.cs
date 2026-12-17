@@ -98,391 +98,6 @@ namespace MissionPlanner
             form.Show();
         }
 
-        #region Layout
-
-        private const int ButtonWidth = 160;
-        private const int ButtonHeight = 24;
-        private const int ButtonGap = 10;
-        private const int SectionPadding = 8;
-
-        private class ToolRow
-        {
-            public MyButton Button;
-            public Label Description;
-            public string SearchText;
-        }
-
-        private class ToolSection
-        {
-            public GroupBox Box;
-            public TableLayoutPanel Table;
-            public readonly List<ToolRow> Rows = new List<ToolRow>();
-        }
-
-        private readonly List<ToolSection> sections = new List<ToolSection>();
-        private readonly List<Label> dimLabels = new List<Label>();
-        private Panel header;
-        private GroupColumnsPanel columns;
-        private PlaceholderTextBox search;
-        private Label count;
-        private Label noMatch;
-        private Panel sensorPane;
-        private Panel sensorLine;
-        private int toolCount;
-
-        /// <summary>
-        /// Every tool: the section it is listed in, the name on its button and what it does, in the order shown. A
-        /// button the designer has and this doesn't (one added upstream) is listed under Other, with its own text and
-        /// the description beside it.
-        /// </summary>
-        private (string Section, MyButton Button, string Title, string Description)[] Catalog()
-        {
-            return new[]
-            {
-                ("Vehicle", but_lrhdashboard, "LRH Dashboard",
-                    KeyboardShortcuts.Label("Power, range and link over 60 s", typeof(MainV2),
-                        nameof(MainV2.ShortcutLRHDashboard))),
-                ("Vehicle", but_reboot, "Reboot Vehicle", "Reboot the autopilot"),
-                ("Vehicle", but_disablearmswitch, "Toggle Safety Switch", "Press the safety switch remotely"),
-                ("Vehicle", BUT_QNH, "Set QNH", "Set the barometer's ground pressure"),
-                ("Vehicle", but_acbarohight, "Adjust Baro Height", "Shift the baro altitude reference"),
-                ("Vehicle", but_messageinterval, "Message Intervals", "Set the rate of each MAVLink message"),
-                ("Vehicle", but_signkey, "MAVLink Signing", "Set up MAVLink 2 signing keys"),
-                ("Vehicle", but_paramrestore, "Param Restore", "Restore params, enabling features first"),
-                ("Vehicle", BUT_forcecal_accel, "Force Accel Cal", "Mark accels calibrated after a restore"),
-                ("Vehicle", BUT_forcecal_mag, "Force Compass Cal", "Mark compasses calibrated after a restore"),
-                ("Vehicle", but_proximity, "Proximity", "Show what the proximity sensors see"),
-                ("Vehicle", but_optflowcalib, "Optical Flow Image", "Show a PX4Flow sensor's camera image"),
-
-                ("Firmware & Hardware", but_blupdate, "Bootloader Upgrade", "Update the bootloader (can brick it)"),
-                ("Firmware & Hardware", but_dfumode, "DFU Mode", "Reboot into DFU mode for USB flashing"),
-                ("Firmware & Hardware", but_apjtool, "APJ Tool", "Embed default params in an .apj file"),
-                ("Firmware & Hardware", but_getfw, "Download All Firmware", "Save all current firmware to History"),
-                ("Firmware & Hardware", but_hwids, "Decode Device IDs", "Decode sensor IDs like COMPASS_DEV_ID"),
-                ("Firmware & Hardware", but_driverclean, "Clean Drivers", "Remove the installed autopilot drivers"),
-
-                ("Logs", butlogindex, "Log Index", "Browse a folder of telemetry logs"),
-                ("Logs", BUT_sorttlogs, "Sort TLogs", "Sort tlogs by vehicle type and sysid"),
-                ("Logs", but_sortlogs, "Re-sort All Logs", "Re-sort every log in the log folder"),
-                ("Logs", but_maplogs, "Map Logs", "Save a map image of each log"),
-                ("Logs", myButton1, "Split DataFlash Log", "Split a DataFlash log into pieces"),
-                ("Logs", but_anonlog, "Anonymise Log", "Copy a log with positions moved (beta)"),
-                ("Logs", but_logdlscp, "Download Logs over SSH", "Download logs from APSync by SCP"),
-                ("Logs", but_remotedflogger, "Remote DataFlash Log", "Stream the DataFlash log to this PC"),
-                ("Logs", BUT_magfit2, "Mag Offsets from Log", "Work out compass offsets from a log"),
-                ("Logs", but_gpsinj, "Extract RTCM", "Extract RTCM corrections from a tlog"),
-                ("Logs", but_dashware, "DashWare Export", "Make a DashWare file from a .bin log"),
-                ("Logs", BUT_georefimage, "Geotag Images", "Geotag photos from a flight log"),
-
-                ("Maps & Terrain", but_GDAL, "Custom GDAL Imagery", "Load GeoTIFFs as imagery and elevation"),
-                ("Maps & Terrain", BUT_geinjection, "Import Map Tiles", "Import Z/Y/X tile images as imagery"),
-                ("Maps & Terrain", BUT_clearcustommaps, "Clear Custom Imagery", "Delete custom imagery from the cache"),
-                ("Maps & Terrain", but_agemapdata, "Age Map Data", "Delete tiles older than 30 days"),
-                ("Maps & Terrain", but_dem, "Loaded DEMs", "List the elevation models loaded"),
-                ("Maps & Terrain", BUT_shptopoly, "Shapefile to Polygon", "Convert a .shp file to a polygon file"),
-                ("Maps & Terrain", but_3dmap, "3D Map Window", "Open the 3D map in a window of its own"),
-
-                ("Outputs & Links", BUT_outputMavlink, "MAVLink Mirror", "Forward MAVLink to another port"),
-                ("Outputs & Links", BUT_outputnmea, "NMEA Output", "Send the vehicle's position as NMEA"),
-                ("Outputs & Links", BUT_outputMD, "MicroDrone Output", "Send the position in MicroDrone format"),
-                ("Outputs & Links", BUT_CoT, "Cursor on Target", "Send the position as Cursor-on-Target"),
-                ("Outputs & Links", but_mavserialport, "GPS Serial Passthrough", "Pass TCP port 500 to the GPS port"),
-                ("Outputs & Links", but_sitl_comb, "SITL Stream Combiner", "Merge SITL vehicles onto one link"),
-                ("Outputs & Links", BUT_follow_me, "Follow Me", "Have the vehicle follow an NMEA GPS"),
-                ("Outputs & Links", BUT_movingbase, "Moving Base", "Show your NMEA GPS position on the map"),
-
-                ("Swarm", BUT_swarm, "Formation", "Fly several vehicles in formation"),
-                ("Swarm", BUT_followleader, "Follow the Leader", "Vehicles follow a leader's path"),
-                ("Swarm", but_followswarm, "Follow Swarm", "Swarm control with a waypoint leader"),
-                ("Swarm", but_trimble, "Sequence Swarm", "Edit a swarm sequence layout"),
-
-                ("Video", but_osdvideo, "OSD Video", "Overlay the HUD on a recorded video"),
-                ("Video", myButton_vlc, "VLC Stream", "Play a stream in VLC (prefer GStreamer)"),
-
-                ("Planner", button3, "Warning Manager", "Set up custom spoken warnings"),
-                ("Planner", but_ManageCMDList, "Mission Command List", "Choose the PLAN screen's commands"),
-                ("Planner", BUT_paramgen, "Update Param Info", "Download the latest param descriptions"),
-                ("Planner", BUT_lang_edit, "Translation Editor", "Edit the planner's translations"),
-
-                ("Developer", but_mavinspector, "MAVLink Inspector", "Inspect every MAVLink message"),
-                ("Developer", but_hexmavlink, "Decode Hex Packet", "Decode a packet from a hex string"),
-                ("Developer", but_packetbytes, "Decode Packet Bytes", "Decode a packet from a list of bytes"),
-                ("Developer", BUT_fft, "FFT", "Analyse vibration frequencies in a log"),
-                ("Developer", but_td, "Fetch threads.txt", "Download @SYS/threads.txt by MAVFTP"),
-                ("Developer", but_structtest, "Struct Speed Test", "Time the MAVLink struct conversions"),
-                ("Developer", but_gimbaltest, "Gimbal Point Test", "Run the gimbal pointing calculation"),
-                ("Developer", but_armandtakeoff, "Arm and Takeoff", "Copter: arm, Guided, take off to 10 m"),
-                ("Developer", but_lockup, "Lockup Autopilot", "Hang the autopilot (crashes in flight)"),
-            };
-        }
-
-        /// <summary>
-        /// Lays the designer's buttons, with their handlers, out in sections that pack into columns, each with what
-        /// it does beside it, under a search box; the vehicle's sensors down the right.
-        /// </summary>
-        private void BuildLayout()
-        {
-            SuspendLayout();
-
-            var designed = tableLayoutPanel1;
-            var tools = Catalog().ToList();
-            var listed = new HashSet<MyButton>(tools.Select(t => t.Button));
-            foreach (var button in designed.Controls.OfType<MyButton>().Where(b => !listed.Contains(b))
-                         .OrderBy(b => b.Text).ToList())
-            {
-                var at = designed.GetPositionFromControl(button);
-                var beside = designed.GetControlFromPosition(at.Column + 1, at.Row) as Label;
-                tools.Add(("Other", button, button.Text, beside?.Text ?? ""));
-            }
-
-            Controls.Clear();
-            AutoScroll = false;
-            Font = new Font("Segoe UI", 9.5F);
-            Text = "Tools";
-            var area = Screen.FromPoint(Cursor.Position).WorkingArea;
-            Size = new Size(Math.Min(1280, area.Width - 40), Math.Min(820, area.Height - 40));
-            MinimumSize = new Size(820, 520);
-            StartPosition = FormStartPosition.CenterScreen;
-            KeyPreview = true;
-            KeyDown += Tools_KeyDown;
-
-            columns = new GroupColumnsPanel
-            {
-                Dock = DockStyle.Fill,
-                AutoScroll = true,
-                Padding = new Padding(12, 6, 12, 12),
-                MinColumnWidth = 420,
-                Gap = 8
-            };
-            columns.ColumnWidthChanged += (s, e) => FitDescriptions();
-            var sectionFont = new Font(Font, FontStyle.Bold);
-            foreach (var group in tools.GroupBy(t => t.Section))
-            {
-                var section = new ToolSection
-                {
-                    Box = new GroupBox
-                    {
-                        // a single & would underline the next letter
-                        Text = group.Key.Replace("&", "&&"),
-                        Font = sectionFont,
-                        AutoSize = true,
-                        AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                        Padding = new Padding(SectionPadding, 2, SectionPadding, 4),
-                        Margin = new Padding(0)
-                    }
-                };
-                var table = new TableLayoutPanel
-                {
-                    Dock = DockStyle.Fill,
-                    AutoSize = true,
-                    AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                    ColumnCount = 2,
-                    Font = Font
-                };
-                table.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-                table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-
-                int row = 0;
-                foreach (var tool in group)
-                {
-                    var button = tool.Button;
-                    button.Text = tool.Title;
-                    button.Dock = DockStyle.None;
-                    button.AutoSize = false;
-                    button.Size = new Size(ButtonWidth, ButtonHeight);
-                    button.Margin = new Padding(0, 2, ButtonGap, 2);
-                    button.Anchor = AnchorStyles.Left;
-                    var description = new Label
-                    {
-                        Text = tool.Description,
-                        AutoSize = true,
-                        Anchor = AnchorStyles.Left | AnchorStyles.Right,
-                        Margin = new Padding(0, 2, 0, 2)
-                    };
-                    dimLabels.Add(description);
-                    table.Controls.Add(button, 0, row);
-                    table.Controls.Add(description, 1, row);
-                    row++;
-
-                    section.Rows.Add(new ToolRow
-                    {
-                        Button = button,
-                        Description = description,
-                        SearchText = group.Key + " " + tool.Title + " " + tool.Description
-                    });
-                }
-
-                section.Table = table;
-                section.Box.Controls.Add(table);
-                columns.Controls.Add(section.Box);
-                sections.Add(section);
-            }
-
-            // the designer's table holds only its old description labels now
-            designed.Dispose();
-
-            toolCount = tools.Count;
-            noMatch = new Label { AutoSize = true, Visible = false, Margin = new Padding(0, 8, 0, 0) };
-            dimLabels.Add(noMatch);
-            columns.Controls.Add(noMatch);
-
-            sensorPane = new Panel { Dock = DockStyle.Right, Width = 340, Padding = new Padding(12, 6, 8, 12) };
-            var sensorTitle = new Label
-            {
-                Text = "Sensors",
-                Dock = DockStyle.Top,
-                Height = 26,
-                Font = sectionFont,
-                TextAlign = ContentAlignment.MiddleLeft
-            };
-            controlSensorsStatus1.AutoSize = false;
-            controlSensorsStatus1.Dock = DockStyle.Fill;
-            controlSensorsStatus1.Margin = new Padding(0);
-            // fill first so the title is docked before it
-            sensorPane.Controls.Add(controlSensorsStatus1);
-            sensorPane.Controls.Add(sensorTitle);
-            sensorLine = new Panel { Dock = DockStyle.Right, Width = 1 };
-
-            // the search bar across the window, the count at its end
-            var headerTable = new TableLayoutPanel
-            {
-                Dock = DockStyle.Top,
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                ColumnCount = 2,
-                RowCount = 1,
-                Padding = new Padding(12, 8, 12, 8)
-            };
-            headerTable.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            headerTable.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            header = headerTable;
-            // the parameter pages' search box
-            search = new PlaceholderTextBox
-            {
-                Height = 28,
-                Font = new Font("Segoe UI", 9.75F),
-                PlaceholderText = "Search tools",
-                Anchor = AnchorStyles.Left | AnchorStyles.Right,
-                Margin = new Padding(0)
-            };
-            search.DisableAutoComplete();
-            search.TextChanged += (s, e) => Filter();
-            count = new Label { AutoSize = true, Anchor = AnchorStyles.Right, Margin = new Padding(10, 0, 0, 0) };
-            dimLabels.Add(count);
-            headerTable.Controls.Add(search, 0, 0);
-            headerTable.Controls.Add(count, 1, 0);
-
-            // fill first so the panels docked to the edges are laid out before it
-            Controls.Add(columns);
-            Controls.Add(sensorLine);
-            Controls.Add(sensorPane);
-            Controls.Add(header);
-            // typing goes straight to the search
-            Shown += (s, e) => search.Focus();
-
-            Filter();
-            ResumeLayout(true);
-        }
-
-        protected override void OnLoad(EventArgs e)
-        {
-            base.OnLoad(e);
-
-            // the theme has been applied by now: the secondary colours come from it
-            var dim = Blend(BackColor, ForeColor, 0.55);
-            foreach (var label in dimLabels)
-                label.ForeColor = dim;
-            sensorLine.BackColor = Blend(BackColor, ForeColor, 0.18);
-            header.BackColor = Blend(BackColor, ForeColor, 0.04);
-            sensorPane.BackColor = Blend(BackColor, ForeColor, 0.025);
-            controlSensorsStatus1.BackColor = sensorPane.BackColor;
-            controlSensorsStatus1.ForeColor = ForeColor;
-            // as the parameter pages have it
-            search.BackColor = ThemeManager.BGColorTextBox;
-            search.ForeColor = ThemeManager.TextColor;
-            search.PlaceholderColor = Color.Gray;
-        }
-
-        private static Color Blend(Color from, Color to, double amount)
-        {
-            return Color.FromArgb(
-                (int) (from.R + (to.R - from.R) * amount),
-                (int) (from.G + (to.G - from.G) * amount),
-                (int) (from.B + (to.B - from.B) * amount));
-        }
-
-        /// <summary>
-        /// Wraps the descriptions to what a column leaves beside the buttons (the section's padding, the button and
-        /// the gap after it), so each section is measured at its wrapped height.
-        /// </summary>
-        private void FitDescriptions()
-        {
-            int width = Math.Max(120, columns.ColumnWidth - 2 * SectionPadding - ButtonWidth - ButtonGap - 4);
-            foreach (var section in sections)
-            {
-                section.Table.SuspendLayout();
-                foreach (var row in section.Rows)
-                    row.Description.MaximumSize = new Size(width, 0);
-                section.Table.ResumeLayout(false);
-            }
-        }
-
-        /// <summary>
-        /// Shows the tools whose section, name or description hold every word searched for, and the sections with
-        /// any.
-        /// </summary>
-        private void Filter()
-        {
-            var words = search.Text.Split(new[] {' '}, StringSplitOptions.RemoveEmptyEntries);
-            int shown = 0;
-
-            columns.SuspendLayout();
-            foreach (var section in sections)
-            {
-                bool any = false;
-                foreach (var row in section.Rows)
-                {
-                    bool match = words.All(w => row.SearchText.IndexOf(w, StringComparison.OrdinalIgnoreCase) >= 0);
-                    row.Button.Visible = match;
-                    row.Description.Visible = match;
-                    any |= match;
-                    if (match)
-                        shown++;
-                }
-
-                section.Box.Visible = any;
-            }
-
-            noMatch.Text = "No tools match \"" + search.Text.Trim() + "\".";
-            noMatch.Visible = shown == 0;
-            columns.ResumeLayout(true);
-            columns.AutoScrollPosition = Point.Empty;
-
-            count.Text = words.Length == 0 ? toolCount + " tools" : shown + " of " + toolCount + " tools";
-        }
-
-        private void Tools_KeyDown(object sender, KeyEventArgs e)
-        {
-            if (e.KeyCode == Keys.Escape)
-            {
-                // the first clears the search, the next closes the window
-                if (search.Text.Length > 0)
-                    search.Text = "";
-                else
-                    Close();
-                e.Handled = e.SuppressKeyPress = true;
-            }
-            else if (e.KeyData == (Keys.Control | Keys.F))
-            {
-                search.Focus();
-                search.SelectionStart = 0;
-                search.SelectionLength = search.Text.Length;
-                e.Handled = e.SuppressKeyPress = true;
-            }
-        }
-
-        #endregion
-
         //private static Factory factory; 
         //private static VideoPlayer player; 
         //private static Renderer renderer; 
@@ -524,6 +139,7 @@ namespace MissionPlanner
                 Array.Resize(ref files, origlength + files1.Length);
                 Array.Copy(files1, 0, files, origlength, files1.Length);
 
+                int done = 0;
                 foreach (var file in files)
                 {
                     log.Info(DateTime.Now.Millisecond + " Doing " + file);
@@ -538,8 +154,7 @@ namespace MissionPlanner
 
                     var pnt = new GPoint(int.Parse(mat.Groups[3].Value), int.Parse(mat.Groups[2].Value));
 
-                    BUT_geinjection.Text = file;
-                    BUT_geinjection.Refresh();
+                    Loading.ShowProgress("Importing map tiles", file, ++done, files.Length, owner: this);
 
                     //MainMap.Projection.
 
@@ -558,6 +173,8 @@ namespace MissionPlanner
 
                     // Application.DoEvents();
                 }
+
+                Loading.Close();
             }
 
             MainMap.Dispose();
@@ -738,6 +355,11 @@ namespace MissionPlanner
                 {
                     listener.Stop();
                 }
+
+                // the next press starts it again
+                comport = null;
+                listener = null;
+                CustomMessageBox.Show("Stopped passing TCP port 500 on to the GPS.", "GPS Serial Passthrough");
                 return;
             }
 
@@ -756,9 +378,13 @@ namespace MissionPlanner
                 listener.Start();
 
                 listener.BeginAcceptTcpClient(DoAcceptTcpClientCallback, listener);
+                CustomMessageBox.Show("TCP port 500 of this computer is passed on to the GPS. Start or stop stops it.", "GPS Serial Passthrough");
             }
             catch (Exception ex)
             {
+                // such as a port another program has
+                comport?.Close();
+                comport = null;
                 CustomMessageBox.Show(ex.ToString(), Strings.ERROR);
             }
         }
@@ -1076,7 +702,7 @@ namespace MissionPlanner
 
         private void but_reboot_Click(object sender, EventArgs e)
         {
-            if (CustomMessageBox.Show("Are you sure?", "", MessageBoxButtons.YesNo) == (int)DialogResult.Yes)
+            if (CustomMessageBox.Show("Reboot the autopilot?", "Reboot Vehicle", MessageBoxButtons.YesNo) == (int)DialogResult.Yes)
                 MainV2.comPort.doReboot(false, true);
         }
 
@@ -1106,7 +732,7 @@ namespace MissionPlanner
             var render = new vlcrender();
 
             var url = render.playurl;
-            if (InputBox.Show("enter url", "enter url", ref url) == DialogResult.OK)
+            if (InputBox.Show("VLC Stream", "The stream's address", ref url) == DialogResult.OK)
             {
                 render.playurl = url;
                 try
@@ -1143,8 +769,8 @@ namespace MissionPlanner
             if (openFileDialog1.ShowDialog() == DialogResult.OK)
             {
                 int a = 10;
-                InputBox.Show("How Many", "Enter how many pieces to split into", ref a);
-                new DFLogBuffer(openFileDialog1.FileName).SplitLog(a);
+                if (InputBox.Show("Split DataFlash Log", "How many pieces to split it into", ref a) == DialogResult.OK && a > 0)
+                    new DFLogBuffer(openFileDialog1.FileName).SplitLog(a);
             }            
         }
 
@@ -1157,7 +783,7 @@ namespace MissionPlanner
 
         private void but_optflowcalib_Click(object sender, EventArgs e)
         {
-            var test = new Form();
+            var test = new Form {Text = "Optical Flow Image", ClientSize = new Size(480, 360)};
             var imagebox = new PictureBox();
             imagebox.Dock = DockStyle.Fill;
             imagebox.SizeMode = PictureBoxSizeMode.Zoom;
@@ -1185,7 +811,8 @@ namespace MissionPlanner
         {
             OpenFileDialog ofd = new OpenFileDialog();
             ofd.Filter = "tlog|*.tlog";
-            ofd.ShowDialog();
+            if (ofd.ShowDialog() != DialogResult.OK)
+                return;
 
             SaveFileDialog sfd = new SaveFileDialog();
             sfd.FileName = "output.dat";
@@ -1292,7 +919,7 @@ namespace MissionPlanner
         private void but_td_Click(object sender, EventArgs e)
         {
             string path = "@SYS/threads.txt";
-            if (InputBox.Show("path", "path", ref path) == DialogResult.OK)
+            if (InputBox.Show("Download from the Vehicle", "The file's path on the vehicle", ref path) == DialogResult.OK)
             {
                 if (MainV2.comPort.BaseStream.IsOpen)
                 {
@@ -1300,45 +927,21 @@ namespace MissionPlanner
                         (byte) MainV2.comPort.compidcurrent);
                     var st = mavftp.GetFile(path, new CancellationTokenSource(5000), true);
                     var output = Path.Combine(Settings.GetUserDataDirectory(), Path.GetFileName(path));
+                    if (st == null)
+                    {
+                        CustomMessageBox.Show("The vehicle didn't send " + path + ".", Strings.ERROR);
+                        return;
+                    }
+
                     File.WriteAllBytes(output, st.ToArray());
+                    CustomMessageBox.Show("Saved as " + output, "Download from the Vehicle");
                 }
             }
         }
 
         private void but_dem_Click(object sender, EventArgs e)
         {
-            UserControl ctl = new UserControl() { Width = 1100, Height = 600, AutoSize = true };
-
-            FlowLayoutPanel flp = new FlowLayoutPanel() { Dock = DockStyle.Fill, AutoScroll = true };
-            var lbl2 = new Label() { Text = "Click on line to zoom to it", AutoSize = true };
-            flp.Controls.Add(lbl2);
-            string line = "";
-
-            foreach (var item in GeoTiff.index)
-            {
-                //log.InfoFormat("Start Point ({0},{1},{2}) --> ({3},{4},{5})", item.i, item.j, item.k, item.x, item.y, item.z);
-
-                line = String.Format("{0} = {1} = {2}*{3} {4} {8}\r\n", item.FileName, item.Area, item.width, item.height, item.bits,
-                    item.xscale, item.yscale, item.zscale, item.srcProjection?.Name ?? item.srcProjection?.Transform?.Name);
-
-                var lbl = new Label() { Text = line, AutoSize = true};
-                lbl.Click += (o, args) =>
-                {
-                    FlightData.instance.gMapControl1.SetZoomToFitRect(item.Area);
-                    FlightPlanner.instance.MainMap.SetZoomToFitRect(item.Area);
-                };
-                flp.Controls.Add(lbl);
-            }
-
-            ctl.Controls.Add(flp);
-            var butt = new MyButton() { Text = "Open DEM Dir", Dock = DockStyle.Top };
-            butt.Click += (a, ev) =>
-            {
-                System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(srtm.datadirectory) { UseShellExecute = true });
-            };
-            ctl.Controls.Add(butt);
-
-            ctl.ShowUserControl();
+            new LoadedDems().Show(this);
         }
 
         private void but_gsttest_Click(object sender, EventArgs e)
@@ -1358,12 +961,12 @@ namespace MissionPlanner
         {
             OpenFileDialog ofd = new OpenFileDialog();
             ofd.Filter = "bin|*.bin;*.BIN";
-            ofd.ShowDialog();
 
-            if (ofd.CheckFileExists)
+            if (ofd.ShowDialog() == DialogResult.OK)
             {
                 string options = "GPS;ATT;NTUN;CTUN;MODE;BAT";
-                InputBox.Show("DashWare Types", "Enter Messages you want eg PARM;NTUN;CTUN", ref options);
+                if (InputBox.Show("DashWare Export", "The messages to export, such as PARM;NTUN;CTUN", ref options) != DialogResult.OK)
+                    return;
 
                 var split = options.Split(new[] { ';' }, StringSplitOptions.RemoveEmptyEntries);
 
@@ -1383,11 +986,11 @@ namespace MissionPlanner
 
         private void but_blupdate_Click(object sender, EventArgs e)
         {
-            if (CustomMessageBox.Show("Are you sure you want to upgrade the bootloader? This can brick your board",
-                "BL Update", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == (int) DialogResult.Yes)
+            if (CustomMessageBox.Show("Upgrade the bootloader? If it goes wrong the board can be left unusable.",
+                "Bootloader Upgrade", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == (int) DialogResult.Yes)
                 if (CustomMessageBox.Show(
-                    "Are you sure you want to upgrade the bootloader? This can brick your board, Please allow 5 mins for this process",
-                    "BL Update", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == (int) DialogResult.Yes)
+                    "Last chance. It takes up to 5 minutes: leave the board powered and connected until it says it is done.",
+                    "Bootloader Upgrade", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == (int) DialogResult.Yes)
                     try
                     {
                         if (MainV2.comPort.doCommand(MainV2.comPort.sysidcurrent,
@@ -1415,7 +1018,7 @@ namespace MissionPlanner
 
         private void but_anonlog_Click(object sender, EventArgs e)
         {
-            CustomMessageBox.Show("This is beta, please confirm the output file");
+            CustomMessageBox.Show("This is in beta: check the copy before you share it.");
             using (OpenFileDialog ofd = new OpenFileDialog())
             {
                 ofd.Filter = "tlog or bin/log|*.tlog;*.bin;*.log";
@@ -1440,76 +1043,7 @@ namespace MissionPlanner
 
         private void but_messageinterval_Click(object sender, EventArgs e)
         {
-            var form = new Form();
-            FlowLayoutPanel flp = new FlowLayoutPanel();
-            flp.Dock = DockStyle.Fill;
-            flp.AutoSize = true;
-            ComboBox cmb = new ComboBox();
-            cmb.DataSource = Enum.GetNames(typeof(MAVLink.MAVLINK_MSG_ID)).ToSortedList((s, s1) => s.CompareTo(s1));
-            cmb.Width += 50;
-            Button but = new Button();
-            but.Text = "Set";
-            ComboBox cmbrate = new ComboBox();
-            cmbrate.DataSource = Enumerable.Range(0, 200).ToList();
-
-            but.Click += (o, args) =>
-            {
-                var rate = double.Parse(cmbrate.Text.ToString());
-                var value = Enum.Parse(typeof(MAVLink.MAVLINK_MSG_ID), cmb.Text.ToString());
-                float rateratio;
-                if (rate <= 0)
-                    rateratio = (float)rate;
-                else
-                    rateratio = 1.0f / (float) rate * 1000000.0f;
-                try
-                {
-                    MainV2.comPort.doCommand(MainV2.comPort.sysidcurrent, (byte) MainV2.comPort.compidcurrent,
-                        MAVLink.MAV_CMD.SET_MESSAGE_INTERVAL, (float) (int) value, rateratio
-                        , 0, 0, 0, 0, 0);
-                }
-                catch (Exception ex)
-                {
-                    CustomMessageBox.Show(ex.ToString(), Strings.ERROR);
-                }
-            };
-
-            Button but2 = new Button();
-            but2.Text = "Set All";
-            but2.Click += (o, args) =>
-            {
-                var rate = double.Parse(cmbrate.Text.ToString());
-                float rateratio;
-                if (rate <= 0)
-                    rateratio = (float)rate;
-                else
-                    rateratio = 1.0f / (float)rate * 1000000.0f;
-                ((IList)cmb.DataSource).ForEach(a =>
-               {
-                   var value = Enum.Parse(typeof(MAVLink.MAVLINK_MSG_ID), a.ToString());
-                   try
-                   {
-                       MainV2.comPort.doCommand(MainV2.comPort.sysidcurrent, (byte) MainV2.comPort.compidcurrent,
-                           MAVLink.MAV_CMD.SET_MESSAGE_INTERVAL, (float) (int) value,
-                           rateratio, 0, 0, 0, 0, 0, false);
-                   }
-                   catch (Exception ex)
-                   {
-                       CustomMessageBox.Show(ex.ToString(), Strings.ERROR);
-                   }
-               });
-            };
-
-            //cmb.SelectedIndexChanged += (o, args) => { MAVLink.MAVLINK_MSG_ID.GET_MESSAGE_INTERVAL };
-
-            form.Controls.Add(flp);
-
-            flp.Controls.Add(cmb);
-            flp.Controls.Add(cmbrate);
-            flp.Controls.Add(but);
-
-            flp.Controls.Add(but2);
-
-            form.Show(this);
+            new MessageIntervals().Show(this);
         }
 
         private void BUT_xplane_Click(object sender, EventArgs e)
@@ -1519,8 +1053,9 @@ namespace MissionPlanner
 
         private void but_disablearmswitch_Click(object sender, EventArgs e)
         {
-            if (CustomMessageBox.Show("Are you sure?", "", MessageBoxButtons.YesNo) == (int)DialogResult.Yes)
-            {   
+            if (CustomMessageBox.Show("Toggle the safety switch? With it off, the motors can turn once armed.", "Toggle Safety Switch",
+                    MessageBoxButtons.YesNo) == (int)DialogResult.Yes)
+            {
                 var target_system = MainV2.comPort.sysidcurrent;
                 if (target_system == 0) {
                     log.Info("Not toggling safety on sysid 0");
@@ -1535,7 +1070,7 @@ namespace MissionPlanner
         private void but_hwids_Click(object sender, EventArgs e)
         {
             string value = "0";
-            if (InputBox.Show("hwid", "Enter the ID number", ref value, false, true) == DialogResult.OK)
+            if (InputBox.Show("Decode Device IDs", "The ID, or several one to a line", ref value, false, true) == DialogResult.OK)
             {
                 StringBuilder sb = new StringBuilder();
                 var items = value.Split(new char[] { '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries);
@@ -1565,7 +1100,8 @@ namespace MissionPlanner
         private void but_packetbytes_Click(object sender, EventArgs e)
         {
             string input = "";
-            InputBox.Show("input", "enter the hex byte data", ref input, false, true);
+            if (InputBox.Show("Decode Packet Bytes", "The packet's bytes, such as 0xfd,0x05,0x00", ref input, false, true) != DialogResult.OK)
+                return;
 
             var ishex = input.Contains("0x") || input.ToLower().Any(a => a >= 'a' && a <= 'f');
 
@@ -1577,29 +1113,13 @@ namespace MissionPlanner
 
             var packet = parse.ReadPacket(new MemoryStream(buffer.ToArray()));
 
-            CustomMessageBox.Show(packet?.ToString() +
-                                  "\n" + packet.ToJSON(Formatting.Indented));
+            CustomMessageBox.Show(packet == null ? "This isn't a whole MAVLink packet." : packet + "\n" + packet.ToJSON(Formatting.Indented),
+                "Decode Packet Bytes");
         }
 
         private void but_acbarohight_Click(object sender, EventArgs e)
         {
-            var paramname = MainV2.comPort.MAV.param.ContainsKey("GND_ABS_PRESS") ? "GND_ABS_PRESS" : "BARO1_GND_PRESS";
-
-            var currentQNH = MainV2.comPort.GetParam(paramname).ToString();
-            //338.6388 pa => 100' = 30.48m
-            CustomMessageBox.Show("use at your own risk!!!");
-
-            NumericUpDown mavlinkNumericUpDown = new NumericUpDown();
-            mavlinkNumericUpDown.Minimum = -100;
-            mavlinkNumericUpDown.Maximum = 100;
-
-            mavlinkNumericUpDown.Padding = new Padding(20);
-            mavlinkNumericUpDown.ValueChanged += (o, args) =>
-                {
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, paramname, (float)(double.Parse(currentQNH) + (double)mavlinkNumericUpDown.Value * 11.1));
-                };
-
-            mavlinkNumericUpDown.ShowUserControl();
+            new BaroHeight().Show(this);
         }
 
         private async void But_stayoutest_Click(object sender, EventArgs e)
@@ -1644,10 +1164,10 @@ namespace MissionPlanner
 
         private void but_lockup_Click(object sender, EventArgs e)
         {
-            if (CustomMessageBox.Show("Lockup the autopilot??? this can cause a CRASH!!!!!!",
-                    "Lockup", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == (int)DialogResult.Yes)
-                if (CustomMessageBox.Show("Lockup the autopilot??? this can cause a CRASH!!!!!!",
-                        "Lockup", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == (int)DialogResult.Yes)
+            if (CustomMessageBox.Show("Hang the autopilot? A vehicle in flight crashes.",
+                    "Lock Up Autopilot", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == (int)DialogResult.Yes)
+                if (CustomMessageBox.Show("Hang the autopilot? A vehicle in flight crashes.",
+                        "Lock Up Autopilot", MessageBoxButtons.YesNo, MessageBoxIcon.Warning) == (int)DialogResult.Yes)
                     MainV2.comPort.doCommand(MainV2.comPort.MAV.sysid, MainV2.comPort.MAV.compid,
                         MAVLink.MAV_CMD.PREFLIGHT_REBOOT_SHUTDOWN,
                         42, 24, 71, 93, 0, 0, 0, false);
@@ -1656,13 +1176,15 @@ namespace MissionPlanner
         private void but_hexmavlink_Click(object sender, EventArgs e)
         {
             string input = "";
-            InputBox.Show("", "enter the hex value 'fd0500001a0c1'", ref input);
+            if (InputBox.Show("Decode Hex Packet", "The packet in hex, such as fd0500001a0c1", ref input) != DialogResult.OK)
+                return;
 
             var packet = StringToByteArray(input);
 
             var mavpacket = new MAVLink.MavlinkParse().ReadPacket(new MemoryStream(packet));
 
-            CustomMessageBox.Show(mavpacket.ToJSON(Formatting.Indented));
+            CustomMessageBox.Show(mavpacket == null ? "This isn't a whole MAVLink packet." : mavpacket.ToJSON(Formatting.Indented),
+                "Decode Hex Packet");
         }
 
         public static byte[] StringToByteArray(string hex)
@@ -1681,7 +1203,7 @@ namespace MissionPlanner
 
         private void but_paramrestore_Click(object sender, EventArgs e)
         {
-            CustomMessageBox.Show("This process make take a some time");
+            CustomMessageBox.Show("This can take some minutes.", "Restore Parameters");
 
             using (var ofd = new OpenFileDialog
             {

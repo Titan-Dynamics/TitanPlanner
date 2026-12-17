@@ -96,7 +96,7 @@ namespace MissionPlanner.Utilities
             colors.Add("Graph Pane Fill", Color.FromArgb(0x37, 0x37, 0x38), "ZedGraphPaneFill");
             colors.Add("Graph Legend Fill", Color.FromArgb(0x85, 0x84, 0x83), "ZedGraphLegendFill");
             colors.Add("Rich Text Box text", Color.WhiteSmoke, "RTBForeColor");							// This changes the colour of text in rich text boxes
-            colors.Add("BackStageView Button Area", Color.Black, "BSVButtonAreaBGColor");					// This changes the colour of a backstageview button area
+            colors.Add("BackStageView Button Area", Color.FromArgb(0x14, 0x15, 0x16), "BSVButtonAreaBGColor");					// This changes the colour of a backstageview button area
             colors.Add("BSV Unselected Text", Color.WhiteSmoke, "UnselectedTextColour");			// This changes the colour of unselected text in a BSV button
             colors.Add("Horizontal ProgressBar", Color.FromArgb(148, 193, 31), "HorizontalPBValueColor"); // This changes the colour of the horizontal progressbar
             colors.Add("HUD text and drawings", Color.LightGray, "HudText");                       
@@ -553,7 +553,8 @@ namespace MissionPlanner.Utilities
         /// </summary>
         /// <param name="original">The original image to recolor</param>
         /// <returns>A new image with accent pixels recolored to BannerColor2</returns>
-        public static Image RecolorMenuIcon(Image original, int targetSize = 32)
+        /// <param name="color">What its colored parts become: the banner's second color unless given another.</param>
+        public static Image RecolorMenuIcon(Image original, int targetSize = 32, Color? color = null)
         {
             if (original == null)
                 return null;
@@ -600,8 +601,9 @@ namespace MissionPlanner.Utilities
                         continue;
                     }
 
-                    // Recolor to BannerColor2, preserving alpha
-                    result.SetPixel(x, y, Color.FromArgb(pixel.A, BannerColor2.R, BannerColor2.G, BannerColor2.B));
+                    // Recolor to BannerColor2 (or the color given), preserving alpha
+                    var tint = color ?? BannerColor2;
+                    result.SetPixel(x, y, Color.FromArgb(pixel.A, tint.R, tint.G, tint.B));
                 }
             }
 
@@ -616,14 +618,14 @@ namespace MissionPlanner.Utilities
         }
 
         /// <summary>
-        /// Styles a button that should not draw the eye, such as a destructive one, on the page's background with the
-        /// page's text colour and the button border. ApplyThemeTo leaves it alone (IgnoreTheme).
+        /// Styles a button that should not draw the eye, such as a destructive one, as a chip of the page's background with
+        /// the page's text color. ApplyThemeTo leaves it alone (IgnoreTheme).
         /// </summary>
         public static void ApplyPlainButtonTheme(MyButton but)
         {
             but.IgnoreTheme = true;
-            but.BGGradTop = BGColor;
-            but.BGGradBot = BGColor;
+            but.BGGradTop = Look.Blend(BGColor, TextColor, 0.09);
+            but.BGGradBot = but.BGGradTop;
             but.TextColor = TextColor;
             but.TextColorNotEnabled = ButtonTextColorNotEnabled;
             but.Outline = ButBorder;
@@ -648,6 +650,7 @@ namespace MissionPlanner.Utilities
             ApplyTheme(control, 0);
             ApplyScrollBarTheme(control);
             ThemeMenus(control);
+            ThemeParts(control);
 
             // Apply Windows dark mode and icon to title bar if this is a form
             if (control is Form form)
@@ -669,6 +672,51 @@ namespace MissionPlanner.Utilities
 
             foreach (Control child in control.Controls)
                 ThemeMenus(child);
+        }
+
+        // Windows' own controls are drawn in the app's look, each by the class that has its kind's. The classes are given a
+        // control once, however often the theme is applied
+        private static void ThemeParts(Control control)
+        {
+            switch (control)
+            {
+                case ComboBox box:
+                    // Windows works out its own list's height again for each item it is given, which took a page of long ones
+                    // seconds to show. Off, they fill several times as fast. Before it is made, as turning it off makes it again
+                    if (!box.IsHandleCreated)
+                    {
+                        box.IntegralHeight = false;
+                        box.MaxDropDownItems = 30;
+                    }
+
+                    ComboLook.Apply(box);
+                    break;
+                // one that draws its own nodes or items is left to that
+                case TreeView tree when tree.DrawMode == TreeViewDrawMode.Normal:
+                    if (NativeLook.IsWindows)
+                        TreeLook.Apply(tree);
+                    break;
+                case ListView list when list.GetType() == typeof(ListView) && list.View == View.Details && !list.OwnerDraw:
+                    if (NativeLook.IsWindows)
+                        ListLook.Apply(list);
+                    break;
+                // but for classes of grid that draw themselves
+                case DataGridView grid when grid.GetType() == typeof(DataGridView) || grid.GetType() == typeof(MyDataGridView):
+                    TableLook.Apply(grid);
+                    break;
+                case TabControl tabs:
+                    TabLook.Apply(tabs);
+                    break;
+                case PropertyGrid grid:
+                    ThemePropertyGrid(grid);
+                    return;
+                default:
+                    ControlLook.Apply(control);
+                    break;
+            }
+
+            foreach (Control child in control.Controls)
+                ThemeParts(child);
         }
 
         public static Color getQvNumberColor()
@@ -1162,30 +1210,30 @@ mc:Ignorable=""d""
                 {
                     if (ctl.Tag?.ToString() != "IgnoreTheme")
                     {
-                        ctl.BackColor = BGColor;
+                        ctl.BackColor = Look.PageOf(ctl);
                         ctl.ForeColor = TextColor;
                     }
                 }
                 else if (ctl.GetType() == typeof(GroupBox))
                 {
-                    ctl.BackColor = BGColor;
+                    ctl.BackColor = Look.PageOf(ctl);
                     ctl.ForeColor = TextColor;
                 }
                 else if (ctl is TreeView)
                 {
-                    ctl.BackColor = BGColor;
+                    ctl.BackColor = Look.PageOf(ctl);
                     ctl.ForeColor = TextColor;
                     TreeView txtr = (TreeView)ctl;
                     txtr.LineColor = TextColor;
                 }
                 else if (ctl.GetType() == typeof(ListView))
                 {
-                    ctl.BackColor = BGColor;
+                    ctl.BackColor = Look.PageOf(ctl);
                     ctl.ForeColor = TextColor;
                 }
                 else if (ctl.GetType() == typeof(SplitContainer))
                 {
-                    ctl.BackColor = BGColor;
+                    ctl.BackColor = Look.PageOf(ctl);
                     ctl.ForeColor = TextColor;
                     SplitContainer txtr = (SplitContainer)ctl;
                     ApplyCustomTheme(txtr.Panel1, level);
@@ -1193,7 +1241,7 @@ mc:Ignorable=""d""
                 }
                 else if (ctl.GetType() == typeof(MyLabel))
                 {
-                    ctl.BackColor = BGColor;
+                    ctl.BackColor = Look.PageOf(ctl);
                     ctl.ForeColor = TextColor;
                 }
                 else if (ctl.GetType() == typeof(Button))
@@ -1220,21 +1268,23 @@ mc:Ignorable=""d""
                 }
                 else if (ctl.GetType() == typeof(TextBox))
                 {
-                    ctl.BackColor = ControlBGColor;
+                    ctl.BackColor = Look.FieldOn(Look.PageOf(ctl));
                     ctl.ForeColor = TextColor;
                     TextBox txt = (TextBox)ctl;
-                    txt.BorderStyle = BorderStyle.None;
+                    if (!ControlLook.Works)
+                        txt.BorderStyle = BorderStyle.None;
                 }
                 else if (ctl.GetType() == typeof(DomainUpDown))
                 {
-                    ctl.BackColor = ControlBGColor;
+                    ctl.BackColor = Look.FieldOn(Look.PageOf(ctl));
                     ctl.ForeColor = TextColor;
                     DomainUpDown txt = (DomainUpDown)ctl;
-                    txt.BorderStyle = BorderStyle.None;
+                    if (!ControlLook.Works)
+                        txt.BorderStyle = BorderStyle.None;
                 }
                 else if (ctl.GetType() == typeof(GroupBox) || ctl.GetType() == typeof(UserControl))
                 {
-                    ctl.BackColor = BGColor;
+                    ctl.BackColor = Look.PageOf(ctl);
                     ctl.ForeColor = TextColor;
                 }
                 else if (ctl.GetType() == typeof(ZedGraph.ZedGraphControl))
@@ -1272,7 +1322,7 @@ mc:Ignorable=""d""
                 }
                 else if (ctl.GetType() == typeof(BSE.Windows.Forms.Panel) || ctl.GetType() == typeof(SplitterPanel))
                 {
-                    ctl.BackColor = BGColor;
+                    ctl.BackColor = Look.PageOf(ctl);
                     ctl.ForeColor = TextColor; // Color.FromArgb(0xe6, 0xe8, 0xea);
                 }
                 else if (ctl.GetType() == typeof(RadialGradientBG))
@@ -1289,7 +1339,7 @@ mc:Ignorable=""d""
                 }
                 else if (ctl.GetType() == typeof(Form))
                 {
-                    ctl.BackColor = BGColor;
+                    ctl.BackColor = Look.PageOf(ctl);
                     ctl.ForeColor = TextColor;
                     if (Program.IconFile != null)
                         ((Form)ctl).Icon = FormIcon;
@@ -1307,7 +1357,7 @@ mc:Ignorable=""d""
                     else
                     {
 
-                        ctl.BackColor = ControlBGColor;
+                        ctl.BackColor = Look.FieldOn(Look.PageOf(ctl));
                         ctl.ForeColor = TextColor;
                         RichTextBox txtr = (RichTextBox)ctl;
                         txtr.BorderStyle = BorderStyle.None;
@@ -1315,77 +1365,56 @@ mc:Ignorable=""d""
                 }
                 else if (ctl.GetType() == typeof(CheckedListBox) || ctl.GetType() == typeof(ListBox))
                 {
-                    ctl.BackColor = ControlBGColor;
+                    ctl.BackColor = Look.FieldOn(Look.PageOf(ctl));
                     ctl.ForeColor = TextColor;
                     var txtr = ctl as ListBox;
                     txtr.BorderStyle = BorderStyle.None;
                 }
                 else if (ctl.GetType() == typeof(TabPage))
                 {
-                    ctl.BackColor = BGColor; //ControlBGColor
+                    ctl.BackColor = Look.PageOf(ctl); //ControlBGColor
                     ctl.ForeColor = TextColor;
                     TabPage txtr = (TabPage)ctl;
                     txtr.BorderStyle = BorderStyle.None;
                 }
                 else if (ctl.GetType() == typeof(TabControl))
                 {
-                    ctl.BackColor = BGColor; //ControlBGColor
+                    ctl.BackColor = Look.PageOf(ctl); //ControlBGColor
                     ctl.ForeColor = TextColor;
                     TabControl txtr = (TabControl)ctl;
                 }
-                else if (ctl.GetType() == typeof(DataGridView) || ctl.GetType() == typeof(MyDataGridView))
-                {
-                    ctl.ForeColor = TextColor;
-                    DataGridView dgv = (DataGridView)ctl;
-                    dgv.EnableHeadersVisualStyles = false;
-                    dgv.BorderStyle = BorderStyle.None;
-                    dgv.BackgroundColor = BGColor;
-                    DataGridViewCellStyle rs = new DataGridViewCellStyle();
-                    rs.BackColor = ControlBGColor;
-                    rs.ForeColor = TextColor;
-                    dgv.RowsDefaultCellStyle = rs;
-
-                    DataGridViewCellStyle hs = new DataGridViewCellStyle(dgv.ColumnHeadersDefaultCellStyle);
-                    hs.BackColor = BGColor;
-                    hs.ForeColor = TextColor;
-
-                    dgv.ColumnHeadersDefaultCellStyle = hs;
-                    dgv.RowHeadersDefaultCellStyle = hs;
-
-                    dgv.AlternatingRowsDefaultCellStyle.BackColor = BGColor;
-                }
                 else if (ctl.GetType() == typeof(CheckBox) || ctl.GetType() == typeof(MavlinkCheckBox))
                 {
-                    ctl.BackColor = BGColor;
+                    ctl.BackColor = Look.PageOf(ctl);
                     ctl.ForeColor = TextColor;
                     CheckBox CHK = (CheckBox)ctl;
                     // CHK.FlatStyle = FlatStyle.Flat;
                 }
                 else if (ctl.GetType() == typeof(ComboBox) || ctl.GetType() == typeof(MavlinkComboBox))
                 {
-                    ctl.BackColor = ControlBGColor;
+                    ctl.BackColor = Look.FieldOn(Look.PageOf(ctl));
                     ctl.ForeColor = TextColor;
                     ComboBox CMB = (ComboBox)ctl;
                     CMB.FlatStyle = FlatStyle.Flat;
                 }
                 else if (ctl.GetType() == typeof(NumericUpDown) || ctl.GetType() == typeof(MavlinkNumericUpDown))
                 {
-                    ctl.BackColor = ControlBGColor;
+                    ctl.BackColor = Look.FieldOn(Look.PageOf(ctl));
                     ctl.ForeColor = TextColor;
                 }
                 else if (ctl.GetType() == typeof(TrackBar))
                 {
-                    ctl.BackColor = BGColor;
+                    ctl.BackColor = Look.PageOf(ctl);
                     ctl.ForeColor = TextColor;
                 }
                 else if (ctl.GetType() == typeof(LinkLabel))
                 {
-                    ctl.BackColor = BGColor;
+                    ctl.BackColor = Look.PageOf(ctl);
                     ctl.ForeColor = TextColor;
                     LinkLabel LNK = (LinkLabel)ctl;
                     LNK.ActiveLinkColor = TextColor;
-                    LNK.LinkColor = TextColor;
-                    LNK.VisitedLinkColor = TextColor;
+                    LNK.LinkColor = Look.AccentOn(BGColor);
+                    LNK.VisitedLinkColor = Look.AccentOn(BGColor);
                 }
                 else if (ctl.GetType() == typeof(BackstageView))
                 {
@@ -1410,28 +1439,28 @@ mc:Ignorable=""d""
                     ((MyProgressBar)ctl).BGGradBot = ControlBGColor;
                     ((MyProgressBar)ctl).BGGradTop = BGColor;
                 }
-                else if (ctl.GetType() == typeof(PropertyGrid))
-                {
-                    ctl.BackColor = BGColor;
-                    ctl.ForeColor = TextColor;
-                    var pg = ctl as PropertyGrid;
-                    pg.LineColor = BGColor;
-                    pg.ViewBackColor = ControlBGColor;
-                    pg.ViewForeColor = TextColor;
-                    pg.HelpBackColor = BGColor;
-                    pg.HelpForeColor = TextColor;
-                    try
-                    {
-                        ThemeCategories(pg);
-                    }
-                    catch (MissingMethodException)
-                    {
-                        // Mono's has no such colors
-                    }
-                }
 
                 if (ctl.Controls.Count > 0)
                     ApplyCustomTheme(ctl, 1);
+            }
+        }
+
+        private static void ThemePropertyGrid(PropertyGrid grid)
+        {
+            grid.BackColor = Look.PageOf(grid);
+            grid.ForeColor = TextColor;
+            grid.LineColor = BGColor;
+            grid.ViewBackColor = ControlBGColor;
+            grid.ViewForeColor = TextColor;
+            grid.HelpBackColor = BGColor;
+            grid.HelpForeColor = TextColor;
+            try
+            {
+                ThemeCategories(grid);
+            }
+            catch (MissingMethodException)
+            {
+                // Mono's has no such colors
             }
         }
 
@@ -1443,6 +1472,9 @@ mc:Ignorable=""d""
 #if !LIB
             grid.CategorySplitterColor = BGColor;
             grid.CategoryForeColor = TextColor;
+            grid.ViewBorderColor = grid.HelpBorderColor = Look.Line(BGColor);
+            grid.SelectedItemWithFocusBackColor = Look.Row(ControlBGColor, false, true);
+            grid.SelectedItemWithFocusForeColor = TextColor;
 #endif
         }
 
@@ -1503,19 +1535,19 @@ mc:Ignorable=""d""
                 }
                 else if (ctl is TreeView)
                 {
-                    ctl.BackColor = BGColor;
+                    ctl.BackColor = Look.PageOf(ctl);
                     ctl.ForeColor = TextColor;
                     TreeView txtr = (TreeView)ctl;
                     txtr.LineColor = TextColor;
                 }
                 else if (ctl.GetType() == typeof(ListView))
                 {
-                    ctl.BackColor = BGColor;
+                    ctl.BackColor = Look.PageOf(ctl);
                     ctl.ForeColor = TextColor;
                 }
                 else if (ctl.GetType() == typeof(SplitContainer))
                 {
-                    ctl.BackColor = BGColor;
+                    ctl.BackColor = Look.PageOf(ctl);
                     ctl.ForeColor = TextColor;
                     SplitContainer txtr = (SplitContainer)ctl;
                     ApplyCustomTheme(txtr.Panel1, level);
@@ -1525,23 +1557,23 @@ mc:Ignorable=""d""
                 {
                     if (ctl.Tag?.ToString() != "IgnoreTheme")
                     {
-                        ctl.BackColor = BGColor;
+                        ctl.BackColor = Look.PageOf(ctl);
                         ctl.ForeColor = TextColor;
                     }
                 }
                 else if (ctl.GetType() == typeof(GroupBox))
                 {
-                    ctl.BackColor = BGColor;
+                    ctl.BackColor = Look.PageOf(ctl);
                     ctl.ForeColor = TextColor;
                 }
                 else if (ctl.GetType() == typeof(MyLabel))
                 {
-                    ctl.BackColor = BGColor;
+                    ctl.BackColor = Look.PageOf(ctl);
                     ctl.ForeColor = TextColor;
                 }
                 else if (ctl.GetType() == typeof(Button))
                 {
-                    ctl.ForeColor = Color.Black;
+                    ctl.ForeColor = ButtonTextColor;
                     ctl.BackColor = ButBG;
                 }
                 else if (ctl is MyButton but)
@@ -1560,21 +1592,24 @@ mc:Ignorable=""d""
                 }
                 else if (ctl.GetType() == typeof(TextBox))
                 {
-                    ctl.BackColor = BGColorTextBox;             //sets the BG colour of text boxes to specified colour
+                    ctl.BackColor = Look.FieldOn(Look.PageOf(ctl));             //sets the BG colour of text boxes to specified colour
                     ctl.ForeColor = TextColor;
                     TextBox txt = (TextBox)ctl;
-                    txt.BorderStyle = BorderStyle.None;
+                    // drawn as a field's edge (ControlLook), in the size the box was laid out in
+                    if (!ControlLook.Works)
+                        txt.BorderStyle = BorderStyle.None;
                 }
                 else if (ctl.GetType() == typeof(DomainUpDown))
                 {
-                    ctl.BackColor = ControlBGColor;
+                    ctl.BackColor = Look.FieldOn(Look.PageOf(ctl));
                     ctl.ForeColor = TextColor;
                     DomainUpDown txt = (DomainUpDown)ctl;
-                    txt.BorderStyle = BorderStyle.None;
+                    if (!ControlLook.Works)
+                        txt.BorderStyle = BorderStyle.None;
                 }
                 else if (ctl.GetType() == typeof(GroupBox) || ctl.GetType() == typeof(UserControl))
                 {
-                    ctl.BackColor = BGColor;
+                    ctl.BackColor = Look.PageOf(ctl);
                     ctl.ForeColor = TextColor;
                 }
                 else if (ctl.GetType() == typeof(ZedGraph.ZedGraphControl))
@@ -1616,7 +1651,7 @@ mc:Ignorable=""d""
                 }
                 else if (ctl.GetType() == typeof(BSE.Windows.Forms.Panel) || ctl.GetType() == typeof(SplitterPanel))
                 {
-                    ctl.BackColor = BGColor;
+                    ctl.BackColor = Look.PageOf(ctl);
                     ctl.ForeColor = TextColor;
                 }
                 else if (ctl.GetType() == typeof(RadialGradientBG)) //not included in original burntkermit theme
@@ -1633,7 +1668,7 @@ mc:Ignorable=""d""
                 }
                 else if (ctl.GetType() == typeof(Form))
                 {
-                    ctl.BackColor = BGColor;
+                    ctl.BackColor = Look.PageOf(ctl);
                     ctl.ForeColor = TextColor;
                     if (Program.IconFile != null)
                         ((Form)ctl).Icon = FormIcon;
@@ -1652,55 +1687,34 @@ mc:Ignorable=""d""
                         RichTextBox txtr = (RichTextBox)ctl;
                         txtr.BorderStyle = BorderStyle.None;
                         txtr.ForeColor = RTBForeColor;
-                        txtr.BackColor = ControlBGColor;
+                        txtr.BackColor = Look.FieldOn(Look.PageOf(txtr));
                     }
                 }
                 else if (ctl.GetType() == typeof(CheckedListBox) || ctl.GetType() == typeof(ListBox))
                 {
-                    ctl.BackColor = ControlBGColor;
+                    ctl.BackColor = Look.FieldOn(Look.PageOf(ctl));
                     ctl.ForeColor = TextColor;
                     var txtr = ctl as ListBox;
                     txtr.BorderStyle = BorderStyle.None;
                 }
                 else if (ctl.GetType() == typeof(TabPage))
                 {
-                    ctl.BackColor = BGColor;
+                    ctl.BackColor = Look.PageOf(ctl);
                     ctl.ForeColor = TextColor;
                     TabPage txtr = (TabPage)ctl;
                     txtr.BorderStyle = BorderStyle.None;
                 }
                 else if (ctl.GetType() == typeof(TabControl))
                 {
-                    ctl.BackColor = BGColor;
+                    ctl.BackColor = Look.PageOf(ctl);
                     ctl.ForeColor = TextColor;
                     TabControl txtr = (TabControl)ctl;
-                }
-                else if (ctl.GetType() == typeof(DataGridView) || ctl.GetType() == typeof(MyDataGridView))
-                {
-                    ctl.ForeColor = TextColor;
-                    DataGridView dgv = (DataGridView)ctl;
-                    dgv.EnableHeadersVisualStyles = false;
-                    dgv.BorderStyle = BorderStyle.None;
-                    dgv.BackgroundColor = BGColor;
-                    DataGridViewCellStyle rs = new DataGridViewCellStyle();
-                    rs.BackColor = ControlBGColor;
-                    rs.ForeColor = TextColor;
-                    dgv.RowsDefaultCellStyle = rs;
-
-                    dgv.AlternatingRowsDefaultCellStyle.BackColor = BGColor;
-
-                    DataGridViewCellStyle hs = new DataGridViewCellStyle(dgv.ColumnHeadersDefaultCellStyle);
-                    hs.BackColor = BGColor;
-                    hs.ForeColor = TextColor;
-
-                    dgv.ColumnHeadersDefaultCellStyle = hs;
-                    dgv.RowHeadersDefaultCellStyle = hs;
                 }
                 else if (ctl.GetType() == typeof(CheckBox) || ctl.GetType() == typeof(MavlinkCheckBox))
                 {
                     if (!(ctl.Tag is string && (string)ctl.Tag == "custom"))
                     {
-                        ctl.BackColor = BGColor;
+                        ctl.BackColor = Look.PageOf(ctl);
                     }
                     ctl.ForeColor = TextColor;
                     CheckBox CHK = (CheckBox)ctl;
@@ -1708,19 +1722,19 @@ mc:Ignorable=""d""
                 }
                 else if (ctl.GetType() == typeof(ComboBox) || ctl.GetType() == typeof(MavlinkComboBox))
                 {
-                    ctl.BackColor = ControlBGColor;
+                    ctl.BackColor = Look.FieldOn(Look.PageOf(ctl));
                     ctl.ForeColor = TextColor;
                     ComboBox CMB = (ComboBox)ctl;
                     CMB.FlatStyle = FlatStyle.Flat;
                 }
                 else if (ctl.GetType() == typeof(NumericUpDown) || ctl.GetType() == typeof(MavlinkNumericUpDown))
                 {
-                    ctl.BackColor = BGColorTextBox;
+                    ctl.BackColor = Look.FieldOn(Look.PageOf(ctl));
                     ctl.ForeColor = TextColor;
                 }
                 else if (ctl.GetType() == typeof(TrackBar))
                 {
-                    ctl.BackColor = BGColor;
+                    ctl.BackColor = Look.PageOf(ctl);
                     ctl.ForeColor = TextColor;
                 }
                 else if (ctl.GetType() == typeof(LinkLabel))
@@ -1729,8 +1743,8 @@ mc:Ignorable=""d""
                     ctl.ForeColor = TextColor;
                     LinkLabel LNK = (LinkLabel)ctl;
                     LNK.ActiveLinkColor = TextColor;
-                    LNK.LinkColor = TextColor;
-                    LNK.VisitedLinkColor = TextColor;
+                    LNK.LinkColor = Look.AccentOn(BGColor);
+                    LNK.VisitedLinkColor = Look.AccentOn(BGColor);
                 }
                 else if (ctl.GetType() == typeof(BackstageView))
                 {

@@ -59,21 +59,24 @@
             // 
             // Command
             // 
-            this.Command.HeaderText = "Command";
+            this.Command.AutoSizeMode = System.Windows.Forms.DataGridViewAutoSizeColumnMode.Fill;
+            this.Command.HeaderText = "Parameter";
             this.Command.Name = "Command";
             this.Command.ReadOnly = true;
             // 
             // Value
             // 
-            this.Value.HeaderText = "Value";
+            this.Value.HeaderText = "Now";
             this.Value.Name = "Value";
             this.Value.ReadOnly = true;
+            this.Value.Width = 85;
             // 
             // newvalue
             // 
-            this.newvalue.HeaderText = "New Value";
+            this.newvalue.HeaderText = "New";
             this.newvalue.Name = "newvalue";
             this.newvalue.ReadOnly = true;
+            this.newvalue.Width = 85;
             // 
             // Use
             // 
@@ -103,7 +106,7 @@
             this.CHK_toggleall.Name = "CHK_toggleall";
             this.CHK_toggleall.Size = new System.Drawing.Size(120, 17);
             this.CHK_toggleall.TabIndex = 2;
-            this.CHK_toggleall.Text = "Check/Uncheck All";
+            this.CHK_toggleall.Text = "All";
             this.CHK_toggleall.UseVisualStyleBackColor = true;
             this.CHK_toggleall.CheckedChanged += new System.EventHandler(this.CHK_toggleall_CheckedChanged);
             // 
@@ -118,7 +121,7 @@
             this.Controls.Add(this.Params);
             this.FormBorderStyle = System.Windows.Forms.FormBorderStyle.SizableToolWindow;
             this.Name = "ParamCompare";
-            this.Text = "ParamCompare";
+            this.Text = "Compare Parameters";
             ((System.ComponentModel.ISupportInitialize)(this.Params)).EndInit();
             this.ResumeLayout(false);
             this.PerformLayout();

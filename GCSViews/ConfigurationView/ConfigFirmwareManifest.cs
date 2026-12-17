@@ -43,7 +43,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             foreach (var tile in _tiles)
             {
                 tile.Enabled = false;
-                tile.Version = "Loading...";
+                tile.Note = "Loading...";
             }
 
             _allFirmware.Enabled = false;
@@ -86,7 +86,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             foreach (var tile in _tiles)
             {
                 var first = options?.FirstOrDefault(a => a.MavType == tile.Tag.ToString());
-                tile.Version = first == null
+                tile.Note = first == null
                     ? options == null ? "Not available" : "No " + _releases.SelectedItem.ToString().ToLower() + " version"
                     : String.IsNullOrEmpty(first.MavFirmwareVersionStr)
                         ? first.MavFirmwareVersion.ToString()
@@ -164,10 +164,10 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             });
         }
 
-        private void Install(FirmwareTile tile)
+        private void Install(PictureTile tile)
         {
             var dr = CustomMessageBox.Show(
-                Strings.AreYouSureYouWantToUpload + tile.Text + " " + tile.Version + " " + REL_Type + Strings.QuestionMark,
+                Strings.AreYouSureYouWantToUpload + tile.Text + " " + tile.Note + " " + REL_Type + Strings.QuestionMark,
                 Strings.Continue, MessageBoxButtons.YesNo);
             if (dr == (int)DialogResult.Yes)
             {

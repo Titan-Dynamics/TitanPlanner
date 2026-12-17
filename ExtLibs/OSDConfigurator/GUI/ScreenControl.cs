@@ -12,7 +12,7 @@ using OSDConfigurator.GUI.ItemControls;
 
 namespace OSDConfigurator.GUI
 {
-    public partial class ScreenControl : UserControl
+    public partial class ScreenControl : UserControl, IItemPicker
     {
         public static OSDScreen ScreenToCopy { get; set; }
 
