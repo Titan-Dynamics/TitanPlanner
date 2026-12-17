@@ -304,6 +304,9 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   `CardStack` one under another, `CellBar` a bar at a page's foot, `PictureTile` a thing to pick by its picture. Where a
   page's designer file is gone, take upstream's logic for it, not its layout; its English .resx keeps the texts under
   upstream's names, so the translations still apply.
+- **Messages and prompts.** `CustomMessageBox`, `InputBox`, `AltInputBox` and `Common.MessageShowAgain` are all an
+  `ExtLibs/Controls/DialogForm`: fill it (`AddContent`, `AddButton`, `AddAtLeft`), theme it, then `LayOut`. `SikRadio.csproj`
+  links the files of ExtLibs/Controls it uses one by one, so what `MyButton` or `CustomMessageBox` comes to need goes there too.
 - **Right-click menus.** `ThemeManager.ApplyThemeTo` gives every `ContextMenuStrip` on what it themes, or given to it, the
   `DropList`'s look (`Controls/ThemedMenuRenderer`), which also fits the room for ticks and pictures to what is in it: a menu made
   later, or shown from code, needs theming or `ThemedMenuRenderer.Apply`. The DATA map's is put in order by

@@ -133,6 +133,9 @@ namespace MissionPlanner.Controls
             }
         }
 
+        /// <summary>One of less weight, beside the one thing to do: a chip of what it is on.</summary>
+        public bool Quiet { get; set; }
+
         /// <summary>The color of the line in it that shows it has the keyboard.</summary>
         protected virtual Color FocusColor => TextColor;
 
@@ -142,6 +145,14 @@ namespace MissionPlanner.Controls
         /// <summary>Draws it in a rectangle, as it is when it isn't enabled, is under the pointer or is pressed.</summary>
         protected virtual void PaintButton(Graphics gr, Rectangle bounds, Color back, bool mouseover, bool mousedown)
         {
+            if (Quiet && Enabled)
+            {
+                var on = Flat.InkOn(back);
+                Flat.FillFace(gr, bounds, mousedown ? BGGradTop : mouseover ? Flat.Blend(back, BGGradTop, 0.22) : Flat.Blend(back, on, 0.09));
+                Flat.DrawText(gr, Flat.Caption(Text), Font, mousedown ? TextColor : Flat.Blend(back, on, 0.92), bounds, pad: 3);
+                return;
+            }
+
             // flat, in the top one of its colors
             var ink = Flat.DrawButton(gr, bounds, _arrow == ButtonArrow.None ? Flat.Caption(this.Text) : null, this.Font, BGGradTop,
                 TextColor, back, mouseover, mousedown, Enabled);

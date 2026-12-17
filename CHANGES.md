@@ -14,6 +14,8 @@ Every part of the screen is of one kind wherever it is, on every page, window an
 
 There is one drop-down list, whatever opens it: the mode picker, the lists on the settings pages, PLAN's table and its tool bar, the connect corner, the Logs tab's Tools. A long one is searched by typing, the item in use is marked, and the right-click menus match it.
 
+Messages and questions are one window too, as wide as their text reads well in, with the main button filled; Ctrl+C copies what one says.
+
 ## Dark Windows Title Bars and Scroll Bars
 Native Windows title bars now follow the application theme rather than always being light, and scroll bars (pages, lists, grids, text boxes, dropdown lists) take Windows' dark style wherever they sit on a dark background, switching with the theme. The main window's title bar meets the menu bar without the light line Windows drew between them at display scaling over 100%.
 

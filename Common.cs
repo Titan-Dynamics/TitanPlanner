@@ -326,151 +326,42 @@ namespace MissionPlanner
 
         private static Form CreateMessageShowAgainForm(string title, string promptText, bool show_cancel, string showAgainKey)
         {
-            var form = new Form()
-            {
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                FormBorderStyle = FormBorderStyle.FixedDialog,
-                MaximizeBox = false,
-                MinimizeBox = false,
-                Padding = new Padding(0),
-                StartPosition = FormStartPosition.CenterParent,
-                Text = title,
-            };
+            // [link;https://...;Link Text] in it is a link under it
+            var linkregex = new Regex(@"(\[link;([^\]]+);([^\]]+)\])", RegexOptions.IgnoreCase);
+            var match = linkregex.Match(promptText);
+            var form = new Controls.DialogForm(title, match.Success ? promptText.Replace(match.Groups[1].Value, "") : promptText);
             var resources = new System.ComponentModel.ComponentResourceManager(typeof(MainV2));
             try { form.Icon = (System.Drawing.Icon)resources.GetObject("$this.Icon"); } catch { /* ignore */ }
 
-            // Layout constants
-            int margin = 16;              // outer padding
-            int rowspacing = 8;           // space below each row
-            int buttonspacing = 6;        // space between buttons
-            int minContentWidth = 300;    // minimum dialog width
-            int maxContentWidth = 600;    // wrap width for long text
-
-            // Root table: 1 column, 3 rows (content, optional link, footer)
-            var table = new TableLayoutPanel
-            {
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                ColumnCount = 1,
-                Dock = DockStyle.Fill,
-                Padding = new Padding(margin),
-                RowCount = 3,
-            };
-            table.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100F));
-            table.RowStyles.Add(new RowStyle(SizeType.AutoSize));  // message
-            table.RowStyles.Add(new RowStyle(SizeType.AutoSize));  // link (optional)
-            table.RowStyles.Add(new RowStyle(SizeType.AutoSize));  // footer
-
-            form.Controls.Add(table);
-
-            // Main message label
-            var label = new Label
-            {
-                AutoSize = true,
-                Margin = new Padding(0, 0, 0, rowspacing),
-                MaximumSize = new Size(maxContentWidth, 0),
-                MinimumSize = new Size(minContentWidth, 0),
-                Text = promptText,
-                TextAlign = ContentAlignment.TopLeft,
-            };
-            table.Controls.Add(label, 0, 0);
-
-            // Optional inline link parsing: [link;https://...;Link Text]
-            string link = "";
-            string linktext = "";
-            var linkregex = new Regex(@"(\[link;([^\]]+);([^\]]+)\])", RegexOptions.IgnoreCase);
-            var match = linkregex.Match(promptText);
             if (match.Success)
             {
-                link = match.Groups[2].Value;
-                linktext = match.Groups[3].Value;
-
-                // Show label text without the token, link sits on its own line beneath.
-                label.Text = promptText.Replace(match.Groups[1].Value, "");
-
+                string link = match.Groups[2].Value;
                 var linklbl = new LinkLabel
                 {
                     AutoSize = true,
-                    Margin = new Padding(0, 0, 0, rowspacing),
-                    Text = CustomMessageBox.LinkDisplayText(link, linktext),
+                    Text = CustomMessageBox.LinkDisplayText(link, match.Groups[3].Value),
                 };
-                linklbl.LinkClicked += (sender, args) =>
-                {
-                    OpenUrl(link);
-                };
-
-                table.Controls.Add(linklbl, 0, 1);
+                linklbl.LinkClicked += (sender, args) => OpenUrl(link);
+                form.AddContent(linklbl);
             }
-
-            // Footer: checkbox left, buttons right
-            var footer = new TableLayoutPanel
-            {
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                ColumnCount = 2,
-                Dock = DockStyle.Fill,
-                Margin = new Padding(0),
-                RowCount = 1,
-            };
-            footer.ColumnCount = 2;
-            footer.ColumnStyles.Clear();
-            footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            footer.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
 
             // "Show me again" checkbox
             var chk = new CheckBox
             {
-                Anchor = AnchorStyles.Left,
                 AutoSize = true,
                 Checked = true,
-                Margin = new Padding(0),
                 Tag = showAgainKey,
                 Text = Strings.ShowMeAgain,
             };
             chk.CheckStateChanged += chk_CheckStateChanged;
-            footer.Controls.Add(chk, 0, 0);
+            form.AddAtLeft(chk);
 
-            // Buttons, right-aligned via FlowLayout RightToLeft
-            var buttonPanel = new FlowLayoutPanel
-            {
-                Anchor = AnchorStyles.Right,
-                AutoSize = true,
-                AutoSizeMode = AutoSizeMode.GrowAndShrink,
-                Dock = DockStyle.Fill,
-                FlowDirection = FlowDirection.RightToLeft,
-                Margin = new Padding(0),
-                WrapContents = false,
-            };
-
-            var buttonOk = new Controls.MyButton
-            {
-                DialogResult = DialogResult.OK,
-                Margin = new Padding(buttonspacing, 0, 0, 0),
-                Text = Strings.OK,
-            };
-            var buttonCancel = new Controls.MyButton
-            {
-                DialogResult = DialogResult.Cancel,
-                Margin = new Padding(buttonspacing, 0, 0, 0),
-                Text = Strings.Cancel,
-                Visible = show_cancel,
-            };
-
-            // Add in order that keeps Cancel at right edge when visible
+            form.AddButton(Strings.OK, DialogResult.OK, true);
             if (show_cancel)
-                buttonPanel.Controls.Add(buttonCancel);
-            buttonPanel.Controls.Add(buttonOk);
-
-            footer.Controls.Add(buttonPanel, 2, 0);
-            table.Controls.Add(footer, 0, 2);
-
-            // Dialog keyboard behavior
-            form.AcceptButton = buttonOk;
-            form.CancelButton = show_cancel ? buttonCancel : null;
+                form.CancelButton = form.AddButton(Strings.Cancel, DialogResult.Cancel);
 
             ThemeManager.ApplyThemeTo(form);
-
+            form.LayOut();
             return form;
         }
 

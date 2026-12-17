@@ -64,6 +64,10 @@
     <Compile Include="..\ExtLibs\Controls\CustomMessageBox.cs">
       <Link>Linked\CustomMessageBox.cs</Link>
     </Compile>
+    <Compile Include="..\ExtLibs\Controls\DialogForm.cs">
+      <Link>Linked\DialogForm.cs</Link>
+      <SubType>Form</SubType>
+    </Compile>
     <Compile Include="..\ExtLibs\Controls\Flat.cs">
       <Link>Linked\Flat.cs</Link>
     </Compile>
