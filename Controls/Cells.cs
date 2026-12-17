@@ -286,6 +286,12 @@ namespace MissionPlanner.Controls
             return new ButtonCell(() => text, press) {Tone = tone};
         }
 
+        /// <summary>A small button at the end of a table's row.</summary>
+        public static ButtonCell IconButton(RowIcon icon, Action press, string toolTip = null)
+        {
+            return new ButtonCell(() => "", press) {Icon = icon, Width = 32, ToolTip = toolTip};
+        }
+
         /// <summary>Text that can change while the page shows (<see cref="CellSurface.RefreshLive"/>).</summary>
         public static ValueCell Value(Func<string> text)
         {
@@ -710,6 +716,9 @@ namespace MissionPlanner.Controls
         /// <summary>Whether what it does is going on, so it is filled in the accent; null for never.</summary>
         public Func<bool> On { get; set; }
 
+        /// <summary>What it shows in place of text, at the end of a table's row; null for its text.</summary>
+        public RowIcon? Icon { get; set; }
+
         protected internal override string Shows => _text() + (On?.Invoke() == true ? "1" : "");
 
         protected internal override int Wanted => Look.ButtonWidth(_text().Replace("&", ""));
@@ -718,7 +727,10 @@ namespace MissionPlanner.Controls
         {
             var at = look.Boxed ? r : new Rectangle(r.X + 2, r.Y + 2, r.Width - 4, r.Height - 5);
             bool on = On?.Invoke() == true;
-            Look.DrawButton(g, at, _text().Replace("&", ""), look.Back, on ? ButtonTone.Main : Tone, look.Hover, look.Pressed, Enabled);
+            if (Icon != null)
+                Look.DrawRowIcon(g, r, Icon.Value, look.Back, look.RowLit, look.Hover, Enabled);
+            else
+                Look.DrawButton(g, at, _text().Replace("&", ""), look.Back, on ? ButtonTone.Main : Tone, look.Hover, look.Pressed, Enabled);
             if (!look.Focused)
                 return;
             using (var ring = new Pen(Look.AccentOn(look.Back)))

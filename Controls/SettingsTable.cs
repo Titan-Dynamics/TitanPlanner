@@ -117,15 +117,19 @@ namespace MissionPlanner.Controls
 
         protected override IEnumerable<Place> PlacesFor(int width)
         {
-            int room = Math.Max(0, width - LeastWidth), shares = Math.Max(1, _columns.Sum(a => a.Share));
-            int x = 0, given = 0;
+            int least = Math.Max(1, LeastWidth), room = Math.Max(0, width - least), shares = Math.Max(1, _columns.Sum(a => a.Share));
+            int x = 0, given = 0, before = 0;
             foreach (var column in _columns)
             {
                 column.Left = x;
                 // rounded by where each ends, so they come to the whole
-                int to = given + column.Share;
-                column.Width = column.Least + room * to / shares - room * given / shares;
+                int to = given + column.Share, after = before + column.Least;
+                // in a page narrower than they are, each gives up some of its least
+                column.Width = width < least
+                    ? after * width / least - before * width / least
+                    : column.Least + room * to / shares - room * given / shares;
                 given = to;
+                before = after;
                 x += column.Width;
             }
 

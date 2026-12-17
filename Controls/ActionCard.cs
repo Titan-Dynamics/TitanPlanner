@@ -16,8 +16,7 @@ namespace MissionPlanner.Controls
     {
         private const int Pad = 16;
         private const int Gap = 8;
-        private const int Badge = 26;
-        private const int BadgeRoom = Badge + 14;
+        private const int StepRoom = Look.StepSize + 14;
         // the least room for the text beside the buttons
         private const int LeastText = 240;
 
@@ -61,14 +60,20 @@ namespace MissionPlanner.Controls
             Invalidate();
         }
 
+        /// <summary>
+        /// The color it is outlined and tinted in, for one that comes only when something has to be done (the accent) or is
+        /// wrong (the error's); null for a plain one.
+        /// </summary>
+        public Func<Color> Tint { get; set; }
+
         // its buttons' corners show what is under them
         public override Color BackColor
         {
-            get { return ThemeManager.ControlBGColor; }
+            get { return Tint == null ? ThemeManager.ControlBGColor : Look.Blend(Parent?.BackColor ?? Look.Page, Tint(), 0.16); }
             set { }
         }
 
-        private int TextLeft => Pad + (_step > 0 ? BadgeRoom : 0);
+        private int TextLeft => Pad + (_step > 0 ? StepRoom : 0);
 
         private int ButtonsWidth => _buttons.Sum(a => a.Width) + Gap * Math.Max(0, _buttons.Length - 1);
 
@@ -133,18 +138,12 @@ namespace MissionPlanner.Controls
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics;
-            var back = PaintCard(g, this);
+            var back = PaintCard(g, this, Tint?.Invoke(), BackColor);
             var ink = LogStyle.Blend(back, ThemeManager.TextColor, Enabled ? 1 : 0.45);
             int x = TextLeft, y = Pad, wide = TextWidth(Width);
 
             if (_step > 0)
-            {
-                var badge = new Rectangle(Pad, Pad - 3, Badge, Badge);
-                using (var fill = new SolidBrush(Enabled ? MapButton.Accent : LogStyle.Blend(back, ink, 0.3)))
-                    g.FillEllipse(fill, badge);
-                TextRenderer.DrawText(g, _step.ToString(), TitleFont, badge, Enabled ? LogStyle.OnAccent : back,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
-            }
+                Look.DrawStep(g, new Point(Pad, Pad - 3), _step, back, Enabled);
 
             TextRenderer.DrawText(g, _title, TitleFont, new Rectangle(x, y, wide, TitleFont.Height), ink, CardText.Wrapped);
             y += TitleFont.Height + 3;

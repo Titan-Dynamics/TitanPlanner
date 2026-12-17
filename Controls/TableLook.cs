@@ -64,7 +64,7 @@ namespace MissionPlanner.Controls
 
         // how high a button in a cell is at most, and its space to the cell's edges
         private const int ButtonHeight = 24, ButtonGap = 3;
-        private const int IconSize = 22, RowHeadingWidth = 24;
+        private const int RowHeadingWidth = 24;
 
         private static readonly ConditionalWeakTable<DataGridView, TableLook> All = new ConditionalWeakTable<DataGridView, TableLook>();
         private static readonly ColumnLook Usual = new ColumnLook();
@@ -571,24 +571,8 @@ namespace MissionPlanner.Controls
             }
 
             bool can = icon == CellIcon.Delete || (icon == CellIcon.Up ? e.RowIndex > 0 : e.RowIndex < _grid.RowCount - 1);
-            var color = Look.Blend(back, ink, !can ? 0.15 : rowLit ? 0.85 : 0.45);
-            if (lit && can)
-            {
-                color = icon == CellIcon.Delete ? Look.Error : Look.Accent;
-                Look.DrawChip(g, new RectangleF(cx - IconSize / 2f, cy - IconSize / 2f, IconSize, IconSize), Look.Blend(back, color, 0.22));
-            }
-
-            if (icon == CellIcon.Delete)
-            {
-                Look.DrawStroke(g, color, 1.6f, new PointF(cx - 4, cy - 4), new PointF(cx + 4, cy + 4));
-                Look.DrawStroke(g, color, 1.6f, new PointF(cx + 4, cy - 4), new PointF(cx - 4, cy + 4));
-                return;
-            }
-
-            float up = icon == CellIcon.Up ? 1 : -1;
-            Look.DrawStroke(g, color, 1.6f, new PointF(cx, cy + 5 * up), new PointF(cx, cy - 4.5f * up));
-            Look.DrawStroke(g, color, 1.6f, new PointF(cx - 4, cy - 0.8f * up), new PointF(cx, cy - 5 * up),
-                new PointF(cx + 4, cy - 0.8f * up));
+            Look.DrawRowIcon(g, r, icon == CellIcon.Delete ? RowIcon.Delete : icon == CellIcon.Up ? RowIcon.Up : RowIcon.Down, back, rowLit,
+                lit, can);
         }
 
         // a row's bar at its start, and the row past the last column

@@ -135,6 +135,14 @@ namespace MissionPlanner.Controls
 
         #endregion
 
+        /// <summary>Puts the keyboard and the current row on a cell, such as where the one it was on has moved to.</summary>
+        public void GoTo(Cell cell)
+        {
+            EndEdit(true);
+            _at = cell;
+            Invalidate();
+        }
+
         /// <summary>Draws a cell again, as its value changed.</summary>
         internal void Redraw(Cell cell)
         {

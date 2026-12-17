@@ -29,6 +29,14 @@ namespace MissionPlanner.Controls
         Danger
     }
 
+    /// <summary>What a small button at the end of a table's row does, which is what it shows.</summary>
+    public enum RowIcon
+    {
+        Delete,
+        Up,
+        Down
+    }
+
     /// <summary>
     /// The one look of what the app draws itself: its fonts, measures and colors, and the parts everything is made of (a
     /// field, its arrow, a tick box, a button, a bar, a card). Draw with these, and not with another of your own, so each
@@ -374,6 +382,49 @@ namespace MissionPlanner.Controls
         public static int ButtonWidth(string text)
         {
             return Math.Max(56, WidthOf(text, Text) + 24);
+        }
+
+        /// <summary>
+        /// A small button at the end of a table's row: delete it, or move it up or down. It is bolder on a lit row, with a chip
+        /// behind it while the pointer is on it.
+        /// </summary>
+        public static void DrawRowIcon(Graphics g, Rectangle r, RowIcon icon, Color back, bool rowLit, bool lit, bool enabled = true)
+        {
+            float x = r.X + r.Width / 2f, y = r.Y + (r.Height - 1) / 2f;
+            var color = !enabled ? Blend(back, Ink, 0.15)
+                : lit ? icon == RowIcon.Delete ? Error : Accent
+                : Blend(back, Ink, rowLit ? 0.85 : 0.45);
+            if (lit && enabled)
+            {
+                DrawChip(g, new RectangleF(x - 11, y - 11, 22, 22), Blend(back, color, 0.22));
+            }
+
+            if (icon == RowIcon.Delete)
+            {
+                DrawStroke(g, color, 1.6f, new PointF(x - 4, y - 4), new PointF(x + 4, y + 4));
+                DrawStroke(g, color, 1.6f, new PointF(x + 4, y - 4), new PointF(x - 4, y + 4));
+                return;
+            }
+
+            float up = icon == RowIcon.Up ? 1 : -1;
+            DrawStroke(g, color, 1.6f, new PointF(x, y + 5 * up), new PointF(x, y - 4.5f * up));
+            DrawStroke(g, color, 1.6f, new PointF(x - 4, y - 0.8f * up), new PointF(x, y - 5 * up), new PointF(x + 4, y - 0.8f * up));
+        }
+
+        /// <summary>How wide and high a step's number is.</summary>
+        public const int StepSize = 26;
+
+        /// <summary>The number of a step to take, on a disc of the accent.</summary>
+        public static void DrawStep(Graphics g, Point at, int step, Color back, bool enabled = true)
+        {
+            var disc = new Rectangle(at, new Size(StepSize, StepSize));
+            Smoothly(g, () =>
+            {
+                using (var fill = new SolidBrush(enabled ? Accent : Blend(back, Ink, 0.14)))
+                    g.FillEllipse(fill, disc);
+            });
+            TextRenderer.DrawText(g, step.ToString(), Title, disc, enabled ? OnAccent : back,
+                TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPadding);
         }
 
         /// <summary>A bar of how far something is, from none (0) to all (1) of it, with its text over it.</summary>

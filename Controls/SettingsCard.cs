@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.Linq;
 using System.Windows.Forms;
+using MissionPlanner.Controls.Logs;
 
 namespace MissionPlanner.Controls
 {
@@ -10,10 +11,11 @@ namespace MissionPlanner.Controls
     public sealed class SettingsRow
     {
         internal SettingsCard Card;
-        internal int Top, Height, NameWidth, TextHeight;
+        internal int Top, Height, NameWidth, TextHeight, Number;
 
         private readonly Func<string> _name;
         private string _hint;
+        private StatusTone _tone;
 
         internal SettingsRow(Func<string> name, Cell[] cells)
         {
@@ -38,6 +40,22 @@ namespace MissionPlanner.Controls
             }
         }
 
+        /// <summary>What its hint is: one that warns, or says that something failed or went well, is in the color for that.</summary>
+        public StatusTone Tone
+        {
+            get { return _tone; }
+            set
+            {
+                if (_tone == value)
+                    return;
+                _tone = value;
+                Card?.Invalidate();
+            }
+        }
+
+        /// <summary>One of the steps to take on the card: numbered, with what to do in its hint (<see cref="SettingsCard.AddStep"/>).</summary>
+        public bool Step { get; internal set; }
+
         /// <summary>Whether it is there, besides its cells: one with cells goes when they are all gone.</summary>
         public Func<bool> VisibleWhen { get; set; }
 
@@ -60,7 +78,7 @@ namespace MissionPlanner.Controls
     /// </summary>
     public sealed class SettingsCard : CellSurface, ICardRow
     {
-        private const int Pad = 16, CellGap = 8, RowPad = 5, Indent = 22;
+        private const int Pad = 16, CellGap = 8, RowPad = 5, StepPad = 10, Indent = 22, StepRoom = Look.StepSize + 14;
 
         private readonly List<SettingsRow> _rows = new List<SettingsRow>();
         private string _title, _about;
@@ -108,7 +126,16 @@ namespace MissionPlanner.Controls
             return Add(() => label.Text.Trim().TrimEnd(':'), cells);
         }
 
-        private SettingsRow Add(Func<string> name, Cell[] cells)
+        /// <summary>A step to take: what it is, and what to do. The steps that show are numbered from the top; rows Indented under one are its.</summary>
+        public SettingsRow AddStep(string name, string what, params Cell[] cells)
+        {
+            var row = Add(() => name, cells);
+            row.Step = true;
+            return row.WithHint(what);
+        }
+
+        /// <summary>A row whose name can change.</summary>
+        public SettingsRow Add(Func<string> name, params Cell[] cells)
         {
             var row = new SettingsRow(name, cells) {Card = this};
             foreach (var cell in cells)
@@ -145,11 +172,20 @@ namespace MissionPlanner.Controls
             return cell.Width > 0 ? cell.Width : cell.Wanted;
         }
 
+        private int LeftOf(SettingsRow row)
+        {
+            return Pad + (row.Step ? StepRoom : !row.Indented ? 0 : _rows.Any(a => a.Step) ? StepRoom : Indent);
+        }
+
+        private static Font NameFont(SettingsRow row) => row.Step ? Look.Strong : Look.Text;
+
+        private static Font HintFont(SettingsRow row) => row.Step ? Look.Text : Look.Small;
+
         // the rows' tops and heights, and their cells from the right edge
         private IEnumerable<Place> Arrange(int width)
         {
             var places = new List<Place>();
-            int y = HeadHeight(width);
+            int y = HeadHeight(width), step = 0;
             for (int i = 0; i < _rows.Count; i++)
             {
                 var row = _rows[i];
@@ -158,7 +194,8 @@ namespace MissionPlanner.Controls
                 if (!row.Visible)
                     continue;
 
-                int right = width - Pad, left = Pad + (row.Indented ? Indent : 0);
+                row.Number = row.Step ? ++step : 0;
+                int right = width - Pad, left = LeftOf(row);
                 var shown = row.Cells.Where(a => a.Visible).Reverse().ToList();
                 // no wider than leaves half the row to its name
                 int wide = shown.Sum(a => WidthOf(a) + CellGap), most = Math.Max(120, (width - Pad * 2) * 2 / 3);
@@ -171,11 +208,11 @@ namespace MissionPlanner.Controls
                 }
 
                 row.NameWidth = Math.Max(40, right - CellGap - left);
-                int text = string.IsNullOrEmpty(row.Name) ? 0 : CardText.Measure(row.Name, Look.Text, row.NameWidth);
+                int text = string.IsNullOrEmpty(row.Name) ? 0 : CardText.Measure(row.Name, NameFont(row), row.NameWidth);
                 if (!string.IsNullOrEmpty(row.Hint))
-                    text += CardText.Measure(row.Hint, Look.Small, row.NameWidth) + 2;
+                    text += CardText.Measure(row.Hint, HintFont(row), row.NameWidth) + 2;
                 row.TextHeight = text;
-                row.Height = Math.Max(shown.Count > 0 ? Look.FieldHeight : 0, text) + RowPad * 2;
+                row.Height = Math.Max(shown.Count > 0 ? Look.FieldHeight : 0, text) + (row.Step ? StepPad : RowPad) * 2;
                 for (int j = places.Count - shown.Count; j < places.Count; j++)
                 {
                     var place = places[j];
@@ -232,7 +269,7 @@ namespace MissionPlanner.Controls
             bool first = true;
             foreach (var row in _rows.Where(a => a.Height > 0))
             {
-                int left = Pad + (row.Indented ? Indent : 0);
+                int left = LeftOf(row);
                 if (!first && !row.Indented)
                 {
                     using (var line = new Pen(Look.Line(back)))
@@ -243,14 +280,31 @@ namespace MissionPlanner.Controls
                 bool off = row.Cells.Length > 0 && row.Cells.Where(a => a.Visible).All(a => !a.Enabled);
                 int top = row.Top + (row.Height - row.TextHeight) / 2;
                 var name = row.Name;
-                int high = string.IsNullOrEmpty(name) ? 0 : CardText.Measure(name, Look.Text, row.NameWidth);
-                TextRenderer.DrawText(g, name, Look.Text, new Rectangle(left, top, row.NameWidth, high), off ? Look.Off(back) : Look.Ink, CardText.Wrapped);
+                int high = string.IsNullOrEmpty(name) ? 0 : CardText.Measure(name, NameFont(row), row.NameWidth);
+                if (row.Step)
+                    Look.DrawStep(g, new Point(Pad, top + (NameFont(row).Height - Look.StepSize) / 2), row.Number, back, !off);
+                TextRenderer.DrawText(g, name, NameFont(row), new Rectangle(left, top, row.NameWidth, high), off ? Look.Off(back) : Look.Ink, CardText.Wrapped);
                 if (!string.IsNullOrEmpty(row.Hint))
-                    TextRenderer.DrawText(g, row.Hint, Look.Small, new Rectangle(left, top + high + 2, row.NameWidth, row.TextHeight - high),
-                        Look.Blend(back, Look.Ink, off ? 0.35 : 0.6), CardText.Wrapped);
+                    TextRenderer.DrawText(g, row.Hint, HintFont(row), new Rectangle(left, top + high + 2, row.NameWidth, row.TextHeight - high),
+                        HintColor(row, back, off), CardText.Wrapped);
             }
 
             PaintCells(g, e.ClipRectangle);
+        }
+
+        private static Color HintColor(SettingsRow row, Color back, bool off)
+        {
+            switch (row.Tone)
+            {
+                case StatusTone.Error:
+                    return Look.Error;
+                case StatusTone.Warning:
+                    return Look.Warning;
+                case StatusTone.Done:
+                    return Look.AccentOn(back);
+                default:
+                    return Look.Blend(back, Look.Ink, off ? 0.35 : row.Step ? 0.66 : 0.6);
+            }
         }
 
         // a press on the name of a row that is only a tick ticks it
