@@ -5,12 +5,15 @@ using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
-using System.Drawing;
+using System.Linq;
 using System.Windows.Forms;
 
 namespace MissionPlanner.GCSViews.ConfigurationView
 {
-    public partial class ConfigHWCompass : MyUserControl, IActivate
+    /// <summary>
+    /// The Compass page for vehicles without COMPASS_PRIO1_ID, as older firmware is; the others have <see cref="ConfigHWCompass2"/>.
+    /// </summary>
+    public partial class ConfigHWCompass : MyUserControl, IActivate, IDeactivate
     {
         private const int THRESHOLD_OFS_RED = 600;
         private const int THRESHOLD_OFS_YELLOW = 400;
@@ -26,16 +29,16 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         public ConfigHWCompass()
         {
             InitializeComponent();
+            BuildPage();
         }
 
         public void Activate()
         {
-            if (!MainV2.comPort.BaseStream.IsOpen)
+            if (MainV2.comPort.BaseStream?.IsOpen != true || !MainV2.comPort.MAV.param.ContainsKey("COMPASS_OFS_X"))
             {
-                Enabled = false;
+                ShowPresent(false);
                 return;
             }
-            Enabled = true;
 
             startup = true;
 
@@ -76,9 +79,10 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             {
                 var dec = MainV2.comPort.MAV.param["COMPASS_DEC"].Value * MathHelper.rad2deg;
 
-                var min = (dec - (int)dec) * 60;
+                // the sign is the whole's, so it is on the degrees, of which there can be none
+                var min = Math.Abs(dec - (int)dec) * 60;
 
-                TXT_declination_deg.Text = ((int)dec).ToString("0");
+                TXT_declination_deg.Text = (dec < 0 ? "-" : "") + Math.Abs((int)dec).ToString("0");
                 TXT_declination_min.Text = min.ToString("0");
             }
 
@@ -94,37 +98,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             CMB_compass1_orient.setup(ParameterMetaDataRepository.GetParameterOptionsInt("COMPASS_ORIENT",
                     MainV2.comPort.MAV.cs.firmware.ToString()), "COMPASS_ORIENT", MainV2.comPort.MAV.param);
 
-            if (!MainV2.comPort.MAV.param.ContainsKey("COMPASS_OFS_X"))
-            {
-                Enabled = false;
-                return;
-            }
-
-            int offset1_x = (int)MainV2.comPort.MAV.param["COMPASS_OFS_X"];
-            int offset1_y = (int)MainV2.comPort.MAV.param["COMPASS_OFS_Y"];
-            int offset1_z = (int)MainV2.comPort.MAV.param["COMPASS_OFS_Z"];
-            // Turn offsets red if any offset exceeds a threshold, or all values are 0 (not yet calibrated)
-            if (absmax(offset1_x, offset1_y, offset1_z) > THRESHOLD_OFS_RED)
-                LBL_compass1_offset.ForeColor = Color.Red;
-            else if (absmax(offset1_x, offset1_y, offset1_z) > THRESHOLD_OFS_YELLOW)
-                LBL_compass1_offset.ForeColor = Color.Yellow;
-            else if (offset1_x == 0 && offset1_y == 0 & offset1_z == 0)
-                LBL_compass1_offset.ForeColor = Color.Red;
-            else
-                LBL_compass1_offset.ForeColor = Color.Green;
-
-
-            LBL_compass1_offset.Text = "OFFSETS  X: " +
-                                       offset1_x.ToString() +
-                                       ",   Y: " + offset1_y.ToString() +
-                                       ",   Z: " + offset1_z.ToString();
-            if (MainV2.comPort.MAV.param.ContainsKey("COMPASS_MOT_X"))
-            {
-                LBL_compass1_mot.Text = "MOT          X: " +
-                                        ((int)MainV2.comPort.MAV.param["COMPASS_MOT_X"]).ToString() +
-                                        ",   Y: " + ((int)MainV2.comPort.MAV.param["COMPASS_MOT_Y"]).ToString() +
-                                        ",   Z: " + ((int)MainV2.comPort.MAV.param["COMPASS_MOT_Z"]).ToString();
-            }
+            ShowOffsets(LBL_compass1_offset, LBL_compass1_mot, "");
 
             if (!MainV2.DisplayConfiguration.displayCompassConfiguration)
             {
@@ -143,31 +117,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
                 CMB_primary_compass.setup(typeof(CompassNumber), "COMPASS_PRIMARY", MainV2.comPort.MAV.param);
 
-                int offset2_x = (int)MainV2.comPort.MAV.param["COMPASS_OFS2_X"];
-                int offset2_y = (int)MainV2.comPort.MAV.param["COMPASS_OFS2_Y"];
-                int offset2_z = (int)MainV2.comPort.MAV.param["COMPASS_OFS2_Z"];
-
-                if (absmax(offset2_x, offset2_y, offset2_z) > THRESHOLD_OFS_RED)
-                    LBL_compass2_offset.ForeColor = Color.Red;
-                else if (absmax(offset2_x, offset2_y, offset2_z) > THRESHOLD_OFS_YELLOW)
-                    LBL_compass2_offset.ForeColor = Color.Yellow;
-                else if (offset2_x == 0 && offset2_y == 0 & offset2_z == 0)
-                    LBL_compass2_offset.ForeColor = Color.Red;
-                else
-                    LBL_compass2_offset.ForeColor = Color.Green;
-
-
-                LBL_compass2_offset.Text = "OFFSETS  X: " +
-                                           offset2_x.ToString() +
-                                           ",   Y: " + offset2_y.ToString() +
-                                           ",   Z: " + offset2_z.ToString();
-                if (MainV2.comPort.MAV.param.ContainsKey("COMPASS_MOT2_X"))
-                {
-                    LBL_compass2_mot.Text = "MOT          X: " +
-                                            ((int)MainV2.comPort.MAV.param["COMPASS_MOT2_X"]).ToString() +
-                                            ",   Y: " + ((int)MainV2.comPort.MAV.param["COMPASS_MOT2_Y"]).ToString() +
-                                            ",   Z: " + ((int)MainV2.comPort.MAV.param["COMPASS_MOT2_Z"]).ToString();
-                }
+                ShowOffsets(LBL_compass2_offset, LBL_compass2_mot, "2");
 
                 if (!MainV2.DisplayConfiguration.displayCompassConfiguration)
                 {
@@ -189,31 +139,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 CMB_compass3_orient.setup(ParameterMetaDataRepository.GetParameterOptionsInt("COMPASS_ORIENT3",
                     MainV2.comPort.MAV.cs.firmware.ToString()), "COMPASS_ORIENT3", MainV2.comPort.MAV.param);
 
-                int offset3_x = (int)MainV2.comPort.MAV.param["COMPASS_OFS3_X"];
-                int offset3_y = (int)MainV2.comPort.MAV.param["COMPASS_OFS3_Y"];
-                int offset3_z = (int)MainV2.comPort.MAV.param["COMPASS_OFS3_Z"];
-
-                if (absmax(offset3_x, offset3_y, offset3_z) > THRESHOLD_OFS_RED)
-                    LBL_compass3_offset.ForeColor = Color.Red;
-                else if (absmax(offset3_x, offset3_y, offset3_z) > THRESHOLD_OFS_YELLOW)
-                    LBL_compass3_offset.ForeColor = Color.Yellow;
-                else if (offset3_x == 0 && offset3_y == 0 & offset3_z == 0)
-                    LBL_compass3_offset.ForeColor = Color.Red;
-                else
-                    LBL_compass3_offset.ForeColor = Color.Green;
-
-
-                LBL_compass3_offset.Text = "OFFSETS  X: " +
-                                           offset3_x.ToString() +
-                                           ",   Y: " + offset3_y.ToString() +
-                                           ",   Z: " + offset3_z.ToString();
-                if (MainV2.comPort.MAV.param.ContainsKey("COMPASS_MOT3_X"))
-                {
-                    LBL_compass3_mot.Text = "MOT          X: " +
-                                            ((int)MainV2.comPort.MAV.param["COMPASS_MOT3_X"]).ToString() +
-                                            ",   Y: " + ((int)MainV2.comPort.MAV.param["COMPASS_MOT3_Y"]).ToString() +
-                                            ",   Z: " + ((int)MainV2.comPort.MAV.param["COMPASS_MOT3_Z"]).ToString();
-                }
+                ShowOffsets(LBL_compass3_offset, LBL_compass3_mot, "3");
 
                 if (!MainV2.DisplayConfiguration.displayCompassConfiguration)
                 {
@@ -240,6 +166,29 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             }
 
             startup = false;
+            ShowPresent(true);
+            _calibration.Listen();
+            timer1.Start();
+        }
+
+        // a compass's offsets, in color where they are high or it has none yet, and what is taken off for its motors
+        private void ShowOffsets(Label offsets, Label motors, string number)
+        {
+            var param = MainV2.comPort.MAV.param;
+            int[] Of(string what) => new[] { "_X", "_Y", "_Z" }.Select(a => (int)(param["COMPASS_" + what + number + a]?.Value ?? 0)).ToArray();
+
+            var at = Of("OFS");
+            int most = absmax(at[0], at[1], at[2]);
+            offsets.Text = most == 0 ? "Not calibrated" : string.Join(", ", at);
+            if (most > THRESHOLD_OFS_RED)
+                offsets.ForeColor = Look.Error;
+            else if (most > THRESHOLD_OFS_YELLOW || most == 0)
+                offsets.ForeColor = Look.Warning;
+            else
+                offsets.ResetForeColor();
+
+            var by = Of("MOT");
+            motors.Text = by.All(a => a == 0) ? "None" : string.Join(", ", by);
         }
 
         // Find the maximum absolute value of three values. Used to detect abnormally high or
@@ -252,6 +201,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         public void Deactivate()
         {
             timer1.Stop();
+            _calibration.StopListening();
+            if (_calibration.NeedsReboot && MainV2.comPort.BaseStream?.IsOpen == true)
+                _calibration.AskToReboot();
         }
 
         private void BUT_MagCalibration_Click(object sender, EventArgs e)
@@ -299,12 +251,10 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
                         var min = TXT_declination_min.Text;
 
-                        dec = float.Parse(deg);
-
-                        if (dec < 0)
-                            dec -= (float.Parse(min) / 60);
-                        else
-                            dec += (float.Parse(min) / 60);
+                        dec = Math.Abs(float.Parse(deg)) + Math.Abs(float.Parse(min)) / 60;
+                        // the minutes go the way the degrees do
+                        if (deg.Trim().StartsWith("-") || min.Trim().StartsWith("-"))
+                            dec = -dec;
                     }
                     catch
                     {
@@ -312,7 +262,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                         return;
                     }
 
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "COMPASS_DEC", dec * MathHelper.deg2rad);
+                    ParamWriteQueue.Write("COMPASS_DEC", dec * MathHelper.deg2rad);
                 }
             }
             catch
@@ -396,7 +346,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 }
                 else
                 {
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "COMPASS_AUTODEC", ((CheckBox)sender).Checked ? 1 : 0);
+                    ParamWriteQueue.Write("COMPASS_AUTODEC", ((CheckBox)sender).Checked ? 1 : 0);
                 }
             }
             catch
@@ -417,196 +367,24 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             }
         }
 
-        private List<MAVLink.MAVLinkMessage> mprog = new List<MAVLink.MAVLinkMessage>();
-        private List<MAVLink.MAVLinkMessage> mrep = new List<MAVLink.MAVLinkMessage>();
-
-        private bool ReceviedPacket(MAVLink.MAVLinkMessage packet)
-        {
-            if (System.Diagnostics.Debugger.IsAttached)
-                MainV2.comPort.DebugPacket(packet, true);
-
-            if (packet.msgid == (byte)MAVLink.MAVLINK_MSG_ID.MAG_CAL_PROGRESS)
-            {
-                lock (this.mprog)
-                {
-                    this.mprog.Add(packet);
-                }
-
-                return true;
-            }
-            else if (packet.msgid == (byte)MAVLink.MAVLINK_MSG_ID.MAG_CAL_REPORT)
-            {
-                lock (this.mrep)
-                {
-                    this.mrep.Add(packet);
-                }
-
-                return true;
-            }
-
-            return true;
-        }
-
-        private int packetsub1;
-        private int packetsub2;
-
         private void BUT_OBmagcalstart_Click(object sender, EventArgs e)
         {
-            try
-            {
-                MainV2.comPort.doCommand(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, MAVLink.MAV_CMD.DO_START_MAG_CAL, 0, 1, 1, 0, 0, 0, 0);
-            }
-            catch (Exception ex)
-            {
-                this.LogError(ex);
-                CustomMessageBox.Show("Failed to start MAG CAL, check the autopilot is still responding.\n" + ex.ToString(), Strings.ERROR);
-                return;
-            }
-
-            mprog.Clear();
-            mrep.Clear();
-            horizontalProgressBar1.Value = 0;
-            horizontalProgressBar2.Value = 0;
-            horizontalProgressBar3.Value = 0;
-
-            packetsub1 = MainV2.comPort.SubscribeToPacketType(MAVLink.MAVLINK_MSG_ID.MAG_CAL_PROGRESS, ReceviedPacket, MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent);
-            packetsub2 = MainV2.comPort.SubscribeToPacketType(MAVLink.MAVLINK_MSG_ID.MAG_CAL_REPORT, ReceviedPacket, MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent);
-
-            BUT_OBmagcalaccept.Enabled = true;
-            BUT_OBmagcalcancel.Enabled = true;
-            timer1.Start();
+            _calibration.Start();
         }
 
         private void BUT_OBmagcalaccept_Click(object sender, EventArgs e)
         {
-            try
-            {
-                MainV2.comPort.doCommand(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, MAVLink.MAV_CMD.DO_ACCEPT_MAG_CAL, 0, 0, 1, 0, 0, 0, 0);
-
-            }
-            catch (Exception ex)
-            {
-                CustomMessageBox.Show(ex.ToString(), Strings.ERROR, MessageBoxButtons.OK);
-            }
-
-            MainV2.comPort.UnSubscribeToPacketType(packetsub1);
-            MainV2.comPort.UnSubscribeToPacketType(packetsub2);
-
-            timer1.Stop();
+            _calibration.Accept();
         }
 
         private void BUT_OBmagcalcancel_Click(object sender, EventArgs e)
         {
-            try
-            {
-                MainV2.comPort.doCommand(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, MAVLink.MAV_CMD.DO_CANCEL_MAG_CAL, 0, 0, 1, 0, 0, 0, 0);
-            }
-            catch (Exception ex)
-            {
-                CustomMessageBox.Show(ex.ToString(), Strings.ERROR, MessageBoxButtons.OK);
-            }
-
-            MainV2.comPort.UnSubscribeToPacketType(packetsub1);
-            MainV2.comPort.UnSubscribeToPacketType(packetsub2);
-
-            timer1.Stop();
+            _calibration.Cancel();
         }
 
         private void timer1_Tick(object sender, EventArgs e)
         {
-            lbl_obmagresult.Clear();
-            int compasscount = 0;
-            int completecount = 0;
-            lock (mprog)
-            {
-                // somewhere to save our %
-                Dictionary<byte, MAVLink.MAVLinkMessage> status = new Dictionary<byte, MAVLink.MAVLinkMessage>();
-                foreach (var item in mprog)
-                {
-                    status[((MAVLink.mavlink_mag_cal_progress_t)item.data).compass_id] = item;
-                }
-
-                // message for user
-                string message = "";
-                foreach (var item in status)
-                {
-                    var obj = (MAVLink.mavlink_mag_cal_progress_t)item.Value.data;
-
-                    try
-                    {
-                        if (item.Key == 0)
-                            horizontalProgressBar1.Value = obj.completion_pct;
-                        if (item.Key == 1)
-                            horizontalProgressBar2.Value = obj.completion_pct;
-                        if (item.Key == 2)
-                            horizontalProgressBar3.Value = obj.completion_pct;
-                    }
-                    catch { }
-
-                    message += "id:" + item.Key + " " + obj.completion_pct.ToString() + "% ";
-                    compasscount++;
-                }
-                lbl_obmagresult.AppendText(message + "\n");
-            }
-
-            lock (mrep)
-            {
-                // somewhere to save our answer
-                Dictionary<byte, MAVLink.MAVLinkMessage> status = new Dictionary<byte, MAVLink.MAVLinkMessage>();
-                foreach (var item in mrep)
-                {
-                    var obj = (MAVLink.mavlink_mag_cal_report_t)item.data;
-
-                    if (obj.compass_id == 0 && obj.ofs_x == 0)
-                        continue;
-
-                    status[obj.compass_id] = item;
-                }
-
-                // message for user
-                foreach (var item in status.Values)
-                {
-                    var obj = (MAVLink.mavlink_mag_cal_report_t)item.data;
-
-                    lbl_obmagresult.AppendText("id:" + obj.compass_id + " x:" + obj.ofs_x.ToString("0.0") + " y:" +
-                                               obj.ofs_y.ToString("0.0") + " z:" +
-                                               obj.ofs_z.ToString("0.0") + " fit:" + obj.fitness.ToString("0.0") + " " +
-                                               (MAVLink.MAG_CAL_STATUS)obj.cal_status + "\n");
-
-                    try
-                    {
-                        if (obj.compass_id == 0)
-                            horizontalProgressBar1.Value = 100;
-                        if (obj.compass_id == 1)
-                            horizontalProgressBar2.Value = 100;
-                        if (obj.compass_id == 2)
-                            horizontalProgressBar3.Value = 100;
-                    }
-                    catch
-                    {
-                    }
-
-                    if ((MAVLink.MAG_CAL_STATUS)obj.cal_status != MAVLink.MAG_CAL_STATUS.MAG_CAL_SUCCESS)
-                    {
-                        //CustomMessageBox.Show(Strings.CommandFailed);
-                    }
-
-                    if (obj.autosaved == 1)
-                    {
-                        completecount++;
-                        timer1.Interval = 1000;
-                    }
-                }
-            }
-
-            if (compasscount == completecount && compasscount != 0)
-            {
-                BUT_OBmagcalcancel.Enabled = false;
-                BUT_OBmagcalaccept.Enabled = false;
-                timer1.Stop();
-                CustomMessageBox.Show("Please reboot the autopilot");
-            }
-
+            _calibration.Show();
         }
 
         private void buttonQuickPixhawk_Click(object sender, EventArgs e)
@@ -618,37 +396,26 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 return;
             }
 
-            try
-            {
-                // TODO: check this code against the original. I don't understand what the original does
-                // with the different firmware versions, and I changed something about the externality
-                MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "COMPASS_USE", 1);
-                MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "COMPASS_USE2", 1);
-                MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "COMPASS_USE3", 0);
-                MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "COMPASS_EXTERNAL", 1);
-                MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "COMPASS_EXTERN2", 0);
-                MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "COMPASS_EXTERN3", 0);
+            bool newer = CustomMessageBox.Show("Is the firmware newer than Copter 3.01 or Plane 2.74?", "", MessageBoxButtons.YesNo) ==
+                         (int)DialogResult.Yes;
+            SetUp(("COMPASS_USE", 1), ("COMPASS_USE2", 1), ("COMPASS_USE3", 0), ("COMPASS_EXTERNAL", newer ? 1 : 0), ("COMPASS_EXTERN2", 0),
+                ("COMPASS_EXTERN3", 0), ("COMPASS_PRIMARY", 0), ("COMPASS_LEARN", 1),
+                ("COMPASS_ORIENT", (int)(newer ? Rotation.ROTATION_NONE : Rotation.ROTATION_ROLL_180)));
+        }
 
-                MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "COMPASS_PRIMARY", 0);
-                MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "COMPASS_LEARN", 1);
-
-                if (
-                    CustomMessageBox.Show("is the FW version greater than APM:copter 3.01 or APM:Plane 2.74?", "",
-                        MessageBoxButtons.YesNo) == (int)DialogResult.Yes)
-                {
-                    CMB_compass1_orient.SelectedIndex = (int)Rotation.ROTATION_NONE;
-                }
-                else
-                {
-                    CMB_compass1_orient.SelectedIndex = (int)Rotation.ROTATION_ROLL_180;
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "COMPASS_EXTERNAL", 0);
-                }
-            }
-            catch (Exception)
+        /// <summary>Writes those of these that the vehicle has, and shows them.</summary>
+        private void SetUp(params (string Name, double Value)[] settings)
+        {
+            var known = settings.Where(a => MainV2.comPort.MAV.param.ContainsKey(a.Name)).ToList();
+            int left = known.Count;
+            foreach (var (name, value) in known)
             {
-                CustomMessageBox.Show(Strings.ErrorSettingParameter, Strings.ERROR);
+                ParamWriteQueue.Write(name, value, ok =>
+                {
+                    if (--left == 0 && !IsDisposed && timer1.Enabled)
+                        Activate();
+                });
             }
-            Activate();
         }
 
         private void QuickAPM25_Click(object sender, EventArgs e)
@@ -659,23 +426,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 MainV2.View.Reload();
                 return;
             }
-            try
-            {
-                CMB_compass1_orient.SelectedIndex = (int)Rotation.ROTATION_NONE;
-                MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "COMPASS_USE1", 1);
-                MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "COMPASS_USE2", 0);
-                MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "COMPASS_USE3", 0);
-                MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "COMPASS_EXTERNAL", 0);
-                MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "COMPASS_EXTERN2", 0);
-                MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "COMPASS_EXTERN3", 0);
-                MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "COMPASS_PRIMARY", 0);
-                MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "COMPASS_LEARN", 1);
-            }
-            catch (Exception)
-            {
-                CustomMessageBox.Show(Strings.ErrorSettingParameter, Strings.ERROR);
-            }
-            Activate();
+
+            SetUp(("COMPASS_ORIENT", (int)Rotation.ROTATION_NONE), ("COMPASS_USE", 1), ("COMPASS_USE2", 0), ("COMPASS_USE3", 0),
+                ("COMPASS_EXTERNAL", 0), ("COMPASS_EXTERN2", 0), ("COMPASS_EXTERN3", 0), ("COMPASS_PRIMARY", 0), ("COMPASS_LEARN", 1));
         }
 
         private void buttonAPMExternal_Click(object sender, EventArgs e)
@@ -686,46 +439,10 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 MainV2.View.Reload();
                 return;
             }
-            try
-            {
-                CMB_compass1_orient.SelectedIndex = (int)Rotation.ROTATION_ROLL_180;
-                MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "COMPASS_EXTERNAL", 1);
-                MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "COMPASS_EXTERN2", 0);
-                MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "COMPASS_EXTERN3", 0);
 
-                MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "COMPASS_USE1", 1);
-                MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "COMPASS_USE2", 0);
-                MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "COMPASS_USE3", 0);
-
-                MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "COMPASS_PRIMARY", 0);
-                MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "COMPASS_LEARN", 1);
-            }
-            catch (Exception)
-            {
-                CustomMessageBox.Show(Strings.ErrorSettingParameter, Strings.ERROR);
-            }
-            Activate();
+            SetUp(("COMPASS_ORIENT", (int)Rotation.ROTATION_ROLL_180), ("COMPASS_EXTERNAL", 1), ("COMPASS_EXTERN2", 0), ("COMPASS_EXTERN3", 0),
+                ("COMPASS_USE", 1), ("COMPASS_USE2", 0), ("COMPASS_USE3", 0), ("COMPASS_PRIMARY", 0), ("COMPASS_LEARN", 1));
         }
-
-        private void CHK_compasslearn_CheckedChanged(object sender, EventArgs e)
-        {
-            try
-            {
-                if (MainV2.comPort.MAV.param["COMPASS_LEARN"] == null)
-                {
-                    CustomMessageBox.Show("Not Available on " + MainV2.comPort.MAV.cs.firmware);
-                }
-                else
-                {
-                    MainV2.comPort.setParam(MainV2.comPort.sysidcurrent, (byte)MainV2.comPort.compidcurrent, "COMPASS_LEARN", ((CheckBox)sender).Checked ? 1 : 0);
-                }
-            }
-            catch
-            {
-                CustomMessageBox.Show("Set COMPASS_LEARN Failed");
-            }
-        }
-
 
         private void CHK_compass(object sender, EventArgs e)
         {
@@ -757,26 +474,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         private void but_largemagcal_Click(object sender, EventArgs e)
         {
-            double value = 0;
-            if (InputBox.Show("MagCal Yaw", "Enter current heading in degrees\nNOTE: gps lock is required. Heading is true, not magnetic", ref value) == DialogResult.OK)
-            {
-                try
-                {
-                    if (MainV2.comPort.doCommand(MainV2.comPort.MAV.sysid, MainV2.comPort.MAV.compid,
-                        MAVLink.MAV_CMD.FIXED_MAG_CAL_YAW, (float)value, 0, 0, 0, 0, 0, 0))
-                    {
-                        CustomMessageBox.Show(Strings.Completed, Strings.Completed);
-                    }
-                    else
-                    {
-                        CustomMessageBox.Show(Strings.CommandFailed, Strings.ERROR);
-                    }
-                }
-                catch (Exception)
-                {
-                    CustomMessageBox.Show(Strings.CommandFailed, Strings.ERROR);
-                }
-            }
+            _calibration.CalibrateByHeading();
         }
     }
 }

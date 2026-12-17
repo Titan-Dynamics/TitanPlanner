@@ -136,7 +136,7 @@
     <value>9</value>
   </data>
   <data name="linkLabelmagdec.Text" xml:space="preserve">
-    <value>Declination WebSite</value>
+    <value>Look It Up</value>
   </data>
   <data name="&gt;&gt;linkLabelmagdec.Name" xml:space="preserve">
     <value>linkLabelmagdec</value>
@@ -187,7 +187,7 @@
     <value>3</value>
   </data>
   <data name="CHK_autodec.Text" xml:space="preserve">
-    <value>Obtain declination automatically</value>
+    <value>Automatic declination</value>
   </data>
   <data name="&gt;&gt;CHK_autodec.Name" xml:space="preserve">
     <value>CHK_autodec</value>
@@ -271,7 +271,7 @@
     <value>1</value>
   </data>
   <data name="linkLabel1.Text" xml:space="preserve">
-    <value>Youtube Example</value>
+    <value>YouTube Example</value>
   </data>
   <data name="&gt;&gt;linkLabel1.Name" xml:space="preserve">
     <value>linkLabel1</value>
@@ -301,7 +301,7 @@
     <value>2</value>
   </data>
   <data name="label1.Text" xml:space="preserve">
-    <value>Select device to quick-configure parameters:</value>
+    <value>Sets the compasses up as they usually are on one of these boards.</value>
   </data>
   <data name="&gt;&gt;label1.Name" xml:space="preserve">
     <value>label1</value>
@@ -355,7 +355,7 @@
     <value>5</value>
   </data>
   <data name="label2.Text" xml:space="preserve">
-    <value>Degrees</value>
+    <value>degrees</value>
   </data>
   <data name="&gt;&gt;label2.Name" xml:space="preserve">
     <value>label2</value>
@@ -385,7 +385,7 @@
     <value>7</value>
   </data>
   <data name="label3.Text" xml:space="preserve">
-    <value>Minutes</value>
+    <value>minutes</value>
   </data>
   <data name="&gt;&gt;label3.Name" xml:space="preserve">
     <value>label3</value>
@@ -418,7 +418,7 @@
     <value>17</value>
   </data>
   <data name="label6.Text" xml:space="preserve">
-    <value>Relax fitness if calibration fails</value>
+    <value>How closely the readings have to fit. Relax it if the calibration keeps failing.</value>
   </data>
   <data name="&gt;&gt;label6.Name" xml:space="preserve">
     <value>label6</value>
@@ -502,7 +502,7 @@
     <value>14</value>
   </data>
   <data name="label9.Text" xml:space="preserve">
-    <value>Mag 3</value>
+    <value>Compass 3</value>
   </data>
   <data name="&gt;&gt;label9.Name" xml:space="preserve">
     <value>label9</value>
@@ -532,7 +532,7 @@
     <value>13</value>
   </data>
   <data name="label8.Text" xml:space="preserve">
-    <value>Mag 2</value>
+    <value>Compass 2</value>
   </data>
   <data name="&gt;&gt;label8.Name" xml:space="preserve">
     <value>label8</value>
@@ -562,7 +562,7 @@
     <value>12</value>
   </data>
   <data name="label7.Text" xml:space="preserve">
-    <value>Mag 1</value>
+    <value>Compass 1</value>
   </data>
   <data name="&gt;&gt;label7.Name" xml:space="preserve">
     <value>label7</value>
@@ -775,7 +775,7 @@
     <value>12</value>
   </data>
   <data name="groupBoxonboardcalib.Text" xml:space="preserve">
-    <value>Onboard Mag Calibration</value>
+    <value>Calibrate</value>
   </data>
   <data name="&gt;&gt;groupBoxonboardcalib.Name" xml:space="preserve">
     <value>groupBoxonboardcalib</value>
@@ -829,7 +829,7 @@
     <value>10</value>
   </data>
   <data name="groupBoxmpcalib.Text" xml:space="preserve">
-    <value>Mission Planner Mag Calibration</value>
+    <value>Calibrate with the app</value>
   </data>
   <data name="&gt;&gt;groupBoxmpcalib.Name" xml:space="preserve">
     <value>groupBoxmpcalib</value>
@@ -913,7 +913,7 @@
     <value>1</value>
   </data>
   <data name="LBL_primary_compass.Text" xml:space="preserve">
-    <value>Primary Compass:</value>
+    <value>Primary compass</value>
   </data>
   <data name="&gt;&gt;LBL_primary_compass.Name" xml:space="preserve">
     <value>LBL_primary_compass</value>
@@ -943,7 +943,7 @@
     <value>0</value>
   </data>
   <data name="CHK_compass_learn.Text" xml:space="preserve">
-    <value>Automatically learn offsets</value>
+    <value>Learn the offsets in flight</value>
   </data>
   <data name="&gt;&gt;CHK_compass_learn.Name" xml:space="preserve">
     <value>CHK_compass_learn</value>
@@ -967,7 +967,7 @@
     <value>6</value>
   </data>
   <data name="groupBoxGeneralSettings.Text" xml:space="preserve">
-    <value>General Compass Settings</value>
+    <value>Settings</value>
   </data>
   <data name="&gt;&gt;groupBoxGeneralSettings.Name" xml:space="preserve">
     <value>groupBoxGeneralSettings</value>
@@ -997,7 +997,7 @@
     <value>4</value>
   </data>
   <data name="LBL_compass1_mot.Text" xml:space="preserve">
-    <value>MOT</value>
+    <value>Motor compensation</value>
   </data>
   <data name="&gt;&gt;LBL_compass1_mot.Name" xml:space="preserve">
     <value>LBL_compass1_mot</value>
@@ -1027,7 +1027,7 @@
     <value>3</value>
   </data>
   <data name="LBL_compass1_offset.Text" xml:space="preserve">
-    <value>OFFSET</value>
+    <value>Offsets</value>
   </data>
   <data name="&gt;&gt;LBL_compass1_offset.Name" xml:space="preserve">
     <value>LBL_compass1_offset</value>
@@ -1057,7 +1057,7 @@
     <value>1</value>
   </data>
   <data name="CHK_compass1_external.Text" xml:space="preserve">
-    <value>Externally mounted</value>
+    <value>External</value>
   </data>
   <data name="&gt;&gt;CHK_compass1_external.Name" xml:space="preserve">
     <value>CHK_compass1_external</value>
@@ -1087,7 +1087,7 @@
     <value>0</value>
   </data>
   <data name="CHK_compass1_use.Text" xml:space="preserve">
-    <value>Use this compass</value>
+    <value>Use</value>
   </data>
   <data name="&gt;&gt;CHK_compass1_use.Name" xml:space="preserve">
     <value>CHK_compass1_use</value>
@@ -1135,7 +1135,7 @@
     <value>7</value>
   </data>
   <data name="groupBoxCompass1.Text" xml:space="preserve">
-    <value>Compass #1</value>
+    <value>Compass 1</value>
   </data>
   <data name="&gt;&gt;groupBoxCompass1.Name" xml:space="preserve">
     <value>groupBoxCompass1</value>
@@ -1303,7 +1303,7 @@
     <value>8</value>
   </data>
   <data name="groupBoxCompass2.Text" xml:space="preserve">
-    <value>Compass #2</value>
+    <value>Compass 2</value>
   </data>
   <data name="&gt;&gt;groupBoxCompass2.Name" xml:space="preserve">
     <value>groupBoxCompass2</value>
@@ -1471,7 +1471,7 @@
     <value>9</value>
   </data>
   <data name="groupBoxCompass3.Text" xml:space="preserve">
-    <value>Compass #3</value>
+    <value>Compass 3</value>
   </data>
   <data name="&gt;&gt;groupBoxCompass3.Name" xml:space="preserve">
     <value>groupBoxCompass3</value>

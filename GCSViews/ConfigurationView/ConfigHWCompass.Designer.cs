@@ -320,7 +320,6 @@
             this.CHK_compass_learn.OnValue = 1D;
             this.CHK_compass_learn.ParamName = null;
             this.CHK_compass_learn.UseVisualStyleBackColor = true;
-            this.CHK_compass_learn.CheckedChanged += new System.EventHandler(this.CHK_compasslearn_CheckedChanged);
             // 
             // groupBoxCompass1
             // 
