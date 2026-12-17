@@ -439,12 +439,11 @@ namespace MissionPlanner.Controls.BackstageView
                 if (!row.IsSection || row.Out <= 0)
                     continue;
 
-                // its pages, as far as they are out, set in
+                // its pages, as far as they are out, on the list's own color
                 var under = Under(row).ToList();
                 float top = row.Top + row.Height - _scroll, high = under.Sum(a => a.Height) * row.Out;
                 var was = g.Save();
                 g.SetClip(new RectangleF(0, top, Width, high));
-                Fill(g, Inset, 0, top, Width, high);
                 foreach (var page in under)
                     DrawBack(g, page);
                 g.Restore(was);
@@ -480,9 +479,6 @@ namespace MissionPlanner.Controls.BackstageView
             if (row.Lit > 0)
                 Fill(g, Color.FromArgb((int) (24 * row.Lit), _textColor), 0, row.Top - _scroll, Width, row.Height);
         }
-
-        // what a section's pages are on: away from the text's color
-        private Color Inset => Blend(BackColor, _textColor.GetBrightness() > 0.5 ? Color.Black : Color.FromArgb(0xD0, 0xD0, 0xD0), 0.4);
 
         private void DrawMark(Graphics g)
         {
