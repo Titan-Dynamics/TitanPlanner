@@ -50,7 +50,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                     {VisibleWhen = () => MainV2.comPort.MAV.cs.sonarvoltage > 0}).VisibleWhen = IsOn;
             var type = Cell.Param(_prefix + "TYPE");
             if (type.Control is MavlinkComboBox types)
-                types.SelectedIndexChanged += CMB_sonartype_SelectedIndexChanged;
+                // picked, not read
+                types.SelectionChangeCommitted += CMB_sonartype_SelectedIndexChanged;
             _type = _sensor.Add("Type", _params.Add(_prefix + "TYPE", type, turns: true));
 
             For(_sensor.Add("Pin", Pin("PIN")), Pulse.Append(Analog).Append(Echo));

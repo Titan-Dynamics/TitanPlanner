@@ -38,13 +38,13 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             _newTeraRanger = Equals(((MavlinkComboBox) sender).SelectedValue, TeraRanger);
         }
 
-        // what a TeraRanger One measures: from 20 cm to 10 m
+        // what a TeraRanger One measures: from 20 cm to 14 m
         private void SetTeraRangerRange()
         {
             if (!_newTeraRanger || Type != TeraRanger)
                 return;
 
-            foreach (var (name, meters) in new[] {("MIN", 0.2), ("MAX", 10.0)})
+            foreach (var (name, meters) in new[] {("MIN", 0.2), ("MAX", 14.0)})
             {
                 if (Param.ContainsKey(_prefix + name))
                     ParamWriteQueue.Write(_prefix + name, meters, ok => _sensor.ReadParams());
