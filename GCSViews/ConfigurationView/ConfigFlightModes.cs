@@ -468,9 +468,11 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         {
             _modeChannelInitializing = true;
 
+            // after the data source is cleared, which clears them: the list showed its pairs as "[8, Channel 8]" once the page
+            // had opened before
+            CMB_modeChannel.DataSource = null;
             CMB_modeChannel.DisplayMember = "Value";
             CMB_modeChannel.ValueMember = "Key";
-            CMB_modeChannel.DataSource = null;
 
             var list = new System.Collections.Generic.List<System.Collections.Generic.KeyValuePair<int, string>>();
             list.Add(new System.Collections.Generic.KeyValuePair<int, string>(0, "Disabled"));
