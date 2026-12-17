@@ -15,7 +15,7 @@ namespace MissionPlanner.Controls
     public class CardWindow : Form
     {
         private CellBar _foot;
-        private Size _size;
+        private int _width, _high;
         private bool _fitting;
 
         /// <summary>Its cards, one under another.</summary>
@@ -40,8 +40,12 @@ namespace MissionPlanner.Controls
             MaximizeBox = Page.FillsDown;
             MinimumSize = MaximumSize = Size.Empty;
             StartPosition = FormStartPosition.CenterScreen;
-            _size = new Size(width, HeightFor(width));
-            ClientSize = _size;
+            _width = width;
+            _high = HeightFor(width);
+            ClientSize = new Size(width, _high);
+            // smaller, its cards are scrolled through
+            if (Page.FillsDown)
+                MinimumSize = new Size(Width * 3 / 4, Math.Min(Height, 300));
             ResumeLayout(true);
             Page.Layout += (s, e) => Fit();
         }
@@ -52,16 +56,17 @@ namespace MissionPlanner.Controls
             return Math.Min(screen.WorkingArea.Height - (Height - ClientSize.Height), Page.HeightFor(width) + (_foot?.Height ?? 0));
         }
 
-        // its cards are another height now, or a size it was left at is put back that was another layout's
+        // its cards are another height now, or a size it was left at is put back that was another layout's. One that can be sized
+        // only grows, as rows are added to it
         private void Fit()
         {
             if (_fitting || !IsHandleCreated || WindowState != FormWindowState.Normal)
                 return;
 
             _fitting = true;
-            var size = Page.FillsDown
-                ? new Size(Math.Max(_size.Width * 3 / 4, ClientSize.Width), Math.Max(HeightFor(ClientSize.Width), ClientSize.Height))
-                : new Size(_size.Width, HeightFor(_size.Width));
+            int width = Page.FillsDown ? ClientSize.Width : _width, high = HeightFor(width);
+            var size = !Page.FillsDown ? new Size(width, high) : high > _high && high > ClientSize.Height ? new Size(width, high) : ClientSize;
+            _high = high;
             if (ClientSize != size)
                 ClientSize = size;
             _fitting = false;

@@ -783,7 +783,7 @@ namespace MissionPlanner
 
         private void but_optflowcalib_Click(object sender, EventArgs e)
         {
-            var test = new Form();
+            var test = new Form {Text = "Optical Flow Image", ClientSize = new Size(480, 360)};
             var imagebox = new PictureBox();
             imagebox.Dock = DockStyle.Fill;
             imagebox.SizeMode = PictureBoxSizeMode.Zoom;
