@@ -48,6 +48,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         public ConfigInitialParams()
         {
             InitializeComponent();
+            BuildPage();
         }
 
 
@@ -64,8 +65,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             cb_suggested.Checked = false;
 
             cmb_batterytype.SelectedIndex = 0;
-
-
+            _calculate.SetResult("");
         }
 
 
@@ -240,10 +240,11 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 var position_prefix = atc_prefix == "Q_A" ? "Q_P" : "PSC";
                 // The 4.7 acceleration gains were renamed and are 10x smaller.
                 var hoverGuidance = MainV2.comPort.MAV.param.ContainsKey(position_prefix + "_D_ACC_P")
-                    ? "\tSet " + position_prefix + "_D_ACC_P to 0.1*MOT_THST_HOVER\r\n\tSet " + position_prefix + "_D_ACC_I to 0.2*MOT_THST_HOVER"
-                    : "\tSet " + position_prefix + "_ACCZ_P to MOT_THST_HOVER\r\n\tSet " + position_prefix + "_ACCZ_I to 2*MOT_THST_HOVER";
+                    ? "Set " + position_prefix + "_D_ACC_P to 0.1*MOT_THST_HOVER\nSet " + position_prefix + "_D_ACC_I to 0.2*MOT_THST_HOVER"
+                    : "Set " + position_prefix + "_ACCZ_P to MOT_THST_HOVER\nSet " + position_prefix + "_ACCZ_I to 2*MOT_THST_HOVER";
                 hoverGuidance = hoverGuidance.Replace("MOT_THST_HOVER", mot_prefix + "_THST_HOVER");
-                CustomMessageBox.Show("Initial Parameters successfully updated.\r\nCheck parameters before flight!\r\n\r\nAfter test flight (land and disarm first):\r\n\tSet " + atc_prefix + "_THR_MIX_MAN to 0.5\r\n" + hoverGuidance + "\r\n\r\nHappy flying!", "Initial parameter calculator");
+                _calculate.SetResult("Written. Check the parameters before you fly. After the first flight, landed and disarmed:\nSet " +
+                                     atc_prefix + "_THR_MIX_MAN to 0.5\n" + hoverGuidance);
             }
 
             }
@@ -280,7 +281,10 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         private void linkLabel1_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
         {
-            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo("https://ardupilot.org/copter/docs/tuning-process-instructions.html") { UseShellExecute = true });
+            var guide = MainV2.comPort.MAV.cs.firmware == Firmwares.ArduPlane
+                ? "https://ardupilot.org/plane/docs/quadplane-vtol-tuning-process.html"
+                : "https://ardupilot.org/copter/docs/tuning-process-instructions.html";
+            System.Diagnostics.Process.Start(new System.Diagnostics.ProcessStartInfo(guide) { UseShellExecute = true });
         }
     }
 }

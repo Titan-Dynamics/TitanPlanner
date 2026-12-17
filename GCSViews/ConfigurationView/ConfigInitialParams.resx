@@ -118,12 +118,6 @@
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
   <data name="textBox1.Text" xml:space="preserve">
-    <value>You have to set some parameters based on battery and prop size for a new copter setup.
-Please make sure that before entering data here and updating parameters:
-
-  -- ALL INITIAL SETUPS ARE DONE (Calibrations, frame settings, motor tests)
-  -- BATTERY VOLTAGE MONITORING IS SET AND WORKING
-
-Note: INS_GYRO_FILTER with a value other than 20 is optional and probably only for small frames/props. At first, you can keep it at 20</value>
+    <value>Calibrate the sensors and the radio, set the frame type and test the motors. Set up the battery monitor, and check that the voltage it shows is right. Of the new values the gyro filter can be left at 20 at first: a higher one is for small props.</value>
   </data>
 </root>
