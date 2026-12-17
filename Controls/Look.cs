@@ -171,6 +171,33 @@ namespace MissionPlanner.Controls
                 images.Draw(g, r.X + (r.Width - images.ImageSize.Width) / 2, r.Y + (r.Height - images.ImageSize.Height) / 2, index);
         }
 
+        /// <summary>A folder, 16 px wide, in the middle of a rectangle.</summary>
+        public static void DrawFolder(Graphics g, Rectangle r, Color back)
+        {
+            float x = r.X + (r.Width - 16) / 2f, y = r.Y + (r.Height - 16) / 2f;
+            var color = AccentOn(back);
+            Smoothly(g, () =>
+            {
+                // its back, with the tab, and its front
+                using (var behind = new SolidBrush(Blend(back, color, 0.55)))
+                    g.FillPolygon(behind, new[] {new PointF(x + 1, y + 2.5f), new PointF(x + 6, y + 2.5f), new PointF(x + 8, y + 4.5f),
+                        new PointF(x + 15, y + 4.5f), new PointF(x + 15, y + 12), new PointF(x + 1, y + 12)});
+                using (var path = LogStyle.Rounded(new RectangleF(x + 1, y + 6, 14, 7.5f), 1))
+                using (var front = new SolidBrush(Blend(back, color, 0.9)))
+                    g.FillPath(front, path);
+            });
+        }
+
+        /// <summary>A file, as a sheet with its corner turned, 16 px high, in the middle of a rectangle.</summary>
+        public static void DrawFile(Graphics g, Rectangle r, Color back)
+        {
+            float x = r.X + (r.Width - 16) / 2f, y = r.Y + (r.Height - 16) / 2f;
+            var color = Blend(back, Ink, 0.6);
+            DrawStroke(g, color, 1.2f, new PointF(x + 9.5f, y + 1.5f), new PointF(x + 3.5f, y + 1.5f), new PointF(x + 3.5f, y + 14.5f),
+                new PointF(x + 12.5f, y + 14.5f), new PointF(x + 12.5f, y + 4.5f), new PointF(x + 9.5f, y + 1.5f),
+                new PointF(x + 9.5f, y + 4.5f), new PointF(x + 12.5f, y + 4.5f));
+        }
+
         /// <summary>The box a value is typed or chosen in. Outlined in the accent while it has the keyboard.</summary>
         public static void DrawField(Graphics g, Rectangle r, Color fill, bool hover, bool focused, bool enabled = true)
         {
