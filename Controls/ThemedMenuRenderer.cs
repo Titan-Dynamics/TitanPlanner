@@ -45,6 +45,17 @@ namespace MissionPlanner.Controls
             }
         }
 
+        /// <summary>A line of the menu that says how something is done: in dim text, not highlighted or chosen.</summary>
+        public static ToolStripMenuItem Hint(string text)
+        {
+            return new HintItem {Text = text};
+        }
+
+        private sealed class HintItem : ToolStripMenuItem
+        {
+            public override bool CanSelect => false;
+        }
+
         private static Color Back => Look.Page;
 
         private static bool IsLit(ToolStripItem item)
@@ -55,7 +66,7 @@ namespace MissionPlanner.Controls
 
         private static Color InkOf(ToolStripItem item)
         {
-            return !item.Enabled ? Look.Off(Back) : IsLit(item) ? Look.OnAccent : Look.Ink;
+            return !item.Enabled ? Look.Off(Back) : item is HintItem ? Look.Dim(Back) : IsLit(item) ? Look.OnAccent : Look.Ink;
         }
 
         protected override void OnRenderToolStripBackground(ToolStripRenderEventArgs e)

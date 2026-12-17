@@ -1643,12 +1643,14 @@ namespace MissionPlanner.GCSViews
             _tabMenu.Show(strip.Header, at);
         }
 
-        // the right-click menu off the tabs: Reset Tabs, both sides as at a first launch
+        // the right-click menu off the tabs: Reset Tabs, both sides as at a first launch, and that tabs drag between them
         private void ShowStripMenu(Controls.ThemedTabStrip strip, Point at)
         {
             _tabMenu?.Dispose();
             _tabMenu = new ContextMenuStrip();
             _tabMenu.Items.Add(new ToolStripMenuItem("Reset Tabs", null, (s, e) => ResetTabs()));
+            _tabMenu.Items.Add(new ToolStripSeparator());
+            _tabMenu.Items.Add(ThemedMenuRenderer.Hint("Drag a tab to move it between the left and right strips"));
             ThemeManager.ApplyThemeTo(_tabMenu);
             _tabMenu.Show(strip.Header, at);
         }
