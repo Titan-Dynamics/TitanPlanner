@@ -44,9 +44,31 @@ namespace MissionPlanner.Controls
             window.StartPosition = FormStartPosition.CenterParent;
         }
 
-        // the zoom down its right edge, the scale in its corner and the imagery's attribution between them
+        /// <summary>
+        /// Has a map show the DATA map's imagery, and its color where there is none yet, for as long as it lives, so the two
+        /// look alike.
+        /// </summary>
+        public static void FollowDataMap(myGMAP map)
+        {
+            var data = GCSViews.FlightData.mymap;
+            if (data == null || data == map)
+                return;
+
+            map.MapProvider = data.MapProvider;
+            map.EmptyTileColor = data.EmptyTileColor;
+            GMap.NET.MapTypeChanged follow = provider =>
+            {
+                if (!map.IsDisposed)
+                    map.MapProvider = provider;
+            };
+            data.OnMapTypeChanged += follow;
+            map.Disposed += (s, e) => data.OnMapTypeChanged -= follow;
+        }
+
+        // the DATA map's imagery, the zoom down its right edge, the scale in its corner and the attribution between them
         private static void Dress(myGMAP map)
         {
+            FollowDataMap(map);
             var zoom = new MapZoom(map);
             var scale = new MapScaleBar {DrawX = Edge + 4, DrawY = Edge};
             scale.SetMapControl(map);
