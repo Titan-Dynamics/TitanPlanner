@@ -433,7 +433,7 @@ Built for air-gapped use. Opened from the **Offline Maps** button next to Find L
 
 Behaviour that differs from upstream because the fork fixed it:
 
-- QP Extended Tuning is listed under Config only for a plane that can hover (`Q_ENABLE`), where upstream lists it for every plane
+- **VTOL Tuning** (upstream's QP Extended Tuning) is listed under Config only for a plane that can hover (`Q_ENABLE`), where upstream lists it for every plane
 - Tuning: a rover's Write Params writes its changes, which went to the vehicle as they were typed (RC9 and RC10 on a copter's too); the pitch and roll lock works from Copter 3.4 on and on quadplanes; Refresh reads planes and rovers; a plane's roll and pitch I max isn't shown a hundredth of what it is; and Copter Basic Tuning has its settings on current firmware
 - A number field keeps its parameter's step each time its page opens, and goes back to the vehicle's value when the vehicle doesn't take one
 - Camera Gimbal doesn't set an output to the camera trigger just by being opened (`CAM_TRIGG_TYPE` 2 or 3), and antenna tracker tuning sets the servo outputs' limits, not the radio channels'

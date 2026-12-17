@@ -183,7 +183,7 @@ namespace MissionPlanner.GCSViews
 
                             if (MainV2.DisplayConfiguration.displayExtendedTuning && isQuadPlane)
                             {
-                                AddBackstageViewPage(typeof(ConfigArducopter), "QP " + Strings.ExtendedTuning);
+                                AddBackstageViewPage(typeof(ConfigArducopter), "VTOL Tuning");
                             }
                         }
 
