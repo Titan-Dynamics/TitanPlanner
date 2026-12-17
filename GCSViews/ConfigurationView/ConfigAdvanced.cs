@@ -13,6 +13,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         public ConfigAdvanced()
         {
             InitializeComponent();
+            BuildPage();
         }
 
         public void Activate()
@@ -88,7 +89,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         private void but_anonlog_Click(object sender, System.EventArgs e)
         {
-            CustomMessageBox.Show("This is beta, please confirm the output file");
+            CustomMessageBox.Show("This is in beta: check the copy before you share it.");
             using (OpenFileDialog ofd = new OpenFileDialog())
             {
                 ofd.Filter = "tlog or bin/log|*.tlog;*.bin;*.log";

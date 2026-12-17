@@ -132,7 +132,7 @@
     <value>0</value>
   </data>
   <data name="label1.Text" xml:space="preserve">
-    <value>These tools are for advanced use only. Use them with care.</value>
+    <value>For those who know what they are doing. Each opens in a window of its own.</value>
   </data>
   <data name="&gt;&gt;label1.Name" xml:space="preserve">
     <value>label1</value>
@@ -265,7 +265,7 @@
     <value>96</value>
   </data>
   <data name="but_signkey.Text" xml:space="preserve">
-    <value>Mavlink Signing</value>
+    <value>MAVLink Signing</value>
   </data>
   <data name="&gt;&gt;but_signkey.Name" xml:space="preserve">
     <value>but_signkey</value>
@@ -298,7 +298,7 @@
     <value>97</value>
   </data>
   <data name="BUT_outputMavlink.Text" xml:space="preserve">
-    <value>Mavlink Mirror</value>
+    <value>MAVLink Mirror</value>
   </data>
   <data name="&gt;&gt;BUT_outputMavlink.Name" xml:space="preserve">
     <value>BUT_outputMavlink</value>
@@ -331,7 +331,7 @@
     <value>98</value>
   </data>
   <data name="BUT_outputnmea.Text" xml:space="preserve">
-    <value>NMEA</value>
+    <value>NMEA Output</value>
   </data>
   <data name="&gt;&gt;BUT_outputnmea.Name" xml:space="preserve">
     <value>BUT_outputnmea</value>
@@ -367,7 +367,7 @@
     <value>117</value>
   </data>
   <data name="label14.Text" xml:space="preserve">
-    <value>Share connection with support engineer</value>
+    <value>Share the link with a support engineer, who can then see and control the vehicle.</value>
   </data>
   <data name="&gt;&gt;label14.Name" xml:space="preserve">
     <value>label14</value>
@@ -499,7 +499,7 @@
     <value>104</value>
   </data>
   <data name="label7.Text" xml:space="preserve">
-    <value>Output the MAV location as a NMEA string</value>
+    <value>Send the vehicle's position to another program or device, as a GPS would.</value>
   </data>
   <data name="&gt;&gt;label7.Name" xml:space="preserve">
     <value>label7</value>
@@ -532,7 +532,7 @@
     <value>103</value>
   </data>
   <data name="label6.Text" xml:space="preserve">
-    <value>Mavlink mirror to an external location. For Monitoring or control</value>
+    <value>Pass the vehicle on to another program or ground station, to watch or control it.</value>
   </data>
   <data name="&gt;&gt;label6.Name" xml:space="preserve">
     <value>label6</value>
@@ -565,7 +565,7 @@
     <value>102</value>
   </data>
   <data name="label5.Text" xml:space="preserve">
-    <value>Enable mavlink signing to secure communication with the MAV</value>
+    <value>Sign the link with a key, so the vehicle only obeys those who have it.</value>
   </data>
   <data name="&gt;&gt;label5.Name" xml:space="preserve">
     <value>label5</value>
@@ -598,7 +598,7 @@
     <value>101</value>
   </data>
   <data name="label4.Text" xml:space="preserve">
-    <value>View the data from a 360 lidar</value>
+    <value>See what a 360 lidar or other proximity sensors see around the vehicle.</value>
   </data>
   <data name="&gt;&gt;label4.Name" xml:space="preserve">
     <value>label4</value>
@@ -628,7 +628,7 @@
     <value>99</value>
   </data>
   <data name="label2.Text" xml:space="preserve">
-    <value>Enable custom warnings based on a set of conditions</value>
+    <value>Have the planner say something, or color a reading, when a value goes past a limit you set.</value>
   </data>
   <data name="label2.TextAlign" type="System.Drawing.ContentAlignment, System.Drawing">
     <value>MiddleLeft</value>
@@ -661,7 +661,7 @@
     <value>100</value>
   </data>
   <data name="label3.Text" xml:space="preserve">
-    <value>View decoded mavlink data being sent and received</value>
+    <value>See every MAVLink message sent and received, field by field, and graph them.</value>
   </data>
   <data name="&gt;&gt;label3.Name" xml:space="preserve">
     <value>label3</value>
@@ -694,7 +694,7 @@
     <value>98</value>
   </data>
   <data name="label11.Text" xml:space="preserve">
-    <value>Scramble lat/lng in bin or tlog</value>
+    <value>Copy a log with its positions moved, to share it without saying where you flew.</value>
   </data>
   <data name="&gt;&gt;label11.Name" xml:space="preserve">
     <value>label11</value>
@@ -760,7 +760,7 @@
     <value>106</value>
   </data>
   <data name="label8.Text" xml:space="preserve">
-    <value>Use an external NMEA gps and send guided mode waypoints to the MAV based on that location</value>
+    <value>Have the vehicle follow a GPS plugged into this computer.</value>
   </data>
   <data name="&gt;&gt;label8.Name" xml:space="preserve">
     <value>label8</value>
@@ -793,7 +793,7 @@
     <value>108</value>
   </data>
   <data name="label9.Text" xml:space="preserve">
-    <value>Regenerage the param info used inside mp</value>
+    <value>Download the latest of what the planner says each parameter does.</value>
   </data>
   <data name="&gt;&gt;label9.Name" xml:space="preserve">
     <value>label9</value>
@@ -826,7 +826,7 @@
     <value>107</value>
   </data>
   <data name="BUT_paramgen.Text" xml:space="preserve">
-    <value>Param gen</value>
+    <value>Parameter descriptions</value>
   </data>
   <data name="&gt;&gt;BUT_paramgen.Name" xml:space="preserve">
     <value>BUT_paramgen</value>
@@ -859,7 +859,7 @@
     <value>110</value>
   </data>
   <data name="label10.Text" xml:space="preserve">
-    <value>Show an extra icon on the map of your current location.</value>
+    <value>Show where this computer is on the map, from a GPS plugged into it.</value>
   </data>
   <data name="&gt;&gt;label10.Name" xml:space="preserve">
     <value>label10</value>
@@ -925,7 +925,7 @@
     <value>111</value>
   </data>
   <data name="but_anonlog.Text" xml:space="preserve">
-    <value>Anon Log</value>
+    <value>Anonymize a Log</value>
   </data>
   <data name="&gt;&gt;but_anonlog.Name" xml:space="preserve">
     <value>but_anonlog</value>
@@ -958,7 +958,7 @@
     <value>113</value>
   </data>
   <data name="label12.Text" xml:space="preserve">
-    <value>Plot a FFT from a log</value>
+    <value>Find the frequencies a vehicle vibrates at from a log, to set its notch filter.</value>
   </data>
   <data name="&gt;&gt;label12.Name" xml:space="preserve">
     <value>label12</value>
@@ -991,7 +991,7 @@
     <value>115</value>
   </data>
   <data name="label13.Text" xml:space="preserve">
-    <value>Plot a FFT from a log</value>
+    <value>See how those frequencies change during the flight.</value>
   </data>
   <data name="&gt;&gt;label13.Name" xml:space="preserve">
     <value>label13</value>
