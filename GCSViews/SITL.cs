@@ -130,7 +130,8 @@ namespace MissionPlanner.GCSViews
             cmb_version.DataSource = new BindingSource(versionSelect, null);
             cmb_version.DisplayMember = "Key";
             cmb_version.ValueMember = "Value";
-            cmb_version.SelectedIndex = Settings.Instance.GetInt32("sitl_download_version");
+            // Stable until another is picked
+            cmb_version.SelectedIndex = Settings.Instance.GetInt32("sitl_download_version", 2);
 
             // Load saved locations and populate dropdown
             LoadSavedLocations();
@@ -986,7 +987,7 @@ namespace MissionPlanner.GCSViews
             if (cmb_model.Text != "")
                 model = cmb_model.Text;
 
-            var config = await GetDefaultConfig(model);
+            var config = Defaults(await GetDefaultConfig(model));
 
             if (!string.IsNullOrEmpty(config))
                 extraargs += @" --defaults """ + config + @"""";
@@ -1044,6 +1045,7 @@ namespace MissionPlanner.GCSViews
                 await Task.Delay(200);
 
                 MainV2.instance.doConnect(MainV2.comPort, "preset", "5760");
+                SetWind(MainV2.comPort);
             }
             catch
             {
@@ -1178,7 +1180,7 @@ namespace MissionPlanner.GCSViews
             if (await exepath == null)
                 return;
 
-            var config = await GetDefaultConfig(model);
+            var config = Defaults(await GetDefaultConfig(model));
 
             max--;
 
@@ -1240,7 +1242,7 @@ SIM_DRIFT_TIME=0
                 log.InfoFormat("sitl: {0} {1} {2}", exestart.WorkingDirectory, exestart.FileName,
                                        exestart.Arguments);
 
-                Launch(exestart, "[" + (a + 1) + "] ");
+                Launch(exestart, a + 1);
 
                 await Task.Delay(100);
             }
@@ -1342,7 +1344,7 @@ SIM_DRIFT_TIME=0
                 return;
             }
 
-            var config= await GetDefaultConfig(model);
+            var config = Defaults(await GetDefaultConfig(model));
             max--;
 
             for (int a = (int)max; a >= 0; a--)
@@ -1410,7 +1412,7 @@ SIM_DRIFT_TIME=0
 
                 log.InfoFormat("sitl: {0} {1} {2}", exestart.WorkingDirectory, exestart.FileName, exestart.Arguments);
 
-                Launch(exestart, "[" + (a + 1) + "] ");
+                Launch(exestart, a + 1);
             }
 
             await Task.Delay(2000);

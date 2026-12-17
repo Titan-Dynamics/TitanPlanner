@@ -73,7 +73,9 @@ namespace MissionPlanner.Controls
 
         public int HeightFor(int width)
         {
-            return Pad + _picture + 10 + NameFont.Height + 2 + TextFont.Height + (_note == null ? 0 : 6 + TextFont.Height) + Pad;
+            // what it is, where it says, under its name
+            return Pad + _picture + 10 + NameFont.Height + (string.IsNullOrEmpty(_about) ? 0 : 2 + TextFont.Height) +
+                   (_note == null ? 0 : 6 + TextFont.Height) + Pad;
         }
 
         protected override void OnPaint(PaintEventArgs e)
@@ -98,8 +100,13 @@ namespace MissionPlanner.Controls
             }
 
             int y = Pad + _picture + 10;
-            Line(g, Text, NameFont, ink, ref y, 2);
-            Line(g, _about, TextFont, LogStyle.Blend(back, ink, 0.6), ref y, 6);
+            if (string.IsNullOrEmpty(_about))
+                Line(g, Text, NameFont, ink, ref y, 6);
+            else
+            {
+                Line(g, Text, NameFont, ink, ref y, 2);
+                Line(g, _about, TextFont, LogStyle.Blend(back, ink, 0.6), ref y, 6);
+            }
             if (_note != null)
                 Line(g, _note, TextFont, Enabled ? LogStyle.AccentOn(back) : LogStyle.Blend(back, ink, 0.8), ref y, 0);
         }

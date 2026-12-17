@@ -2434,7 +2434,7 @@
     <value>9</value>
   </data>
   <data name="chk_wipe.Text" xml:space="preserve">
-    <value>Start with default parameters</value>
+    <value>Default parameters</value>
   </data>
   <data name="&gt;&gt;chk_wipe.Name" xml:space="preserve">
     <value>chk_wipe</value>
