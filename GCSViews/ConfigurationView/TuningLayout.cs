@@ -70,7 +70,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         private CardGrid _grid;
         private CellBar _bar;
         private Control _note;
-        private string _write;
         private int _writing;
         private bool _reading, _written;
 
@@ -182,7 +181,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             foreach (var action in actions)
                 action.Font = Look.Text;
-            _write = actions[0].Text;
             _note = options.OfType<Label>().FirstOrDefault();
             if (_note != null)
             {
@@ -555,8 +553,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 : _writing > 0 ? "Writing " + Count(_writing, "parameter") + "…"
                 : _failed.Count > 0 ? Count(_failed.Count, "parameter") + " not written. Try again."
                 : _changes.Count > 0 ? Count(_changes.Count, "change") + " to write"
-                : _written ? "Written to the vehicle" : "Changes are sent with " + _write + ".";
-            _bar.Text = _note != null && _note.Visible ? state.TrimEnd('.') + ". " + _note.Text : state;
+                : _written ? "Written to the vehicle" : "";
+            _bar.Text = _note != null && _note.Visible ? (state.Length > 0 ? state.TrimEnd('.') + ". " : "") + _note.Text : state;
         }
 
         #endregion
