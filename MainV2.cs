@@ -57,18 +57,35 @@ namespace MissionPlanner
         public static menuicons displayicons; //do not initialize to allow update of custom icons
 
         // the connect button's plug, apart to connect and together to disconnect, colored as the screens' icons are, but for
-        // the disconnecting one's red
+        // the disconnecting one's red. Untagged: the timer that keeps the button to the link tags it once it has done the rest
+        // (the port boxes, the link stats), which a tag already there would have it skip
         private static Image ConnectIcon(bool connected)
         {
             var plug = displayicons == null
                 ? connected ? Properties.Resources.light_disconnect_icon : Properties.Resources.light_connect_icon
                 : connected ? displayicons.disconnect : displayicons.connect;
             var icon = ThemeManager.RecolorMenuIcon(plug, 32, connected ? Look.Error : (Color?) null);
-            plug?.Dispose();
-            if (icon != null)
-                icon.Tag = connected ? "Disconnect" : "Connect";
+            // the plug as it is, where it couldn't be colored: never none, as the timer tags what it gets
+            if (icon == null)
+                return plug;
+            plug.Dispose();
             return icon;
         }
+
+        // the button's plug and its word, together, on the window's thread: a disconnect can come from another (the computer
+        // going to sleep). The timer finishes it.
+        private void ShowConnectButton(bool connected)
+        {
+            if (InvokeRequired)
+            {
+                BeginInvoke((MethodInvoker) (() => ShowConnectButton(connected)));
+                return;
+            }
+
+            MenuConnect.Image = ConnectIcon(connected);
+            MenuConnect.Text = connected ? Strings.DISCONNECTc : Strings.CONNECTc;
+        }
+
         public static string running_directory = Settings.GetRunningDirectory();
 
         public abstract class menuicons
@@ -1324,7 +1341,7 @@ namespace MissionPlanner
             MenuInitConfig.Image = ThemeManager.RecolorMenuIcon(Properties.Resources.icon_setup);
             MenuSimulation.Image = ThemeManager.RecolorMenuIcon(Properties.Resources.icon_sitl);
             MenuConfigTune.Image = ThemeManager.RecolorMenuIcon(Properties.Resources.icon_config);
-            MenuConnect.Image = ConnectIcon(comPort?.BaseStream?.IsOpen == true);
+            ShowConnectButton(comPort?.BaseStream?.IsOpen == true);
             MenuHelp.Image = ThemeManager.RecolorMenuIcon(displayicons.help);
 
 
@@ -1792,7 +1809,7 @@ namespace MissionPlanner
             {
             }
 
-            this.MenuConnect.Image = ConnectIcon(false);
+            ShowConnectButton(false);
         }
 
         /// <summary>
@@ -2149,7 +2166,7 @@ namespace MissionPlanner
                     HUD.Custom.src = MainV2.comPort.MAV.cs;
 
                     // set connected icon
-                    this.MenuConnect.Image = ConnectIcon(true);
+                    ShowConnectButton(true);
                 });
             }
             catch (Exception ex)
