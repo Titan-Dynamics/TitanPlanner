@@ -705,6 +705,9 @@ namespace MissionPlanner.Utilities
                 case TabControl tabs:
                     TabLook.Apply(tabs);
                     break;
+                case PropertyGrid grid:
+                    ThemePropertyGrid(grid);
+                    return;
                 default:
                     ControlLook.Apply(control);
                     break;
@@ -1434,28 +1437,28 @@ mc:Ignorable=""d""
                     ((MyProgressBar)ctl).BGGradBot = ControlBGColor;
                     ((MyProgressBar)ctl).BGGradTop = BGColor;
                 }
-                else if (ctl.GetType() == typeof(PropertyGrid))
-                {
-                    ctl.BackColor = Look.PageOf(ctl);
-                    ctl.ForeColor = TextColor;
-                    var pg = ctl as PropertyGrid;
-                    pg.LineColor = BGColor;
-                    pg.ViewBackColor = ControlBGColor;
-                    pg.ViewForeColor = TextColor;
-                    pg.HelpBackColor = BGColor;
-                    pg.HelpForeColor = TextColor;
-                    try
-                    {
-                        ThemeCategories(pg);
-                    }
-                    catch (MissingMethodException)
-                    {
-                        // Mono's has no such colors
-                    }
-                }
 
                 if (ctl.Controls.Count > 0)
                     ApplyCustomTheme(ctl, 1);
+            }
+        }
+
+        private static void ThemePropertyGrid(PropertyGrid grid)
+        {
+            grid.BackColor = Look.PageOf(grid);
+            grid.ForeColor = TextColor;
+            grid.LineColor = BGColor;
+            grid.ViewBackColor = ControlBGColor;
+            grid.ViewForeColor = TextColor;
+            grid.HelpBackColor = BGColor;
+            grid.HelpForeColor = TextColor;
+            try
+            {
+                ThemeCategories(grid);
+            }
+            catch (MissingMethodException)
+            {
+                // Mono's has no such colors
             }
         }
 
@@ -1467,6 +1470,9 @@ mc:Ignorable=""d""
 #if !LIB
             grid.CategorySplitterColor = BGColor;
             grid.CategoryForeColor = TextColor;
+            grid.ViewBorderColor = grid.HelpBorderColor = Look.Line(BGColor);
+            grid.SelectedItemWithFocusBackColor = Look.Row(ControlBGColor, false, true);
+            grid.SelectedItemWithFocusForeColor = TextColor;
 #endif
         }
 

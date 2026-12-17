@@ -51,6 +51,7 @@ namespace MissionPlanner.Controls
         public MissionStyleEditor(MissionStyleConfig config, Action<MissionStyle> applyStyle)
         {
             InitializeComponent();
+            BuildPage();
 
             rulePropertyEditor.PropertyValueChanged += (s, args) =>
             {
@@ -98,6 +99,8 @@ namespace MissionPlanner.Controls
                 saveButton.Enabled = (uri != null);
             else
                 saveButton.Enabled = false;
+
+            ThemeManager.ApplyThemeTo(this);
         }
 
         private static void RefreshRule<T>(BindingList<T> rules, T rule) where T : class
