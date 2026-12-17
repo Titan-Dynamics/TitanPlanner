@@ -157,7 +157,7 @@ namespace MissionPlanner.Utilities
 
             int tryNumber = 0;
 
-            while (items.Any() && tryNumber++ <= retries)
+            while (items.Any() && tryNumber++ <= retries && !cancellationToken.IsCancellationRequested)
             {
                 items.RemoveAll(item => result.Any(res => item.Screen == res.Screen && item.Index == res.Index));
 
@@ -197,7 +197,7 @@ namespace MissionPlanner.Utilities
                     Thread.Sleep(100);
 
                     if (cancellationToken.IsCancellationRequested)
-                        return null;
+                        break;
                 }
 
                 return results;

@@ -54,7 +54,7 @@ namespace OSDConfigurator.Models
             Name = name;
         }
 
-        internal void CopyTo(OSDScreen screen)
+        public void CopyTo(OSDScreen screen)
         {
             if (screen != this)
             {

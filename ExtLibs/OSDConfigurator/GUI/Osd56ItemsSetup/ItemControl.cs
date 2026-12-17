@@ -13,8 +13,6 @@ namespace OSDConfigurator.GUI.Osd56ItemsSetup
 {
     public partial class ItemControl : UserControl
     {
-        private readonly int initialSelectedIndex;
-
         private string InitialMin => item.OSDItem.EndsWith("_MIN").Value.ToString("0.#####");
         private string InitialMax => item.OSDItem.EndsWith("_MAX").Value.ToString("0.#####");
         private int InitialType => (int)item.OSDItem.EndsWith("_TYPE").Value;
@@ -28,9 +26,8 @@ namespace OSDConfigurator.GUI.Osd56ItemsSetup
             "Servo Function",
             "Aux Function",
             "Flight Mode",
-            "Failsafe Act 1",
-            "Failsafe Act 2",
-            "Num Types"
+            "Failsafe Action 1",
+            "Failsafe Action 2"
         };
 
         private readonly SetupDialog.OsdItemWrapper item;
@@ -40,9 +37,21 @@ namespace OSDConfigurator.GUI.Osd56ItemsSetup
         {
             this.item = item;
 
-            cbParamName.Items.AddRange(allParamNames);
-            cbParamName.SelectedIndex = Array.IndexOf(allParamNames, item.AssignedFunction);
-            initialSelectedIndex = cbParamName.SelectedIndex;
+            // all of them once it is gone to: there are some two thousand, in each of the rows
+            if (item.AssignedFunction != null)
+                cbParamName.Items.Add(item.AssignedFunction);
+            cbParamName.SelectedItem = item.AssignedFunction;
+            EventHandler fill = (s, e) =>
+            {
+                if (cbParamName.Items.Count >= allParamNames.Length)
+                    return;
+                var now = cbParamName.SelectedItem;
+                cbParamName.Items.Clear();
+                cbParamName.Items.AddRange(allParamNames);
+                cbParamName.SelectedItem = now;
+            };
+            cbParamName.Enter += fill;
+            cbParamName.DropDown += fill;
 
             cbType.Items.AddRange(ItemTypes);
             cbType.SelectedIndex = InitialType;
@@ -83,6 +92,12 @@ namespace OSDConfigurator.GUI.Osd56ItemsSetup
             tbIncrement.Enabled = cbType.SelectedIndex == 0;
         }
 
+        // what is typed, or what it was where that is no number
+        private static double Number(TextBox box, string initial)
+        {
+            return double.TryParse(box.Text, out var typed) ? typed : double.Parse(initial);
+        }
+
         public bool IsDirty(out SetupDialog.Change change)
         {
             change = new SetupDialog.Change
@@ -93,23 +108,29 @@ namespace OSDConfigurator.GUI.Osd56ItemsSetup
                 Type = (byte)cbType.SelectedIndex
             };
 
+            // nothing to show
+            if (change.ParamName == null)
+                return false;
+
+            bool another = change.ParamName != item.AssignedFunction;
+
             // Preset by Type
             if (change.Type != 0)
             {
-                return cbParamName.SelectedIndex != initialSelectedIndex
+                return another
                     || cbType.SelectedIndex != InitialType;
             }
             // Manual 
             else
             {
-                change.Min = double.Parse(tbMin.Text);
-                change.Max = double.Parse(tbMax.Text);
-                change.Increment = double.Parse(tbIncrement.Text);
+                change.Min = Number(tbMin, InitialMin);
+                change.Max = Number(tbMax, InitialMax);
+                change.Increment = Number(tbIncrement, InitialIncrement);
 
                 return tbMin.Text != InitialMin
                     || tbMax.Text != InitialMax
                     || tbIncrement.Text != InitialIncrement
-                    || cbParamName.SelectedIndex != initialSelectedIndex
+                    || another
                     || cbType.SelectedIndex != InitialType;
             }
         }

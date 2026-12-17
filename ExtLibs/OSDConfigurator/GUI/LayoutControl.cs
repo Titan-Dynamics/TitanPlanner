@@ -14,7 +14,7 @@ namespace OSDConfigurator.GUI
         private bool itemMoving;
         private Point moveShift;
 
-        public ScreenControl ScreenControl { get; set; }
+        public IItemPicker ScreenControl { get; set; }
 
         public Visualizer Visualizer { get; set; }
 
@@ -77,7 +77,10 @@ namespace OSDConfigurator.GUI
         private void LayoutControlMouseMove(object sender, MouseEventArgs e)
         {
             if (!itemMoving || ScreenControl == null || ScreenControl.SelectedItem == null)
+            {
+                Cursor = ItemAt(e.Location) != null ? Cursors.SizeAll : Cursors.Default;
                 return;
+            }
 
             var loc = e.Location;
             loc.Offset(moveShift);
@@ -94,9 +97,24 @@ namespace OSDConfigurator.GUI
             }
         }
 
+        // the items shown, the one picked last: over the others where they overlap
+        private IEnumerable<OSDItem> ShownItems
+        {
+            get
+            {
+                return (items ?? new OSDItem[0]).Where(i => i.Enabled.Value > 0)
+                    .OrderBy(i => i == ScreenControl?.SelectedItem ? 1 : 0);
+            }
+        }
+
+        private OSDItem ItemAt(Point point)
+        {
+            return ShownItems.LastOrDefault(i => Visualizer.Contains(i, point));
+        }
+
         private void LayoutControlMouseDown(object sender, MouseEventArgs e)
         {
-            var hitItem = items?.FirstOrDefault(i => i.Enabled.Value > 0 && Visualizer.Contains(i, e.Location));
+            var hitItem = ItemAt(e.Location);
             
             if (hitItem != null && ScreenControl != null)
             {
@@ -142,11 +160,10 @@ namespace OSDConfigurator.GUI
 
             if (items != null)
             {
-                foreach (var i in items.Where(o => o.Enabled.Value > 0))
-                {
+                foreach (var i in ShownItems)
                     Visualizer.Draw(i, e.Graphics);
-                    Visualizer.DrawSelection(ScreenControl.SelectedItem, e.Graphics);
-                }
+
+                Visualizer.DrawSelection(ScreenControl?.SelectedItem, e.Graphics);
             }
         }
     }
