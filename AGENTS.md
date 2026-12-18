@@ -177,7 +177,10 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   only a smear (`TerrainTile.FadesOut`), which with ground not there yet (`HasGaps`) shows `GroundGridRenderer`'s floor;
   in normal flight neither happens. A hidden map (`Map3D.Suspend`) keeps its terrain for a minute. `Rendering/` holds
   the GL helpers and GLSL 1.10/ES 2.0 shaders, `Overlays/` the mission, vehicle and
-  ADS-B drawing, `Scene/` the UTM frame, camera and pose smoothing. FlightData feeds it every vehicle with a position
+  ADS-B drawing (with `FenceOverlay`, the fence's exclusions as walls, and `PointsOverlay`, the POIs and rally points in the
+  2D maps' pictures: `GMapMarkerPOI.Picture`, `GMapMarkerRallyPt.Picture`, `POI.Snapshot`; like the traffic, it keeps where
+  each was drawn for the tooltip, `HitTest`), `Scene/` the UTM frame, camera and pose smoothing. FlightData feeds it
+  every vehicle with a position
   (`Map3D.SetVehicles`): a fresh GPS fix or position estimate (`Map3D.HasPosition`, `Scene/VehiclePosition`), not
   `CurrentState`'s last latitude and longitude, at the ground at home plus its height above home. That is the height
   `MissionOverlay`'s relative altitudes count from; it draws each waypoint by its frame (`MissionAltitude`), legs into

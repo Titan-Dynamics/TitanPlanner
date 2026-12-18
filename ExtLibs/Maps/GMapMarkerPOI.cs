@@ -51,19 +51,26 @@ namespace MissionPlanner.Maps
             g.DrawImageUnscaled(picture, LocalPosition.X, LocalPosition.Y);
         }
 
-        private static Bitmap Draw(Color color, bool hover)
+        /// <summary>Its picture at a scale, as large as the map's times that, for what draws it elsewhere (the 3D map).</summary>
+        public static Bitmap Picture(Color color, int scale)
         {
-            const float middle = Across / 2f;
-            RectangleF Disc(float radius) => new RectangleF(middle - radius, middle - radius, radius * 2, radius * 2);
+            return Draw(color, false, scale);
+        }
+
+        private static Bitmap Draw(Color color, bool hover, int scale = 1)
+        {
+            float middle = Across * scale / 2f;
+            RectangleF Disc(float radius) =>
+                new RectangleF(middle - radius * scale, middle - radius * scale, radius * 2 * scale, radius * 2 * scale);
 
             // dark on a light one
             var ink = color.R * 0.299 + color.G * 0.587 + color.B * 0.114 > 200 ? Color.FromArgb(40, 44, 50) : Color.White;
             float line = hover ? 3f : 2f;
-            var picture = new Bitmap(Across, Across, PixelFormat.Format32bppArgb);
+            var picture = new Bitmap(Across * scale, Across * scale, PixelFormat.Format32bppArgb);
             using (var g = Graphics.FromImage(picture))
             using (var shadow = new SolidBrush(Color.FromArgb(60, 0, 0, 0)))
             using (var fill = new SolidBrush(color))
-            using (var outline = new Pen(ink, line))
+            using (var outline = new Pen(ink, line * scale))
             using (var dot = new SolidBrush(ink))
             {
                 g.SmoothingMode = SmoothingMode.AntiAlias;

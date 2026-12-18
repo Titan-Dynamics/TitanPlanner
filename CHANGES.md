@@ -94,6 +94,10 @@ Terrain streams Google Earth style:
 - **Idle rendering.** Full frame rate only while something changes (connected vehicle, terrain streaming, markers, ADS-B, input, the 2D map moving, or the stats panel open); otherwise one frame a second.
 - **Stats For Nerds** (3D map Settings, off by default): a colour-coded panel with FPS and a frame-time graph, terrain streaming internals (tiles, per-zoom histogram, GPU memory, queue, load rate, failures, elevation status), the camera view and GPU info.
 
+## The Plan in 3D
+- **POIs** stand on the ground in their colors, and **rally points** at their altitudes, as on the 2D map, facing the camera; under the pointer a POI shows its name and a rally point its altitude. A rally point is a purple disc with a white **R** on both maps
+- **Fence exclusions**, polygons and circles, are red walls that fade out as they rise, from under the lowest ground along each to twice the vehicle's height over it or 200 m, whichever is more, hidden behind hills
+
 ## Camera & Visual Effects
 - **FPV mode** with smooth camera movement and pitch-matched heading lines; Alt-F swaps between FPV and the chase view
 - **HUD Overlay** setting: the DATA tab's HUD, with its items and plugin drawings, over the 3D view without its sky and ground

@@ -149,6 +149,15 @@ namespace MissionPlanner.Utilities
             return pnt.color.IsEmpty ? MapButton.Accent : pnt.color;
         }
 
+        /// <summary>
+        /// The POIs as they are now, each with the color it is drawn in, for what draws them apart from the 2D maps (the 3D
+        /// map, which takes it as they change, on the thread that changes them).
+        /// </summary>
+        public static List<(PointLatLngAlt Point, Color Color)> Snapshot()
+        {
+            return POIs.Select(a => (a, ColorOf(a))).ToList();
+        }
+
         // empty for none
         private static Color ReadColor(string text)
         {

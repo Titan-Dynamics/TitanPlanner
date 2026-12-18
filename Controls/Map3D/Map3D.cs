@@ -50,6 +50,8 @@ namespace MissionPlanner.Controls
         private CloudRenderer _clouds;
         private LineRenderer _lines;
         private MissionOverlay _mission;
+        private FenceOverlay _fence;
+        private PointsOverlay _points;
         private VehicleMarkerOverlay _vehicleMarkers;
         private NerdStatsOverlay _nerdStats;
         private HudOverlay _hudOverlay;
@@ -359,6 +361,8 @@ namespace MissionPlanner.Controls
                 _clouds = new CloudRenderer();
                 _lines = new LineRenderer();
                 _mission = new MissionOverlay();
+                _fence = new FenceOverlay();
+                _points = new PointsOverlay();
                 _vehicleMarkers = new VehicleMarkerOverlay();
                 _nerdStats = new NerdStatsOverlay();
                 _hudOverlay = new HudOverlay();
@@ -469,6 +473,10 @@ namespace MissionPlanner.Controls
             _adsb.Draw(_lines, _frame, ownPosition, _settings.AdsbCircleSize, _camera.X, _camera.Y, _camera.Z,
                 _settings.FieldOfView, Width, Height, SmoothMovement, ref terrainProjection, ref _view);
 
+            // the fence's exclusions, hidden behind hills, over the traffic behind them
+            _fence.Draw(_lines, _frame, _groundHeight, connected ? _vehicle.Z : double.NaN, ref terrainProjection,
+                ref _view);
+
             // after the terrain (which hides them behind hills) and traffic (which they veil from behind)
             if (_settings.CloudDensity > 0)
                 _clouds.Draw(_frame, _camera.X, _camera.Y, _camera.Z, _groundHeight, connected ? _vehicle.Z : _camera.Z,
@@ -483,6 +491,8 @@ namespace MissionPlanner.Controls
                 _frame.ToLocal(_viewCenter.Lat, _viewCenter.Lng, out nearX, out nearY);
             _mission.DrawMarkers(_frame, nearX, nearY, _camera.X, _camera.Y, _settings.WaypointMarkerSize,
                 ref overlayProjection, ref _view);
+            _points.Draw(_mission, _frame, nearX, nearY, connected ? _vehicle.Z : double.NaN, _camera.X, _camera.Y,
+                _settings.WaypointMarkerSize, Width, Height, ref overlayProjection, ref _view);
 
             if (connected)
             {
@@ -683,6 +693,7 @@ namespace MissionPlanner.Controls
                 _clouds.Dispose();
                 _lines.Dispose();
                 _mission.Dispose();
+                _points.Dispose();
                 _vehicleMarkers.Dispose();
                 DisposeVehicles();
                 _nerdStats.Dispose();

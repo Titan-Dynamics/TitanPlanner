@@ -127,6 +127,7 @@ namespace MissionPlanner.Controls
             }
 
             UpdateAdsbHover(e.X, e.Y);
+            UpdatePointHover(e.X, e.Y);
         }
 
         private void OnMouseDoubleClick(object sender, MouseEventArgs e)
@@ -161,6 +162,22 @@ namespace MissionPlanner.Controls
                 _hoveredAdsb = null;
                 _adsbToolTip.Hide(this);
             }
+        }
+
+        // what a POI or rally point under the pointer says, in the traffic's tooltip, which goes first: it is drawn over them
+        private string _hoveredPoint;
+
+        private void UpdatePointHover(int x, int y)
+        {
+            var text = _hoveredAdsb == null ? _points?.HitTest(x, y) : null;
+            if (text == _hoveredPoint)
+                return;
+
+            _hoveredPoint = text;
+            if (text != null)
+                _adsbToolTip.Show(text, this, x + 15, y + 15);
+            else if (_hoveredAdsb == null)
+                _adsbToolTip.Hide(this);
         }
 
         /// <summary>The terrain point under a screen position, from last frame's camera.</summary>

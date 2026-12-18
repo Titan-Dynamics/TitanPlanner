@@ -244,6 +244,20 @@ namespace MissionPlanner.Controls.Scene3D
         }
 
         /// <summary>The ground under a point, or NaN until its elevation cell is in memory.</summary>
+        public double GroundAt(double lat, double lng)
+        {
+            return TerrainAltitude(lat, lng);
+        }
+
+        /// <summary>
+        /// An altitude in a frame above sea level, as a waypoint's is drawn: a relative one from the ground at home, a terrain
+        /// one from the ground under the point.
+        /// </summary>
+        public double AltitudeAt(double lat, double lng, double alt, MAVLink.MAV_FRAME frame)
+        {
+            return FrameAltitude(alt, frame, HomeReference(), TerrainAltitude(lat, lng));
+        }
+
         double TerrainAltitude(double lat, double lng)
         {
             long key = (long)Math.Round(lat * 1e6) * 1000000000L + (long)Math.Round(lng * 1e6);
