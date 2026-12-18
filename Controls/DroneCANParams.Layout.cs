@@ -193,7 +193,7 @@ namespace MissionPlanner.Controls
             double Now() => ParamChoices.Number(row.Cells[Value.Index].Value?.ToString());
             IEnumerable<DropItem> Items() => choices.All.Select(a => new DropItem(a.Value, a.Key)
             {
-                Detail = a.Key.ToString(CultureInfo.InvariantCulture), Ticked = choices.AreBits ? ParamChoices.IsSet(Now(), (int) a.Key) : (bool?) null
+                Detail = choices.NumberText(a.Key), Ticked = choices.AreBits ? ParamChoices.IsSet(Now(), (int) a.Key) : (bool?) null
             });
 
             // where typing goes

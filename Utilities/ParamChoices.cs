@@ -1,3 +1,4 @@
+using System;
 using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
@@ -14,7 +15,7 @@ namespace MissionPlanner.Utilities
         {
             All = all;
             AreBits = areBits;
-            Listed = string.Join(", ", all.Select(a => a.Key.ToString(CultureInfo.InvariantCulture) + ": " + a.Value));
+            Listed = string.Join(", ", all.Select(a => NumberText(a.Key) + ": " + a.Value));
         }
 
         /// <summary>A parameter's, or null where it has none.</summary>
@@ -43,8 +44,19 @@ namespace MissionPlanner.Utilities
 
         public bool AreBits { get; }
 
-        /// <summary>All of them on a line.</summary>
+        /// <summary>All of them on a line, each by its <see cref="NumberText"/>.</summary>
         public string Listed { get; }
+
+        /// <summary>
+        /// The number a choice is shown by: an option's value, or what a bit adds to the value (1, 2, 4 and on), so those
+        /// ticked add up to it. The documentation has a bit by its place (0, 1, 2 and on).
+        /// </summary>
+        public string NumberText(double key)
+        {
+            if (AreBits && key >= 0 && key < 64 && key == Math.Floor(key))
+                return (1UL << (int) key).ToString(CultureInfo.InvariantCulture);
+            return key.ToString(CultureInfo.InvariantCulture);
+        }
 
         /// <summary>The option a value is, or the bits set in it; null for a value that is none of the options.</summary>
         public string NameOf(double value)

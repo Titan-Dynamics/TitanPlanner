@@ -37,6 +37,19 @@ namespace MissionPlanner.Utilities.Tests
         }
 
         [TestMethod]
+        public void ABitIsShownByWhatItAdds()
+        {
+            var bits = ParamChoices.Parse("0:GPS, 1:Baro, 3:Compass, 31:Last", true);
+
+            Assert.AreEqual("1", bits.NumberText(0));
+            Assert.AreEqual("8", bits.NumberText(3));
+            Assert.AreEqual("2147483648", bits.NumberText(31));
+            Assert.AreEqual("1: GPS, 2: Baro, 8: Compass, 2147483648: Last", bits.Listed);
+            // an option by its value
+            Assert.AreEqual("0.8", ParamChoices.Parse("0.8:Default", false).NumberText(0.8));
+        }
+
+        [TestMethod]
         public void ABitIsTurnedOverAsItsTypeHoldsIt()
         {
             Assert.AreEqual(5, ParamChoices.Toggle(1, 2, MAVLink.MAV_PARAM_TYPE.INT32));

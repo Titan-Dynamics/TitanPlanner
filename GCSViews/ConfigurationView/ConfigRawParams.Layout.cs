@@ -154,8 +154,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             var r = cell.Bounds;
             if (optionsControl != null && cell.Row == Params.CurrentCellAddress.Y)
             {
-                // what changes it is over it, wherever it has gone
-                if (!optionsControl.Visible || optionsControl.Location != r.Location)
+                // what changes it is over it, wherever it has gone, and made again where it was another row's
+                if (!optionsControl.Visible || optionsControl.Location != r.Location || _optionsRow != Params.Rows[cell.Row])
                     LogStyle.Post(this, optionsControlUpateBounds);
                 if (_optionsWidth >= r.Width)
                     return;
@@ -191,7 +191,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         }
 
         // puts what changes the current row's value in its Options cell, on its color, in the middle of its height
-        private void ShowOptions(Control field, int row, int widest = int.MaxValue)
+        private void ShowOptions(Control field, DataGridViewRow row, int widest = int.MaxValue)
         {
             var panel = new Panel {Tag = "IgnoreTheme"};
             field.Font = Look.Text;
@@ -203,8 +203,27 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             _optionsWidth = widest;
             optionsControl = panel;
-            PlaceOptions(row);
+            _optionsRow = row;
+            PlaceOptions(row.Index);
             Params.Controls.Add(panel);
+        }
+
+        // what changes the current row's value, where the table didn't enter it: the rows put in again, or another current
+        private void ShowCurrentOptions()
+        {
+            var current = Params.CurrentRow;
+            if (current == null || !current.Visible)
+                return;
+
+            try
+            {
+                Params_RowEnter(Params, new DataGridViewCellEventArgs(Math.Max(0, Params.CurrentCellAddress.X), current.Index));
+            }
+            catch (Exception ex)
+            {
+                // the table is filled all the same
+                log.Error(ex);
+            }
         }
 
         private void SetFromOptions(DataGridViewRow row, string value)
@@ -233,8 +252,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         {
             if (optionsControl == null || e.RowIndex != Params.CurrentCellAddress.Y)
                 return;
-            if (optionsControl.Controls[0] is BitsBox bits)
-                bits.Invalidate();
+            // the lists read the value as they draw
+            if (optionsControl.Controls[0] is BitsBox || optionsControl.Controls[0] is OptionsBox)
+                optionsControl.Controls[0].Invalidate();
             else
                 Params_RowEnter(Params, e);
         }
@@ -279,8 +299,64 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                     Invalidate();
                 });
 
+                // each with what it adds to the value
                 DropItem[] Items() => _bits.All.Select(a => new DropItem(a.Value, (int) a.Key)
-                    {Ticked = ParamChoices.IsSet(_value(), (int) a.Key), Detail = a.Key.ToString(CultureInfo.InvariantCulture)}).ToArray();
+                    {Ticked = ParamChoices.IsSet(_value(), (int) a.Key), Detail = _bits.NumberText(a.Key)}).ToArray();
+            }
+        }
+
+        /// <summary>A value that is one of some options: the option it is, or its number where it is none, and a list to pick one.</summary>
+        private sealed class OptionsBox : ChoiceBox
+        {
+            private readonly ParamChoices _options;
+            private readonly Func<string> _value;
+            private readonly Action<double> _pick;
+
+            public OptionsBox(ParamChoices options, Func<string> value, Action<double> pick)
+            {
+                _options = options;
+                _value = value;
+                _pick = pick;
+                Height = Look.FieldHeight;
+            }
+
+            public override string Text
+            {
+                get { return _options.NameOf(ParamChoices.Number(_value())) ?? _value() ?? ""; }
+                set { }
+            }
+
+            protected override void Open()
+            {
+                // each with its value, the one it is chosen
+                var number = ParamChoices.Number(_value());
+                DropList.Open(this, ClientRectangle,
+                    _options.All.Select(a => new DropItem(a.Value, a.Key) {Detail = _options.NumberText(a.Key)}),
+                    _options.NameOf(number) != null ? (object) number : null, a =>
+                    {
+                        _pick((double) a.Value);
+                        Invalidate();
+                    });
+            }
+
+            protected override void OnKeyDown(KeyEventArgs e)
+            {
+                // the option before or after, as a closed list steps
+                if (!e.Alt && (e.KeyCode == Keys.Up || e.KeyCode == Keys.Down))
+                {
+                    var keys = _options.All.Select(a => a.Key).ToList();
+                    int index = keys.IndexOf(ParamChoices.Number(_value())) + (e.KeyCode == Keys.Down ? 1 : -1);
+                    if (index >= 0 && index < keys.Count)
+                    {
+                        _pick(keys[index]);
+                        Invalidate();
+                    }
+
+                    e.Handled = true;
+                    return;
+                }
+
+                base.OnKeyDown(e);
             }
         }
 

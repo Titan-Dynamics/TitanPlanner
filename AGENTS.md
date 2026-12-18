@@ -544,9 +544,14 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
 - **Parameters page.** `ConfigRawParams.Layout.cs` is the fork's layout over upstream's logic: the designer's buttons
   are moved into a `ToolBarRow` (`tableLayoutPanel1` stays hidden; the groups are shown and hidden by a menu button of
   its own, which runs upstream's `but_collapse_Click`, as `but_collapse` is pointed by upstream's code and stays off the page), the Options column is drawn from the
-  `Utilities/ParamChoices` in each cell's Tag (tested in `ParamChoicesTests`), and the current row's control goes in
-  with `ShowOptions` and sets its value through `SetFromOptions`. It loads the documentation of the rows in view first
-  and then the rest in batches, which the search needs.
+  `Utilities/ParamChoices` in each cell's Tag (tested in `ParamChoicesTests`; a bit is shown by what it adds to the
+  value, `NumberText`, though the documentation has its place), and the current row's control goes in with
+  `ShowOptions` and sets its value through `SetFromOptions`. Its options and bits are the `ParamChoices` too
+  (`OptionsBox`, `BitsBox`), as `GetParameterOptionsInt` leaves out an option such as 0.5. The control is for one row
+  (`_optionsRow`) and holds it: the table doesn't enter a row while `processToScreen` puts the rows in (`_filling`), so
+  the control is taken out first and made for the current row after (`ShowCurrentOptions`), as it is wherever another
+  row turns out to be current (`optionsControlUpateBounds`). It loads the documentation of the rows in view first and
+  then the rest in batches, which the search needs.
 - **Parameter files.** `ConfigRawParams` Load sorts the file against the table with `Utilities/ParamFileLoad` and
   reports the calibration, out-of-range and missing ones once, a `ParamReportSection` table each (the file's value and
   the vehicle's, with the section's choice) in `Controls/ParamReportDialog`, not through the cell's per-value prompts;

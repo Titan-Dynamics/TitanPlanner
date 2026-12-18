@@ -810,6 +810,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         {
             toolTip1.RemoveAll();
             var current = Params.CurrentRow?.Cells[Command.Index].Value as string;
+            // what changes a value goes with its row, made again once the rows are in
+            RemoveOptions();
             Params.Rows.Clear();
             log.Info("processToScreen");
 
@@ -907,6 +909,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             Params.Visible = true;
             Params.ResumeLayout();
+            // the row it is on was entered while they were put in, which showed nothing
+            ShowCurrentOptions();
 
             if (splitContainer1.Panel1Collapsed == false)
             {
@@ -1040,8 +1044,10 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                             capturedRow.Cells[Units.Index].Value = capturedUnits;
                             capturedRow.Cells[Options.Index].Value =
                                 (capturedRange + "\n" + capturedOptions.Replace(",", "\n")).Trim();
+                            // as they are drawn, a bit by what it adds
                             if (capturedOptions.Length > 0)
-                                capturedRow.Cells[Options.Index].ToolTipText = capturedOptions.Replace(',', '\n');
+                                capturedRow.Cells[Options.Index].ToolTipText =
+                                    choices?.Listed.Replace(", ", "\n") ?? capturedOptions.Replace(',', '\n');
                             capturedRow.Cells[Options.Index].Tag = choices;
                             capturedRow.Cells[Desc.Index].Value = capturedDesc;
                             capturedRow.Cells[Desc.Index].ToolTipText = tip;
@@ -1505,6 +1511,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         }
 
         Control optionsControl;
+        // the row it is for, which is the current one: where another is current, it is made again for that one
+        private DataGridViewRow _optionsRow;
         // Create and place the relevant control in the options column when a row is entered
         private void Params_RowEnter(object sender, DataGridViewCellEventArgs e)
         {
@@ -1517,13 +1525,14 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             var row = Params.Rows[e.RowIndex];
             string param_name = row.Cells[Command.Index].Value.ToString();
             string vehicle = MainV2.comPort.MAV.cs.firmware.ToString();
-            var options = ParameterMetaDataRepository.GetParameterOptionsInt(param_name, vehicle);
-            var bitmask = ParameterMetaDataRepository.GetParameterBitMaskInt(param_name, vehicle);
+            // the bits or options as documented, 0.5 as well as 2 (the Int lists leave out what isn't a whole number)
+            var choices = ParamChoices.Of(param_name, vehicle);
+            Func<string> text = () => row.Cells[Value.Index].Value?.ToString();
             // If this is a bitmask, a list of its bits to tick
-            if (bitmask.Count > 0)
+            if (choices != null && choices.AreBits)
             {
-                Func<double> number = () => ParamChoices.Number(row.Cells[Value.Index].Value?.ToString());
-                ShowOptions(new BitsBox(ParamChoices.Of(param_name, vehicle), number, bit =>
+                Func<double> number = () => ParamChoices.Number(text());
+                ShowOptions(new BitsBox(choices, number, bit =>
                 {
                     // Try and get type so the correct bitmask to value convertion is done
                     var type = MAVLink.MAV_PARAM_TYPE.INT32;
@@ -1533,62 +1542,12 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                     }
 
                     SetFromOptions(row, ParamChoices.Toggle(number(), bit, type).ToString(CultureInfo.InvariantCulture));
-                }), e.RowIndex);
+                }), row);
             }
-            // If there are options, create a combo box and populate it with the options
-            else if (options.Count > 0)
+            // If there are options, a list of them to pick one from
+            else if (choices != null)
             {
-                // with a binding of its own the options are in it at once, shown or not, for the value to choose one
-                ComboBox cmb = new ComboBox() { BindingContext = new BindingContext() };
-                ComboLook.SetHeight(cmb, Look.FieldHeight);
-                cmb.DropDownStyle = ComboBoxStyle.DropDownList;
-                cmb.DataSource = options;
-                cmb.DisplayMember = "Value";
-                cmb.ValueMember = "Key";
-
-                // Widen the dropdown menu if the text is too long
-                // https://www.codeproject.com/Articles/5801/Adjust-combo-box-drop-down-list-width-to-longest-s
-                cmb.DropDown += (s, ev) =>
-                {
-                    ComboBox senderComboBox = (ComboBox)s;
-                    int width = senderComboBox.DropDownWidth;
-                    Graphics g = senderComboBox.CreateGraphics();
-                    Font font = senderComboBox.Font;
-                    int vertScrollBarWidth =
-                        (senderComboBox.Items.Count > senderComboBox.MaxDropDownItems)
-                        ? SystemInformation.VerticalScrollBarWidth : 0;
-
-                    int newWidth;
-                    foreach (KeyValuePair<int, string> item in ((ComboBox)s).Items)
-                    {
-                        newWidth = (int)g.MeasureString(item.Value, font).Width
-                            + vertScrollBarWidth;
-                        if (width < newWidth)
-                        {
-                            width = newWidth;
-                        }
-                    }
-                    senderComboBox.DropDownWidth = width;
-                };
-
-                ShowOptions(cmb, e.RowIndex);
-
-                // Populate the current selection from the cell value, if it's valid
-                int val = -1;
-                if(int.TryParse(Params[Value.Index, e.RowIndex].Value.ToString(), out val))
-                {
-                    cmb.SelectedValue = val;
-                }
-                else
-                {
-                    cmb.SelectedIndex = -1;
-                }
-
-                // When the combo box selection changes, update the cell value
-                cmb.SelectedIndexChanged += (s, a) =>
-                {
-                    SetFromOptions(row, cmb.SelectedValue.ToString());
-                };
+                ShowOptions(new OptionsBox(choices, text, key => SetFromOptions(row, ParamFileLoad.Format(key))), row);
             }
 
             // Otherwise, this is a simple numeric parameter
@@ -1630,7 +1589,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                         SetFromOptions(row, num.Value.ToString("F" + num.DecimalPlaces, CultureInfo.InvariantCulture));
                     };
 
-                    ShowOptions(num, e.RowIndex, NumberWidth);
+                    ShowOptions(num, row, NumberWidth);
                 }
 
             }
@@ -1642,6 +1601,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             // taking it out can have the table enter a row, for the focus it leaves behind, and come here again
             var was = optionsControl;
             optionsControl = null;
+            _optionsRow = null;
             if (was == null)
                 return;
 
@@ -1656,18 +1616,20 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             }
         }
 
-        // Upate the size and location of our options control whenever a scroll or resize happens
+        // Upate the size and location of our options control whenever a scroll or resize happens. It is the current row's
+        // only: where another row is current (the rows put in again, or one hidden by a search), that one's is made
         private void optionsControlUpateBounds()
         {
-            if (optionsControl != null)
-            {
-                if (Params.CurrentRow == null)
-                {
-                    RemoveOptions();
-                    return;
-                }
-                PlaceOptions(Params.CurrentRow.Index);
-            }
+            if (optionsControl == null || _filling)
+                return;
+
+            var current = Params.CurrentRow;
+            if (current == null || !current.Visible)
+                RemoveOptions();
+            else if (current != _optionsRow)
+                ShowCurrentOptions();
+            else
+                PlaceOptions(current.Index);
         }
 
         private void Params_Scroll(object sender, ScrollEventArgs e)

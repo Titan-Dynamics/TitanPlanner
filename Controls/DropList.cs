@@ -151,15 +151,19 @@ namespace MissionPlanner.Controls
             list.Reveal(Math.Max(0, list._at), middle: true);
 
             var popup = _open = list._popup = new Popup(list);
+            // it goes with what it is for, as one left open would change what has gone
+            EventHandler ownerGone = (s, e) => popup.Close(ToolStripDropDownCloseReason.CloseCalled);
+            owner.Disposed += ownerGone;
             popup.Closed += (s, e) =>
             {
+                owner.Disposed -= ownerGone;
                 if (_open == popup)
                     _open = null;
                 if (e.CloseReason == ToolStripDropDownCloseReason.AppClicked)
                     _justClosed = (owner, place, Environment.TickCount);
                 list.Closed?.Invoke();
                 // not while it is closing
-                LogStyle.Post(owner, popup.Dispose);
+                LogStyle.Post(owner.IsDisposed ? (Control) popup : owner, popup.Dispose);
             };
             int left = Math.Max(within.Left, Math.Min(at.Left, within.Right - list.Width - 2));
             popup.Show(owner, new Point(left, down ? at.Bottom + 1 : at.Top - list.Height - 3));
