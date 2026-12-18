@@ -101,7 +101,7 @@ namespace MissionPlanner.Controls
         /// <summary>As it closes, whether or not something was picked.</summary>
         public event Action Closed;
 
-        private DropList(List<DropItem> items, object chosen, Action<DropItem> pick)
+        private DropList(List<DropItem> items, object chosen, Action<DropItem> pick, bool searchSections)
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
             SetStyle(ControlStyles.Selectable, false);
@@ -109,7 +109,7 @@ namespace MissionPlanner.Controls
             _chosen = chosen;
             _pick = pick;
             _tip = new HoverTip(this);
-            _searches = items.Count(CanPick) > SearchOver && items.All(a => !a.Heading);
+            _searches = items.Count(CanPick) > SearchOver && (searchSections || items.All(a => !a.Heading));
             Arrange();
             _at = _rows.FindIndex(IsChosen);
         }
@@ -133,15 +133,18 @@ namespace MissionPlanner.Controls
         /// <param name="chosen">The value of the item chosen now, or null.</param>
         /// <param name="pick">Has the item picked, once the list has closed.</param>
         /// <param name="room">Where it can be, in the owner's client space; the whole screen by default.</param>
+        /// <param name="searchSections">
+        /// Whether a long one in sections is searched too, a section's name showing while something in it is found.
+        /// </param>
         public static DropList Open(Control owner, Rectangle at, IEnumerable<DropItem> items, object chosen, Action<DropItem> pick,
-            Rectangle? room = null)
+            Rectangle? room = null, bool searchSections = false)
         {
             var place = owner.RectangleToScreen(at);
             if (_justClosed.Owner == owner && _justClosed.At == place && Environment.TickCount - _justClosed.Time < 250)
                 return null;
 
             Close();
-            var list = new DropList(items.ToList(), chosen, pick);
+            var list = new DropList(items.ToList(), chosen, pick, searchSections);
             var within = room ?? owner.RectangleToClient(Screen.FromControl(owner).WorkingArea);
             int over = at.Top - within.Top - 4, under = within.Bottom - at.Bottom - 4;
             // under it where it fits, as lists open
@@ -214,15 +217,37 @@ namespace MissionPlanner.Controls
         {
             _rows.Clear();
             int y = 0;
-            foreach (var item in _items)
+            bool typed = _searches && _typed.Length > 0;
+            // a section's name, while searching, once something in it is found
+            DropItem section = null;
+
+            void Add(DropItem item)
             {
-                if (_searches && _typed.Length > 0 && (item.Text + " " + item.Detail).IndexOf(_typed, StringComparison.CurrentCultureIgnoreCase) < 0)
-                    continue;
                 if (item.Apart && _rows.Count > 0)
                     y += ApartHeight;
                 int high = item.Heading ? HeadingHeight : Row;
                 _rows.Add((item, y, high));
                 y += high;
+            }
+
+            foreach (var item in _items)
+            {
+                if (typed)
+                {
+                    if (item.Heading)
+                    {
+                        section = item;
+                        continue;
+                    }
+
+                    if ((item.Text + " " + item.Detail).IndexOf(_typed, StringComparison.CurrentCultureIgnoreCase) < 0)
+                        continue;
+                    if (section != null)
+                        Add(section);
+                    section = null;
+                }
+
+                Add(item);
             }
 
             _length = y;
@@ -424,11 +449,11 @@ namespace MissionPlanner.Controls
             _typed = typed;
             Arrange();
             _offset = 0;
-            // the one that starts with it before one that only has it
+            // the one that starts with it before one that only has it, not a section's name
             _at = typed.Length == 0 ? _rows.FindIndex(IsChosen)
-                : Math.Max(0, _rows.FindIndex(a => a.Item.Text.StartsWith(typed, StringComparison.CurrentCultureIgnoreCase)));
-            if (_at >= _rows.Count)
-                _at = -1;
+                : _rows.FindIndex(a => CanPick(a.Item) && a.Item.Text.StartsWith(typed, StringComparison.CurrentCultureIgnoreCase));
+            if (_at < 0 && typed.Length > 0)
+                _at = _rows.FindIndex(a => CanPick(a.Item));
             Reveal(_at, middle: typed.Length == 0);
             Invalidate();
         }

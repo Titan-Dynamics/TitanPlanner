@@ -749,6 +749,9 @@ namespace MissionPlanner.Controls
         /// <summary>Has what is typed in it, where it can be one that isn't listed, as a pin's number; null for only those listed.</summary>
         public Action<string> Typed { get; set; }
 
+        /// <summary>Whether its list, in sections, is searched by typing as a long one without them is.</summary>
+        public bool SearchesSections { get; set; }
+
         private string Text
         {
             get
@@ -801,7 +804,7 @@ namespace MissionPlanner.Controls
                 {
                     _set(a.Value);
                     Surface?.Redraw(this);
-                });
+                }, searchSections: SearchesSections);
         }
 
         protected internal override bool Step(int by, bool across)

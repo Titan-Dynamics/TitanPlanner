@@ -620,6 +620,19 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   (`MAVState.packetspersecond`). The columns (`Utilities/MultiPlotGrid`, nearest 5:3 per graph; an even count
   only into columns that divide it, an odd one's short last row sharing its width) and the remembered list
   (`Utilities/MultiPlotGraph`, one setting) are pure, tested in `MissionPlannerTests/Utilities/MultiPlotTests.cs`.
+- **Dashboard.** The FLY screen's Dashboard tab is `Controls/Dashboard`, a control that draws its tiles itself (cards laid
+  out by `MultiPlotGrid` near 2:1, one number size fitted to the smallest, each in its tile's color made to read on the card
+  (`DashboardTiles.ReadableOn`), a bar, the last minute's trend, the levels with a warning sign; a tile is moved by dragging) over `Controls/DashboardData`: the tiles, and what each shows now, read from
+  `CurrentState` ten times a second by `FlightData.UpdateDashboard` while the tab or the undocked window shows.
+  `DashboardTileWindow` edits a tile, showing each change on it, Cancel putting it back. What can be shown, and in what unit
+  CurrentState gives it, is `Utilities/DashboardValues`, a catalog by hand: some properties come in the planner's units and
+  some not (`boardvoltage` in mV, `rangefinder1` in cm), which their labels don't always say, so a property whose label
+  doesn't give its units needs a line there. `Utilities/DashboardUnits` has the units (the planner's by its multipliers) and
+  `DashboardTiles` the tiles, their levels and a bar's ends in the value's base unit, kept as JSON in `Dashboard_Tiles` and
+  read from the older `dashboardItem0..29` until that is written; tested in `MissionPlannerTests/Utilities/DashboardTests.cs`.
+  The Warning Manager colors tiles through `DashboardData.Mark`. Upstream's Quick tab code (`setQuickViewRowsCols`,
+  `quickView_DoubleClick`, its undock) isn't here: its changes belong in the dashboard. A long `DropList` in sections is
+  searched only when asked (`searchSections`, `ChoiceCell.SearchesSections`).
 - **Logs tab.** `Controls/Logs/LogsPanel` is the FLY screen's Logs tab, built by `FlightData.BuildLogsTab` before the tab
   strips take the pages (the designer's `tableLayoutPanelLogs` and its group boxes are left unused, and upstream's
   `Log/LogDownloadMavLink` window with them): `DataflashLogs` and `TelemetryLogs` over flat tabs along its bottom

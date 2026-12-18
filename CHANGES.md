@@ -302,23 +302,21 @@ Arm/disarm indicator, a chip edged in red while disarmed and filled red while ar
 
 ---
 
-# Dashboard / QuickView
+# Dashboard
 
-## Editing Workflow
-- Drag-and-drop reordering of items
-- Right-click → Edit option for individual items
-- Overhauled edit dialog with categorization and search
-- The Quick tab pops out into its own window
+## Tiles
+- The Dashboard tab is a grid of tiles that fills the tab, each as near twice as wide as high as their number allows: its label, its value large in its color and unit, and, where set, a bar (from zero where its ends are either side of it) and the last minute's trend behind the number
+- Any value the Status tab has can be a tile, picked from a list in groups that can be searched: numbers, yes/no values, the flight mode, the GPS fix, and the vehicle's own named values. Battery `Wh` used, and the instantaneous `mAh/km` and `Wh/km` (the present current and power over the ground speed), are among them
+- Units for each tile: distance, altitude, speed and climb rate default to the units set in Config, Planner (a long way, such as the distance traveled, in km or mi), time shows as a clock, in seconds or in minutes, and temperature, pressure and charge have units of their own
+- Each tile's decimals, a label of its own, and its color, from a color picker whose custom colors are the dashboard's own; a color too pale or too dark for the theme is shown just lighter or darker enough to read, and a tile added takes a color no other tile has
+- **Caution** and **Warning** levels, below or above a value: the tile turns amber or red, with a warning sign. The Warning Manager's colors show on the tiles of their values
+- Values are dimmed while no vehicle's data comes, but not while a telemetry log plays
 
-## Display Modes
-- **Gauge display mode** for any dashboard item
-- Values dim while no vehicle's data comes, but not while a telemetry log plays
-- 270° gauges with blinking on out-of-range values
-- Minimum 25% panel sizes enforced
-- Battery `Wh` used, and the instantaneous `mAh/km` and `Wh/km` (the present current and power over the ground speed), available as Quick tab metrics
-
-## Defaults & Persistence
-Sensible default Quick tab options on first run; reset and reset-all per-item; loiter radius increments by 10 instead of 1.
+## Editing
+- Drag a tile to move it, the others making room as it goes
+- A double-click on a tile, or its right-click menu, edits it in a window that shows each change on the tile as it is made (**Cancel** puts it back); the menu also removes it or adds a tile after it, and a double-click on empty space adds one at the end
+- **Undock** opens the dashboard in a window of its own that stays on top and keeps its place
+- **Reset** puts back the tiles it starts with, each in its color: altitude, ground speed and airspeed with their trends, climb rate with a bar from -10 to 10 m/s, heading, time in the air, distance to home, to the next waypoint and traveled, RSSI with a bar, and the battery's voltage (with its trend), current, power, mAh used and Wh/km
 
 ## Long Range Hooligans Dashboard
 A window (`Ctrl+L`, or LRH Dashboard in the Tools window) with the LRH logo in white or black to suit the theme:
@@ -536,7 +534,7 @@ Settings, logs, map tiles, offline maps, elevation data and caches live in `Prog
 - "Don't show again" option on the param-missing dialog, info dialogs, the failsafe-mode-change warning, and the ground-station-log dialog
 - Param write toast notifications
 - The mouse wheel scrolls the page past a dropdown or a parameter's spin box instead of changing it; an open dropdown's list still scrolls
-- **Actions** tab as cards: the mission, speed and altitude, and the rest (arming and the modes are on the main bar), over tables of the servos, relays and aux functions in place of upstream's Servo/Relay and Aux Function tabs, in as many columns as fit. Where each servo, relay and aux function is is lit; relays, the gimbal, the loiter radius and Abort Landing show for vehicles that have them; a right-click renames a servo, a relay or its Low, Mid and High
+- **Actions** tab as cards: the mission, speed and altitude, and the rest (arming and the modes are on the main bar), over tables of the servos, relays and aux functions in place of upstream's Servo/Relay and Aux Function tabs, in as many columns as fit. Where each servo, relay and aux function is is lit; relays, the gimbal, the loiter radius and Abort Landing show for vehicles that have them; a right-click renames a servo, a relay or its Low, Mid and High; the loiter radius steps by 10
 - Revamped Telemetry Log tab
 - Logs tab combining Dataflash + Telemetry views
 - The loading window (scanning and opening logs, graphing) looks like the parameter and update downloads', with how far it has got and the time left where that is known. Its X or Escape closes it for good, and stops a Log Index scan with the logs read so far listed
