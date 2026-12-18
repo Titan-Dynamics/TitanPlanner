@@ -62,9 +62,6 @@ namespace MissionPlanner.Controls.TitanHud
         private static readonly CultureInfo Invariant = CultureInfo.InvariantCulture;
         private static readonly string[] Cardinals = {"N", "E", "S", "W"};
 
-        private static readonly string[] FixNames =
-            {"NO GPS", "NO FIX", "2D", "3D", "DGPS", "RTK FLT", "RTK FIX", "STATIC", "PPP"};
-
         private static readonly string[] Digits = {"0", "1", "2", "3", "4", "5", "6", "7", "8", "9"};
         private static readonly string[] PitchLabels = MakeLabels(-90, 90, "0");
         private static readonly string[] HeadingLabels = MakeLabels(0, 35, "00");
@@ -1705,10 +1702,7 @@ namespace MissionPlanner.Controls.TitanHud
                     f.LinkQuality >= 80.0 ? 0 : f.LinkQuality >= 50.0 ? 1 : 2, 0, false, f.LinkQuality));
             }
 
-            if (f.GpsFix >= 0)
-                _rows.Add(GpsRow("GPS", f.GpsFix, f.GpsSatellites));
-            if (f.Gps2Fix > 0)
-                _rows.Add(GpsRow("GPS2", f.Gps2Fix, -1));
+            // the GPS is on the main bar, so it isn't here
             if (f.EkfCustom)
             {
                 _rows.Add(new Row("EKF", "", 0, 1, true));
@@ -1734,7 +1728,7 @@ namespace MissionPlanner.Controls.TitanHud
 
             var size = _smallTextSize;
             var left = _margin;
-            var valueX = left + TextWidth(size, "GPS2 ");
+            var valueX = left + TextWidth(size, "LNK ");
             var barStep = 0.75f * _unit;
             var y = _margin + 0.5f * size + 0.2f * _unit;
             var drawn = false;
@@ -1794,14 +1788,6 @@ namespace MissionPlanner.Controls.TitanHud
 
             if (drawn)
                 _leftTop = y - 1.8f * size + 0.75f * size + 1.2f * _unit;
-        }
-
-        private static Row GpsRow(string label, int fix, int satellites)
-        {
-            var value = fix >= 0 && fix < FixNames.Length ? FixNames[fix] : "?";
-            if (satellites >= 0 && fix >= 2)
-                value += " " + satellites.ToString(Invariant) + " SAT";
-            return new Row(label, value, fix >= 3 ? 0 : fix == 2 ? 1 : 2);
         }
 
         private void DrawBatteries(HudFrame f)

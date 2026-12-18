@@ -39,7 +39,7 @@ The HUD's right-click **HUD Style** is **Titan**, the default, or **Legacy**, Mi
 - **Heading tape** along the top, with the ground track, home, the target heading, the turn trend and the cross-track error under it
 - **Speed and altitude tapes** with rolling digits, where each value is heading over the next six seconds, the autopilot's targets, and hatching below home
 - **Flight path marker** off the steady nose by the angle of attack and sideslip, as on the legacy HUD, with its AOA/SSA option
-- **Corners:** the link (with signal bars), GPS, EKF and vibration rows (boxed when off, warnings flashing, EKF and vibration still clickable), the batteries with a gauge (per-cell voltage with Battery Cell Voltage), the waypoint, home and wind with arrows, whether it is ready to arm and the safety switch, and the mode
+- **Corners:** the link (with signal bars), EKF and vibration rows (the GPS is on the main bar) (boxed when off, warnings flashing, EKF and vibration still clickable), the batteries with a gauge (per-cell voltage with Battery Cell Voltage), the waypoint, home and wind with arrows, whether it is ready to arm and the safety switch, and the mode
 - **User Items** in one block at the left, names and values in two columns (each value under its name where the HUD is narrow), with a count of any that don't fit
 - **Callouts** over the middle: LINK LOST and FAILSAFE
 

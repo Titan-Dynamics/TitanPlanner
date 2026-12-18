@@ -341,9 +341,6 @@ namespace MissionPlanner.Controls
                 ? TitanBattery(_batterylevel2, _current2, _batteryremaining2, batteryState, 0)
                 : HudBattery.None;
 
-            f.GpsFix = displaygps ? (int) _gpsfix : -1;
-            f.GpsSatellites = _satcount > 0 ? (int) _satcount : -1;
-            f.Gps2Fix = displaygps ? (int) _gpsfix2 : -1;
             f.Vibration = displayvibe ? Math.Max(vibex, Math.Max(vibey, vibez)) : double.NaN;
             f.VibrationCustom = displayvibe && CustomVibeRenderer != null;
             f.EkfStatus = displayekf ? ekfstatus : double.NaN;

@@ -137,12 +137,6 @@ namespace MissionPlanner.Controls.TitanHud
         public HudBattery Battery = HudBattery.None;
         public HudBattery Battery2 = HudBattery.None;
 
-        /// <summary>GPS_FIX_TYPE, -1 for no row.</summary>
-        public int GpsFix = -1;
-
-        public int GpsSatellites = -1;
-        public int Gps2Fix = -1;
-
         /// <summary>Worst axis, m/s/s.</summary>
         public double Vibration = double.NaN;
 
