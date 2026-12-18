@@ -75,8 +75,17 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         {
             InitializeComponent();
 
-            // over the tabs, so it docks first: the last one added
-            var bar = new ToolBarRow { Dock = DockStyle.Top };
+            // each change written as it is made; off, they wait for Write
+            cbAutoWriteOnLeave.Text = "Write changes live";
+            cbAutoWriteOnLeave.CheckedChanged += (s, e) =>
+            {
+                if (cbAutoWriteOnLeave.Checked && osdSettings != null)
+                    foreach (var setting in osdSettings.Where(a => a.Changed))
+                        WriteLive(setting);
+            };
+
+            // under the tabs, so it docks first: the last one added
+            var bar = new ToolBarRow { Dock = DockStyle.Bottom };
             bar.AddSettings(ToolBarRow.Tick(cbAutoWriteOnLeave));
             bar.AddButtons(btnWrite, btnDiscardChanges, btnRefreshParameters, btnOsd56ItemsSetup);
             Controls.Add(bar);
@@ -260,7 +269,12 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         {
             osdSettings = GetOSDSettings().ToList();
             foreach (var setting in osdSettings)
-                setting.Updated += s => ShowChanges();
+                setting.Updated += s =>
+                {
+                    ShowChanges();
+                    if (cbAutoWriteOnLeave.Checked)
+                        WriteLive((OSDSetting) s);
+                };
 
             captions = new OsdItemCaptionProvider { CaptionMode = captions?.CaptionMode ?? CaptionModes.Realistic };
             osdUserControl.CaptionProvider = captions;
@@ -282,8 +296,28 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         public void Deactivate()
         {
+            // what is still held back goes now
             if (cbAutoWriteOnLeave.Checked)
-                WriteParameters(silent: true);
+                ParamWriteQueue.Flush();
+        }
+
+        // written in the background, a moment after the last change, so dragging an item writes only where it stops; a failure
+        // is said by the queue, and the setting stays changed
+        private void WriteLive(OSDSetting setting)
+        {
+            if (MainV2.comPort.BaseStream == null || !MainV2.comPort.BaseStream.IsOpen)
+                return;
+
+            var value = setting.Value;
+            ParamWriteQueue.Write(setting.Name, value, done =>
+            {
+                // not where it has changed again since
+                if (!done || setting.Value != value)
+                    return;
+                setting.ClearChanged();
+                if (!IsDisposed)
+                    ShowChanges();
+            }, 400);
         }
 
         private void DiscardChanges()
