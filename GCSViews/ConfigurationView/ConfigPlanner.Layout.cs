@@ -254,7 +254,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         private static SettingsTable ShortcutsTable()
         {
             var table = new SettingsTable {RowHeight = Look.RowHeight};
-            table.AddColumn("Where", 140).AddColumn("Keys", 210).AddColumn("What it does", 200, 1);
+            table.AddColumn("Where", 140).AddColumn("Keys", 210).AddColumn("Function", 200, 1);
             ListShortcuts(table);
             return table;
         }

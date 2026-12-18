@@ -30,7 +30,7 @@ namespace MissionPlanner.Controls.Osd
         {
             Add(heading, 130, 30);
             Add("Value", 110, 22);
-            Add("What it does", 100, 70);
+            Add("Function", 100, 70);
             Columns[SettingName].ReadOnly = Columns[About].ReadOnly = true;
             _repeat.Tick += (s, e) =>
             {

@@ -122,7 +122,7 @@ namespace MissionPlanner.Radio
             _remoteFiles = new[] {ButtonIn(groupBoxRemote, btnRemoteLoadFromFile), ButtonIn(groupBoxRemote, btnRemoteSaveToFile)};
 
             _table.AddColumn("Setting", 170, 2).AddColumn(groupBoxLocal.Text, 200, 2).AddColumn(groupBoxRemote.Text, 200, 2)
-                .AddColumn("What it does", 270, 5, spare: true);
+                .AddColumn("Function", 270, 5, spare: true);
 
             _load = ButtonOf(BUT_getcurrent, Loaded);
             _save = ButtonOf(BUT_savesettings, () => ("Saved. " + (HasRemote ? "The radios restart, and find each other again" :
