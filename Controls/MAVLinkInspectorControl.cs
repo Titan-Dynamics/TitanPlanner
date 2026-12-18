@@ -123,7 +123,6 @@ namespace MissionPlanner.Controls
                 Dock = DockStyle.Fill,
                 Font = new Font(Font.FontFamily, 10),
                 PlaceholderText = "Search",
-                PlaceholderColor = Color.Gray,
                 MinimumSize = new Size(0, 28),
                 Height = 28
             };
@@ -163,6 +162,8 @@ namespace MissionPlanner.Controls
 
         public void Activate(MAVLinkInterface mav)
         {
+            // the search's hint in the theme's, as the Status tab's is
+            _searchBox.ApplyTheme();
             if (mav == null || mav == _mav)
                 return;
 
