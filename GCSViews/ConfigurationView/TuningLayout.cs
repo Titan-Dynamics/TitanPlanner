@@ -334,7 +334,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 pane = on is FlightData;
             if (pane)
             {
-                _bar = new CellBar(_body, _actions) {Height = 44, Visible = _used};
+                // over the cards in the FLY screen's tab, where they are read first
+                _bar = new CellBar(_body, _actions) {Height = 44, Visible = _used, AtTop = true};
                 _page.Controls.Add(_bar);
             }
             else

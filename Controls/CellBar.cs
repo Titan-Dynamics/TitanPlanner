@@ -9,7 +9,7 @@ namespace MissionPlanner.Controls
     /// <summary>
     /// A bar along the foot of a <see cref="CardPage"/>, for what has to be in reach wherever the page is scrolled to: a line
     /// or two on what is going on, and at the right its <see cref="Cell"/>s, such as a Stop, level with the page's cards. It
-    /// goes under the page: add it after.
+    /// goes under the page, or over it (<see cref="AtTop"/>): add it after.
     /// </summary>
     public sealed class CellBar : CellSurface
     {
@@ -32,6 +32,20 @@ namespace MissionPlanner.Controls
         }
 
         protected override IEnumerable<Cell> AllCells => _cells;
+
+        /// <summary>Along the page's top in place of its foot, its line under it: for a pane whose actions come first.</summary>
+        public bool AtTop
+        {
+            get { return Dock == DockStyle.Top; }
+            set
+            {
+                Dock = value ? DockStyle.Top : DockStyle.Bottom;
+                Invalidate();
+            }
+        }
+
+        // where what is on it starts down, clear of its line
+        private int Inside => AtTop ? 0 : 1;
 
         protected override bool Boxed => true;
 
@@ -66,7 +80,7 @@ namespace MissionPlanner.Controls
             {
                 int wide = cell.Width > 0 ? cell.Width : cell.Wanted;
                 int high = cell is ButtonCell button && button.Tone == ButtonTone.Stop ? Height - 1 - Pad * 2 : Look.FieldHeight;
-                places.Add(new Place {Cell = cell, At = new Rectangle(right - wide, 1 + (Height - 1 - high) / 2, wide, high), Row = -1});
+                places.Add(new Place {Cell = cell, At = new Rectangle(right - wide, Inside + (Height - 1 - high) / 2, wide, high), Row = -1});
                 right -= wide + Gap;
             }
 
@@ -85,11 +99,12 @@ namespace MissionPlanner.Controls
             var g = e.Graphics;
             var back = BackColor;
             g.Clear(back);
+            int edge = AtTop ? Height - 1 : 0;
             using (var line = new Pen(_wrong ? Look.Error : Look.Line(back)))
-                g.DrawLine(line, 0, 0, Width, 0);
+                g.DrawLine(line, 0, edge, Width, edge);
 
             int left = _page.Across.Left, right = Places.Count > 0 ? Places[0].At.X - Gap * 2 : _page.Across.Right;
-            var room = new Rectangle(left, 1, Math.Max(0, right - left), Height - 1);
+            var room = new Rectangle(left, Inside, Math.Max(0, right - left), Height - 1);
             int high = Math.Min(room.Height, CardText.Measure(Text, Look.Text, room.Width));
             TextRenderer.DrawText(g, Text, Look.Text, new Rectangle(room.X, room.Y + (room.Height - high) / 2, room.Width, high),
                 _wrong ? Look.Ink : Look.Dim(back), CardText.Wrapped | TextFormatFlags.EndEllipsis);
