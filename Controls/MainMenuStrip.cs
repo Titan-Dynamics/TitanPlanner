@@ -1,5 +1,7 @@
 using MissionPlanner.Controls.Logs;
 using MissionPlanner.Utilities;
+using System;
+using System.Collections.Generic;
 using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Runtime.InteropServices;
@@ -16,6 +18,24 @@ namespace MissionPlanner.Controls
         {
             // the theme's accent under the pointer, in place of Windows' blue
             Renderer = new MainMenuRenderer();
+        }
+
+        /// <summary>Items that are links, as the logo is: no card under the pointer, but the hand.</summary>
+        public HashSet<ToolStripItem> Links { get; } = new HashSet<ToolStripItem>();
+
+        protected override void OnMouseMove(MouseEventArgs mea)
+        {
+            base.OnMouseMove(mea);
+            var item = GetItemAt(mea.Location);
+            var cursor = item != null && Links.Contains(item) ? Cursors.Hand : Cursors.Default;
+            if (Cursor != cursor)
+                Cursor = cursor;
+        }
+
+        protected override void OnMouseLeave(EventArgs e)
+        {
+            base.OnMouseLeave(e);
+            Cursor = Cursors.Default;
         }
 
         protected override void OnMouseDown(MouseEventArgs mea)
@@ -117,7 +137,8 @@ namespace MissionPlanner.Controls
 
             // the screen showing has a color of its own, where the others are the bar's
             bool shown = item.BackColor.A == 255 && item.Owner != null && item.BackColor != item.Owner.BackColor;
-            bool lit = item.Selected || item.Pressed;
+            // a link has the hand under the pointer in place of a card
+            bool lit = (item.Selected || item.Pressed) && !(item.Owner is MainMenuStrip strip && strip.Links.Contains(item));
             if (!shown && !lit)
                 return true;
 
