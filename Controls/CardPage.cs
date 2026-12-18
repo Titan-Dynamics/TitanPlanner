@@ -73,6 +73,9 @@ namespace MissionPlanner.Controls
 
         private int Edge => Tight ? 8 : 24;
 
+        // over its first row, less than at its sides: a page's title near the top, level with the menu beside it
+        private int Top => Tight ? 8 : 12;
+
         /// <summary>From where to where its rows go across it.</summary>
         internal (int Left, int Right) Across => (Edge, Edge + RowWidth(ClientSize.Width));
 
@@ -87,7 +90,7 @@ namespace MissionPlanner.Controls
         /// <summary>How high it is with all of its rows, at a width, for a window that is as high as its page.</summary>
         public int HeightFor(int width)
         {
-            return Places(RowWidth(width)).Select(a => a.Bounds.Bottom).DefaultIfEmpty(Edge).Max() + Edge;
+            return Places(RowWidth(width)).Select(a => a.Bounds.Bottom).DefaultIfEmpty(Top).Max() + Edge;
         }
 
         /// <summary>How big it is with its rows this wide and all of it showing, for a window as big as its page.</summary>
@@ -148,7 +151,7 @@ namespace MissionPlanner.Controls
         // where each row that shows goes, before the page is scrolled
         private IEnumerable<(Control Row, Rectangle Bounds)> Places(int width)
         {
-            int y = Edge;
+            int y = Top;
             for (int i = 0; i < _rows.Count; i++)
             {
                 var control = _rows[i].Control;
@@ -169,7 +172,7 @@ namespace MissionPlanner.Controls
         {
             int width = Across.Right - Across.Left;
             var places = Places(width).ToList();
-            int end = places.Select(a => a.Bounds.Bottom).DefaultIfEmpty(Edge).Max();
+            int end = places.Select(a => a.Bounds.Bottom).DefaultIfEmpty(Top).Max();
             for (int i = 0; i < places.Count; i++)
             {
                 var (control, at) = places[i];
@@ -179,7 +182,7 @@ namespace MissionPlanner.Controls
             }
 
             if (_corner != null)
-                _corner.Location = new Point(Edge + width - _corner.Width + AutoScrollPosition.X, Edge - 4 + AutoScrollPosition.Y);
+                _corner.Location = new Point(Edge + width - _corner.Width + AutoScrollPosition.X, Top - 4 + AutoScrollPosition.Y);
 
             var room = new Size(LeastWidth > 0 ? LeastWidth + Edge * 2 : 0, end + Edge);
             if (AutoScrollMinSize != room)
