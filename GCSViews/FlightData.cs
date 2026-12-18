@@ -704,6 +704,7 @@ namespace MissionPlanner.GCSViews
             ApplySplitRatio(MainH, SettingsKeyMainH);
             ApplySplitRatio(SubMainLeft, SettingsKeySubMainLeft);
             ApplySplitRatio(splitContainer1, SettingsKeyMapBottom);
+            KeepHudTabsRoom();
         }
 
         /// <summary>
@@ -793,6 +794,8 @@ namespace MissionPlanner.GCSViews
                 hudHeight = (int) Math.Round(total * Math.Max(MinSplitRatio, Math.Min(1.0 - MinSplitRatio, ratio)));
 
             hudHeight = Math.Max(split.Width / 2, Math.Min(split.Width, hudHeight));
+            // and the tabs under it their share
+            hudHeight = Math.Min(hudHeight, Math.Max(split.Width / 2, MostHudHeight()));
             hudHeight = Math.Max(0, Math.Min(total - split.SplitterWidth, hudHeight));
             try
             {
@@ -3910,6 +3913,10 @@ namespace MissionPlanner.GCSViews
             UpdateHudSplitLock();
             foreach (var split in new[] {MainH, SubMainLeft, splitContainer1})
                 SplitterBar.OnDragEnded(split, SaveSplitRatios);
+            // the middle bar, and the HUD's own (freeform), no farther than leaves the tabs under the HUD their share
+            SplitterBar.SetMost(MainH, MostHudSideWidth);
+            SplitterBar.SetMost(SubMainLeft, () => hud1.Parent == SubMainLeft.Panel1 ? MostHudHeight() : int.MaxValue);
+            SubMainLeft.SizeChanged += (o, args) => KeepHudTabsRoomLater();
 
             POI.POIModified += POI_POIModified;
 
@@ -3999,6 +4006,7 @@ namespace MissionPlanner.GCSViews
                 // HUD setting its own height (4:3 or 16:9) would make it fill the width otherwise. Freeform, its
                 // split is set now the widths are known.
                 _hudLayoutReady = true;
+                KeepHudTabsRoom();
                 if (hud1.Freeform && hud1.Parent == SubMainLeft.Panel1)
                     ApplyFreeformHudSplit();
                 SubMainLeft.Panel1.PerformLayout();
@@ -6382,6 +6390,8 @@ namespace MissionPlanner.GCSViews
                 CenterHudInPanel(MainH.Panel2);
             hud1.doResize();
             hud1.Invalidate();
+            // a taller shape for the width it has
+            KeepHudTabsRoom();
             UpdateHudSplitLock();
         }
 
@@ -6389,6 +6399,74 @@ namespace MissionPlanner.GCSViews
         /// The bar under the HUD is held while the HUD is above the tabs at 4:3 or 16:9, where its shape sets the split
         /// (hud1_Resize); freeform, or swapped with the map, it moves.
         /// </summary>
+        // the share of the HUD's side's height the tabs under the HUD keep, however wide the side is made
+        private const double LeastHudTabsShare = 0.15;
+
+        /// <summary>
+        /// The widest the middle split can make the HUD's side and leave the tabs under the HUD their share of its height:
+        /// the HUD's height follows its width, at 4:3 or 16:9, and freeform is no less than half of it. No limit while the
+        /// HUD isn't above the tabs.
+        /// </summary>
+        private int MostHudSideWidth()
+        {
+            if (hud1.Parent != SubMainLeft.Panel1 || SubMainLeft.Panel1Collapsed || SubMainLeft.Height <= 0)
+                return int.MaxValue;
+
+            // the HUD's width for its height, as HUD.OnResize has it, and the side's edges past the HUD's own width
+            double widthPerHeight = hud1.Freeform ? 2 : hud1.SixteenXNine ? 1.777 : 1.333;
+            int edges = Math.Max(0, MainH.SplitterDistance - hud1.Width);
+            return (int) Math.Floor(MostHudHeight() * widthPerHeight) + edges;
+        }
+
+        // the HUD's height that leaves the tabs under it their share
+        private int MostHudHeight()
+        {
+            int tabs = (int) Math.Ceiling(SubMainLeft.Height * LeastHudTabsShare);
+            return Math.Max(0, SubMainLeft.Height - tabs - SubMainLeft.SplitterWidth);
+        }
+
+        /// <summary>
+        /// The middle split brought in as far as leaves the tabs under the HUD their share, where it is wider: after the
+        /// side gets shorter (the window), the HUD taller for its width (its shape), the HUD is put back above the tabs, or
+        /// the saved layout is applied.
+        /// </summary>
+        private void KeepHudTabsRoom()
+        {
+            // until the startup layout is done the panels have the designer's sizes
+            if (!_hudLayoutReady || IsDisposed)
+                return;
+
+            int most = MostHudSideWidth();
+            if (most == int.MaxValue || MainH.SplitterDistance <= most)
+                return;
+
+            try
+            {
+                MainH.SplitterDistance = Math.Max(MainH.Panel1MinSize, most);
+                log.InfoFormat("Middle split brought in to {0} for the tabs under the HUD", MainH.SplitterDistance);
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
+            {
+                // no room
+            }
+        }
+
+        private bool _keepHudTabsRoomPending;
+
+        // the same once the layout under way is done, once however often it is asked for
+        private void KeepHudTabsRoomLater()
+        {
+            if (_keepHudTabsRoomPending || !IsHandleCreated || IsDisposed)
+                return;
+
+            _keepHudTabsRoomPending = true;
+            BeginInvoke((Action) (() =>
+            {
+                _keepHudTabsRoomPending = false;
+                KeepHudTabsRoom();
+            }));
+        }
+
         private void UpdateHudSplitLock()
         {
             bool held = hud1.Parent == SubMainLeft.Panel1 && !hud1.Freeform;
@@ -6533,6 +6611,8 @@ namespace MissionPlanner.GCSViews
                 // HUD moving back to left - remove min size constraints
                 SubMainLeft.Panel1MinSize = 0;
                 SubMainLeft.Panel2MinSize = 0;
+                // and the tabs under it their share
+                KeepHudTabsRoom();
             }
         }
 

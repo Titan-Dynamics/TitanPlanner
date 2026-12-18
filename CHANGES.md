@@ -147,7 +147,7 @@ Replaced the dated FlightData tab bar with a modern themed strip and refreshed i
 
 ## Splits, Sizing & Defaults
 Split percentages on every divider in the main GUI persist across launches, with faster swap and resize behavior. New installs default to maximized window and ~50% HUD width. HUD vertically centers when swapped with the map.
-The dividers on the DATA screen and in the parameter list are slim themed bars with a grip, lighter under the mouse and in the accent color while dragged, and the panels resize live as one is dragged. The bar under the HUD stays put at 4:3 and 16:9, where the HUD's shape sets it, and moves in Freeform. The maps and the HUD meet the screen's edges and the bars between them, with no outline, and a tab strip's first tab starts at its edge.
+The dividers on the DATA screen and in the parameter list are slim themed bars with a grip, lighter under the mouse and in the accent color while dragged, and the panels resize live as one is dragged. The bar under the HUD stays put at 4:3 and 16:9, where the HUD's shape sets it, and moves in Freeform. The HUD's side can't be made so wide, nor the HUD so tall, that the tabs under it have less than 15% of the screen's height. The maps and the HUD meet the screen's edges and the bars between them, with no outline, and a tab strip's first tab starts at its edge.
 
 ---
 

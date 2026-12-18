@@ -580,7 +580,9 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   (as the compiled .cs plugins always were; `MainV2.OnLoad` doesn't call the base, so `Shown` never fires). FlightData's
   saved split ratios are applied before that (`FlightData.ApplyPendingLayout`), again if the window or a plugin lays
   the screen out again before it's used (`ReapplySplitsIfResized`), and saved as the user lets a split bar go
-  (`SplitterBar.OnDragEnded`), not at close. Upstream's `example*.cs` plugins aren't shipped: one
+  (`SplitterBar.OnDragEnded`), not at close. The HUD's height follows its side's width, so the middle bar goes no farther
+  than leaves the tabs under the HUD 15% of the height (`SplitterBar.SetMost`), and `FlightData.KeepHudTabsRoom` brings it
+  in where a change of the window, the HUD's shape or the saved layout would leave them less. Upstream's `example*.cs` plugins aren't shipped: one
   `None Remove` block at the end of `MissionPlanner.csproj` undoes their copy items (left as upstream has them, for
   merges), and `Program.CleanupFiles` deletes an install's copies. The log keeps `%file:%line`; the per-launch Mono
   checks aren't logged. Config, Planner's Reset (`Program.RestartResettingSettings`) closes the window and,

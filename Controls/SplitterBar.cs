@@ -37,6 +37,8 @@ namespace MissionPlanner.Controls
         // whether the drag has moved the bar, and what to tell when one that has ends
         private bool _moved;
         private Action _dragEnded;
+        // the farthest it can be dragged, as its owner has it now; null for as far as the panels' minimum sizes allow
+        private Func<int> _most;
 
         /// <summary>Styles the splits' bars and moves them live as they are dragged. Nulls are skipped.</summary>
         public static void Apply(params SplitContainer[] splits)
@@ -93,6 +95,17 @@ namespace MissionPlanner.Controls
             SplitterBar bar;
             if (split != null && Bars.TryGetValue(split, out bar))
                 bar._dragEnded += handler;
+        }
+
+        /// <summary>
+        /// The farthest a styled split's bar can be dragged (its first panel's largest size), asked as it is dragged, for a
+        /// split whose owner keeps room for something that the panels' minimum sizes can't say; null for none.
+        /// </summary>
+        public static void SetMost(SplitContainer split, Func<int> most)
+        {
+            SplitterBar bar;
+            if (split != null && Bars.TryGetValue(split, out bar))
+                bar._most = most;
         }
 
         private SplitterBar(SplitContainer split)
@@ -220,6 +233,8 @@ namespace MissionPlanner.Controls
             // the panels' minimum sizes leave it no room
             if (max < min)
                 return;
+            if (_most != null)
+                max = Math.Min(max, Math.Max(min, _most()));
 
             distance = Math.Max(min, Math.Min(max, distance));
             if (distance == _split.SplitterDistance)
