@@ -163,8 +163,6 @@ namespace MissionPlanner.GCSViews
         internal static GMapOverlay geofence;
         internal static GMapOverlay photosoverlay;
         internal static GMapOverlay poioverlay = new GMapOverlay("POI");
-        // the orbit centre chosen for the Swarm tab. Only the UI thread touches it.
-        internal static GMapOverlay swarmoverlay = new GMapOverlay("swarm");
         internal static GMapOverlay cameraBounds;
         internal static GMapOverlay rallypointoverlay;
         internal static GMapOverlay tfrpolygons;
@@ -376,10 +374,6 @@ namespace MissionPlanner.GCSViews
         // Status tab control
         private Controls.StatusControl _statusControl;
 
-        // the Swarm tab is built in code and joins the designer's tabs when they move to the ThemedTabStrip
-        public TabPage tabSwarm;
-        private Controls.SwarmControl _swarmControl;
-
         // the Logs tab, Dataflash Logs and Telemetry Logs, and the telemetry log open for playback
         private LogsPanel _logsPanel;
         private string _tlogOpen;
@@ -403,12 +397,12 @@ namespace MissionPlanner.GCSViews
         };
 
         private static readonly string[] MapTabDefaults = {"tab3DMap", "tabPagemessages", "tabParams", "tabLiveData"};
-        private static readonly string[] RemovedTabDefaults = {"tabGauges", "tabTransponder", "tabSwarm"};
+        private static readonly string[] RemovedTabDefaults = {"tabGauges", "tabTransponder"};
         private const string MapTabOpenDefault = "tab3DMap";
         // the group the two strips share, for their tabs to be dragged between them
         private static readonly object TabGroup = new object();
 
-        // Live Data and the 3D map as tabs, built in code as Swarm is, on either side
+        // Live Data and the 3D map as tabs, built in code, on either side
         public TabPage tabLiveData;
         public TabPage tab3DMap;
 
@@ -846,13 +840,6 @@ namespace MissionPlanner.GCSViews
             _statusControl.Dock = DockStyle.Fill;
             tabStatus.Controls.Add(_statusControl);
 
-            // and the Swarm tab
-            _swarmControl = new Controls.SwarmControl();
-            _swarmControl.Dock = DockStyle.Fill;
-            _swarmControl.MapChanged += (sender, e) => UpdateSwarmOverlay();
-            tabSwarm = new TabPage {Name = "tabSwarm", Text = "Swarm"};
-            tabSwarm.Controls.Add(_swarmControl);
-
             // and Live Data's, a tab built here too
             log.Info("Live Data Settings");
             AddLiveData();
@@ -1016,7 +1003,6 @@ namespace MissionPlanner.GCSViews
 
             gMapControl1.Overlays.Add(poioverlay);
 
-            gMapControl1.Overlays.Add(swarmoverlay);
 
             float gspeedMax = Settings.Instance.GetFloat("GspeedMAX");
             if (gspeedMax != 0)
@@ -1173,9 +1159,6 @@ namespace MissionPlanner.GCSViews
             {
                 tabPages.Add(tabPage);
             }
-
-            // the tab built in code, after Params
-            tabPages.Insert(tabPages.IndexOf(tabParams) + 1, tabSwarm);
 
             // Status before Inspector
             tabPages.Remove(tabStatus);
@@ -1390,8 +1373,6 @@ namespace MissionPlanner.GCSViews
             TabListDisplay.Add(tabTuning.Name, MainV2.DisplayConfiguration.displayTuningTab);
 
             TabListDisplay.Add(tabInspector.Name, MainV2.DisplayConfiguration.displayInspectorTab);
-
-            TabListDisplay.Add(tabSwarm.Name, MainV2.DisplayConfiguration.displaySwarmTab);
         }
 
         // whether a tab is shown at all, as the display configuration has it
@@ -6108,6 +6089,8 @@ namespace MissionPlanner.GCSViews
         // one on the 2D map has a menu of its own; the 3D map opens this one too
         private void contextMenuStripMap_Opening(object sender, CancelEventArgs e)
         {
+            MovePluginItemsToMisc();
+
             if (contextMenuStripMap.SourceControl != gMapControl1)
                 return;
 
@@ -6130,9 +6113,9 @@ namespace MissionPlanner.GCSViews
                 gimbalVideoMiniToolStripMenuItem, gimbalVideoPopOutToolStripMenuItem
             });
 
-            // the point clicked becomes the center the Swarm tab stacks its aircraft around
-            var orbit = new ToolStripMenuItem("Stacked orbit here", null, stackedOrbitHereToolStripMenuItem_Click)
-                {Name = "stackedOrbitHereToolStripMenuItem"};
+            // what is seldom wanted in flight, at the very bottom
+            _miscMenu = new ToolStripMenuItem("Misc") {Name = "miscToolStripMenuItem"};
+            _miscMenu.DropDownItems.Add(jumpToTagToolStripMenuItem);
 
             // upstream's, which opens the planner in place of this map: the PLAN screen is for that here
             flightPlannerToolStripMenuItem.Visible = false;
@@ -6144,60 +6127,30 @@ namespace MissionPlanner.GCSViews
             // added again, an item moves to the end
             contextMenuStripMap.Items.AddRange(new ToolStripItem[]
             {
-                new ToolStripSeparator(), orbit, jumpToTagToolStripMenuItem,
                 new ToolStripSeparator(), camera, setHomeHereToolStripMenuItem, flightPlannerToolStripMenuItem,
-                gimbalVideoToolStripMenuItem, takeOffToolStripMenuItem
+                gimbalVideoToolStripMenuItem, takeOffToolStripMenuItem, new ToolStripSeparator(), _miscMenu
             });
         }
 
-        private void stackedOrbitHereToolStripMenuItem_Click(object sender, EventArgs e)
+        private ToolStripMenuItem _miscMenu;
+
+        // the plugins' items that go in Misc, by their names: Stats, which asks for a folder of logs, and External Guided,
+        // which has the vehicle follow a file another program writes
+        private static readonly string[] MiscPluginItems = {"Stats", "External Guided"};
+
+        // Plugins add their items once they are loaded, after the menu is arranged, so they are moved as it opens. External
+        // Guided's is a label, which isn't a menu's item, and builds of both have added theirs hidden: shown, and a label by an
+        // item that clicks it.
+        private void MovePluginItemsToMisc()
         {
-            if (MouseDownStart.Lat == 0.0 || MouseDownStart.Lng == 0.0)
+            foreach (var item in contextMenuStripMap.Items.Cast<ToolStripItem>().Where(a => MiscPluginItems.Contains(a.Text)).ToList())
             {
-                CustomMessageBox.Show(Strings.BadCoords, Strings.ERROR);
-                return;
+                contextMenuStripMap.Items.Remove(item);
+                item.Visible = true;
+                _miscMenu.DropDownItems.Add(item is ToolStripMenuItem ? item : new ToolStripMenuItem(item.Text, null, (s, a) => item.PerformClick()));
             }
-
-            _swarmControl.SetCentre(new PointLatLngAlt(MouseDownStart.Lat, MouseDownStart.Lng));
-
-            // nothing is sent from here: the tab shows the stack and has the Send button (added back if it was removed)
-            if (!ShowTabPage(tabSwarm))
-                CustomMessageBox.Show("The center is set. The display configuration hides the Swarm tab, which sends the stack.",
-                    "Stacked Orbit");
         }
 
-        // the orbit centre on the map, with the circle the widest of the ticked aircraft will fly
-        private void UpdateSwarmOverlay()
-        {
-            if (InvokeRequired)
-            {
-                BeginInvoke((Action) UpdateSwarmOverlay);
-                return;
-            }
-
-            swarmoverlay.Markers.Clear();
-
-            var centre = _swarmControl.Centre;
-            if (centre != null)
-            {
-                var point = new PointLatLng(centre.Lat, centre.Lng);
-                var marker = new GMarkerGoogle(point, GMarkerGoogleType.orange)
-                {
-                    ToolTipMode = MarkerTooltipMode.OnMouseOver,
-                    ToolTipText = "Stacked Orbit",
-                    Tag = "Stacked Orbit"
-                };
-                swarmoverlay.Markers.Add(marker);
-                swarmoverlay.Markers.Add(new GMapMarkerRect(point)
-                {
-                    InnerMarker = marker,
-                    wprad = _swarmControl.OrbitRadiusM ?? 0,
-                    Color = Color.Orange
-                });
-            }
-
-            gMapControl1.Invalidate();
-        }
 
         private void PointCameraCoordsToolStripMenuItem1_Click(object sender, EventArgs e)
         {
@@ -6850,7 +6803,7 @@ namespace MissionPlanner.GCSViews
             if (was == null)
             {
                 was = new HashSet<TabPage>();
-                foreach (var page in new[] {tabStatus, tabSwarm, tabPagemessages, tabParams, tabLiveData, tab3DMap})
+                foreach (var page in new[] {tabStatus, tabPagemessages, tabParams, tabLiveData, tab3DMap})
                 {
                     if (!showing.Contains(page))
                         TabHidden(page);
@@ -6870,11 +6823,6 @@ namespace MissionPlanner.GCSViews
             {
                 _statusControl.Start();
                 _statusControl.ApplyTheme();
-            }
-            // the aircraft list only updates while it is showing
-            else if (tab == tabSwarm)
-            {
-                _swarmControl.Activate();
             }
             else if (tab == tabActions)
             {
@@ -6940,8 +6888,6 @@ namespace MissionPlanner.GCSViews
         {
             if (tab == tabStatus)
                 _statusControl.Stop();
-            else if (tab == tabSwarm)
-                _swarmControl.Deactivate();
             else if (tab == tabActions)
                 flightDataActions1.Deactivate();
             else if (tab == tabPagemessages)

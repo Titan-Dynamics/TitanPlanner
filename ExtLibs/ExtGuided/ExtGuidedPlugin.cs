@@ -25,8 +25,7 @@ using MissionPlanner.Utilities;
 
         public override bool Loaded() 
         {
-            // hidden: it has the vehicle follow a file another program writes, too easy to open by mistake on a flight map
-            ToolStripLabel item = new ToolStripLabel("External Guided") { Visible = false };
+            ToolStripLabel item = new ToolStripLabel("External Guided");
             item.Click += item_Click;
 
             Host.FDMenuMap.Items.Add(item);

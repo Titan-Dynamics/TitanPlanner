@@ -11,13 +11,13 @@ namespace MissionPlanner.Utilities.Tests
         // the screen's order
         private static readonly string[] Tabs =
         {
-            "tabQuick", "tabActions", "tabParams", "tabMessages", "tabSwarm", "tabGauges", "tabLiveData", "tab3DMap",
+            "tabQuick", "tabActions", "tabParams", "tabMessages", "tabTransponder", "tabGauges", "tabLiveData", "tab3DMap",
             "tabPlugin"
         };
 
         private static readonly string[] HudDefaults = {"tabActions", "tabQuick"};
         private static readonly string[] MapDefaults = {"tab3DMap", "tabMessages", "tabParams", "tabLiveData"};
-        private static readonly string[] RemovedDefaults = {"tabSwarm", "tabGauges"};
+        private static readonly string[] RemovedDefaults = {"tabTransponder", "tabGauges"};
 
         private static (System.Collections.Generic.List<string> Hud, System.Collections.Generic.List<string> Map)
             Arrange(string hud, string map, string removed, string[] tabs = null)
@@ -40,7 +40,7 @@ namespace MissionPlanner.Utilities.Tests
             var sides = Arrange(null, null, null);
 
             Assert.AreEqual("tabPlugin", sides.Hud[sides.Hud.Count - 1]);
-            CollectionAssert.DoesNotContain(sides.Hud, "tabSwarm");
+            CollectionAssert.DoesNotContain(sides.Hud, "tabTransponder");
             CollectionAssert.DoesNotContain(sides.Hud, "tabGauges");
         }
 
@@ -56,7 +56,7 @@ namespace MissionPlanner.Utilities.Tests
         [TestMethod]
         public void ATabNoKeptListNamesGoesWhereItWouldByDefault()
         {
-            // tabActions, tabSwarm, tabGauges, tabLiveData, tab3DMap and tabPlugin came after the lists were kept
+            // tabActions, tabTransponder, tabGauges, tabLiveData, tab3DMap and tabPlugin came after the lists were kept
             var sides = Arrange("tabQuick;", "tabParams;", "tabMessages;");
 
             CollectionAssert.AreEqual(new[] {"tabQuick", "tabActions", "tabPlugin"}, sides.Hud);
@@ -66,10 +66,10 @@ namespace MissionPlanner.Utilities.Tests
         [TestMethod]
         public void ATabRemovedByDefaultStaysWhereTheUserPutIt()
         {
-            var sides = Arrange("tabQuick;tabSwarm;", "tab3DMap;tabGauges;",
+            var sides = Arrange("tabQuick;tabTransponder;", "tab3DMap;tabGauges;",
                 "tabActions;tabParams;tabMessages;tabLiveData;tabPlugin;");
 
-            CollectionAssert.AreEqual(new[] {"tabQuick", "tabSwarm"}, sides.Hud);
+            CollectionAssert.AreEqual(new[] {"tabQuick", "tabTransponder"}, sides.Hud);
             CollectionAssert.AreEqual(new[] {"tab3DMap", "tabGauges"}, sides.Map);
         }
 
@@ -96,7 +96,7 @@ namespace MissionPlanner.Utilities.Tests
         public void ASideLeftEmptyStaysEmpty()
         {
             var sides = Arrange("", "tabQuick;tabActions;tabParams;tabMessages;tabLiveData;tab3DMap;tabPlugin;",
-                "tabSwarm;tabGauges;");
+                "tabTransponder;tabGauges;");
 
             Assert.AreEqual(0, sides.Hud.Count);
             Assert.AreEqual(7, sides.Map.Count);

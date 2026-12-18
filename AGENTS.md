@@ -231,7 +231,7 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   (`FlatTabs.PreferredHeight`; there is no overflow menu), and its pages in `splitContainer1`'s lower pane, open while a
   tab is (`FlightData.UpdateSplitContainerLayout`); FlightData takes the designer's outlines off `MainH`, `SubMainLeft` and
   `tableMap`'s cells, so the maps meet the screen's edges. Both strips hold the screen's tabs (`TabListOriginal`, Live Data
-  and the 3D map tabs built in code as Swarm is), each on one side or removed: dragged between them (`DragGroup`,
+  and the 3D map tabs built in code), each on one side or removed: dragged between them (`DragGroup`,
   `FlatTabs.TabDropped`), Remove on a tab's right-click, the + (`ShowAdd`) adding a removed one back.
   `Utilities/TabArrangement` (tested in `MissionPlannerTests/Utilities/TabArrangementTests.cs`) reads the sides
   from `FlightData_HudTabs`, `FlightData_MapTabs` and `FlightData_RemovedTabs`, and the one open under the map is
@@ -379,7 +379,8 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   `DropList`'s look (`Controls/ThemedMenuRenderer`), which also fits the room for ticks and pictures to what is in it: a menu made
   later, or shown from code, needs theming or `ThemedMenuRenderer.Apply`. The DATA map's is put in order by
   `FlightData.ArrangeMapMenu`, the designer's list left as upstream's: an item upstream adds goes in there, and its
-  Flight Planner and Takeoff are hidden, as are the Stats and External Guided plugins' items.
+  Flight Planner and Takeoff are hidden. Its Misc, at the bottom, has Jump to tag and the Stats and External Guided plugins'
+  items, which they add once loaded and `MovePluginItemsToMisc` moves there by their names as the menu opens.
 - **PLAN right-click menu.** Auto WP is in the menu itself in the designer, where plugins look for it to add theirs to it
   (`Host.FPMenuMap.Items`), and is moved under Insert as the menu first opens (`ArrangeInsertMenu`), which also has Insert
   for the plan being edited.
@@ -535,9 +536,7 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
 - **Multiple aircraft.** `Utilities/VehicleParamLoader` downloads the parameters of a link's other autopilots over
   MAVFTP after the connect, one at a time (`VehicleParamQueue`), never the selected one (the connect's or the switch's
   to load, so a cancel or Ctrl holds), off while `Suspend()` is held for commands and when the Planner setting
-  (`VehicleParamLoader.Enabled`) is. `Utilities/StackedOrbit` is the stacked orbit's pure logic (slots, the separation,
-  ground clearance and home-height checks, the send order, the retry check), tested in
-  `MissionPlannerTests/Utilities/StackedOrbitTests.cs`; `Controls/SwarmControl`, the FLY screen's Swarm tab, sends it.
+  (`VehicleParamLoader.Enabled`) is.
 - **Tuning pages.** `ConfigArduplane`, `ConfigArducopter` and `ConfigArdurover` (the FLY screen's Tuning tab and the Config
   tuning pages) are built in the designer as group boxes; `TuningLayout.Apply`, after `InitializeComponent`, makes a tight
   `SettingsCard` of each group in a packed `CardGrid`, pairing labels and inputs by where the designer put them (units in a

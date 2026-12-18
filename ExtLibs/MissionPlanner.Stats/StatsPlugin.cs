@@ -64,8 +64,7 @@ namespace MissionPlanner.Stats
                 delegate
                 {
 
-            // hidden: it asks for a folder of logs and does nothing with them yet
-            System.Windows.Forms.ToolStripMenuItem men = new System.Windows.Forms.ToolStripMenuItem() { Text = "Stats", Visible = false };
+            System.Windows.Forms.ToolStripMenuItem men = new System.Windows.Forms.ToolStripMenuItem() { Text = "Stats" };
             men.Click += men_Click;
             Host.FDMenuMap.Items.Add(men);
             });
