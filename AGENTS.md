@@ -613,7 +613,8 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   Derivative apply to all of them; that math and the statistics are `Utilities/SeriesAnalysis`, tested in
   `MissionPlannerTests/Utilities/SeriesAnalysisTests.cs`. The value axis is held (`SeriesAnalysis.HoldRange`) rather
   than refitted every draw, and the statistics line is drawn double-buffered and only grows at a width, as both
-  flickered at the 10 Hz redraw.
+  flickered at the 10 Hz redraw. ZedGraph takes the labels' decimals from the axis's step, so the step is kept no finer
+  than 0.001 (`KeepLeastStep`, `SeriesAnalysis.OnLeastSteps`): readings that differ by a rounding error had sixteen.
 - **Multi Plot.** `Controls/MultiPlot` (the Multi Plot button in Live Data's tools, one window at a time) is a
   grid of `MAVLinkFieldGraph`s, titled and removable (an x), their tools hidden (`ShowTools`) and set for all of them
   from the window's bar: each follows a MAVLink field as the inspector's does, or a

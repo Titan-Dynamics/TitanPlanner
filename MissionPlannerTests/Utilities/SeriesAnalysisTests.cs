@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using Microsoft.VisualStudio.TestTools.UnitTesting;
 
 namespace MissionPlanner.Utilities.Tests
@@ -175,6 +176,47 @@ namespace MissionPlanner.Utilities.Tests
         {
             Assert.AreEqual((1.0, 2.0), SeriesAnalysis.HoldRange(0, 0, 1, 2));
             Assert.AreEqual((1.0, 2.0), SeriesAnalysis.HoldRange(double.NaN, 5, 1, 2));
+        }
+
+        [TestMethod]
+        public void ReadingsThatDifferByARoundingErrorAreBetweenTwoSteps()
+        {
+            var range = SeriesAnalysis.OnLeastSteps(12.6, 12.600000000000001);
+
+            Assert.AreEqual(12.599, range.Min, Tolerance);
+            Assert.AreEqual(12.601, range.Max, Tolerance);
+        }
+
+        [TestMethod]
+        public void AnAxisGoesOutToTheStepsEitherSide()
+        {
+            var range = SeriesAnalysis.OnLeastSteps(0.0024, 0.0031);
+
+            Assert.AreEqual(0.002, range.Min, Tolerance);
+            Assert.AreEqual(0.004, range.Max, Tolerance);
+        }
+
+        [TestMethod]
+        public void AnAxisOnTheStepsStaysOnThem()
+        {
+            // 12.6 is a hair under 12600 thousandths
+            var range = SeriesAnalysis.OnLeastSteps(12.599, 12.6);
+
+            Assert.AreEqual(12.599, range.Min, Tolerance);
+            Assert.AreEqual(12.6, range.Max, Tolerance);
+        }
+
+        [TestMethod]
+        public void NumbersHaveNoMoreThanThreeDecimals()
+        {
+            var culture = CultureInfo.InvariantCulture;
+
+            Assert.AreEqual("0.003", SeriesAnalysis.Number(0.0028031, culture));
+            Assert.AreEqual("12.6", SeriesAnalysis.Number(12.600000000000001, culture));
+            Assert.AreEqual("123456.789", SeriesAnalysis.Number(123456.78949, culture));
+            Assert.AreEqual("-1.5", SeriesAnalysis.Number(-1.5, culture));
+            Assert.AreEqual("0", SeriesAnalysis.Number(-0.0001, culture));
+            Assert.AreEqual("NaN", SeriesAnalysis.Number(double.NaN, culture));
         }
 
         [TestMethod]

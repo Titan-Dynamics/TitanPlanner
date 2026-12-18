@@ -228,7 +228,8 @@ namespace MissionPlanner.Controls
             {
                 Dock = DockStyle.Fill,
                 IsShowPointValues = true,
-                PointValueFormat = "G7",
+                // as the statistics have them, to three decimals at most
+                PointValueFormat = "0.###",
                 PointDateFormat = "HH:mm:ss.fff",
                 IsAntiAlias = true
             };
@@ -240,6 +241,8 @@ namespace MissionPlanner.Controls
             pane.Legend.Position = LegendPos.Top;
             pane.Legend.Border.IsVisible = false;
             _zg.ContextMenuBuilder += AddMenuItems;
+            // a zoom works the axes out as ZedGraph has them, and is drawn again for the value axis's least step
+            _zg.ZoomEvent += (control, before, after) => _changed = true;
 
             // the statistics of what is shown, a row per line
             _stats = new StatsLabel {Dock = DockStyle.Bottom, Height = 0, Padding = new Padding(6, 2, 6, 4)};
@@ -877,6 +880,7 @@ namespace MissionPlanner.Controls
             _zg.AxisChange();
             if (HoldValueRange())
                 _zg.AxisChange();
+            KeepLeastStep();
             // after AxisChange, which sets the time axis's unit from its span
             PinTimeTicks(pane.XAxis.Scale);
             _zg.Invalidate();
@@ -994,13 +998,18 @@ namespace MissionPlanner.Controls
                 .Append("   Mean ").Append(Number(summary.Mean))
                 .Append("   Std dev ").Append(Number(summary.StdDev));
             if (slope.HasValue)
-                row.Append("   Slope ").Append(slope.Value >= 0 ? "+" : "").Append(Number(slope.Value)).Append("/s");
+            {
+                var text = Number(slope.Value);
+                row.Append("   Slope ").Append(text.StartsWith(CultureInfo.CurrentCulture.NumberFormat.NegativeSign) ? "" : "+")
+                    .Append(text).Append("/s");
+            }
+
             return row.ToString();
         }
 
         private static string Number(double value)
         {
-            return value.ToString("G5", CultureInfo.CurrentCulture);
+            return SeriesAnalysis.Number(value, CultureInfo.CurrentCulture);
         }
 
         // the statistics as tall as their rows, wrapped to the width
@@ -1053,6 +1062,33 @@ namespace MissionPlanner.Controls
             scale.Min = held.Min;
             scale.Max = held.Max;
             return true;
+        }
+
+        /// <summary>
+        /// The value axis's step no finer than <see cref="SeriesAnalysis.LeastStep"/>, so its labels have three decimals at
+        /// most: ZedGraph takes the step from the range and the labels' decimals from the step, and readings that differ by
+        /// a rounding error only (a battery's 12.6 V) would have labels of sixteen. Its ends go out to the steps, but for a
+        /// zoom's. Called once the axis is worked out, which it works out again where it changes it; the step is automatic
+        /// again after, for the next time (a zoom's, or the next draw's).
+        /// </summary>
+        private void KeepLeastStep()
+        {
+            var pane = _zg.GraphPane;
+            var scale = pane.YAxis.Scale;
+            if (!(scale.MajorStep < SeriesAnalysis.LeastStep * 0.999) || !SeriesAnalysis.IsReal(scale.Min) ||
+                !SeriesAnalysis.IsReal(scale.Max))
+                return;
+
+            if (pane.ZoomStack.Count == 0)
+            {
+                var range = SeriesAnalysis.OnLeastSteps(scale.Min, scale.Max);
+                scale.Min = range.Min;
+                scale.Max = range.Max;
+            }
+
+            scale.MajorStep = SeriesAnalysis.LeastStep;
+            _zg.AxisChange();
+            scale.MajorStepAuto = true;
         }
 
         // The values' axis fitted to them, and the time axis from the first reading to the last, with no space before

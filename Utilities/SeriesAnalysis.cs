@@ -147,6 +147,48 @@ namespace MissionPlanner.Utilities
             return span < 0.5 * (heldMax - heldMin) ? (min, max) : (heldMin, heldMax);
         }
 
+        /// <summary>The most decimals a graph shows a value with, in its statistics and on its value axis.</summary>
+        public const int Decimals = 3;
+
+        private const double StepsPerUnit = 1000;
+
+        /// <summary>The value axis's finest step, whose labels have <see cref="Decimals"/> decimals.</summary>
+        public const double LeastStep = 1 / StepsPerUnit;
+
+        /// <summary>
+        /// A value axis from <paramref name="min"/> to <paramref name="max"/> taken out to the multiples of
+        /// <see cref="LeastStep"/> either side, and a step either side of one that both come to: readings that differ by a
+        /// rounding error only (a battery's 12.6 and 12.600000000000001) are in the middle of two steps.
+        /// </summary>
+        public static (double Min, double Max) OnLeastSteps(double min, double max)
+        {
+            // in steps, a hair off a whole one counting as on it (12.6 is 12599.999999999998 thousandths)
+            double low = Math.Floor(min * StepsPerUnit + 1e-6), high = Math.Ceiling(max * StepsPerUnit - 1e-6);
+            if (high <= low)
+            {
+                high = low + 1;
+                low -= 1;
+            }
+
+            return (low / StepsPerUnit, high / StepsPerUnit);
+        }
+
+        /// <summary>
+        /// A value as a graph shows it: to no more than <see cref="Decimals"/> decimals, without trailing zeros, and one
+        /// that rounds to zero as 0, not -0.
+        /// </summary>
+        public static string Number(double value, IFormatProvider format)
+        {
+            if (IsReal(value))
+            {
+                value = Math.Round(value, Decimals, MidpointRounding.AwayFromZero);
+                if (value == 0)
+                    value = 0;
+            }
+
+            return value.ToString("0.###", format);
+        }
+
         /// <summary>The real readings summarized; the standard deviation is the sample one (n - 1).</summary>
         public static Summary Summarize(double[] y, int count)
         {
