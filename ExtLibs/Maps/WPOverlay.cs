@@ -20,6 +20,18 @@ namespace MissionPlanner.ArduPilot
         private static readonly Color ExclusionFill = Color.FromArgb(80, 255, 0, 0);
 
         /// <summary>
+        /// The marker at a fence's corner or circle's center, which the app makes the dot of its maps' polygons; without one,
+        /// Google's blue pin. Its fence return point stays a pin of its own.
+        /// </summary>
+        public static Func<PointLatLng, GMapMarker> FenceCorner { get; set; }
+
+        /// <summary>
+        /// Whether a fence's corners and its circles' centers have markers, as on PLAN, which edits them: without, a fence is
+        /// its outlines and circles alone, as the DATA map shows it.
+        /// </summary>
+        public bool FenceCorners { get; set; } = true;
+
+        /// <summary>
         /// list of points as per the mission
         /// </summary>
         public List<PointLatLngAlt> pointlist = new List<PointLatLngAlt>();
@@ -421,7 +433,8 @@ namespace MissionPlanner.ArduPilot
                 }
                 else if (type == MAVLink.MAV_MISSION_TYPE.FENCE)
                 {
-                    m = new GMarkerGoogle(point, name == null ? GMarkerGoogleType.blue_dot : GMarkerGoogleType.red);
+                    m = name == null && FenceCorner != null ? FenceCorner(point)
+                        : new GMarkerGoogle(point, name == null ? GMarkerGoogleType.blue_dot : GMarkerGoogleType.red);
                     if (name != null)
                     {
                         m.ToolTipMode = MarkerTooltipMode.OnMouseOver;
@@ -454,6 +467,19 @@ namespace MissionPlanner.ArduPilot
                     {
                         mBorders.FillColor = fillcolor.Value;
                     }
+                }
+
+                // the outline alone, but for a circle's circle
+                if (type == MAVLink.MAV_MISSION_TYPE.FENCE && name == null && !FenceCorners)
+                {
+                    if (wpradius > 0)
+                    {
+                        mBorders.InnerMarker = null;
+                        mBorders.IsHitTestVisible = false;
+                        overlay.Markers.Add(mBorders);
+                    }
+
+                    return;
                 }
 
                 overlay.Markers.Add(m);

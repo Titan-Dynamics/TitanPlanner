@@ -6,7 +6,9 @@ using GMap.NET.WindowsForms;
 
 namespace MissionPlanner.Controls
 {
-    /// <summary>A corner of the PLAN map's selected polygon, to drag: a dot in the theme's accent.</summary>
+    /// <summary>
+    /// A corner of the PLAN map's selected polygon, to drag, and of a fence there: a dot in the theme's accent.
+    /// </summary>
     public class GMapMarkerCorner : GMapMarker
     {
         private const int Diameter = 12;

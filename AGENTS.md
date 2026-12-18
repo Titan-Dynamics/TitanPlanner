@@ -277,8 +277,10 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   fence's, which are rows of the table (`ReadFencePolygons`, read again at the end of every `writeKML`). One is selected
   (`SelectPolygon`, `SelectFence`), which shows its box (`Controls/PolygonPanel`) and closes the autoland's; only that
   one has corner markers, so the map's `grid1`.. tags are `drawnpolygon`'s, the last one selected or drawn, which surveys
-  and plugins take (`Host.FPDrawnPolygon`). A change to one is told to `RememberPolygon` first, for Undo. The geometry
-  and the `.poly` files are `Utilities/MapPolygons`, tested in `MissionPlannerTests/Utilities/MapPolygonsTests.cs`.
+  and plugins take (`Host.FPDrawnPolygon`). The corners are `Controls/GMapMarkerCorner` dots, which `WPOverlay` draws a
+  fence's with too (`WPOverlay.FenceCorner`, set in `MainV2`; the DATA map's has none, `FenceCorners`). A change to one is
+  told to `RememberPolygon` first, for Undo. The geometry and the `.poly` files are `Utilities/MapPolygons`, tested in
+  `MissionPlannerTests/Utilities/MapPolygonsTests.cs`.
   While one is drawn (`polygongridmode`, in `GCSViews/FlightPlanner.PolygonDrawing.cs`) it is hidden and
   `PaintPolygonDrawing` draws it, its last side following the mouse; set the property, never the field, so it shows
   again. The round button's menu is the right-click menu's Polygon too.

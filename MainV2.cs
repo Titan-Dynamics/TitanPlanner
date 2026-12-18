@@ -681,6 +681,9 @@ namespace MissionPlanner
         {
             log.Info("Mainv2 ctor");
 
+            // a fence's corners on PLAN as the dots it draws a polygon's with, not pins (the DATA map has none)
+            MissionPlanner.ArduPilot.WPOverlay.FenceCorner = point => new GMapMarkerCorner(point);
+
             SetStyle(ControlStyles.OptimizedDoubleBuffer, true);
 
             // create one here - but override on load

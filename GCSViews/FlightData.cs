@@ -5272,7 +5272,8 @@ namespace MissionPlanner.GCSViews
 
                             geofence.Clear();
 
-                            var fenceoverlay = new WPOverlay();
+                            // its outlines, without PLAN's dots at the corners
+                            var fenceoverlay = new WPOverlay {FenceCorners = false};
                             fenceoverlay.overlay.Id = "fence";
 
                             fenceoverlay.CreateOverlay(PointLatLngAlt.Zero,
