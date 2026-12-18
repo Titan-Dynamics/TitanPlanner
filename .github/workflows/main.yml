@@ -76,6 +76,10 @@ jobs:
         run: |
           cd bin\Release\net461
           gci plugins | ForEach-Object { if (Test-Path $_.Name -PathType Leaf) { Write-Host "Remove" $_.FullName ; Remove-Item $_.FullName } else { Write-Host $_.Name } }
+          # the channel the build is for, which the app's title reads (Update.IsDevChannel); in the zip, the MSI and the checksums,
+          # so an update from one channel to the other replaces it
+          $channel = if ($env:IS_MASTER -eq 'true') { 'release' } else { 'development' }
+          Set-Content -Path channel.txt -Value $channel
           copy version.txt ..\..\..\
           7z a -tzip ..\..\..\${{ env.ZIP_NAME }} *
           cd ..

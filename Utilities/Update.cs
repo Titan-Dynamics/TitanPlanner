@@ -123,6 +123,35 @@ namespace MissionPlanner.Utilities
         }
 
         /// <summary>
+        /// Whether the running build is a development one, by channel.txt next to the exe, which the CI build writes:
+        /// "release" for a release, "development" for the development channel. A build without it is a local one, which
+        /// isn't a release either. Known without GitHub, so in the field too.
+        /// </summary>
+        public static bool IsDevChannel
+        {
+            get
+            {
+                if (_devChannel == null)
+                {
+                    try
+                    {
+                        var path = Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "channel.txt");
+                        _devChannel = !File.Exists(path) || File.ReadAllText(path).Trim() != "release";
+                    }
+                    catch (Exception ex)
+                    {
+                        log.Warn("Reading channel.txt", ex);
+                        _devChannel = true;
+                    }
+                }
+
+                return _devChannel.Value;
+            }
+        }
+
+        private static bool? _devChannel;
+
+        /// <summary>
         /// The running build's version, from version.txt next to the exe (what the update check compares), else the
         /// assembly's.
         /// </summary>

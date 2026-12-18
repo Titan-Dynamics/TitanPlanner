@@ -484,7 +484,8 @@ namespace MissionPlanner
             string strVersion = File.Exists("version.txt")
                 ? File.ReadAllText("version.txt")
                 : System.Reflection.Assembly.GetExecutingAssembly().GetName().Version.ToString();
-            Splash.Text = name + " " + strVersion;
+            // and the title after it, which says a development build is one
+            Splash.Text = name + " " + strVersion.Trim() + (Update.IsDevChannel ? " (dev build)" : "");
             Console.WriteLine("Splash.Show()");
             Splash.Show();
 

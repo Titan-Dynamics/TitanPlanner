@@ -1776,6 +1776,10 @@ namespace MissionPlanner
                 log.Error(ex);
             }
 
+            // the title names the vehicle connected, so none now
+            if (comPort == MainV2.comPort && titlebar != null)
+                this.Text = titlebar;
+
             // now that we have closed the connection, cancel the connection stats
             // so that the 'time connected' etc does not grow, but the user can still
             // look at the now frozen stats on the still open form
@@ -2145,7 +2149,9 @@ namespace MissionPlanner
                     Settings.Instance[_connectionControl.CMB_serialport.Text.Replace(" ","_") + "_BAUD"] =
                         _connectionControl.CMB_baudrate.Text;
 
-                    this.Text = titlebar + " " + comPort.MAV.VersionString + " on " + comPort.MAV.SerialString;
+                    // the board's serial line only where it sent one, which SITL and some boards don't
+                    var board = comPort.MAV.SerialString?.Trim();
+                    this.Text = titlebar + " " + comPort.MAV.VersionString?.Trim() + (string.IsNullOrEmpty(board) ? "" : " on " + board);
 
                     // refresh config window if needed
                     if (MyView.current != null && showui)
