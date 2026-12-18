@@ -184,18 +184,10 @@ namespace MissionPlanner.Controls.Scene3D
                     g.SmoothingMode = SmoothingMode.AntiAlias;
                     g.TextRenderingHint = TextRenderingHint.AntiAliasGridFit;
 
+                    // a plain rounded card
                     using (var path = MapButton.RoundedRect(new RectangleF(0.5f, 0.5f, PanelWidth - 1, height - 1), 7))
                     using (var fill = new SolidBrush(Background))
-                    using (var border = new Pen(Color.FromArgb(150, Accent), 1f))
-                    {
                         g.FillPath(fill, path);
-                        g.DrawPath(border, path);
-                    }
-
-                    // Accent strip along the top edge.
-                    using (var strip = new LinearGradientBrush(new PointF(0, 0), new PointF(PanelWidth, 0),
-                        Color.FromArgb(220, Accent), Color.FromArgb(0, Accent)))
-                        g.FillRectangle(strip, 7, 1, PanelWidth - 14, 2);
 
                     Layout(g, frames, terrain, scene, true);
                 }
