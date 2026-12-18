@@ -334,20 +334,24 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 pane = on is FlightData;
             if (pane)
             {
-                // over the cards in the FLY screen's tab, where they are read first and the height is short: the main one first, as
-                // under the cards on a page of its own
-                _bar = new CellBar(_body, _actions.Reverse().ToArray()) {Height = Look.FieldHeight + 8, Visible = _used, AtTop = true};
+                // over the cards in the FLY screen's tab, where they are read first and the height is short
+                _bar = new CellBar(_body, InOrder()) {Height = Look.FieldHeight + 8, Visible = _used, AtTop = true};
                 _page.Controls.Add(_bar);
             }
             else
             {
-                // the main one first
                 var said = new ValueCell(() => _status ?? "") {Live = true, Ink = () => _statusWrong ? Look.Error : Look.Dim(Look.Page)};
-                _row = new CellRow(_actions.Reverse().Concat(new Cell[] {said}).ToArray()) {Visible = _used};
+                _row = new CellRow(InOrder().Concat(new Cell[] {said}).ToArray()) {Visible = _used};
                 _body.Add(_row, 12);
             }
 
             ShowState();
+        }
+
+        // from the left Refresh, then Write Params, then the options
+        private Cell[] InOrder()
+        {
+            return _actions.Where(a => !(a is TickCell)).Concat(_actions.OfType<TickCell>()).ToArray();
         }
 
         private void Say(string text, bool wrong)
