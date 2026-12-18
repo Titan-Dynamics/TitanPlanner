@@ -84,10 +84,12 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                         WriteLive(setting);
             };
 
-            // under the tabs, so it docks first: the last one added
-            var bar = new ToolBarRow { Dock = DockStyle.Bottom };
-            bar.AddSettings(ToolBarRow.Tick(cbAutoWriteOnLeave));
-            bar.AddButtons(btnWrite, btnDiscardChanges, btnRefreshParameters, btnOsd56ItemsSetup);
+            // over the tabs, so it docks first: the last one added. From the left Refresh, Write, Discard Changes and Write
+            // changes live, and screens 5 and 6's at the right
+            var bar = new ToolBarRow { Dock = DockStyle.Top };
+            bar.AddSettings(ToolBarRow.Button(btnRefreshParameters), ToolBarRow.Button(btnWrite), ToolBarRow.Button(btnDiscardChanges),
+                ToolBarRow.Tick(cbAutoWriteOnLeave));
+            bar.AddButtons(btnOsd56ItemsSetup);
             Controls.Add(bar);
 
             osdUserControl.ParametersShown += ReadSlotNames;
