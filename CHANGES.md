@@ -223,7 +223,7 @@ Config, Planner is cards: the settings profile with **Save** and **Reset** at th
 The parameters in groups with plain names, each with what it does, its range and its units, and a search through all of it. They open at once, each change is written as you make it, and Undo puts back what it was.
 
 ## Onboard OSD
-The settings are a table with plain names and what each does, and each screen is shown beside a list of its items, turned on with a tick and dragged into place. Screens 5 and 6 name the parameters they change in flight.
+The settings are a table with plain names and what each does, and each screen is shown beside a list of its items, turned on with a tick and dragged into place. The bar between a screen and its tables moves, the screen as large as its side has room for, and stays where it was left on every screen. Screens 5 and 6 name the parameters they change in flight.
 
 ## MAVFtp
 The open folder is a path, and its files a table that sorts by name, type, size or date, with buttons for Download, Upload, New Folder, Rename, Delete and Mount as Drive, keys for the same (F2, Del, F5, Enter, Backspace), and a line on what is happening and how far it is.

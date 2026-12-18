@@ -10,19 +10,29 @@ namespace MissionPlanner.Controls.Osd
 {
     /// <summary>
     /// A screen of the OSD: as it will look, with its items dragged to where they go, beside a table of the items and the settings
-    /// of the one picked and of the screen. It is made as it is first shown.
+    /// of the one picked and of the screen, with a bar between them that moves where one ends and the other starts. It is made as
+    /// it is first shown.
     /// </summary>
     internal sealed class OsdScreenView : Panel, IItemPicker
     {
         private const int Gap = 10;
         // the least the tables need beside the screen, and the list of items over its settings
         private const int TablesWidth = 380, ItemsHeight = 144;
+        // the least the screen's side keeps, and the room either side of the bar, which with it is the gap between the two
+        private const int ScreenSideWidth = 200, BarMargin = (Gap - SplitterBar.BarWidth) / 2;
+        // the line under the screen
+        private const int HintHeight = 22;
+        // the most of the width the screen takes before the bar is first moved
+        private const double ScreenShare = 0.6;
+
+        // the tables' width, as the bar was left on any of the screens
+        private const string TablesWidthSetting = "OSD_TablesWidth";
 
         // a vehicle lists a screen's items while it is in use, and otherwise one or two of them
         private const int StrayItems = 4;
 
-        // a character's size in the preview, largest first; the OSD's own are 12 by 18
-        private static readonly Size[] CharSizes = {new Size(24, 36), new Size(18, 27), new Size(12, 18)};
+        // a character's width in the preview, as large as it has room for; the OSD's own are 12 by 18
+        private const int OwnCharWidth = 12, LeastCharWidth = 6;
 
         private static readonly Size Analog = new Size(30, 16), Digital = new Size(60, 22);
 
@@ -35,6 +45,7 @@ namespace MissionPlanner.Controls.Osd
         private CheckBox _small, _names, _digital;
         private SecondaryButton _paste;
         private LayoutControl _preview;
+        private SplitContainer _split;
         private OsdItemTable _items;
         private OsdSettingTable _itemSettings, _screenSettings;
         private OSDItem _picked;
@@ -131,11 +142,23 @@ namespace MissionPlanner.Controls.Osd
             _screenSettings = new OsdSettingTable(_screen.Name, _screen.Options);
             _itemSettings = new OsdSettingTable("Item", new IOSDSetting[0]);
 
+            // the screen's side and the tables', which keep their width as the window's changes
+            _split = new SplitContainer {FixedPanel = FixedPanel.Panel2};
+            _split.Panel1.Controls.Add(_preview);
+            _split.Panel2.Controls.AddRange(new Control[] {_items, _itemSettings, _screenSettings});
+            _split.Panel1.Paint += PaintHint;
+            _split.SplitterMoved += (s, e) => LayOutSides();
+            SplitterBar.Apply(_split);
+            SplitterBar.OnDragEnded(_split, () => Settings.Instance[TablesWidthSetting] = _split.Panel2.Width.ToString());
+
             // nothing to look at or to lay out
             if (!_inUse)
+            {
                 _bar.Visible = _preview.Visible = _itemSettings.Visible = false;
+                _split.Panel1Collapsed = true;
+            }
 
-            Controls.AddRange(new Control[] {_bar, _preview, _items, _itemSettings, _screenSettings});
+            Controls.AddRange(new Control[] {_bar, _split});
             ThemeManager.ApplyThemeTo((Control) this);
             // one there is to see in the preview
             if (_inUse)
@@ -149,9 +172,10 @@ namespace MissionPlanner.Controls.Osd
             if (!Visible || _bar == null)
                 return;
 
-            // changed on another screen meanwhile
+            // changed on another screen meanwhile, as the bar may have been
             _names.Checked = _captions.CaptionMode == CaptionModes.Names;
             _paste.Enabled = _owner.Copied != null;
+            PerformLayout();
         }
 
         // whether it is shown, where it is, and then the rest of it
@@ -160,40 +184,79 @@ namespace MissionPlanner.Controls.Osd
             return item.Options.OrderBy(a => a == item.Enabled ? 0 : a == item.X ? 1 : a == item.Y ? 2 : 3);
         }
 
+        private Size Grid => _digital.Checked ? Digital : Analog;
+
         protected override void OnLayout(LayoutEventArgs e)
         {
             base.OnLayout(e);
-            if (_bar == null || _screenSettings == null || Width <= Gap * 2)
+            if (_bar == null || _split == null || Width <= Gap * 2)
                 return;
 
+            int top = Gap;
+            if (_inUse)
+            {
+                _bar.SetBounds(0, 0, Width, _bar.Height);
+                top = _bar.Bottom;
+            }
+
+            _split.SetBounds(Gap, top, Width - Gap * 2, Math.Max(0, Height - top - Gap));
+            if (_inUse)
+                PlaceBar();
+            LayOutSides();
+        }
+
+        /// <summary>
+        /// The bar where it was left, or, before it is first moved, where the screen as tall as its side has room for leaves the
+        /// tables the rest, the screen taking no more than <see cref="ScreenShare"/> of the width.
+        /// </summary>
+        private void PlaceBar()
+        {
+            int width = _split.Width - _split.SplitterWidth;
+            // no room for both: left as it is
+            if (width < ScreenSideWidth + TablesWidth)
+                return;
+
+            int tables = Settings.Instance.GetInt32(TablesWidthSetting);
+            if (tables <= 0)
+            {
+                var grid = Grid;
+                int tall = Math.Max(LeastCharWidth, (_split.Height - HintHeight) * 2 / (3 * grid.Height));
+                tables = width - Math.Min(tall * grid.Width + BarMargin, (int) (width * ScreenShare));
+            }
+
+            int distance = width - Math.Max(TablesWidth, Math.Min(width - ScreenSideWidth, tables));
+            try
+            {
+                _split.Panel1MinSize = ScreenSideWidth;
+                _split.Panel2MinSize = TablesWidth;
+                if (_split.SplitterDistance != distance)
+                    _split.SplitterDistance = distance;
+            }
+            catch (Exception ex) when (ex is ArgumentException || ex is InvalidOperationException)
+            {
+                // no room for it: left as it was
+            }
+        }
+
+        // the screen as large as its side has room for, and the items over the settings of the one picked and of the screen
+        private void LayOutSides()
+        {
+            if (_split == null)
+                return;
+
+            var side = _split.Panel2.ClientSize;
             if (!_inUse)
             {
-                _screenSettings.SetBounds(Gap, Gap, Width - Gap * 2, Math.Min(Height - Gap, _screenSettings.FullHeight));
-                _items.SetBounds(Gap, _screenSettings.Bottom + Gap, Width - Gap * 2, Math.Max(0, Height - _screenSettings.Bottom - Gap * 2));
+                _screenSettings.SetBounds(0, 0, side.Width, Math.Min(side.Height, _screenSettings.FullHeight));
+                _items.SetBounds(0, _screenSettings.Bottom + Gap, side.Width, Math.Max(0, side.Height - _screenSettings.Bottom - Gap));
                 return;
             }
 
-            _bar.SetBounds(0, 0, Width, _bar.Height);
-            var room = Rectangle.FromLTRB(Gap, _bar.Bottom, Width - Gap, Math.Max(_bar.Bottom, Height - Gap));
-
-            // the screen as large as it can be beside the tables
-            var grid = _digital.Checked ? Digital : Analog;
-            var fits = CharSizes.Where(a => a.Width * grid.Width + Gap + TablesWidth <= room.Width && a.Height * grid.Height <= room.Height);
-            var size = _small.Checked ? CharSizes.Last() : fits.Concat(new[] {CharSizes.Last()}).First();
-            if (size != _charSize || grid != _grid)
-            {
-                _charSize = size;
-                _grid = grid;
-                _preview.IsHighDef = _digital.Checked;
-                _preview.ScreenSize = grid;
-                _preview.CharSize = size;
-            }
-
-            _preview.Location = room.Location;
+            LayOutScreen(new Size(_split.Panel1.ClientSize.Width - BarMargin, _split.Panel1.ClientSize.Height - HintHeight));
 
             // the items, with the settings of the one picked and of the screen under them, in full where there is room
-            int left = _preview.Right + Gap, wide = Math.Max(TablesWidth, room.Right - left);
-            int under = Math.Max(0, room.Height - ItemsHeight - Gap * 2);
+            int wide = Math.Max(0, side.Width - BarMargin);
+            int under = Math.Max(0, side.Height - ItemsHeight - Gap * 2);
             int item = _itemSettings.FullHeight, screen = _screenSettings.FullHeight;
             if (item + screen > under)
             {
@@ -201,17 +264,38 @@ namespace MissionPlanner.Controls.Osd
                 item = Math.Min(item, under - screen);
             }
 
-            _screenSettings.SetBounds(left, room.Bottom - screen, wide, screen);
-            _itemSettings.SetBounds(left, _screenSettings.Top - Gap - item, wide, item);
-            _items.SetBounds(left, room.Top, wide, Math.Max(0, _itemSettings.Top - Gap - room.Top));
-            Invalidate();
+            _screenSettings.SetBounds(BarMargin, side.Height - screen, wide, screen);
+            _itemSettings.SetBounds(BarMargin, _screenSettings.Top - Gap - item, wide, item);
+            _items.SetBounds(BarMargin, 0, wide, Math.Max(0, _itemSettings.Top - Gap));
         }
 
-        protected override void OnPaint(PaintEventArgs e)
+        // the screen in the largest characters that fit the room, 2 by 3 as the OSD's own; no larger than those for Small preview
+        private void LayOutScreen(Size room)
         {
-            base.OnPaint(e);
+            var grid = Grid;
+            int wide = Math.Max(LeastCharWidth, Math.Min(room.Width / grid.Width, room.Height * 2 / (3 * grid.Height)));
+            if (_small.Checked)
+                wide = Math.Min(wide, OwnCharWidth);
+
+            var size = new Size(wide, wide * 3 / 2);
+            if (size != _charSize || grid != _grid)
+            {
+                _charSize = size;
+                _grid = grid;
+                _preview.IsHighDef = _digital.Checked;
+                _preview.ScreenSize = grid;
+                _preview.CharSize = size;
+                // the line under it
+                _split.Panel1.Invalidate();
+            }
+
+            _preview.Location = Point.Empty;
+        }
+
+        private void PaintHint(object sender, PaintEventArgs e)
+        {
             if (_preview?.Visible == true)
-                Look.DrawText(e.Graphics, "Drag an item to where it goes", Look.Small, Look.Dim(BackColor),
+                Look.DrawText(e.Graphics, "Drag an item to where it goes", Look.Small, Look.Dim(_split.Panel1.BackColor),
                     new Rectangle(_preview.Left, _preview.Bottom + 4, _preview.Width, 18), pad: 0);
         }
     }
