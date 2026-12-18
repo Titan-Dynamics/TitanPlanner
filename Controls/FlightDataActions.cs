@@ -60,7 +60,7 @@ namespace MissionPlanner.Controls
                 Press(BUT_joystick, "Set up a joystick, and fly with it", false));
             var seaLevel = Press(BUT_Homealt, "Show the height above sea level in place of above home", false);
             seaLevel.Live = true;
-            seaLevel.On = () => MainV2.comPort.MAV.cs.altoffsethome != 0;
+            seaLevel.On = () => AltAmsl;
             var reboot = Press(BUT_Reboot, "Restart the autopilot");
             reboot.Tone = ButtonTone.Danger;
             more.AddAcross(Press(BUT_SendMSG, "Send a message to be kept in the vehicle's log"),
@@ -114,10 +114,10 @@ namespace MissionPlanner.Controls
         public MyButton BUT_abortland { get; } = new MyButton {Text = "Abort Landing"};
 
         public ModifyandSet modifyandSetSpeed { get; } = new ModifyandSet {ButtonText = "Set Speed", DecimalPlaces = 1, Value = 0};
-        public ModifyandSet modifyandSetAlt { get; } = new ModifyandSet {ButtonText = "Set Altitude", Maximum = 10000, Value = 100};
+        public ModifyandSet modifyandSetAlt { get; } = new ModifyandSet {ButtonText = "Set Altitude", Maximum = 10000, Increment = 10, Value = 100};
 
         public ModifyandSet modifyandSetLoiterRad { get; } = new ModifyandSet
-            {ButtonText = "Set Loiter Radius", Maximum = 10000, Minimum = -10000, Increment = 10, Value = 100};
+            {ButtonText = "Set Loiter Radius", Maximum = 10000, Minimum = -10000, Increment = 10, Value = 80};
 
         public ComboBox CMB_action { get; } = Choice();
         public MyButton BUTactiondo { get; } = new MyButton {Text = "Do Action"};
@@ -128,6 +128,9 @@ namespace MissionPlanner.Controls
         public MyButton BUT_SendMSG { get; } = new MyButton {Text = "Message"};
         public MyButton BUT_clear_track { get; } = new MyButton {Text = "Clear Track"};
         public MyButton BUT_Homealt { get; } = new MyButton {Text = "Alt AMSL"};
+
+        /// <summary>Whether altitudes show above sea level (Alt AMSL), which FlightData keeps to home's height.</summary>
+        public bool AltAmsl { get; set; }
         public MyButton BUT_Reboot { get; } = new MyButton {Text = "Reboot"};
 
         // the gimbal's, which nothing shows: its handlers go by the track bars

@@ -2028,17 +2028,21 @@ namespace MissionPlanner.GCSViews
             }
         }
 
+        // a way of showing the altitude, kept while it is on: home's height is added once home is known and as it moves, not
+        // only as it was when pressed (none before the vehicle has a home)
         private void BUT_Homealt_Click(object sender, EventArgs e)
         {
-            if (MainV2.comPort.MAV.cs.altoffsethome != 0)
-            {
-                MainV2.comPort.MAV.cs.altoffsethome = 0;
-            }
-            else
-            {
-                MainV2.comPort.MAV.cs.altoffsethome =
-                    (float) (-MainV2.comPort.MAV.cs.HomeAlt / CurrentState.multiplieralt);
-            }
+            flightDataActions1.AltAmsl = !flightDataActions1.AltAmsl;
+            ShowAltAmsl();
+        }
+
+        // the vehicle's altitude above sea level while Alt AMSL is on, else above home
+        private void ShowAltAmsl()
+        {
+            var cs = MainV2.comPort.MAV.cs;
+            var offset = flightDataActions1.AltAmsl ? (float) (-cs.HomeAlt / CurrentState.multiplieralt) : 0;
+            if (cs.altoffsethome != offset)
+                cs.altoffsethome = offset;
         }
 
         private void BUT_joystick_Click(object sender, EventArgs e)
@@ -4045,14 +4049,18 @@ namespace MissionPlanner.GCSViews
                 MainV2.cam.camimage += cam_camimage;
             }
 
-            // the speed it flies at, to change it from: in m/s, as it is sent (modifyandSetSpeed_Click)
+            // the speed it flies at, to change it from: in m/s, as it is sent (modifyandSetSpeed_Click), and for a plane no
+            // faster or slower than it takes one
             try
             {
                 var param = MainV2.comPort.MAV.param;
+                var box = flightDataActions1.modifyandSetSpeed;
+                var limits = AirspeedLimits();
+                box.Minimum = limits.HasValue ? (decimal) limits.Value.Min : 0;
+                box.Maximum = limits.HasValue ? (decimal) limits.Value.Max : 100;
                 double speed = Utilities.Mission.MissionEstimate.Vehicle
                     .Of(MainV2.comPort.MAV.cs.vehicleClass, 0, name => param[name]?.Value).Speed;
-                flightDataActions1.modifyandSetSpeed.Value =
-                    (decimal) Math.Min(speed, (double) flightDataActions1.modifyandSetSpeed.Maximum);
+                box.Value = (decimal) Math.Max((double) box.Minimum, Math.Min(speed, (double) box.Maximum));
             }
             catch (Exception ex)
             {
@@ -4060,28 +4068,64 @@ namespace MissionPlanner.GCSViews
                 log.Warn("Could not read the vehicle's speed", ex);
             }
 
-            try
-            {
-                if (MainV2.comPort.MAV.param.ContainsKey("LOITER_RAD"))
-                    flightDataActions1.modifyandSetLoiterRad.Value =
-                        (decimal) ((float) MainV2.comPort.MAV.param["LOITER_RAD"] * CurrentState.multiplierdist);
-            }
-            catch
-            {
-                flightDataActions1.modifyandSetLoiterRad.Enabled = false;
-            }
+            ShowLoiterRadius();
+        }
 
+        // the parameter the vehicle circles by: a plane's WP_LOITER_RAD, or an older one's LOITER_RAD
+        private static string LoiterRadiusParam()
+        {
+            var param = MainV2.comPort.MAV.param;
+            if (param.ContainsKey("WP_LOITER_RAD"))
+                return "WP_LOITER_RAD";
+            if (param.ContainsKey("LOITER_RAD"))
+                return "LOITER_RAD";
+            return MainV2.comPort.MAV.cs.firmware == Firmwares.ArduPlane ? "WP_LOITER_RAD" : null;
+        }
+
+        // the Actions tab's loiter radius at the vehicle's, as given or as last heard, else 80 m
+        private void ShowLoiterRadius(double? meters = null)
+        {
             try
             {
-                if (MainV2.comPort.MAV.param.ContainsKey("WP_LOITER_RAD"))
-                {
-                    flightDataActions1.modifyandSetLoiterRad.Value =
-                        (decimal) ((float) MainV2.comPort.MAV.param["WP_LOITER_RAD"] * CurrentState.multiplierdist);
-                }
+                var name = LoiterRadiusParam();
+                var param = MainV2.comPort.MAV.param;
+                double radius = meters ?? (name != null && param.ContainsKey(name) ? (float) param[name] : 80);
+                var box = flightDataActions1.modifyandSetLoiterRad;
+                box.Value = (decimal) Math.Max((double) box.Minimum, Math.Min((double) box.Maximum, radius * CurrentState.multiplierdist));
             }
-            catch
+            catch (Exception ex)
             {
-                flightDataActions1.modifyandSetLoiterRad.Enabled = false;
+                log.Warn("Could not show the loiter radius", ex);
+            }
+        }
+
+        private bool _readingLoiterRadius;
+
+        // then as the vehicle has it now, asked each time the Actions tab shows, off the window's thread
+        private async void ReadLoiterRadius()
+        {
+            var name = LoiterRadiusParam();
+            var port = MainV2.comPort;
+            if (name == null || _readingLoiterRadius || port.BaseStream == null || !port.BaseStream.IsOpen)
+                return;
+
+            _readingLoiterRadius = true;
+            try
+            {
+                uint sysid = port.MAV.sysid;
+                byte compid = port.MAV.compid;
+                var radius = await Task.Run(() => port.GetParamAsync(sysid, compid, name)).ConfigureAwait(true);
+                if (port == MainV2.comPort && !IsDisposed)
+                    ShowLoiterRadius(radius);
+            }
+            catch (Exception ex)
+            {
+                // no answer, or a parameter download holding the link: what was shown stays
+                log.Info("Could not read " + name, ex);
+            }
+            finally
+            {
+                _readingLoiterRadius = false;
             }
         }
 
@@ -5772,11 +5816,12 @@ namespace MissionPlanner.GCSViews
         {
             try
             {
-                // a plane only takes it in Auto and Guided, within its airspeed limits
+                // the vehicle takes it only in Auto and Guided, and a plane only within its airspeed limits: it says FAILED
+                // otherwise, which is said here as why
                 if (!await MainV2.comPort.doCommandAsync(MainV2.comPort.MAV.sysid, MainV2.comPort.MAV.compid,
                         MAVLink.MAV_CMD.DO_CHANGE_SPEED, 0, (float) flightDataActions1.modifyandSetSpeed.Value, 0, 0, 0, 0, 0)
                     .ConfigureAwait(true))
-                    CustomMessageBox.Show(Strings.CommandFailed, Strings.ERROR);
+                    CustomMessageBox.Show(SpeedRefused(), Strings.ERROR);
             }
             catch
             {
@@ -5786,6 +5831,31 @@ namespace MissionPlanner.GCSViews
 
         private void modifyandSetSpeed_ParentChanged(object sender, EventArgs e)
         {
+        }
+
+        // a plane's AIRSPEED_MIN and AIRSPEED_MAX (ARSPD_FBW_ before 4.5), in m/s, where it has them
+        private static (double Min, double Max)? AirspeedLimits()
+        {
+            if (MainV2.comPort.MAV.cs.firmware != Firmwares.ArduPlane)
+                return null;
+            var param = MainV2.comPort.MAV.param;
+            var min = new[] {"AIRSPEED_MIN", "ARSPD_FBW_MIN"}.FirstOrDefault(param.ContainsKey);
+            var max = new[] {"AIRSPEED_MAX", "ARSPD_FBW_MAX"}.FirstOrDefault(param.ContainsKey);
+            if (min == null || max == null || param[max].Value <= param[min].Value)
+                return null;
+            return (param[min].Value, param[max].Value);
+        }
+
+        // why the vehicle didn't take a speed
+        private static string SpeedRefused()
+        {
+            var mode = MainV2.comPort.MAV.cs.mode ?? "";
+            if (!mode.Equals("Auto", StringComparison.OrdinalIgnoreCase) && !mode.Equals("Guided", StringComparison.OrdinalIgnoreCase))
+                return "The vehicle changes its speed only in Auto and Guided.";
+            var limits = AirspeedLimits();
+            return limits.HasValue
+                ? $"The vehicle takes a speed between {limits.Value.Min:0.#} and {limits.Value.Max:0.#} m/s."
+                : Strings.CommandFailed;
         }
 
         void mymap_Paint(object sender, PaintEventArgs e)
@@ -6764,6 +6834,8 @@ namespace MissionPlanner.GCSViews
             else if (tab == tabActions)
             {
                 flightDataActions1.Activate();
+                ShowLoiterRadius();
+                ReadLoiterRadius();
             }
             else if (tab == tabPagemessages)
             {
@@ -7083,6 +7155,9 @@ namespace MissionPlanner.GCSViews
         {
             try
             {
+                // home as it is now, for the vehicle shown now
+                ShowAltAmsl();
+
                 if (this.Visible && !this.IsDisposed)
                 {
                     //Console.Write("bindingSource1 ");
