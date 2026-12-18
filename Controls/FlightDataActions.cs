@@ -70,7 +70,8 @@ namespace MissionPlanner.Controls
             _auxTable = Table("Aux Function").AddColumn("", 3 * PositionWidth + 4);
 
             var page = new CardPage {Tight = true};
-            page.Add(new CardGrid(210, mission, changes, more) {Tight = true, Packed = true}, 0);
+            // the last under the other two as wide as both, where it is alone there
+            page.Add(new CardGrid(210, mission, changes, more) {Tight = true, Packed = true, WideLast = true}, 0);
             page.Add(new CardGrid(358, _servoTable, _relayTable, _auxTable) {Tight = true, Packed = true}, 8);
             Controls.Add(page);
 

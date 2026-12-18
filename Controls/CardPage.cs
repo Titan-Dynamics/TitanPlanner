@@ -299,6 +299,9 @@ namespace MissionPlanner.Controls
         /// </summary>
         public bool Packed { get; set; }
 
+        /// <summary>For packed cards: one alone on the last line, under the others, as wide as all the columns.</summary>
+        public bool WideLast { get; set; }
+
         /// <summary>For a pane beside others, not a page: less space between them.</summary>
         public bool Tight { get; set; }
 
@@ -352,6 +355,13 @@ namespace MissionPlanner.Controls
                 var ends = new int[columns];
                 for (int i = 0; i < cards.Count; i += columns)
                 {
+                    if (WideLast && columns > 1 && i == cards.Count - 1)
+                    {
+                        int top = ends.Max();
+                        yield return (cards[i], new Rectangle(0, top, width, ((ICardRow) cards[i]).HeightFor(width)));
+                        yield break;
+                    }
+
                     var row = new List<(Control Card, int Column, Rectangle At)>();
                     foreach (var card in cards.Skip(i).Take(columns))
                     {
