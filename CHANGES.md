@@ -316,7 +316,7 @@ Arm/disarm indicator, a chip edged in red while disarmed and filled red while ar
 - Drag a tile to move it, the others making room as it goes
 - A double-click on a tile, or its right-click menu, edits it in a window that shows each change on the tile as it is made (**Cancel** puts it back); the menu also removes it or adds a tile after it, and a double-click on empty space adds one at the end
 - **Undock** opens the dashboard in a window of its own that stays on top and keeps its place
-- **Reset** puts back the tiles it starts with, each in its color: altitude, ground speed and airspeed with their trends, climb rate with a bar from -10 to 10 m/s, heading, time in the air, distance to home, to the next waypoint and traveled, RSSI with a bar, and the battery's voltage (with its trend), current, power, mAh used and Wh/km
+- **Reset** puts back the tiles it starts with, each in its color: altitude, ground speed and airspeed with their trends, climb rate with a bar from -10 to 10 m/s, heading, time in the air, distance to home, to the next waypoint and traveled, RSSI with a bar and Caution under 30 % and Warning under 15 %, and the battery's voltage (with its trend), current, power, mAh used and Wh/km
 
 ## Long Range Hooligans Dashboard
 A window (`Ctrl+L`, or LRH Dashboard in the Tools window) with the LRH logo in white or black to suit the theme:

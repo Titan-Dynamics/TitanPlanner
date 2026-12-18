@@ -133,7 +133,12 @@ namespace MissionPlanner.Utilities
                 new DashboardTile {Value = "DistToHome", Color = "LimeGreen"},
                 new DashboardTile {Value = "wp_dist", Color = "Orange"},
                 new DashboardTile {Value = "distTraveled", Color = "YellowGreen"},
-                new DashboardTile {Value = "rxrssi", Color = "Aqua", Bar = true, BarFrom = 0, BarTo = 100},
+                // weak in yellow under 30 %, and in red under 15 %
+                new DashboardTile
+                {
+                    Value = "rxrssi", Color = "Aqua", Bar = true, BarFrom = 0, BarTo = 100, Alert = AlertWhen.Below, Caution = 30,
+                    Warning = 15
+                },
                 new DashboardTile {Value = "battery_voltage", Color = "#FFFF80", Trend = true},
                 new DashboardTile {Value = "current", Color = "#FF8080"},
                 new DashboardTile {Value = "watts", Color = "#FF8080"},
