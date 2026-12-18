@@ -266,6 +266,8 @@ namespace MissionPlanner.Controls
         public void Resume()
         {
             _releaseTimer.Stop();
+            // the feeds are still those from before it was hidden: the vehicles start again from the first fresh one
+            _feedsStale = true;
             _suspended = false;
             // The time it was hidden is not a frame.
             _frameClock.Reset();
@@ -403,6 +405,12 @@ namespace MissionPlanner.Controls
 
             _frame.Update(_viewCenter.Lat, _viewCenter.Lng);
             UpdateGroundHeight(_viewCenter);
+            if (_restartVehicles)
+            {
+                _restartVehicles = false;
+                ResetVehicles();
+            }
+
             UpdateVehicles();
 
             var cs = MainV2.comPort?.MAV?.cs;

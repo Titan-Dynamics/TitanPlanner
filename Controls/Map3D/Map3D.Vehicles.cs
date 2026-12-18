@@ -124,7 +124,18 @@ namespace MissionPlanner.Controls
                     if (feed.Vehicle == selected)
                         _telemetryCenter = feed.Position;
             }
+
+            // the first since it was shown again: the vehicles and the camera go straight to it, not eased from where
+            // they were when it was hidden
+            if (_feedsStale)
+            {
+                _feedsStale = false;
+                _restartVehicles = true;
+            }
         }
+
+        // shown again with the feeds of before it was hidden, until a fresh one comes; and then to start the vehicles again
+        private volatile bool _feedsStale, _restartVehicles;
 
         /// <summary>
         /// Matches the views to the latest feeds, adding and dropping vehicles as they come and go, and returns the
