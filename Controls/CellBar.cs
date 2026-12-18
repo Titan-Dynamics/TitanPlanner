@@ -33,7 +33,10 @@ namespace MissionPlanner.Controls
 
         protected override IEnumerable<Cell> AllCells => _cells;
 
-        /// <summary>Along the page's top in place of its foot, its line under it: for a pane whose actions come first.</summary>
+        /// <summary>
+        /// Along the page's top in place of its foot, for a pane whose actions come first: in the page's color, its cells from
+        /// the left in their order and its text after them.
+        /// </summary>
         public bool AtTop
         {
             get { return Dock == DockStyle.Top; }
@@ -44,7 +47,7 @@ namespace MissionPlanner.Controls
             }
         }
 
-        // where what is on it starts down, clear of its line
+        // where what is on it starts down, clear of its line, which one at the top hasn't
         private int Inside => AtTop ? 0 : 1;
 
         protected override bool Boxed => true;
@@ -65,7 +68,11 @@ namespace MissionPlanner.Controls
         // what is in it is drawn on the bar
         public override Color BackColor
         {
-            get { return _wrong ? Look.Blend(Look.Surface, Look.Error, 0.16) : Look.Surface; }
+            get
+            {
+                var back = AtTop ? Look.Page : Look.Surface;
+                return _wrong ? Look.Blend(back, Look.Error, 0.16) : back;
+            }
             set { }
         }
 
@@ -75,6 +82,19 @@ namespace MissionPlanner.Controls
         protected override IEnumerable<Place> PlacesFor(int width)
         {
             var places = new List<Place>();
+            if (AtTop)
+            {
+                int left = _page.Across.Left;
+                foreach (var cell in _cells.Where(a => a.Visible))
+                {
+                    int own = cell.Width > 0 ? cell.Width : cell.Wanted;
+                    places.Add(new Place {Cell = cell, At = new Rectangle(left, (Height - Look.FieldHeight) / 2, own, Look.FieldHeight), Row = -1});
+                    left += own + Gap;
+                }
+
+                return places;
+            }
+
             int right = _page.Across.Right;
             foreach (var cell in _cells.Where(a => a.Visible).Reverse())
             {
@@ -99,12 +119,16 @@ namespace MissionPlanner.Controls
             var g = e.Graphics;
             var back = BackColor;
             g.Clear(back);
-            int edge = AtTop ? Height - 1 : 0;
-            using (var line = new Pen(_wrong ? Look.Error : Look.Line(back)))
-                g.DrawLine(line, 0, edge, Width, edge);
+            if (!AtTop)
+            {
+                using (var line = new Pen(_wrong ? Look.Error : Look.Line(back)))
+                    g.DrawLine(line, 0, 0, Width, 0);
+            }
 
-            int left = _page.Across.Left, right = Places.Count > 0 ? Places[0].At.X - Gap * 2 : _page.Across.Right;
-            var room = new Rectangle(left, Inside, Math.Max(0, right - left), Height - 1);
+            // the text beside the cells: at their left at the foot, after them at the top
+            int left = AtTop && Places.Count > 0 ? Places[Places.Count - 1].At.Right + Gap * 2 : _page.Across.Left;
+            int right = !AtTop && Places.Count > 0 ? Places[0].At.X - Gap * 2 : _page.Across.Right;
+            var room = new Rectangle(left, Inside, Math.Max(0, right - left), Height - Inside);
             int high = Math.Min(room.Height, CardText.Measure(Text, Look.Text, room.Width));
             TextRenderer.DrawText(g, Text, Look.Text, new Rectangle(room.X, room.Y + (room.Height - high) / 2, room.Width, high),
                 _wrong ? Look.Ink : Look.Dim(back), CardText.Wrapped | TextFormatFlags.EndEllipsis);
