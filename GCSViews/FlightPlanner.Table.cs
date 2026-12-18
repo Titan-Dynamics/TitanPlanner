@@ -63,6 +63,93 @@ namespace MissionPlanner.GCSViews
                 column.DisplayIndex = Commands.Columns.Count - 1;
 
             InitTableBar();
+            InitRowMenu();
+        }
+
+        // a mission row's right-click menu, and the row it was opened on
+        private ContextMenuStrip rowMenu;
+        private int rowMenuRow = -1;
+
+        /// <summary>A mission's rows (not a fence's or rally points') have a right-click menu to add a waypoint above or below one.</summary>
+        private void InitRowMenu()
+        {
+            rowMenu = new ContextMenuStrip();
+            rowMenu.Items.Add("Add Above", null, (s, e) => AddWaypointAt(rowMenuRow));
+            rowMenu.Items.Add("Add Below", null, (s, e) => AddWaypointAt(rowMenuRow + 1));
+            ThemedMenuRenderer.Apply(rowMenu);
+
+            // the row is made the current one, so it shows which it is for
+            Commands.CellMouseDown += (s, e) =>
+            {
+                if (e.Button != MouseButtons.Right || e.RowIndex < 0 || !PlansMission)
+                    return;
+                int column = e.ColumnIndex >= 0 && Commands.Columns[e.ColumnIndex].Visible ? e.ColumnIndex : Command.Index;
+                try
+                {
+                    Commands.CurrentCell = Commands[column, e.RowIndex];
+                }
+                catch (InvalidOperationException ex)
+                {
+                    // a cell being typed in that can't be left yet
+                    log.Debug(ex);
+                }
+            };
+            Commands.CellMouseClick += (s, e) =>
+            {
+                if (e.Button != MouseButtons.Right || e.RowIndex < 0 || !PlansMission)
+                    return;
+                rowMenuRow = e.RowIndex;
+                rowMenu.Show(Cursor.Position);
+            };
+        }
+
+        /// <summary>
+        /// Adds a waypoint to the mission before the item at <paramref name="at"/>, or at the end, and makes it the current
+        /// row: on the way between the items either side of it (<see cref="NewWaypoint"/>), else at the map's middle, at
+        /// Default Alt as one clicked on the map is.
+        /// </summary>
+        private void AddWaypointAt(int at)
+        {
+            if (!PlansMission || at < 0 || at > Commands.Rows.Count)
+                return;
+
+            PointLatLngAlt place = null;
+            try
+            {
+                place = NewWaypoint.Place(GetCommandList(), at, GetPlannedHome());
+            }
+            catch (Exception ex)
+            {
+                // a row that doesn't read as an item
+                log.Debug(ex);
+            }
+
+            if (place == null)
+                place = new PointLatLngAlt(MainMap.Position.Lat, MainMap.Position.Lng);
+
+            if (at == Commands.Rows.Count)
+                at = Commands.Rows.Add();
+            else
+                Commands.Rows.Insert(at, 1);
+            selectedrow = at;
+
+            var command = (splinemode ? MAVLink.MAV_CMD.SPLINE_WAYPOINT : MAVLink.MAV_CMD.WAYPOINT).ToString();
+            Commands.Rows[at].Cells[Command.Index].Value = command;
+            ChangeColumnHeader(command);
+
+            updateUndoBuffer(false);
+            // 0 where it isn't a number, which setfromMap says
+            float.TryParse(TXT_DefaultAlt.Text, out var alt);
+            setfromMap(place.Lat, place.Lng, (int) alt);
+
+            try
+            {
+                Commands.CurrentCell = Commands[Command.Index, at];
+            }
+            catch (InvalidOperationException ex)
+            {
+                log.Debug(ex);
+            }
         }
 
         // The settings and the buttons over the table: the designer's, put into fields named by their labels, which are left

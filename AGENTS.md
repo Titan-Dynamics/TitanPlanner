@@ -268,7 +268,9 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   `Controls/ToolBarRow` of Mission, Fence or Rally (a `SegmentBox` over `cmb_missiontype`), the designer's text boxes in
   `FieldBox`es named by their (hidden) labels, its check boxes drawn by `Tick`, and its buttons; `CMB_altmode` stays hidden behind its `FieldBox`, so show or hide `altModeField`, not it. `ShowSettings` shows each
   setting for the plans and vehicles it does something for, and `FollowVehicle`, on the screen's timer, has them and the
-  radii follow the vehicle that connects.
+  radii follow the vehicle that connects. A mission's rows have a right-click menu (`InitRowMenu`) that adds a waypoint
+  above or below one, where `Utilities/NewWaypoint` places it (tested in
+  `MissionPlannerTests/Utilities/NewWaypointTests.cs`).
 - **PLAN polygons.** `GCSViews/FlightPlanner.Polygons.cs`: the polygons are `drawnpolygonsoverlay`'s, and in Fence mode the
   fence's, which are rows of the table (`ReadFencePolygons`, read again at the end of every `writeKML`). One is selected
   (`SelectPolygon`, `SelectFence`), which shows its box (`Controls/PolygonPanel`) and closes the autoland's; only that
