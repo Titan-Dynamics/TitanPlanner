@@ -143,7 +143,8 @@ namespace MissionPlanner.Controls
             };
             tools.Controls.Add(_gcsTraffic);
 
-            var bar = new Panel {Dock = DockStyle.Top, Height = 28};
+            var bar = new Panel
+                {Dock = DockStyle.Top, Padding = StatusControl.SearchPadOverEdge, Height = 28 + StatusControl.SearchPadOverEdge.Vertical};
             bar.Controls.Add(_searchBox);
             bar.Controls.Add(tools);
 

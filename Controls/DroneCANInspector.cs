@@ -107,7 +107,8 @@ namespace MissionPlanner.Controls
                 Padding = new Padding(10, 0, 0, 0)
             };
             tools.Controls.AddRange(new Control[] {_gcsTraffic, but_subscribe});
-            var bar = new Panel {Dock = DockStyle.Top, Height = 28};
+            var bar = new Panel
+                {Dock = DockStyle.Top, Padding = StatusControl.SearchPadOverEdge, Height = 28 + StatusControl.SearchPadOverEdge.Vertical};
             bar.Controls.Add(_search);
             bar.Controls.Add(tools);
 

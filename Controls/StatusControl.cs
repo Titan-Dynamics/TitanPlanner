@@ -31,6 +31,12 @@ namespace MissionPlanner.Controls
         private readonly MouseEventHandler _mouseDownHandler;
 
         private readonly PlaceholderTextBox _searchBox;
+
+        /// <summary>Round a search box over a list: off the sides and the top, the list's own room under it.</summary>
+        internal static readonly Padding SearchPad = new Padding(8, 6, 8, 0);
+
+        /// <summary>The same over a list that starts at its edge, as a tree does: as far over it as the Status tab's.</summary>
+        internal static readonly Padding SearchPadOverEdge = new Padding(8, 6, 8, 10);
         private readonly DoubleBufferedPanel _contentPanel;
         private readonly Timer _updateTimer;
         private List<StatusItem> _allItems = new List<StatusItem>();
@@ -69,7 +75,7 @@ namespace MissionPlanner.Controls
             SuspendLayout();
 
             _searchBox = new PlaceholderTextBox();
-            _searchBox.Dock = DockStyle.Top;
+            _searchBox.Dock = DockStyle.Fill;
             _searchBox.Font = new Font(Font.FontFamily, 10);
             _searchBox.PlaceholderText = "Search";
             _searchBox.PlaceholderColor = Color.Gray;
@@ -90,9 +96,13 @@ namespace MissionPlanner.Controls
                 _contentPanel.MouseLeave += ContentPanel_MouseLeave;
             }
 
+            // clear of the sides and the top, as the inspectors' searches are
+            var searchBar = new Panel {Dock = DockStyle.Top, Padding = SearchPad, Height = 28 + SearchPad.Top};
+            searchBar.Controls.Add(_searchBox);
+
             // order matters for docking
             Controls.Add(_contentPanel);
-            Controls.Add(_searchBox);
+            Controls.Add(searchBar);
 
             ResumeLayout(false);
 
