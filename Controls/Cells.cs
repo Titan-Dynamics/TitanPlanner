@@ -400,6 +400,13 @@ namespace MissionPlanner.Controls
             return new ValueCell(text) {Live = true};
         }
 
+        /// <summary>A reading with its name, for readings side by side in a row across (<see cref="SettingsRow.Ruled"/>).</summary>
+        /// <param name="widest">The widest the reading is taken to be, so that the row keeps its shape as it changes.</param>
+        public static NamedValueCell Named(string name, Func<string> value, string widest = "")
+        {
+            return new NamedValueCell(name, value) {Live = true, Widest = widest};
+        }
+
         /// <summary>A bar of a live value.</summary>
         public static BarCell Bar(Func<double> get, double least, double most, Func<string> text = null)
         {
@@ -988,6 +995,72 @@ namespace MissionPlanner.Controls
             TextRenderer.DrawText(g, empty ? Placeholder ?? "" : Hidden ? new string('●', text.Length) : text, Look.Text,
                 Rectangle.Inflate(r, -Look.CellPad, 0), empty ? Look.Blend(back, Look.Ink, 0.45) : InkOn(back),
                 IsPath ? Look.OneLine & ~TextFormatFlags.EndEllipsis | TextFormatFlags.PathEllipsis : Look.OneLine);
+        }
+    }
+
+    /// <summary>
+    /// A reading with its name at its left, as a row of a card has them, for readings side by side in a row across. Without
+    /// the room for both on a line, which it says by being higher, the reading goes under its name.
+    /// </summary>
+    public sealed class NamedValueCell : Cell
+    {
+        private const int Between = 12;
+
+        private readonly string _name;
+        private readonly Func<string> _value;
+
+        public NamedValueCell(string name, Func<string> value)
+        {
+            _name = name;
+            _value = value;
+        }
+
+        /// <summary>The widest its reading is taken to be.</summary>
+        public string Widest { get; set; } = "";
+
+        /// <summary>Room before its name, apart from what is at its left.</summary>
+        public int Lead { get; set; }
+
+        /// <summary>The color of its reading, or null for the text's own.</summary>
+        public Func<Color> Ink { get; set; }
+
+        /// <summary>Its reading in bold.</summary>
+        public bool Strong { get; set; }
+
+        private Font ValueFont => Strong ? Look.Strong : Look.Text;
+
+        private int Need => Look.WidthOf(_name, Look.Text) + Between + Math.Max(Look.WidthOf(_value(), ValueFont), Look.WidthOf(Widest, ValueFont));
+
+        protected internal override string Shows => _value();
+
+        protected internal override int Wanted => Lead + Need;
+
+        protected internal override int HighFor(int width) => width >= Wanted ? High : Look.Text.Height * 2 + 8;
+
+        protected internal override bool Fills => true;
+
+        protected internal override bool CanUse => false;
+
+        protected internal override Cursor CursorAt(Rectangle r, Point at) => Cursors.Default;
+
+        protected internal override void Paint(Graphics g, Rectangle r, CellLook look)
+        {
+            var ink = InkOn(look.Back);
+            var reading = Ink?.Invoke() ?? ink;
+            var room = Rectangle.FromLTRB(r.Left + Lead, r.Top, r.Right, r.Bottom);
+            var value = _value();
+            if (room.Width >= Need)
+            {
+                int wide = Look.WidthOf(value, ValueFont) + Between;
+                TextRenderer.DrawText(g, _name, Look.Text, Rectangle.FromLTRB(room.Left, room.Top, room.Right - wide, room.Bottom), ink, Look.OneLine);
+                TextRenderer.DrawText(g, value, ValueFont, room, reading, Look.OneLine | TextFormatFlags.Right);
+                return;
+            }
+
+            int half = room.Height / 2;
+            TextRenderer.DrawText(g, _name, Look.Text, new Rectangle(room.Left, room.Top, room.Width, half), ink, Look.OneLine);
+            TextRenderer.DrawText(g, value, ValueFont, new Rectangle(room.Left, room.Top + half, room.Width, room.Height - half), reading,
+                Look.OneLine | TextFormatFlags.Right);
         }
     }
 

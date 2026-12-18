@@ -65,6 +65,9 @@ namespace MissionPlanner.Controls
         /// <summary>Its name is in the titles' font, for a row that is all of its card.</summary>
         public bool Titled { get; set; }
 
+        /// <summary>For a row across: a line over it, as a row with a name has, for readings with their names side by side.</summary>
+        public bool Ruled { get; set; }
+
         // without a name, its cells from side to side
         internal bool IsAcross;
 
@@ -345,7 +348,7 @@ namespace MissionPlanner.Controls
             foreach (var row in _rows.Where(a => a.Height > 0))
             {
                 int left = LeftOf(row);
-                if (!first && !row.Indented && !row.IsAcross)
+                if (!first && !row.Indented && (!row.IsAcross || row.Ruled))
                 {
                     using (var line = new Pen(Look.Line(back)))
                         g.DrawLine(line, Pad, row.Top, Width - Pad, row.Top);
