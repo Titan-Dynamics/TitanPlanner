@@ -238,7 +238,10 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   written for plugins but not read. Reset Tabs (a right-click off the tabs, `FlatTabs.EmptyRightClicked`) forgets
   the four keys and keeps the defaults. A tab's page is started as it shows and stopped as it hides
   (`tabControl1_SelectedIndexChanged`, `TabShown` / `TabHidden`), not on every change of the other side.
-  Live Data is a `MAVLinkFieldGraph` following several Status values (`FollowStatus(names, labels)`), kept under the
+  The Status tab is `Controls/StatusControl`, every property of `CurrentState` in its group, and `DisplayThisForm`
+  (where values are picked for the HUD, Live Data and the tuning graph) is the same control with only the numbers, a
+  box on each: the HUD's User Items read theirs as a number. Live Data is a `MAVLinkFieldGraph` following several Status
+  values (`FollowStatus(names, labels)`), kept under the
   old tuning graph's `Tuning_Graph_Selected`; the designer's `zg1` and its `list1`..`list20` code, and its graph and
   parameters split (`splitContainer2`), are left hidden.
 - **TFRs.** `ExtLibs/Utilities/nfz/ustfr.cs` (`USTFR`) asks the FAA for the US TFRs: the map server behind
