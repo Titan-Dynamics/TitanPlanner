@@ -224,7 +224,9 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   Planner's Map & Display group and keeps its setting keys, whose designer controls are left unshown) and
   `Controls/Map2DSettings` for its own (wind, mission progress, the position and its coordinates, Double-click to go
   there, Click on a waypoint to go there: `FlightData.WaypointAt` / `GoToWaypoint`, set current then Auto after
-  `Common.MessageShowAgain`). Under the map is a second `ThemedTabStrip` (`_mapTabStrip`): its tabs, a `Closable`
+  `Common.MessageShowAgain`; upstream's Alt AMSL, `AltAmsl`, which `FlightData.ShowAltAmsl` keeps to home's height).
+  Its Clear Track is `FlightData.ClearTrack`.
+  Under the map is a second `ThemedTabStrip` (`_mapTabStrip`): its tabs, a `Closable`
   `Controls/FlatTabs`, are in the designer's `panel1`, whose `tableMap` row grows with the rows they wrap onto
   (`FlatTabs.PreferredHeight`; there is no overflow menu), and its pages in `splitContainer1`'s lower pane, open while a
   tab is (`FlightData.UpdateSplitContainerLayout`); FlightData takes the designer's outlines off `MainH`, `SubMainLeft` and
@@ -474,7 +476,8 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
 - **Actions tab.** `Controls/FlightDataActions` has the controls FlightData puts its handlers on (`BUT_ARM`,
   `CMB_action`...) off the page, shown as cells on tight cards: a new action is a property there, a cell in its
   constructor and a handler wired in FlightData's. Arming and the modes (`BUT_ARM` to `BUT_setmode`) have no cells, as
-  the main bar has them. Its servo and relay rows are upstream's `ServoOptions` and
+  the main bar has them, nor Alt AMSL and Clear Track, which the 2D map's settings have.
+  Its servo and relay rows are upstream's `ServoOptions` and
   `RelayOptions`, made as the tab is first opened; they number themselves in the order made. A servo's lit button is
   what the vehicle reports; a relay's and an aux function's is what was last sent from here.
 - **Titan HUD.** `HUD.Style` picks what doPaint draws after the video: `Legacy`, HUD.cs's own symbology and the class

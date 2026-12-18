@@ -10,6 +10,13 @@ namespace MissionPlanner.Controls
     /// </summary>
     public static class Map2DSettings
     {
+        /// <summary>Altitudes above sea level, home's height added, in place of above home (upstream's Alt AMSL button).</summary>
+        public static bool AltAmsl
+        {
+            get => Settings.Instance.GetBoolean("Map2D_AltAmsl", false);
+            set => Settings.Instance["Map2D_AltAmsl"] = value.ToString();
+        }
+
         /// <summary>The wind compass in the bottom-right corner, left of the legend button.</summary>
         public static bool ShowWind
         {

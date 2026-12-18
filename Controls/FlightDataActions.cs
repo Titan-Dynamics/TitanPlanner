@@ -58,14 +58,10 @@ namespace MissionPlanner.Controls
             // two to a row, for three cards side by side in a narrow tab
             more.AddAcross(Press(BUT_RAWSensor, "What the gyros, accelerometers and radio read", false),
                 Press(BUT_joystick, "Set up a joystick, and fly with it", false));
-            var seaLevel = Press(BUT_Homealt, "Show the height above sea level in place of above home", false);
-            seaLevel.Live = true;
-            seaLevel.On = () => AltAmsl;
+            // Alt AMSL and Clear Track are in the 2D map's settings
             var reboot = Press(BUT_Reboot, "Restart the autopilot");
             reboot.Tone = ButtonTone.Danger;
-            more.AddAcross(Press(BUT_SendMSG, "Send a message to be kept in the vehicle's log"),
-                Press(BUT_clear_track, "Clear the path flown from the map", false));
-            more.AddAcross(seaLevel, reboot);
+            more.AddAcross(Press(BUT_SendMSG, "Send a message to be kept in the vehicle's log"), reboot);
 
             _servoTable = Table("Servo").AddColumn("Low", 48, 0, TextFormatFlags.Right, true)
                 .AddColumn("High", 48, 0, TextFormatFlags.Right, true).AddColumn("", 4 * PositionWidth + 4);
@@ -126,11 +122,6 @@ namespace MissionPlanner.Controls
         public MyButton BUT_RAWSensor { get; } = new MyButton {Text = "Raw Sensors"};
         public MyButton BUT_joystick { get; } = new MyButton {Text = "Joystick"};
         public MyButton BUT_SendMSG { get; } = new MyButton {Text = "Message"};
-        public MyButton BUT_clear_track { get; } = new MyButton {Text = "Clear Track"};
-        public MyButton BUT_Homealt { get; } = new MyButton {Text = "Alt AMSL"};
-
-        /// <summary>Whether altitudes show above sea level (Alt AMSL), which FlightData keeps to home's height.</summary>
-        public bool AltAmsl { get; set; }
         public MyButton BUT_Reboot { get; } = new MyButton {Text = "Reboot"};
 
         // the gimbal's, which nothing shows: its handlers go by the track bars

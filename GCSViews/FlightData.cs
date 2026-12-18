@@ -952,11 +952,9 @@ namespace MissionPlanner.GCSViews
             flightDataActions1.modifyandSetSpeed.Click += modifyandSetSpeed_Click;
             flightDataActions1.modifyandSetAlt.Click += modifyandSetAlt_Click;
             flightDataActions1.modifyandSetLoiterRad.Click += modifyandSetLoiterRad_Click;
-            flightDataActions1.BUT_Homealt.Click += BUT_Homealt_Click;
             flightDataActions1.BUT_RAWSensor.Click += BUT_RAWSensor_Click;
             flightDataActions1.BUT_joystick.Click += BUT_joystick_Click;
             flightDataActions1.BUT_SendMSG.Click += BUT_SendMSG_Click;
-            flightDataActions1.BUT_clear_track.Click += BUT_clear_track_Click;
             flightDataActions1.BUT_Reboot.Click += BUT_Reboot_Click;
             flightDataActions1.BUT_abortland.Click += BUT_abortland_Click;
             flightDataActions1.CMB_setwp.DropDown += CMB_setwp_Click;
@@ -1905,6 +1903,12 @@ namespace MissionPlanner.GCSViews
             }
         }
 
+        /// <summary>Clears the path flown from the map, as the 2D map's settings' Clear Track does.</summary>
+        public void ClearTrack()
+        {
+            BUT_clear_track_Click(this, EventArgs.Empty);
+        }
+
         private void BUT_clear_track_Click(object sender, EventArgs e)
         {
             if (route != null)
@@ -2028,19 +2032,19 @@ namespace MissionPlanner.GCSViews
             }
         }
 
-        // a way of showing the altitude, kept while it is on: home's height is added once home is known and as it moves, not
-        // only as it was when pressed (none before the vehicle has a home)
+        // upstream's button, which the designer keeps hidden: the 2D map's settings have it
         private void BUT_Homealt_Click(object sender, EventArgs e)
         {
-            flightDataActions1.AltAmsl = !flightDataActions1.AltAmsl;
+            Map2DSettings.AltAmsl = !Map2DSettings.AltAmsl;
             ShowAltAmsl();
         }
 
-        // the vehicle's altitude above sea level while Alt AMSL is on, else above home
+        // the vehicle's altitude above sea level while the 2D map's settings have it so (Alt AMSL), else above home: home's
+        // height added once home is known and as it moves, for the vehicle shown
         private void ShowAltAmsl()
         {
             var cs = MainV2.comPort.MAV.cs;
-            var offset = flightDataActions1.AltAmsl ? (float) (-cs.HomeAlt / CurrentState.multiplieralt) : 0;
+            var offset = Map2DSettings.AltAmsl ? (float) (-cs.HomeAlt / CurrentState.multiplieralt) : 0;
             if (cs.altoffsethome != offset)
                 cs.altoffsethome = offset;
         }

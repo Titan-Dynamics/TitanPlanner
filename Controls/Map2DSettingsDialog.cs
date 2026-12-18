@@ -503,6 +503,10 @@ namespace MissionPlanner.Controls
             AddRow(column, "Coordinates", system);
             AddSpanning(column, Note("The vehicle's position and height in the bottom-left corner: click it to switch, " +
                                      "right-click to copy it."));
+
+            // every height shown, the HUD's too
+            var amsl = AddCheck(column, "Altitude above sea level", Map2DSettings.AltAmsl);
+            pending.Check(amsl, false, on => Map2DSettings.AltAmsl = on);
         }
 
         // the map's own settings; returns the rotation box, which the no-fly zones turn off (AddOverlays)
@@ -523,6 +527,11 @@ namespace MissionPlanner.Controls
             pending.Number(track, 200,
                 value => Settings.Instance["NUM_tracklength"] = value.ToString(CultureInfo.InvariantCulture));
             AddRow(column, "Track Length", track);
+
+            // at once, not as the window closes
+            var clear = new MyButton {Text = "Clear Track", Width = InputWidth, Height = 24};
+            clear.Click += (s, e) => GCSViews.FlightData.instance?.ClearTrack();
+            AddRow(column, "", clear);
 
             var cache = new ComboBox {DropDownStyle = ComboBoxStyle.DropDownList, Width = InputWidth};
             cache.Items.AddRange(Enum.GetNames(typeof(GMap.NET.AccessMode)));
