@@ -345,7 +345,8 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
 - **Small windows and the Tools window.** The link outputs, Follow Me, Moving Base, Connect Another Vehicle, the status
   windows (EKF, Vibration, Link Stats), signing keys and a joystick button's settings are `CardWindow`s. The Warning Manager
   and the preflight checklist editor are `SettingsTable`s over `WarningEngine.warnings` and `CheckListControl.CheckListItems`
-  (upstream's `WarningControl`, `CheckListInput` and their designers are gone: their changes go into the tables). The Tools
+  (upstream's `WarningControl`, `CheckListInput` and their designers are gone: their changes go into the tables), and
+  the PreFlight tab (`CheckListControl`) is a `SettingsTable` of the checks, its designer's panel left unused. The Tools
   window (`temp`) has its catalog in `temp.Layout.cs`: each designer button becomes its row's, keeping its handler, and one
   not in `Catalog()` is listed under Other.
 - **Windows round a map.** `Controls/WindowMap.LayOut` gives Survey, Simple Grid, Face Map, SIMULATION and Geotag Photos

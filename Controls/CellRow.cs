@@ -55,10 +55,14 @@ namespace MissionPlanner.Controls
         {
             int x = 0, high = Tallest;
             var shown = _cells.Where(a => a.Visible).ToList();
-            foreach (var cell in shown)
+            int Own(Cell cell) => cell.Width > 0 ? cell.Width : cell.Wanted;
+            for (int i = 0; i < shown.Count; i++)
             {
-                bool rest = Fills && cell == shown[shown.Count - 1] || cell.Width <= 0 && cell is ValueCell;
-                int wide = rest ? Math.Max(0, width - x) : cell.Width > 0 ? cell.Width : cell.Wanted, tall = HeightOf(cell);
+                var cell = shown[i];
+                bool rest = Fills && i == shown.Count - 1 || cell.Width <= 0 && cell is ValueCell;
+                // the rest of the row but for the cells after it, which go at its right end
+                int after = shown.Skip(i + 1).Sum(a => Own(a) + Gap);
+                int wide = rest ? Math.Max(0, width - x - after) : Own(cell), tall = HeightOf(cell);
                 yield return new Place {Cell = cell, At = new Rectangle(x, (high - tall) / 2, wide, tall), Row = -1};
                 x += wide + Gap;
             }

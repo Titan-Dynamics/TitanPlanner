@@ -3,10 +3,17 @@ using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
+using System.Linq;
 using System.Windows.Forms;
 
 namespace MissionPlanner.Controls.PreFlight
 {
+    /// <summary>
+    /// The FLY screen's PreFlight tab: the checks to go through before a flight, a row each with what it reads and a tick, over
+    /// how many are done. One with a condition ticks itself as the vehicle meets it; the others are ticked by hand. Each is in
+    /// its own colors (the checklist editor's), made readable on the theme. The designer's panel and its group boxes are left
+    /// unused, and its Edit button is a cell.
+    /// </summary>
     public partial class CheckListControl : UserControl
     {
         public List<CheckListItem> CheckListItems = new List<CheckListItem>();
@@ -15,26 +22,16 @@ namespace MissionPlanner.Controls.PreFlight
 
         public string configfiledefault = Settings.GetRunningDirectory() + "checklistDefault.xml";
 
-        int rowcount = 0;
+        private readonly CardPage _page = new CardPage {Tight = true, MostWidth = int.MaxValue};
+        private readonly SettingsTable _table = new SettingsTable {RowHeight = Look.RowHeight, EmptyText = "No checks"};
+        private readonly CellRow _head;
 
-        //Controls and the lists for the controls
-        private GroupBox gb = new GroupBox();
-        private Label desc = new Label();
-        private Label text = new Label();
-        private CheckBox tickbox = new CheckBox();
-        private List<GroupBox> groupboxes = new List<GroupBox>();
-        private List<Label> descLabels = new List<Label>();
-        private List<Label> labels = new List<Label>();
-        private List<CheckBox> checkboxes = new List<CheckBox>();
+        // those ticked by hand, until Clear Ticks
+        private readonly HashSet<CheckListItem> _ticked = new HashSet<CheckListItem>();
 
-        internal struct internaldata
-        {
-            internal Label desc;
-            internal Label text;
-            internal CheckBox tickbox;
-            internal CheckListItem CLItem;
-        }
-
+        // the checks the table has rows for, and whether it is to have them again
+        private List<CheckListItem> _shown = new List<CheckListItem>();
+        private bool _redraw = true;
 
         public CheckListControl()
         {
@@ -42,7 +39,7 @@ namespace MissionPlanner.Controls.PreFlight
 
             try
             {
-                MissionPlanner.Controls.PreFlight.CheckListItem.defaultsrc = MainV2.comPort.MAV.cs;
+                CheckListItem.defaultsrc = MainV2.comPort.MAV.cs;
 
                 LoadConfig();
             }
@@ -51,6 +48,27 @@ namespace MissionPlanner.Controls.PreFlight
                 Console.WriteLine("Failed to read CheckList config file " + configfile);
             }
 
+            panel1.Visible = false;
+            var edit = Cell.Of(BUT_edit, 0, "Add, change and remove the checks");
+            edit.VisibleWhen = () => MainV2.DisplayConfiguration.displayPreFlightTabEdit;
+            var clear = Cell.Button("Clear Ticks", () =>
+            {
+                _ticked.Clear();
+                Invalidate(true);
+            });
+            clear.ToolTip = "Untick the checks ticked by hand, for the next flight";
+            clear.EnabledWhen = () => _ticked.Count > 0;
+            // how many are done at the left, and the buttons at the right
+            _head = new CellRow(new ValueCell(Summary) {Live = true, Left = true}, clear, edit);
+
+            _table.AddColumn("Check", 200, 60).AddColumn("Reads", 120, 40)
+                .AddColumn("", 44, 0, TextFormatFlags.HorizontalCenter, kept: true);
+
+            _page.Add(_head, 0);
+            _page.Add(_table, 8);
+            Controls.Add(_page);
+            _page.BringToFront();
+
             timer1.Start();
         }
 
@@ -58,134 +76,86 @@ namespace MissionPlanner.Controls.PreFlight
         internal void Redraw()
         {
             lock (CheckListItems)
-                rowcount = -1;
+                _redraw = true;
         }
 
+        /// <summary>A row for each check, made again where the checks have changed.</summary>
         public void Draw()
         {
-            lock (this.CheckListItems)
+            lock (CheckListItems)
             {
-                if (rowcount == this.CheckListItems.Count)
+                if (!_redraw && CheckListItems.SequenceEqual(_shown))
                     return;
-
-                panel1.Visible = false;
-                panel1.Controls.Clear();
-
-                int y = 0;
-
-                rowcount = 0;
-                groupboxes.Clear();
-                descLabels.Clear();
-                labels.Clear();
-                checkboxes.Clear();
-                foreach (var item in this.CheckListItems)
-                {
-                    var wrnctl = addwarningcontrol(5, y, item);
-
-                    rowcount++;
-
-                    y = wrnctl.Bottom;
-                }
+                _redraw = false;
+                _shown = CheckListItems.ToList();
             }
-            panel1.Visible = true;
+
+            _ticked.IntersectWith(_shown);
+            _table.ClearRows();
+            foreach (var item in _shown)
+            {
+                var check = item;
+                // one with a condition is ticked by it, and not by hand
+                var tick = Cell.Tick(() => Done(check), on =>
+                {
+                    if (check.ConditionType != CheckListItem.Conditional.NONE)
+                        return;
+                    if (on)
+                        _ticked.Add(check);
+                    else
+                        _ticked.Remove(check);
+                    Invalidate(true);
+                });
+                _table.AddRow(new ValueCell(() => check.Description) {Ink = () => InkOf(check)},
+                    new ValueCell(() => Reads(check)) {Ink = () => InkOf(check)}, tick);
+            }
+
+            _table.LayOut();
+            CardPage.LayOutAround(_table);
         }
 
-        void UpdateDisplay()
+        // ticked by its condition, or by hand where it has none
+        private bool Done(CheckListItem check)
         {
-            foreach (Control itemp in panel1.Controls)
+            if (check.ConditionType == CheckListItem.Conditional.NONE)
+                return _ticked.Contains(check);
+            try
             {
-                foreach (Control item in itemp.Controls)
-                {
-                    if (item.Tag == null)
-                        continue;
-
-                    internaldata data = (internaldata)item.Tag;
-
-                    if (item.Name.StartsWith("utext"))
-                    {
-                        item.Text = data.CLItem.DisplayText();
-                        data.desc.Text = data.CLItem.Description;
-                    }
-                    if (item.Name.StartsWith("utickbox"))
-                    {
-                        var tickbox = item as CheckBox;
-                        if (data.CLItem.ConditionType != CheckListItem.Conditional.NONE)
-                            tickbox.Checked = data.CLItem.checkCond(data.CLItem);
-
-                        if (tickbox.Checked)
-                        {
-                            data.text.ForeColor = data.CLItem._TrueColor;
-                            data.desc.ForeColor = data.CLItem._TrueColor;
-                        }
-                        else
-                        {
-                            data.text.ForeColor = data.CLItem._FalseColor;
-                            data.desc.ForeColor = data.CLItem._FalseColor;
-                        }
-                    }
-                }
+                return check.checkCond(check);
+            }
+            catch
+            {
+                // what it reads isn't there now
+                return false;
             }
         }
 
-        Control addwarningcontrol(int x, int y, CheckListItem item, bool hideforchild = false)
+        private static string Reads(CheckListItem check)
         {
-            var desctext = item.Description;
-            var texttext = item.DisplayText();
-
-            var height = TextRenderer.MeasureText(desctext, this.Font).Height;
-
-            var x0 = (int)(panel1.Width * 0.94);
-            var x1 = (int)(x0 * 0.66);
-            var x2 = (int)(x0 * 0.26);
-            var x3 = (int)(x0 * 0.08);
-
-            gb = new GroupBox() { Text = "", Location = new Point(x, y), Size = new Size(x0, 17 + height), Name = "gb" + y };
-
-            desc = new Label() { Text = desctext, Location = new Point(5, 9), Size = new Size(x1, height), Name = "udesc" + y };
-            text = new Label() { Text = texttext, Location = new Point(desc.Right, 9), Size = new Size(x2, height), Name = "utext" + y };
-            tickbox = new CheckBox() { Checked = item.checkCond(item), Location = new Point((text.Right), 7), Size = new Size(21, 21), Name = "utickbox" + y };
-
-            desc.Tag = text.Tag = tickbox.Tag = new internaldata { CLItem = item, desc = desc, text = text, tickbox = tickbox };
-
-            //Changing the font size of the desc labels text according to amount of characters contained in the label
-            desc.TextAlign = ContentAlignment.MiddleLeft;
-            if (desc.Text.ToCharArray().Length > 35)
+            try
             {
-                if (desc.Text.ToCharArray().Length > 35 && desc.Text.ToCharArray().Length < 40)
-                {
-                    desc.Font = new Font(desc.Font.FontFamily, desc.Font.Size - 0.7f, desc.Font.Style);
-                }
-                else if (desc.Text.ToCharArray().Length >= 40)
-                {
-                    desc.Font = new Font(desc.Font.FontFamily, desc.Font.Size - 1.35f, desc.Font.Style);
-                }
+                return check.DisplayText();
             }
-            else if (desc.Text.ToCharArray().Length <= 35)
+            catch
             {
-                desc.Font = new Font(desc.Font.FontFamily, desc.Font.Size - 0.4f, desc.Font.Style);
+                return "";
             }
+        }
 
-            //Add the controls to the main control
-            gb.Controls.Add(desc);
-            gb.Controls.Add(text);
-            gb.Controls.Add(tickbox);
+        // in the check's own colors, done or not, as its editor has them, readable on the theme as small text is
+        private Color InkOf(CheckListItem check)
+        {
+            var color = Done(check) ? check._TrueColor : check._FalseColor;
+            return color.IsEmpty || color.A == 0 ? Look.Ink : DashboardTiles.ReadableOn(color, Look.Page, 4.5);
+        }
 
-            panel1.Controls.Add(gb);
-
-            //Add controls to relevant control lists
-            groupboxes.Add(gb);
-            descLabels.Add(desc);
-            labels.Add(text);
-            checkboxes.Add(tickbox);
-
-            y = gb.Bottom;
-
-            if (item.Child != null)
-            {
-                //return addwarningcontrol(x += 5, y, item.Child, true);
-            }
-
-            return gb;
+        private string Summary()
+        {
+            var shown = _shown;
+            if (shown.Count == 0)
+                return "";
+            int done = shown.Count(Done);
+            return done == shown.Count ? "All " + shown.Count + " done" : done + " of " + shown.Count + " done";
         }
 
         public void LoadConfig()
@@ -212,6 +182,8 @@ namespace MissionPlanner.Controls.PreFlight
             {
                 CheckListItems = (List<CheckListItem>)reader.Deserialize(sr);
             }
+
+            Redraw();
         }
 
         public void SaveConfig()
@@ -234,138 +206,26 @@ namespace MissionPlanner.Controls.PreFlight
         {
             CheckListEditor form = new CheckListEditor(this);
             form.Show();
-            lock (this.CheckListItems)
-                rowcount = 0;
+            Redraw();
         }
 
         private void timer1_Tick(object sender, EventArgs e)
         {
+            // the vehicle shown now, which another can have become
+            CheckListItem.defaultsrc = MainV2.comPort.MAV.cs;
             Draw();
-            UpdateDisplay();
+            _head.Invalidate();
+            _table.Invalidate();
         }
 
         protected override void OnVisibleChanged(EventArgs e)
         {
             base.OnVisibleChanged(e);
-
-            if (!MainV2.DisplayConfiguration.displayPreFlightTabEdit)
-            {
-                BUT_edit.Visible = false;
-            }
-
-            if (Visible)
-            {
-                timer1.Enabled = true;
-            }
-            else
-            {
-                timer1.Enabled = false;
-            }
-        }
-
-        public void Controls_Resize(object sender, EventArgs e)
-        {
-            // Resize can run before the first Draw, or with an empty checklist.
-            if (groupboxes.Count == 0 || descLabels.Count == 0 || labels.Count == 0 || checkboxes.Count == 0)
-                return;
-
-            //initialize controls x and y
-            int gbsX = 0;
-            int gbsY = 0;
-            int lblsOneX = 0;
-            int lblsOneY = 0;
-            int lblsTwoX = 0;
-            int lblsTwoY = 0;
-            int cbxsX = 0;
-            int cbxsY = 0;
-
-            //Width of the controls
-            //Panel1 variable width
-            var panelOneWidth = panel1.Width;
-            //Group boxes variable width
-            var gbsWidth = groupboxes[0].Width = (int)(panelOneWidth * 0.9);
-            //Desc label variable width
-            var descLabelWidth = descLabels[0].Width = (int)(gbsWidth * 0.6204);
-            //Second label variable width
-            var labeTwolWidth = labels[0].Width = (int)(gbsWidth * 0.2444);
-            //Checkbox variable width
-            var checkboxWidth = checkboxes[0].Width = (int)(gbsWidth * 0.0752);
-
-            //Setting Locations
-            //Set the first groupboxes location
-            groupboxes[0].Location = new Point(groupboxes[0].Location.X, groupboxes[0].Location.Y);
-            gbsX = groupboxes[0].Location.X;
-            gbsY = groupboxes[0].Location.Y;
-
-            //location of the desc Label
-            descLabels[0].Location = new Point(descLabels[0].Location.X, descLabels[0].Location.Y);
-            lblsOneX = descLabels[0].Location.X;
-            lblsOneY = descLabels[0].Location.Y;
-            //set the second labels location
-            var labelTwo = labels[0].Location = new Point(labels[0].Location.X, labels[0].Location.Y);
-            lblsTwoX = descLabels[0].Width + (int)(gbsWidth * 0.02);
-            lblsTwoY = labels[0].Location.Y;
-            //set the first checkboxes location
-            var checkboxOne = checkboxes[0].Location = new Point(checkboxes[0].Location.X, checkboxes[0].Location.Y);
-            cbxsX = labels[0].Location.X + labels[0].Width + (int)(gbsWidth * 0.02);
-            cbxsY = checkboxes[0].Location.Y;
-
-            for (int i = 0; i < groupboxes.Count; i++)
-            {
-                if (groupboxes.Count > 0 && labels.Count > 0 && checkboxes.Count > 0)
-                {
-                    //Set the group box Y Location
-                    gbsY = groupboxes[i].Bottom;
-                    //Set the width of the desc labels
-                    descLabelWidth = descLabels[i].Width;
-
-                    if (i == 0)
-                    {
-                        //check the height of the panel1 = not to do with the change
-                        var panelOneHeight = panel1.Height;
-
-                        //ratio needs to be rechecked
-                        if (this.panel1.Width > 0)
-                        {
-                            //set the width of the group boxes
-                            groupboxes[i].Width = (int)(panelOneWidth * 0.9);
-
-                            //desc Label X Location
-                            lblsOneX = descLabels[i].Location.X;
-
-                            //Second label X Location
-                            lblsTwoX = labelTwo.X = (int)(groupboxes[i].Width * 0.66);
-
-                            labels[i].Width = (int)(groupboxes[i].Width * 0.3);
-
-                            //checkbox location
-                            cbxsX = checkboxOne.X = (int)(groupboxes[i].Width * 0.9);
-                        }
-                    }
-                    else if (i > 0)
-                    {
-                        //setting the groupboxes width
-                        groupboxes[i].Width = (int)(panelOneWidth * 0.9);
-                    }
-
-                    //set the location in the group box for labels
-                    descLabels[i].Location = new Point(lblsOneX, lblsOneY);
-                    //set the location in the group box for the second labels
-                    labels[i].Location = new Point(lblsTwoX, lblsTwoY);
-                    //set the location in the group box for the checkboxes
-                    checkboxes[i].Location = new Point(cbxsX, cbxsY);
-
-                    //Bring controls to the front
-                    groupboxes[i].BringToFront();
-                    labels[i].BringToFront();
-                    checkboxes[i].BringToFront();
-                }
-            }
+            timer1.Enabled = Visible;
         }
 
         private void CheckListControl_Load(object sender, EventArgs e)
         {
-            this.Resize += new EventHandler(Controls_Resize);
         }
     }
 }

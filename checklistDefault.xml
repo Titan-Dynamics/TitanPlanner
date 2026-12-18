@@ -3,7 +3,7 @@
   <CheckListItem>
     <TrueColor>Green</TrueColor>
     <FalseColor>Red</FalseColor>
-    <Description>Veryify GPS</Description>
+    <Description>Verify GPS</Description>
     <Text>{value} &gt;= 3</Text>
     <TriggerValue>3</TriggerValue>
     <Name>gpsstatus</Name>
@@ -12,7 +12,7 @@
   <CheckListItem>
     <TrueColor>Green</TrueColor>
     <FalseColor>Red</FalseColor>
-    <Description>Gps Sat Count</Description>
+    <Description>GPS Sat Count</Description>
     <Text>{value} Sats</Text>
     <TriggerValue>5</TriggerValue>
     <Name>satcount</Name>

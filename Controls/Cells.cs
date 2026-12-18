@@ -1014,6 +1014,9 @@ namespace MissionPlanner.Controls
         /// <summary>In the middle of its column, as a row's number is.</summary>
         public bool Middle { get; set; }
 
+        /// <summary>At its room's left, also where a card would have it at the right: a text that leads a row of buttons.</summary>
+        public bool Left { get; set; }
+
         /// <summary>Whether a press on it copies it, as an ID is; it says so under the pointer.</summary>
         public bool Copies { get; set; }
 
@@ -1051,7 +1054,8 @@ namespace MissionPlanner.Controls
             bool lit = Copies && (look.Hover || look.Focused);
             var ink = Ink?.Invoke() ?? InkOn(look.Back);
             var room = look.Boxed ? r : Rectangle.Inflate(r, -Look.CellPad, 0);
-            var side = Middle ? TextFormatFlags.HorizontalCenter : look.Boxed || Right ? TextFormatFlags.Right : TextFormatFlags.Left;
+            var side = Middle ? TextFormatFlags.HorizontalCenter : Left ? TextFormatFlags.Left
+                : look.Boxed || Right ? TextFormatFlags.Right : TextFormatFlags.Left;
             TextRenderer.DrawText(g, _text(), Font, room, Dim && !lit ? Look.Blend(look.Back, ink, 0.66) : ink, Look.OneLine | side);
             if (!lit)
             {
