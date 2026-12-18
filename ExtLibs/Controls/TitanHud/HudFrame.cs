@@ -124,8 +124,10 @@ namespace MissionPlanner.Controls.TitanHud
         public double WpDistance = double.NaN;
         public double WpBearing = double.NaN;
 
+        /// <summary>Seconds to the target at the ground speed, NaN for none (about there, or not moving).</summary>
+        public double WpEta = double.NaN;
+
         /// <summary>Seconds.</summary>
-        public double WpTimeToGo = double.NaN;
 
         public string Mode = "";
 

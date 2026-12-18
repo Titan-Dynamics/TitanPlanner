@@ -469,8 +469,8 @@ namespace MissionPlanner.Controls.TitanHud
             f.DistanceToHome = Optional(f.DistanceToHome);
             f.HeadingToHome = Optional(f.HeadingToHome);
             f.WpDistance = Optional(f.WpDistance);
+            f.WpEta = Optional(f.WpEta);
             f.WpBearing = Optional(f.WpBearing);
-            f.WpTimeToGo = Optional(f.WpTimeToGo);
             f.WindDirection = Optional(f.WindDirection);
             f.WindSpeed = Optional(f.WindSpeed);
             f.LinkQuality = IsFinite(f.LinkQuality) ? Clamp(f.LinkQuality, 0, 100) : double.NaN;
@@ -1440,14 +1440,14 @@ namespace MissionPlanner.Controls.TitanHud
                 DrawCrossTrack(f, markerY + 2f * _unit + _smallTextSize);
         }
 
-        /// <summary>Course deviation: dots every 20 m, the diamond on the track.</summary>
+        /// <summary>Course deviation: dots every 20 m, the diamond on the track, with no label.</summary>
         private void DrawCrossTrack(HudFrame f, float top)
         {
             if (!IsFinite(f.XtrackMeters))
                 return;
 
             var color = _symbol;
-            var dot = 3f * _unit;
+            var dot = 5f * _unit;
             var y = top + 0.6f * _unit;
             var scale = NewPath();
             for (var k = -2; k <= 2; k++)
@@ -1475,12 +1475,6 @@ namespace MissionPlanner.Controls.TitanHud
                 Stroke(diamond, _target);
             else
                 Fill(diamond, _target);
-
-            if (_detail == Detail.Full)
-            {
-                Text(_cx - 2f * dot - 1.4f * _unit, y, 0.85f * _smallTextSize, "XTK", WithAlpha(color, 0.8),
-                    Align.Right);
-            }
         }
 
         // ---------------------------------------------------------------------------
@@ -1902,24 +1896,46 @@ namespace MissionPlanner.Controls.TitanHud
                     FormatDistance(f.DistanceToHome, f), _smallTextSize);
             }
 
-            if (IsFinite(f.WpDistance))
+            // where the autopilot is going is in the bottom-left corner (DrawArming)
+        }
+
+        // where the autopilot is going, in its targets' color, from the left: its name, an arrow to it relative to the nose and
+        // how far, over its ETA where it is moving, the lowest at y. Returns how far up they reach, or y where there is none
+        private float DrawTarget(HudFrame f, float y)
+        {
+            if (!IsFinite(f.WpDistance))
+                return y;
+
+            if (IsFinite(f.WpEta))
             {
-                var label = "WP";
-                var mode = f.Mode.ToLowerInvariant();
-                if (mode == "auto" && f.WpNumber > 0)
-                    label = "WP " + f.WpNumber.ToString(Invariant);
-                else if (mode == "loiter")
-                    label = "LOITER";
-                else if (mode == "rtl")
-                    label = "RTL";
-                else if (mode == "guided")
-                    label = "GUIDED";
-                if (full && IsFinite(f.WpTimeToGo))
-                    row("TTG", double.NaN, color, FormatTime(f.WpTimeToGo), _smallTextSize);
-                // where the autopilot is going, in its targets' color
-                var arrow = IsFinite(f.WpBearing) && f.WpDistance > 0.0;
-                row(label, arrow ? f.WpBearing : double.NaN, _target, FormatDistance(f.WpDistance, f), _textSize);
+                var after = _margin + Text(_margin, y, _smallTextSize, "ETA", WithAlpha(_symbol, 0.85)) + 0.6f * _unit;
+                Text(after, y, _smallTextSize, FormatTime(f.WpEta), _symbol);
+                // spaced as the rows at the right are
+                y -= 1.9f * _smallTextSize;
             }
+
+            var label = "WP";
+            var mode = f.Mode.ToLowerInvariant();
+            if (mode == "auto" && f.WpNumber > 0)
+                label = "WP " + f.WpNumber.ToString(Invariant);
+            else if (mode == "loiter")
+                label = "LOITER";
+            else if (mode == "rtl")
+                label = "RTL";
+            else if (mode == "guided")
+                label = "GUIDED";
+
+            var x = _margin + Text(_margin, y, _smallTextSize, label, WithAlpha(_symbol, 0.85)) + 0.6f * _unit;
+            var arrowSize = 1.1f * _smallTextSize;
+            if (IsFinite(f.WpBearing) && f.WpDistance > 0.0)
+            {
+                Arrow(x + arrowSize / 2f, y, arrowSize, f.WpBearing - f.Heading, _target);
+                x += arrowSize + 0.5f * _unit;
+            }
+
+            // as large as the rest of the line, as HOME's is
+            Text(x, y, _smallTextSize, FormatDistance(f.WpDistance, f), _symbol);
+            return y - 0.5f * _smallTextSize;
         }
 
         /// <summary>
@@ -1934,6 +1950,15 @@ namespace MissionPlanner.Controls.TitanHud
 
             var y = f.Height - _margin - 0.5f * _smallTextSize;
             var top = _leftBottom;
+
+            // the target at the foot, where it stays as the vehicle arms, and the arming state over it
+            var over = DrawTarget(f, y);
+            if (over < y)
+            {
+                top = over;
+                y = over - 1.2f * _smallTextSize;
+            }
+
             if (!f.Armed && f.PrearmAvailable)
             {
                 var width = Text(_margin, y, _smallTextSize, f.PrearmOk ? "READY TO ARM" : "NOT READY",
@@ -2145,6 +2170,7 @@ namespace MissionPlanner.Controls.TitanHud
         // ---------------------------------------------------------------------------
         // Helpers
 
+        // m:ss, or h:mm:ss from an hour
         private static string FormatTime(double seconds)
         {
             var total = (long) Math.Round(Clamp(seconds, 0, 359999), MidpointRounding.AwayFromZero);
@@ -2154,7 +2180,7 @@ namespace MissionPlanner.Controls.TitanHud
                        (total % 60).ToString("00", Invariant);
             }
 
-            return (total / 60).ToString("00", Invariant) + ":" + (total % 60).ToString("00", Invariant);
+            return (total / 60).ToString(Invariant) + ":" + (total % 60).ToString("00", Invariant);
         }
 
         /// <summary>The smallest 1-2-5 step of at least minimum.</summary>

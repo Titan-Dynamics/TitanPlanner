@@ -55,6 +55,16 @@ namespace MissionPlanner.Controls
         private bool _titanAoaSeen;
         private System.Windows.Forms.Timer _titanBlink;
 
+        /// <summary>
+        /// How near its target the vehicle counts as there, in meters (WP_RADIUS, or WP_LOITER_RAD where that is 0): the
+        /// Titan style's target and ETA aren't shown within it.
+        /// </summary>
+        [System.ComponentModel.Browsable(false)]
+        public float waypointradius { get; set; }
+
+        // whether the target and its ETA show: off once about there, and on again only clear of it, so they don't come and go
+        private bool _targetShown = true;
+
         [System.ComponentModel.Browsable(true), System.ComponentModel.Category("Values"), DefaultValue(HudStyle.Legacy)]
         public HudStyle Style
         {
@@ -325,9 +335,15 @@ namespace MissionPlanner.Controls
             // AZToMav is from home to the vehicle
             f.HeadingToHome = (_AZToMav + 180.0) % 360.0;
             f.WpNumber = _wpno;
-            f.WpDistance = displaywp && (_disttowp > 0 || armed) ? _disttowp : double.NaN;
+            // the target and how long to it at this ground speed, not once within the waypoint radius, with a margin each way
+            double toTarget = _disttowp * distToMeters, radius = Math.Abs(waypointradius);
+            if (toTarget <= radius * 1.25)
+                _targetShown = false;
+            else if (toTarget >= radius * 1.5)
+                _targetShown = true;
+            f.WpDistance = displaywp && _targetShown && (_disttowp > 0 || armed) ? _disttowp : double.NaN;
             f.WpBearing = _bearingtowp;
-            f.WpTimeToGo = groundspeedMeters > 1.0 ? _disttowp * distToMeters / groundspeedMeters : double.NaN;
+            f.WpEta = !double.IsNaN(f.WpDistance) && groundspeedMeters > 1.0 ? toTarget / groundspeedMeters : double.NaN;
             f.Mode = _mode;
             f.WindDirection = _windDirection;
             f.WindSpeed = displaywind ? _windSpeed : double.NaN;

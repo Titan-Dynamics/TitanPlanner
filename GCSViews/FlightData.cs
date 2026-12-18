@@ -2037,6 +2037,42 @@ namespace MissionPlanner.GCSViews
             }
         }
 
+        // how near its target the vehicle counts as there, in meters: WP_RADIUS (a copter's WP_RADIUS_M, WPNAV_RADIUS in cm
+        // before 4.7), or WP_LOITER_RAD where that is 0; a plane's no less than the radius it circles at where it waits
+        // (Loiter, Guided, RTL with RTL_RADIUS where that is set). For the HUD's ETA
+        private float _waypointRadius;
+
+        private float WaypointRadius()
+        {
+            try
+            {
+                var param = MainV2.comPort.MAV.param;
+                double Get(string name) => param.ContainsKey(name) ? param[name].Value : 0;
+                double radius = param.ContainsKey("WP_RADIUS_M") ? Get("WP_RADIUS_M")
+                    : param.ContainsKey("WPNAV_RADIUS") ? Get("WPNAV_RADIUS") / 100
+                    : Get("WP_RADIUS");
+                double loiter = Math.Abs(Get("WP_LOITER_RAD"));
+                var cs = MainV2.comPort.MAV.cs;
+                if (cs.firmware == Firmwares.ArduPlane)
+                {
+                    if (string.Equals(cs.mode, "RTL", StringComparison.OrdinalIgnoreCase) && Get("RTL_RADIUS") != 0)
+                        loiter = Math.Abs(Get("RTL_RADIUS"));
+                    radius = Math.Max(radius, loiter);
+                }
+                else if (radius == 0)
+                {
+                    radius = loiter;
+                }
+                _waypointRadius = (float) radius;
+            }
+            catch (Exception)
+            {
+                // the list changing as a download fills it: as it was
+            }
+
+            return _waypointRadius;
+        }
+
         // upstream's button, which the designer keeps hidden: the 2D map's settings have it
         private void BUT_Homealt_Click(object sender, EventArgs e)
         {
@@ -7166,6 +7202,7 @@ namespace MissionPlanner.GCSViews
             {
                 // home as it is now, for the vehicle shown now
                 ShowAltAmsl();
+                hud1.waypointradius = WaypointRadius();
 
                 if (this.Visible && !this.IsDisposed)
                 {
