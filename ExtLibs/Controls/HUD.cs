@@ -121,7 +121,7 @@ namespace MissionPlanner.Controls
         }
     }
 
-    public class HUD : GLControl
+    public partial class HUD : GLControl
     {
         private static readonly ILog log =
             LogManager.GetLogger(System.Reflection.MethodBase.GetCurrentMethod().DeclaringType);
@@ -386,6 +386,8 @@ namespace MissionPlanner.Controls
             foreach (var icon in iconCache.Values)
                 icon.Dispose();
             iconCache.Clear();
+
+            DisposeTitan();
 
             base.Dispose(disposing);
         }
@@ -2256,6 +2258,14 @@ namespace MissionPlanner.Controls
                     bgon = _overlaySource == null;
                 }
 
+                if (Style == HudStyle.Titan)
+                {
+                    // the Titan HUD (HUD.Titan.cs) in place of the symbology below
+                    DrawTitan();
+                    FinishFrame();
+                    return;
+                }
+
                 // localize it
                 float _roll = this._roll;
 
@@ -3612,32 +3622,41 @@ namespace MissionPlanner.Controls
                 }
                 drawstring(_mode, font, fontsize, _whiteBrush, mode_x, graphicsObject.Height - (fontsize * 1.5f), true);
 
-                // plugins subscribe to the on-screen HUD; an overlay runs the same painters on itself
-                (_overlaySource ?? this).OnCustomPaint?.Invoke(this);
-
-                if (DesignMode)
-                {
-                    return;
-                }
-
-                lock (streamlock)
-                {
-                    if (streamjpgenable || streamjpg == null) // init image and only update when needed
-                    {
-                        if (opengl)
-                        {
-                            objBitmap = GrabScreenshot();
-                        }
-
-                        streamjpg = new MemoryStream();
-                        objBitmap.Save(streamjpg, ici, eps);
-                        //objBitmap.Save(streamjpg,ImageFormat.Bmp);
-                    }
-                }
+                FinishFrame();
             }
             catch (Exception ex)
             {
                 log.Info("hud error " + ex.ToString());
+            }
+        }
+
+        /// <summary>
+        /// What a frame ends with, whichever HUD drew it (<see cref="Style"/>): the plugins' painters and the MJPEG
+        /// stream. Called within doPaint's try.
+        /// </summary>
+        private void FinishFrame()
+        {
+            // plugins subscribe to the on-screen HUD; an overlay runs the same painters on itself
+            (_overlaySource ?? this).OnCustomPaint?.Invoke(this);
+
+            if (DesignMode)
+            {
+                return;
+            }
+
+            lock (streamlock)
+            {
+                if (streamjpgenable || streamjpg == null) // init image and only update when needed
+                {
+                    if (opengl)
+                    {
+                        objBitmap = GrabScreenshot();
+                    }
+
+                    streamjpg = new MemoryStream();
+                    objBitmap.Save(streamjpg, ici, eps);
+                    //objBitmap.Save(streamjpg,ImageFormat.Bmp);
+                }
             }
         }
 

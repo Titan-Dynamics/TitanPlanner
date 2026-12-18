@@ -475,6 +475,24 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   the main bar has them. Its servo and relay rows are upstream's `ServoOptions` and
   `RelayOptions`, made as the tab is first opened; they number themselves in the order made. A servo's lit button is
   what the vehicle reports; a relay's and an aux function's is what was last sent from here.
+- **Titan HUD.** `HUD.Style` picks what doPaint draws after the video: `Legacy`, HUD.cs's own symbology and the class
+  default (OSD Video, whose values have no link, and the GL probe test keep it), or `Titan`, `HUD.Titan.cs` with
+  `TitanHud/`, a port of TitanGroundControl's `src/TitanHud/HudPainter.cc`. Both end with `FinishFrame` (plugins'
+  `OnCustomPaint`, the MJPEG stream that Record HUD and the web server read). `FillTitanFrame` puts the HUD's properties
+  in a `HudFrame`, so a property shows in Titan only once it is mapped there and `HudPainter` draws it; the EKF,
+  vibration and pre-arm click zones and the custom renderers' rects come back in `HudHits`. Its colors are the HUD's
+  theme ones (`hudcolor`, `skyColor1`/`2`, `groundColor1`/`2`, which Alt Ground Color sets, and `targetHeadingColor`
+  for every target) and, where the theme has none, the legacy HUD's (`HudPainter`'s `Reference`, `Good`, `Trend`,
+  `Caution`, `Warning`), all light gray without a link but the nose, with the legacy's dark outline round text and
+  lines. The flight path marker is the legacy HUD's: off the nose by the autopilot's angle of attack and sideslip
+  (`_AOA`, `_SSA`), not turned with the horizon, shown with `displayAOASSA`. The painter
+  draws with SkiaSharp into a premultiplied BGRA picture of its own, which is uploaded as one texture (OpenGL) or drawn
+  with GDI+, and its text is from a cache of characters with their outlines (the embedded B612 Mono font). Skia's CPU
+  raster fills a gradient about ten times slower than a solid color, and draws a hairline with a shader ten times
+  slower than one without, so the sky and ground are bands of solid color and the ground grid's fade is steps of one.
+  It uses only SkiaSharp calls in both 2.80, which the shared libraries build against for the mobile apps, and 3.x,
+  which the desktop app runs. FlightData keeps the choice as `HUD_Style` (Titan unless it says Legacy) and binds
+  `satcount`, which only Titan shows.
 - **Joystick.** `JoystickBase.mainloop` reads the joystick at `JoystickBase.RateHz` (25 to 100 Hz, the Send Rate on the
   joystick page) and signals each reading; `MainV2.joysticksend` waits on `WaitForReading` and sends it straight away
   (RC_CHANNELS_OVERRIDE, or MANUAL_CONTROL). `JoystickBase.FineTimer` holds Windows' timer at 1 ms while the joystick or

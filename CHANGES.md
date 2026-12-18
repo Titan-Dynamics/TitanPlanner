@@ -31,6 +31,20 @@ Tornado and Proton aircraft are the default rendered icons for plane and copter 
 
 # HUD Overhaul
 
+## HUD Style
+The HUD's right-click **HUD Style** is **Titan**, the default, or **Legacy**, Mission Planner's HUD with the changes below. The choice is remembered.
+
+**Titan** is a fighter-style HUD after Titan Ground Control's, in the B612 cockpit font and the legacy HUD's colors: the theme's sky, ground and symbols (Alt Ground Color too), text and lines outlined in dark, a red nose and bank pointer, the autopilot's targets in the theme's target color, green for home and what is well, blue for trends, and orange and red for cautions and warnings. The ground has a grid that slides by as the vehicle flies.
+
+- **Heading tape** along the top, with the ground track, home, the target heading, the turn trend and the cross-track error under it
+- **Speed and altitude tapes** with rolling digits, where each value is heading over the next six seconds, the autopilot's targets, and hatching below home
+- **Flight path marker** off the steady nose by the angle of attack and sideslip, as on the legacy HUD, with its AOA/SSA option
+- **Corners:** the link (with signal bars), GPS, EKF and vibration rows (boxed when off, warnings flashing, EKF and vibration still clickable), the batteries with a gauge (per-cell voltage with Battery Cell Voltage), the waypoint, home and wind with arrows, whether it is ready to arm and the safety switch, and the mode
+- **User Items** in one block at the left, names and values in two columns (each value under its name where the HUD is narrow), with a count of any that don't fit
+- **Callouts** over the middle: LINK LOST and FAILSAFE
+
+A smaller HUD shows less, so its text stays readable. Recording the HUD, its web stream, the 3D map's HUD overlay and plugins' drawings all follow the chosen style.
+
 ## Layout & Typography
 Major reflow of the HUD. Larger, optimized fonts; centering uses cached per-character metrics for stability; left/right scroller arrows scale with font size; mode display has a redrawn trapezoid background; heading scroller shows an `H` indicator for home heading; a degree symbol (`°`) instead of the literal `deg`; `Yaw` is labelled `Heading`.
 

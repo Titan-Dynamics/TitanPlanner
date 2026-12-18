@@ -824,6 +824,9 @@ namespace MissionPlanner.GCSViews
             MoveMapControlsAboveTuning();
             AddMapTabs();
             AddAspectRatioItems();
+            AddHudStyleItems();
+            // the satellites the Titan HUD shows with the GPS fix
+            hud1.DataBindings.Add(new System.Windows.Forms.Binding("satcount", bindingSourceHud, "satcount", true));
 
             // the map's side and the HUD's go to the screen's edges and the bars between them, with no outline round them or
             // their cells and no gap inside those
@@ -1034,6 +1037,7 @@ namespace MissionPlanner.GCSViews
             hud1.SixteenXNine = Settings.Instance.GetBoolean("HUD_SixteenXNine", hud1.SixteenXNine);
             hud1.Freeform = Settings.Instance.GetBoolean("HUD_Freeform", false);
             hud1.displayicons = Settings.Instance.GetBoolean("HUD_showicons", false);
+            hud1.Style = Settings.Instance["HUD_Style"] == nameof(HudStyle.Legacy) ? HudStyle.Legacy : HudStyle.Titan;
 
             // Note: ThemedTabStrip wraps the tabs that don't fit onto more rows (FlatTabs), no need for Multiline
 
@@ -6507,6 +6511,41 @@ namespace MissionPlanner.GCSViews
                         : !hud1.Freeform && hud1.SixteenXNine == choices[i].SixteenXNine;
                 }
             };
+        }
+
+        /// <summary>
+        /// The HUD's right-click HUD Style: Titan (HUD.Titan.cs) or Legacy, the HUD drawn by HUD.cs. Both take their
+        /// colors from the theme, Alt Ground Color's too.
+        /// </summary>
+        private void AddHudStyleItems()
+        {
+            var choices = new[]
+            {
+                (Text: "Titan", Style: HudStyle.Titan),
+                (Text: "Legacy", Style: HudStyle.Legacy)
+            };
+
+            var styleItem = new ToolStripMenuItem("HUD Style");
+            foreach (var choice in choices)
+            {
+                var item = new ToolStripMenuItem(choice.Text);
+                item.Click += (s, e) => SetHudStyle(choice.Style);
+                styleItem.DropDownItems.Add(item);
+            }
+
+            styleItem.DropDownOpening += (s, e) =>
+            {
+                for (int i = 0; i < choices.Length; i++)
+                    ((ToolStripMenuItem) styleItem.DropDownItems[i]).Checked = hud1.Style == choices[i].Style;
+            };
+
+            contextMenuStripHud.Items.Insert(0, styleItem);
+        }
+
+        private void SetHudStyle(HudStyle style)
+        {
+            hud1.Style = style;
+            Settings.Instance["HUD_Style"] = style.ToString();
         }
 
         private void SetHudAspect(bool sixteenXNine, bool freeform)

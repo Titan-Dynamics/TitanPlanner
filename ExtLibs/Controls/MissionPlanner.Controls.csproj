@@ -36,7 +36,8 @@
     <Compile Remove="netstandard2.0\Shim.cs" Condition="'$(TargetFramework)' != 'netstandard2.0'" />
   </ItemGroup>
   <ItemGroup>
-
+    <!-- the Titan HUD's typeface, loaded by its logical name -->
+    <EmbeddedResource Include="TitanHud\B612Mono-Bold.ttf" LogicalName="TitanHud.B612Mono-Bold.ttf" />
   </ItemGroup>
   <ItemGroup>
     <Compile Update="HUDT.Designer.cs">
