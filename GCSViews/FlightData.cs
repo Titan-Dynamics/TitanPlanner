@@ -923,6 +923,11 @@ namespace MissionPlanner.GCSViews
 
             // Initialize FlightDataActions control
             flightDataActions1.Initialize();
+            // its cards as far in as the other tabs': the page's own edge, not the designer's padding as well, which the tab
+            // strip copies to the panel it makes for the tab
+            tabActions.Padding = Padding.Empty;
+            if (flightDataActions1.Parent != null)
+                flightDataActions1.Parent.Padding = Padding.Empty;
 
             // Set up action combobox through FlightDataActions
             flightDataActions1.CMB_action.DataSource = ActionList;
