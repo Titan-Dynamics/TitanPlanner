@@ -2,7 +2,6 @@
 using MissionPlanner.Utilities;
 using System;
 using System.Collections.Generic;
-using System.Diagnostics;
 using System.Windows.Forms;
 using System.Reflection;
 using System.Threading.Tasks;
@@ -767,16 +766,12 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         #endregion
 
+        // in a window of its own, as the log viewer is
         private void linkLabel1_LinkClicked(object sender, LinkLabelLinkClickedEventArgs e)
         {
-            try
-            {
-                Process.Start(new ProcessStartInfo("https://ardupilot.org/copter/docs/connect-escs-and-motors.html#motor-order-diagrams") { UseShellExecute = true });
-            }
-            catch
-            {
-                CustomMessageBox.Show("Bad default system association", Strings.ERROR);
-            }
+            WebWindow.Open("Connecting the motors",
+                "https://ardupilot.org/copter/docs/connect-escs-and-motors.html#motor-order-diagrams",
+                "The guide is a website: it needs an internet connection.");
         }
     }
 }

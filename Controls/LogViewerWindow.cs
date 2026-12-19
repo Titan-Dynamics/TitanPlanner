@@ -1,34 +1,25 @@
 using System;
-using System.Drawing;
 using System.IO;
-using System.Windows.Forms;
 using Microsoft.Web.WebView2.Core;
 using MissionPlanner.GCSViews.ConfigurationView;
-using MissionPlanner.Utilities;
 
 namespace MissionPlanner.Controls
 {
     /// <summary>
     /// View Log (the FLY screen's Logs tab) asks for a log and opens it here (<see cref="ShowLog"/>): the UAV Log Viewer
-    /// website in a window of its own, in a WebView2 as the
-    /// AM32 configurator is (<see cref="ConfigWebPage"/>, which says so with a Retry when the site can't be reached).
-    /// The window is 85% of the screen's width and height, the screen's shape, in the middle of the screen the planner
-    /// is on. One at a time.
+    /// website in a window of its own (<see cref="WebWindow"/>). One at a time.
     /// <para>
     /// <see cref="ShowLog"/> opens it on a log already chosen here: the log's folder is served to the page at
     /// https://<see cref="LogsHost"/>/ (a WebView2 virtual host, readable by the viewer although it is another site),
     /// and the viewer opens <c>?file=https://LogsHost/name.bin</c>, as it opens any log at a URL. Nothing is uploaded.
     /// </para>
     /// </summary>
-    public class LogViewerWindow : Form
+    public class LogViewerWindow : WebWindow
     {
         private const string ViewerUrl = "https://titan-dynamics.github.io/UAVLogViewer/";
 
         // a name no real site has (.example is reserved), for the folder of the log shown
         private const string LogsHost = "logs.titanplanner.example";
-
-        // of the screen's width and height
-        private const double ScreenShare = 0.85;
 
         private static LogViewerWindow _open;
 
@@ -84,9 +75,7 @@ namespace MissionPlanner.Controls
                 return;
             }
 
-            if (_open.WindowState == FormWindowState.Minimized)
-                _open.WindowState = FormWindowState.Normal;
-            _open.Activate();
+            _open.Raise();
         }
 
         /// <summary>
@@ -112,27 +101,13 @@ namespace MissionPlanner.Controls
 
         private static string LogTitle(string path) => "Log Viewer \u2014 " + Path.GetFileName(path);
 
-        private LogViewerWindow()
+        private LogViewerWindow() : this(new Page())
         {
-            Text = "Log Viewer";
-            Icon = MainV2.instance?.Icon;
-            ShowInTaskbar = true;
-            MinimumSize = new Size(640, 400);
-            StartPosition = FormStartPosition.Manual;
+        }
 
-            var screen = MainV2.instance != null ? Screen.FromControl(MainV2.instance) : Screen.PrimaryScreen;
-            var area = screen.WorkingArea;
-            var size = new Size((int) (screen.Bounds.Width * ScreenShare), (int) (screen.Bounds.Height * ScreenShare));
-            size = new Size(Math.Min(size.Width, area.Width), Math.Min(size.Height, area.Height));
-            Bounds = new Rectangle(area.Left + (area.Width - size.Width) / 2, area.Top + (area.Height - size.Height) / 2,
-                size.Width, size.Height);
-
-            _page = new Page {Dock = DockStyle.Fill};
-            Controls.Add(_page);
-            ThemeManager.ApplyThemeTo(this);
-
-            // the site loads once the window is up
-            Shown += (s, e) => _page.Activate();
+        private LogViewerWindow(Page page) : base("Log Viewer", page)
+        {
+            _page = page;
             FormClosed += (s, e) => _open = null;
         }
     }

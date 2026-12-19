@@ -354,7 +354,8 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   (upstream's `WarningControl`, `CheckListInput` and their designers are gone: their changes go into the tables), and
   the PreFlight tab (`CheckListControl`) is a `SettingsTable` of the checks, its designer's panel left unused. The Tools
   window (`temp`) has its catalog in `temp.Layout.cs`: each designer button becomes its row's, keeping its handler, and one
-  not in `Catalog()` is listed under Other.
+  not in `Catalog()` is listed under Other. A website in a window of its own (the log viewer, Motor Setup's guide) is a
+  `Controls/WebWindow` (`WebWindow.Open`, one window for each site), its page a `ConfigWebPage` in a WebView2.
 - **Windows round a map.** `Controls/WindowMap.LayOut` gives Survey, Simple Grid, Face Map, SIMULATION and Geotag Photos
   their map edge to edge beside a pane of cards, with FLY's imagery (`FollowDataMap`), zoom and scale; the three surveys
   share `Grid/SurveyCards`. SIMULATION's pane is at the map's left, and what the simulators print takes the map's place
