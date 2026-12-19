@@ -7,7 +7,7 @@ What this fork adds on top of upstream [ArduPilot/MissionPlanner](https://github
 # Branding & Theming
 
 ## Titan Dynamics System Theme
-A new bundled theme (`titandynamics.mpsystheme`) is set as the default for new installs. Theming also covers controls upstream leaves unthemed — `ListBox`, `PropertyGrid`, `MessagesList`, status tab, menu-bar icons, the Splash form, and toast notifications. The main menu's buttons (FLY, PLAN, SETUP, CONFIG, SITL and the rest) are rounded cards, the screen showing in the controls' color and the one under the pointer in the theme's accent at half strength (not Windows' blue), each with its icon and name in the middle.
+A new bundled theme (`titandynamics.mpsystheme`) is set as the default for new installs. Theming also covers controls upstream leaves unthemed — `ListBox`, `PropertyGrid`, `MessagesList`, status tab, menu-bar icons, the Splash form, toast notifications, and the suggestions under search boxes. The main menu's buttons (FLY, PLAN, SETUP, CONFIG, SITL and the rest) are rounded cards, the screen showing in the controls' color and the one under the pointer in the theme's accent at half strength (not Windows' blue), each with its icon and name in the middle.
 
 ## One Set of Controls
 Every part of the screen is of one kind wherever it is, on every page, window and plugin, in the theme's colors: fields, tick boxes, buttons, sliders, bars, tables like PLAN's, trees like the MAVLink Inspector's, lists, flat tabs, and group boxes as filled cards. Settings are in cards, a row for each, without explanations.

@@ -95,6 +95,8 @@ namespace MissionPlanner.Controls
         private readonly Action<char> _typedTo;
         private readonly HoverTip _tip;
         private Popup _popup;
+        // or, for a box's suggestions, the window that leaves the keyboard with the box
+        private SuggestWindow _window;
         private string _typed = "";
         private int _typedAt, _at = -1, _atMark = -1, _offset, _length, _dragFrom = -1;
         private bool _overThumb;
@@ -103,7 +105,8 @@ namespace MissionPlanner.Controls
         /// <summary>As it closes, whether or not something was picked.</summary>
         public event Action Closed;
 
-        private DropList(List<DropItem> items, object chosen, Action<DropItem> pick, bool searchSections, Action<char> typedTo)
+        private DropList(List<DropItem> items, object chosen, Action<DropItem> pick, bool searchSections, Action<char> typedTo,
+            bool suggests = false)
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
             SetStyle(ControlStyles.Selectable, false);
@@ -112,7 +115,8 @@ namespace MissionPlanner.Controls
             _pick = pick;
             _typedTo = typedTo;
             _tip = new HoverTip(this);
-            _searches = typedTo == null && items.Count(CanPick) > SearchOver && (searchSections || items.All(a => !a.Heading));
+            _searches = !suggests && typedTo == null && items.Count(CanPick) > SearchOver &&
+                        (searchSections || items.All(a => !a.Heading));
             Arrange();
             _at = _rows.FindIndex(IsChosen);
         }
@@ -153,11 +157,7 @@ namespace MissionPlanner.Controls
             Close();
             var list = new DropList(items.ToList(), chosen, pick, searchSections, typedTo);
             var within = room ?? owner.RectangleToClient(Screen.FromControl(owner).WorkingArea);
-            int over = at.Top - within.Top - 4, under = within.Bottom - at.Bottom - 4;
-            // under it where it fits, as lists open
-            bool down = under >= list.HeightWanted || under >= over;
-            list.Size = new Size(Math.Max(at.Width - 2, list.WidthWanted()),
-                Math.Min(list.HeightWanted, Math.Max(Row * 4, down ? under : over)));
+            bool down = list.SizeFor(at, within);
             list.Reveal(Math.Max(0, list._at), middle: true);
 
             var popup = _open = list._popup = new Popup(list);
@@ -180,6 +180,57 @@ namespace MissionPlanner.Controls
             return list;
         }
 
+        // as wide as its text, or what it is for, and as high as it can be under it, or over it where there is more room there;
+        // whether it goes under
+        private bool SizeFor(Rectangle at, Rectangle within)
+        {
+            int over = at.Top - within.Top - 4, under = within.Bottom - at.Bottom - 4;
+            // under it where it fits, as lists open
+            bool down = under >= HeightWanted || under >= over;
+            Size = new Size(Math.Max(at.Width - 2, WidthWanted()), Math.Min(HeightWanted, Math.Max(Row * 4, down ? under : over)));
+            return down;
+        }
+
+        /// <summary>
+        /// Opens suggestions under a box being typed in, which keeps the keyboard: the box sends the list the keys that move in it
+        /// and pick (<see cref="SuggestKey"/>) and gives it others as what is typed changes (<see cref="SetItems"/>). None is
+        /// chosen until a key or the pointer goes to one. It closes with <see cref="Dismiss"/>, a pick, or a press elsewhere.
+        /// </summary>
+        /// <param name="at">The box, in the owner's client space.</param>
+        public static DropList Suggest(Control owner, Rectangle at, IEnumerable<DropItem> items, Action<DropItem> pick)
+        {
+            var list = new DropList(items.ToList(), null, pick, false, null, suggests: true);
+            var within = owner.RectangleToClient(Screen.FromControl(owner).WorkingArea);
+            bool down = list.SizeFor(at, within);
+            int room = Math.Max(Row * 4, (down ? within.Bottom - at.Bottom : at.Top - within.Top) - 4);
+            list._window = new SuggestWindow(list, owner, owner.RectangleToScreen(at), owner.RectangleToScreen(within), down, room);
+            return list;
+        }
+
+        /// <summary>A key of the box suggestions are for: whether it was for the list (moving in it, picking, closing it).</summary>
+        public bool SuggestKey(Keys key)
+        {
+            switch (key)
+            {
+                case Keys.Down:
+                case Keys.Up:
+                case Keys.PageDown:
+                case Keys.PageUp:
+                    return Key(key);
+                case Keys.Enter:
+                    // what is typed, where none is chosen
+                    if (_at < 0 || _at >= _rows.Count || !CanPick(_rows[_at].Item))
+                        return false;
+                    Pick(_at);
+                    return true;
+                case Keys.Escape:
+                    Dismiss();
+                    return true;
+                default:
+                    return false;
+            }
+        }
+
         /// <summary>Whether one is open.</summary>
         public static bool IsOpen => _open != null;
 
@@ -187,6 +238,15 @@ namespace MissionPlanner.Controls
         public static void Close()
         {
             _open?.Close(ToolStripDropDownCloseReason.CloseCalled);
+        }
+
+        /// <summary>Closes this one.</summary>
+        public void Dismiss(ToolStripDropDownCloseReason reason = ToolStripDropDownCloseReason.CloseCalled)
+        {
+            if (_popup != null)
+                _popup.Close(reason);
+            else
+                _window?.Dismiss();
         }
 
         /// <summary>Other items, or another chosen, while it is open: it stays where it was scrolled to, on the one it was on.</summary>
@@ -199,8 +259,17 @@ namespace MissionPlanner.Controls
             _at = on == null ? -1 : _rows.FindIndex(a => CanPick(a.Item) && Equals(a.Item.Value, on.Value) && a.Item.Text == on.Text);
 
             int high = Math.Min(HeightWanted, Math.Max(Height, Row * 4));
-            if (high != Height)
+            if (_window != null)
+            {
+                // suggestions, which go from many to few as more is typed
+                high = Math.Min(HeightWanted, Math.Max(Row, _window.Room));
+                _window.Fit(new Size(Math.Max(_window.LeastWidth, WidthWanted()), high));
+            }
+            else if (high != Height)
+            {
                 _popup?.Resize(new Size(Width, high));
+            }
+
             Scroll(_offset);
             Invalidate();
         }
@@ -338,7 +407,7 @@ namespace MissionPlanner.Controls
                 return;
             }
 
-            _popup.Close(ToolStripDropDownCloseReason.ItemClicked);
+            Dismiss(ToolStripDropDownCloseReason.ItemClicked);
             _pick(item);
         }
 
@@ -406,12 +475,12 @@ namespace MissionPlanner.Controls
                     if (_searches && _typed.Length > 0)
                         Search("");
                     else
-                        _popup.Close(ToolStripDropDownCloseReason.Keyboard);
+                        Dismiss(ToolStripDropDownCloseReason.Keyboard);
                     return true;
                 case Keys.F4:
                 case Keys.Alt | Keys.Up:
                 case Keys.Alt | Keys.Down:
-                    _popup.Close(ToolStripDropDownCloseReason.Keyboard);
+                    Dismiss(ToolStripDropDownCloseReason.Keyboard);
                     return true;
                 default:
                     return false;
@@ -422,7 +491,7 @@ namespace MissionPlanner.Controls
         private void TypeTo(char typed)
         {
             var to = _typedTo;
-            _popup.Close(ToolStripDropDownCloseReason.Keyboard);
+            Dismiss(ToolStripDropDownCloseReason.Keyboard);
             to(typed);
         }
 
@@ -785,6 +854,164 @@ namespace MissionPlanner.Controls
             {
                 _list.Type(charCode);
                 return true;
+            }
+        }
+
+        /// <summary>
+        /// The window of a box's suggestions (<see cref="Suggest"/>), in place of Windows' own autocomplete, which is drawn in
+        /// its colors whatever the theme. It is shown without taking the keyboard from the box or the window the box is in
+        /// from being active, and closes as the box goes, its window moves or is left, or at a press anywhere else.
+        /// </summary>
+        private sealed class SuggestWindow : Form, IMessageFilter
+        {
+            private const int WM_MOUSEACTIVATE = 0x0021, MA_NOACTIVATE = 3, WM_MOUSEWHEEL = 0x020A;
+            private const int WS_EX_NOACTIVATE = 0x08000000, WS_EX_TOOLWINDOW = 0x80, CS_DROPSHADOW = 0x20000;
+            private static readonly int[] Presses = {0x0201, 0x0204, 0x0207, 0x00A1, 0x00A4, 0x00A7};
+
+            private readonly DropList _list;
+            private readonly Control _owner;
+            private readonly Form _form;
+            private readonly Rectangle _box, _screen;
+            private readonly bool _down;
+            private readonly EventHandler _gone;
+            private bool _dismissed;
+
+            /// <param name="box">The box, on the screen.</param>
+            /// <param name="screen">Where it can be, on the screen.</param>
+            /// <param name="down">Whether it goes under the box.</param>
+            /// <param name="room">How high it can be there.</param>
+            public SuggestWindow(DropList list, Control owner, Rectangle box, Rectangle screen, bool down, int room)
+            {
+                _list = list;
+                _owner = owner;
+                _box = box;
+                _screen = screen;
+                _down = down;
+                Room = room;
+                LeastWidth = box.Width - 2;
+
+                FormBorderStyle = FormBorderStyle.None;
+                ShowInTaskbar = false;
+                StartPosition = FormStartPosition.Manual;
+                // its edge, as the lists' menus draw theirs; the theme pass leaves it
+                Tag = "custom";
+                Padding = new Padding(1);
+                BackColor = Look.Blend(Look.Page, Look.Ink, 0.25);
+                // the size it was given, before it fills the window
+                var wanted = list.Size;
+                list.Dock = DockStyle.Fill;
+                Controls.Add(list);
+                Fit(wanted);
+
+                _gone = (s, e) => Dismiss();
+                _owner.Disposed += _gone;
+                _owner.VisibleChanged += _gone;
+                _form = owner.FindForm();
+                if (_form != null)
+                {
+                    _form.Deactivate += _gone;
+                    _form.Move += _gone;
+                    _form.Resize += _gone;
+                }
+
+                Application.AddMessageFilter(this);
+                if (_form != null)
+                    Show(_form);
+                else
+                    Show();
+            }
+
+            /// <summary>How high it can be, where it opened.</summary>
+            public int Room { get; }
+
+            /// <summary>As wide as the box.</summary>
+            public int LeastWidth { get; }
+
+            /// <summary>Its list this size: under the box, or over it with its foot where it was.</summary>
+            public void Fit(Size list)
+            {
+                var size = new Size(list.Width + 2, list.Height + 2);
+                int left = Math.Max(_screen.Left, Math.Min(_box.Left, _screen.Right - size.Width - 2));
+                Bounds = new Rectangle(left, _down ? _box.Bottom + 1 : _box.Top - size.Height - 1, size.Width, size.Height);
+            }
+
+            public void Dismiss()
+            {
+                if (_dismissed)
+                    return;
+                _dismissed = true;
+
+                Application.RemoveMessageFilter(this);
+                _owner.Disposed -= _gone;
+                _owner.VisibleChanged -= _gone;
+                if (_form != null)
+                {
+                    _form.Deactivate -= _gone;
+                    _form.Move -= _gone;
+                    _form.Resize -= _gone;
+                }
+
+                Hide();
+                _list.Closed?.Invoke();
+                // not while the press that picked is still going on in it
+                if (_owner.IsDisposed || !_owner.IsHandleCreated)
+                    Dispose();
+                else
+                    LogStyle.Post(_owner, Dispose);
+            }
+
+            protected override bool ShowWithoutActivation => true;
+
+            protected override CreateParams CreateParams
+            {
+                get
+                {
+                    var p = base.CreateParams;
+                    p.ExStyle |= WS_EX_NOACTIVATE | WS_EX_TOOLWINDOW;
+                    p.ClassStyle |= CS_DROPSHADOW;
+                    return p;
+                }
+            }
+
+            protected override void WndProc(ref Message m)
+            {
+                // a click in it picks, leaving the box with the keyboard
+                if (m.Msg == WM_MOUSEACTIVATE)
+                {
+                    m.Result = (IntPtr) MA_NOACTIVATE;
+                    return;
+                }
+
+                base.WndProc(ref m);
+            }
+
+            public bool PreFilterMessage(ref Message m)
+            {
+                if (m.Msg == WM_MOUSEWHEEL)
+                {
+                    // the wheel scrolls it where the pointer is over it
+                    var at = _list.PointToClient(MousePosition);
+                    if (!_list.ClientRectangle.Contains(at))
+                        return false;
+                    _list.OnMouseWheel(new MouseEventArgs(MouseButtons.None, 0, at.X, at.Y, (short) ((long) m.WParam >> 16)));
+                    return true;
+                }
+
+                // a press anywhere but in it or the box closes it, and goes on to what it was for
+                if (Array.IndexOf(Presses, m.Msg) >= 0 && !Within(FromChildHandle(m.HWnd)))
+                    Dismiss();
+                return false;
+            }
+
+            private bool Within(Control control)
+            {
+                for (; control != null; control = control.Parent)
+                {
+                    if (control == this || control == _owner)
+                        return true;
+                }
+
+                return false;
             }
         }
     }

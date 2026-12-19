@@ -296,10 +296,13 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
 - **One look.** What the app draws itself it draws with `Controls/Look` (fonts, measures, colors, and the parts: a
   field, its arrow, a tick, a button, a slider, a bar, a card): use those, and add a part there rather than draw
   another of your own. There is one drop-down list, `Controls/DropList` (sections, ticks, small buttons at a row's
-  right, search in long ones): open it for anything chosen from a list. `MyButton` and the progress bars are in
-  ExtLibs, which can't see `Look`: they draw with `ExtLibs/Controls/Flat`, which `Look` uses too. A card, a bar or a
-  heading is `Look.Surface`, darker than the theme's `ControlBGColor`, on which dim text doesn't read; don't use that
-  for one. A button with a glyph in place of its text (an arrow, a menu's lines) takes it as `MyButton.Arrow`.
+  right, search in long ones): open it for anything chosen from a list. A box's suggestions are that list too, in a
+  window that leaves the keyboard with the box (`DropList.Suggest`, which `PlaceholderTextBox.SetAutoCompleteSource`
+  opens), not Windows' autocomplete (`AutoCompleteMode`), which Windows draws in its own colors whatever the theme.
+  `MyButton` and the progress bars are in ExtLibs, which can't see `Look`: they draw with `ExtLibs/Controls/Flat`,
+  which `Look` uses too. A card, a bar or a heading is `Look.Surface`, darker than the theme's `ControlBGColor`, on
+  which dim text doesn't read; don't use that for one. A button with a glyph in place of its text (an arrow, a menu's
+  lines) takes it as `MyButton.Arrow`.
 - **Looks from the theme pass.** `ThemeManager.ThemeParts` has Windows' own controls drawn in the look, each kind by
   its class, once however often the theme is applied, and leaves them the controls they were (items, events, names,
   size), so upstream's code merges as it is: `ComboLook` (a field that opens the `DropList`), `TableLook` (every plain

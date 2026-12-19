@@ -92,6 +92,8 @@ namespace MissionPlanner.Controls
             {
                 UpdatePlaceholderVisibility();
                 TextChanged?.Invoke(this, e);
+                if (!_picking)
+                    Suggest();
             };
 
             _textBox.GotFocus += (s, e) =>
@@ -103,14 +105,24 @@ namespace MissionPlanner.Controls
 
             _textBox.LostFocus += (s, e) =>
             {
+                CloseSuggestions();
                 UpdatePlaceholderVisibility();
                 Invalidate();
             };
 
             _textBox.KeyDown += (s, e) =>
             {
+                // the suggestions' keys: moving in them, picking, closing them
+                if (_suggesting != null && _suggesting.SuggestKey(e.KeyData))
+                {
+                    e.Handled = true;
+                    e.SuppressKeyPress = true;
+                    return;
+                }
+
                 if (e.KeyCode == Keys.Enter)
                 {
+                    CloseSuggestions();
                     e.Handled = true;
                     e.SuppressKeyPress = true;
                 }
@@ -203,17 +215,24 @@ namespace MissionPlanner.Controls
             _textBox.Focus();
         }
 
+        // at most this many suggestions are listed, the rest coming as more is typed
+        private const int MostSuggestions = 200;
+
+        private List<string> _suggestions;
+        private DropList _suggesting;
+        private bool _picking;
+
         /// <summary>
-        /// Sets up autocomplete with a custom list of suggestions.
+        /// Suggests these as what is typed starts them, in the app's list (<see cref="DropList.Suggest"/>): Windows' own
+        /// autocomplete is drawn in its colors, whatever the theme.
         /// </summary>
         public void SetAutoCompleteSource(IEnumerable<string> items)
         {
-            var collection = new AutoCompleteStringCollection();
-            collection.AddRange(items.ToArray());
-
-            _textBox.AutoCompleteMode = AutoCompleteMode.Suggest;
-            _textBox.AutoCompleteSource = AutoCompleteSource.CustomSource;
-            _textBox.AutoCompleteCustomSource = collection;
+            // in order, as Windows' were
+            _suggestions = items.Where(a => !string.IsNullOrEmpty(a)).Distinct().OrderBy(a => a, StringComparer.CurrentCultureIgnoreCase)
+                .ToList();
+            if (_suggesting != null)
+                Suggest();
         }
 
         /// <summary>
@@ -221,8 +240,58 @@ namespace MissionPlanner.Controls
         /// </summary>
         public void DisableAutoComplete()
         {
-            _textBox.AutoCompleteMode = AutoCompleteMode.None;
-            _textBox.AutoCompleteSource = AutoCompleteSource.None;
+            _suggestions = null;
+            CloseSuggestions();
+        }
+
+        // those that start with what is typed, while it is typed; none where one of them is all there is to it
+        private void Suggest()
+        {
+            var typed = _textBox.Text;
+            var found = _suggestions == null || typed.Length == 0 || !_textBox.Focused
+                ? new List<string>()
+                : _suggestions.Where(a => a.StartsWith(typed, StringComparison.OrdinalIgnoreCase)).Take(MostSuggestions).ToList();
+            if (found.Count == 0 || found.Count == 1 && string.Equals(found[0], typed, StringComparison.OrdinalIgnoreCase))
+            {
+                CloseSuggestions();
+                return;
+            }
+
+            var items = found.Select(a => new DropItem(a, a));
+            if (_suggesting != null)
+            {
+                _suggesting.SetItems(items, null);
+                return;
+            }
+
+            var list = DropList.Suggest(this, ClientRectangle, items, PickSuggestion);
+            list.Closed += () =>
+            {
+                if (_suggesting == list)
+                    _suggesting = null;
+            };
+            _suggesting = list;
+        }
+
+        private void PickSuggestion(DropItem item)
+        {
+            _picking = true;
+            try
+            {
+                _textBox.Text = item.Text;
+                _textBox.SelectionStart = _textBox.TextLength;
+            }
+            finally
+            {
+                _picking = false;
+            }
+        }
+
+        private void CloseSuggestions()
+        {
+            var list = _suggesting;
+            _suggesting = null;
+            list?.Dismiss();
         }
 
         /// <summary>
