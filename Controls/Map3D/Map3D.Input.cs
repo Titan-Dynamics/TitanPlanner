@@ -142,8 +142,9 @@ namespace MissionPlanner.Controls
             if (!IsVehicleConnected)
                 return;
 
-            // 0.1 per notch; scrolling up moves closer.
-            _settings.CameraDistance = Math.Max(0.1, Math.Min(10.0, _settings.CameraDistance - e.Delta / 1200.0));
+            // 0.1 m a notch, scrolling up moving closer, from where the camera is: no nearer than the model allows
+            double from = Math.Max(_settings.CameraDistance, _leastChase);
+            _settings.CameraDistance = Math.Max(0.1, Math.Min(10.0, Math.Max(_leastChase, from - e.Delta / 1200.0)));
         }
 
         private void UpdateAdsbHover(int x, int y)

@@ -31,6 +31,11 @@ namespace MissionPlanner.Controls
         public bool IsLoaded => _isLoaded;
         public MAVLink.MAV_TYPE? LoadedMavType => _loadedMavType;
 
+        /// <summary>The model's least and greatest corners, x, y and z in millimetres in its own frame; null until loaded.</summary>
+        public double[] Least { get; private set; }
+
+        public double[] Most { get; private set; }
+
         /// <summary>
         /// Set when <see cref="EnsureLoaded"/> returned false only because the model is still being parsed.
         /// </summary>
@@ -109,6 +114,7 @@ namespace MissionPlanner.Controls
 
                 _vertices = parsed.Item1;
                 _normals = parsed.Item2;
+                MeasureBounds();
                 if (!usingCustomSTL)
                     _loadedMavType = currentMavType;
                 _isLoaded = true;
@@ -122,6 +128,32 @@ namespace MissionPlanner.Controls
         }
 
         private bool UsingCustomSTL => !string.IsNullOrEmpty(_customSTLPath) && File.Exists(_customSTLPath);
+
+        private void MeasureBounds()
+        {
+            if (_vertices == null || _vertices.Count < 3)
+            {
+                Least = Most = null;
+                return;
+            }
+
+            var least = new double[] {double.MaxValue, double.MaxValue, double.MaxValue};
+            var most = new double[] {double.MinValue, double.MinValue, double.MinValue};
+            for (int i = 0; i + 2 < _vertices.Count; i += 3)
+            {
+                for (int axis = 0; axis < 3; axis++)
+                {
+                    double v = _vertices[i + axis];
+                    if (v < least[axis])
+                        least[axis] = v;
+                    if (v > most[axis])
+                        most[axis] = v;
+                }
+            }
+
+            Least = least;
+            Most = most;
+        }
 
         private MAVLink.MAV_TYPE CurrentMavType()
         {

@@ -40,6 +40,8 @@ namespace MissionPlanner.Controls
         // The followed vehicle's pose (Map3D.Vehicles.cs); free look starts from its last heading.
         private VehicleTracker _vehicle = new VehicleTracker();
         private readonly CameraRig _camera = new CameraRig();
+        // the nearest the chase camera comes to the vehicle along the ground, for its model as last drawn
+        private double _leastChase;
         private readonly SelectionParams _selection = new SelectionParams();
         private readonly AdsbOverlay _adsb = new AdsbOverlay();
 
@@ -425,9 +427,16 @@ namespace MissionPlanner.Controls
                 // In FPV the eye stays a metre above the ground under the vehicle, or a landed vehicle would look
                 // out from level with the terrain mesh, half of the view under it.
                 if (_settings.FpvMode)
+                {
                     _camera.FirstPerson(_vehicle, _groundHeight + 1);
+                }
                 else
-                    _camera.Chase(_vehicle, _settings.CameraDistance, _settings.CameraHeight, _settings.CameraAngle);
+                {
+                    // never in the model: no nearer than its longest side and a margin
+                    _leastChase = followed.Overlay.LeastChaseDistance(_settings.VehicleScale);
+                    _camera.Chase(_vehicle, Math.Max(_settings.CameraDistance, _leastChase), _settings.CameraHeight,
+                        _settings.CameraAngle);
+                }
             }
             else
             {

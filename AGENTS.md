@@ -195,7 +195,9 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   transition into hover to the end of the one out of it; `Scene/TailsitterFrame` finds which frame each report is in (the
   vehicle's VTOL state or mode, and the 90° jump the report makes at a transition's end), and the tracker gives the model
   the airframe's attitude (`NoseUp`, then `ModelRoll`/`ModelPitch`/`ModelYaw`) while the cameras and lines keep the
-  reported one.
+  reported one. The chase camera comes no nearer along the ground than the model's bounds reach from its
+  origin (`STLModelLoader.Least` and `Most`), its longest side, and a margin (`Scene/ChaseClearance`, tested): one
+  distance for the model however it is turned, which a distance set nearer is drawn from and the wheel stops at.
   `CloudRenderer` draws the layers `Scene/CloudField` defines (a tiling noise texture, heights kept above the
   vehicle, and the coverage thresholds for a cloud density, measured on the texture with the shader's sampling) as
   quads shaded in the fragment shader. Selection, loading and the cloud field are pure logic with tests in
