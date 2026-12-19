@@ -107,6 +107,9 @@ namespace MissionPlanner.Controls
         /// <summary>The green of what starts something, as the red of Stop stops it.</summary>
         public static readonly Color Go = Color.FromArgb(46, 160, 87);
 
+        /// <summary>The green of what is well, as <see cref="Error"/> is the red of what is wrong: a status light, a link.</summary>
+        public static readonly Color Good = Color.FromArgb(70, 190, 110);
+
         public static Color Blend(Color from, Color to, double amount)
         {
             return LogStyle.Blend(from, to, amount);
@@ -379,6 +382,16 @@ namespace MissionPlanner.Controls
         public static void DrawCheck(Graphics g, Color color, float x, float y)
         {
             DrawStroke(g, color, 1.8f, new PointF(x - 4.5f, y + 0.3f), new PointF(x - 1.3f, y + 3.4f), new PointF(x + 4.8f, y - 3.2f));
+        }
+
+        /// <summary>A round dot, as a status light is.</summary>
+        public static void DrawDot(Graphics g, Color color, float x, float y, float radius)
+        {
+            Smoothly(g, () =>
+            {
+                using (var brush = new SolidBrush(color))
+                    g.FillEllipse(brush, x - radius, y - radius, radius * 2, radius * 2);
+            });
         }
 
         /// <summary>The patch behind a small picture that is pressed as a button is, while the pointer is on it.</summary>

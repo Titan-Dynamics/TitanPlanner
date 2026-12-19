@@ -1295,6 +1295,67 @@ namespace MissionPlanner.Controls
         }
     }
 
+    /// <summary>How a status light (<see cref="LightsCell"/>) shows what it is for.</summary>
+    public enum Light
+    {
+        /// <summary>Not in use: dim.</summary>
+        Off,
+
+        /// <summary>Well: green.</summary>
+        Good,
+
+        /// <summary>Wrong: red.</summary>
+        Bad
+    }
+
+    /// <summary>
+    /// Status lights, a dot and a name each, down as many columns as fit: green while what it is for is well, red while it is
+    /// wrong, dim while it isn't in use. In a card's row of their own (<see cref="SettingsCard.AddAcross"/>).
+    /// </summary>
+    public sealed class LightsCell : Cell
+    {
+        private const int Dot = 8, Tall = 24, Gap = 16;
+
+        private readonly (string Name, Func<Light> State)[] _lights;
+
+        public LightsCell(params (string Name, Func<Light> State)[] lights)
+        {
+            _lights = lights;
+            Live = true;
+        }
+
+        protected internal override string Shows => string.Concat(_lights.Select(a => (int) a.State()));
+
+        // a column as wide as the longest name, its dot and the room before the next
+        private int ColumnWidth => Dot + Look.CellPad + _lights.Select(a => Look.WidthOf(a.Name, Look.Text)).DefaultIfEmpty(0).Max() + Gap;
+
+        private int Columns(int width) => Math.Max(1, Math.Min(_lights.Length, (width + Gap) / ColumnWidth));
+
+        private int Rows(int width) => Math.Max(1, (_lights.Length + Columns(width) - 1) / Columns(width));
+
+        protected internal override int Wanted => ColumnWidth * 2;
+
+        protected internal override int HighFor(int width) => Rows(width) * Tall;
+
+        protected internal override bool CanUse => false;
+
+        protected internal override Cursor CursorAt(Rectangle r, Point at) => Cursors.Default;
+
+        protected internal override void Paint(Graphics g, Rectangle r, CellLook look)
+        {
+            int rows = Rows(r.Width), across = r.Width / Columns(r.Width);
+            for (int i = 0; i < _lights.Length; i++)
+            {
+                var light = _lights[i].State();
+                int x = r.X + i / rows * across, y = r.Y + i % rows * Tall;
+                var dot = light == Light.Good ? Look.Good : light == Light.Bad ? Look.Error : Look.Off(look.Back);
+                Look.DrawDot(g, dot, x + Dot / 2f, y + Tall / 2f, Dot / 2f);
+                TextRenderer.DrawText(g, _lights[i].Name, Look.Text, new Rectangle(x + Dot + Look.CellPad, y, across - Dot - Look.CellPad, Tall),
+                    light == Light.Off ? Look.Dim(look.Back) : Look.Ink, Look.OneLine);
+            }
+        }
+    }
+
     /// <summary>A bar of how far a value is, with marks on it.</summary>
     public sealed class BarCell : Cell
     {

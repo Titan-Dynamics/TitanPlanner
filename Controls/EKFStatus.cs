@@ -1,30 +1,39 @@
 using System;
 using System.ComponentModel;
 using System.Drawing;
-using System.Windows.Forms;
+using System.Linq;
 
 namespace MissionPlanner.Controls
 {
     /// <summary>
-    /// How far the vehicle's position estimator (its EKF) finds its sensors from what it expects of them, and what it can tell
-    /// of the vehicle now.
+    /// The vehicle's position estimator (its EKF): how far its sensors are from what it expects of them, which of its estimates
+    /// are good, as status lights, and what is wrong with it.
     /// </summary>
     public class EKFStatus : CardWindow
     {
         // a limit to look into it, and one past which its position can't be relied on
         private const double Doubtful = 0.5, Bad = 0.8;
 
+        // its estimates, and whether one missing is wrong (red) or only not in use (dim)
         private static readonly (MAVLink.EKF_STATUS_FLAGS Flag, string Name, bool Needed)[] Estimates =
         {
             (MAVLink.EKF_STATUS_FLAGS.EKF_ATTITUDE, "Attitude", true),
-            (MAVLink.EKF_STATUS_FLAGS.EKF_VELOCITY_HORIZ, "Horizontal speed", true),
-            (MAVLink.EKF_STATUS_FLAGS.EKF_VELOCITY_VERT, "Vertical speed", false),
-            (MAVLink.EKF_STATUS_FLAGS.EKF_POS_HORIZ_ABS, "Position on the map", true),
-            (MAVLink.EKF_STATUS_FLAGS.EKF_POS_HORIZ_REL, "Position from where it started", false),
-            (MAVLink.EKF_STATUS_FLAGS.EKF_POS_VERT_ABS, "Height", true),
-            (MAVLink.EKF_STATUS_FLAGS.EKF_POS_VERT_AGL, "Height over the ground below", false),
-            (MAVLink.EKF_STATUS_FLAGS.EKF_PRED_POS_HORIZ_ABS, "Position on the map, once armed", false),
-            (MAVLink.EKF_STATUS_FLAGS.EKF_PRED_POS_HORIZ_REL, "Position from the start, once armed", false)
+            (MAVLink.EKF_STATUS_FLAGS.EKF_VELOCITY_HORIZ, "Horizontal velocity", true),
+            (MAVLink.EKF_STATUS_FLAGS.EKF_VELOCITY_VERT, "Vertical velocity", false),
+            (MAVLink.EKF_STATUS_FLAGS.EKF_POS_HORIZ_ABS, "Absolute position", true),
+            (MAVLink.EKF_STATUS_FLAGS.EKF_POS_HORIZ_REL, "Relative position", false),
+            (MAVLink.EKF_STATUS_FLAGS.EKF_POS_VERT_ABS, "Altitude", true),
+            (MAVLink.EKF_STATUS_FLAGS.EKF_POS_VERT_AGL, "Height above ground", false),
+            (MAVLink.EKF_STATUS_FLAGS.EKF_PRED_POS_HORIZ_ABS, "Predicted absolute position", false),
+            (MAVLink.EKF_STATUS_FLAGS.EKF_PRED_POS_HORIZ_REL, "Predicted relative position", false)
+        };
+
+        // what is wrong while it is set
+        private static readonly (MAVLink.EKF_STATUS_FLAGS Flag, string Name)[] Faults =
+        {
+            (MAVLink.EKF_STATUS_FLAGS.EKF_UNINITIALIZED, "Not initialized"),
+            (MAVLink.EKF_STATUS_FLAGS.EKF_CONST_POS_MODE, "Constant position mode"),
+            (MAVLink.EKF_STATUS_FLAGS.EKF_GPS_GLITCHING, "GPS glitching")
         };
 
         public EKFStatus()
@@ -32,6 +41,7 @@ namespace MissionPlanner.Controls
             var texts = new ComponentResourceManager(typeof(EKFStatus));
             Text = texts.GetString("$this.Text");
 
+            var faults = new CardWarning();
             var errors = new SettingsCard();
             void Add(string label, Func<float> value)
             {
@@ -48,26 +58,20 @@ namespace MissionPlanner.Controls
             Add("label6", () => MainV2.comPort.MAV.cs.ekfteralt);
 
             bool Is(MAVLink.EKF_STATUS_FLAGS flag) => (MainV2.comPort.MAV.cs.ekfflags & (int) flag) != 0;
-            var table = new SettingsTable {RowHeight = Look.RowHeight};
-            table.AddColumn("What it can tell", 220, 1).AddColumn("", 90, 0, TextFormatFlags.Right);
-            foreach (var (flag, name, needed) in Estimates)
-                table.AddRow(name, new ValueCell(() => Is(flag) ? "Yes" : "No")
-                    {Live = true, Right = true, Ink = () => Is(flag) ? Look.Ink : needed ? Look.Error : Look.Off(Look.Page)});
+            var estimates = new SettingsCard();
+            estimates.AddAcross(new LightsCell(Estimates.Select(a =>
+                (a.Name, (Func<Light>) (() => Is(a.Flag) ? Light.Good : a.Needed ? Light.Bad : Light.Off))).ToArray()));
 
-            // these are wrong when they are so
-            void AddState(MAVLink.EKF_STATUS_FLAGS flag, string name)
-            {
-                table.AddRow(name, new ValueCell(() => Is(flag) ? "Yes" : "No")
-                    {Live = true, Right = true, Ink = () => Is(flag) ? Look.Error : Look.Off(Look.Page)});
-            }
-
-            AddState(MAVLink.EKF_STATUS_FLAGS.EKF_CONST_POS_MODE, "Has no position to go by");
-            AddState(MAVLink.EKF_STATUS_FLAGS.EKF_UNINITIALIZED, "Hasn't started yet");
-
-            Page.Add(errors, 0);
-            Page.Add(table, 8);
+            Page.Add(faults, 0);
+            Page.Add(errors, 8);
+            Page.Add(estimates, 8);
             SetUp(420);
-            KeepShowing(null, 100);
+            KeepShowing(() =>
+            {
+                var wrong = string.Join(" \u00b7 ", Faults.Where(a => Is(a.Flag)).Select(a => a.Name));
+                if (faults.Text != wrong)
+                    faults.Text = wrong;
+            }, 100);
         }
     }
 }
