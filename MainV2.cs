@@ -1676,8 +1676,18 @@ namespace MissionPlanner
             }
         }
 
+        // A screen's button, or its key, while that screen shows does nothing: showing it again takes it down and builds it
+        // afresh. Showing the one showing is for a connect or a disconnect, which rebuilds Setup and Config.
+        private bool Showing(string screen)
+        {
+            var current = MyView.current;
+            return current != null && current.Name == screen && current.Control != null && !current.Control.IsDisposed;
+        }
+
         private void MenuFlightData_Click(object sender, EventArgs e)
         {
+            if (Showing("FlightData"))
+                return;
             MyView.ShowScreen("FlightData");
 
             // save config
@@ -1686,6 +1696,8 @@ namespace MissionPlanner
 
         private void MenuFlightPlanner_Click(object sender, EventArgs e)
         {
+            if (Showing("FlightPlanner"))
+                return;
             MyView.ShowScreen("FlightPlanner");
 
             // save config
@@ -1694,6 +1706,8 @@ namespace MissionPlanner
 
         public void MenuSetup_Click(object sender, EventArgs e)
         {
+            if (Showing("HWConfig"))
+                return;
             if (Settings.Instance.GetBoolean("password_protect") == false)
             {
                 MyView.ShowScreen("HWConfig");
@@ -1721,11 +1735,15 @@ namespace MissionPlanner
 
         private void MenuSimulation_Click(object sender, EventArgs e)
         {
+            if (Showing("Simulation"))
+                return;
             MyView.ShowScreen("Simulation");
         }
 
         private void MenuTuning_Click(object sender, EventArgs e)
         {
+            if (Showing("SWConfig"))
+                return;
             if (Settings.Instance.GetBoolean("password_protect") == false)
             {
                 MyView.ShowScreen("SWConfig");
@@ -1753,6 +1771,8 @@ namespace MissionPlanner
 
         private void MenuTerminal_Click(object sender, EventArgs e)
         {
+            if (Showing("Terminal"))
+                return;
             MyView.ShowScreen("Terminal");
         }
 
@@ -4880,6 +4900,8 @@ namespace MissionPlanner
 
         private void MenuHelp_Click(object sender, EventArgs e)
         {
+            if (Showing("Help"))
+                return;
             MyView.ShowScreen("Help");
         }
 
