@@ -474,6 +474,9 @@ namespace MissionPlanner
         public ConcurrentDictionary<string, adsb.PointLatLngAltHdg> adsbPlanes =
             new ConcurrentDictionary<string, adsb.PointLatLngAltHdg>();
 
+        // whether the parameters' bar was shown for a download, to be filled as it ends
+        private bool _paramsBar;
+
         public static string titlebar;
 
         /// <summary>
@@ -804,7 +807,7 @@ namespace MissionPlanner
 
             Utilities.ThemeManager.ApplyThemeTo(this);
 
-            // Configure autohide menu button - thin gray bar with green hover
+            // Autohide's strip along the top, where the bar comes down from: gray, in the accent under the pointer
             menu.Text = "";
             menu.Height = 4;
             menu.Dock = DockStyle.Top;
@@ -812,7 +815,7 @@ namespace MissionPlanner
             menu.BGGradTop = grayColor;
             menu.BGGradBot = grayColor;
             menu.Outline = grayColor;
-            menu.ColorMouseOver = Color.FromArgb(100, 0x94, 0xc1, 0x1f); // Semi-transparent green on hover
+            menu.ColorMouseOver = Color.FromArgb(160, MapButton.Accent);
 
             // define default basestream
             comPort.BaseStream = new SerialPort();
@@ -3386,6 +3389,7 @@ namespace MissionPlanner
                     {
                         if (comPort.MAV.param.TotalReported > 0 && comPort.BaseStream.IsOpen)
                         {
+                            _paramsBar = true;
                             this.BeginInvokeIfRequired(() =>
                             {
                                 try
@@ -3400,6 +3404,12 @@ namespace MissionPlanner
                                 }
                             });
                         }
+                    }
+                    else if (_paramsBar)
+                    {
+                        // done: the bar full, then gone
+                        _paramsBar = false;
+                        this.BeginInvokeIfRequired(() => instance.status1.Percent = 100);
                     }
 
                     // send a hb every seconds from gcs to ap
@@ -5194,26 +5204,19 @@ namespace MissionPlanner
             }
         }
 
-        private void MainMenu_MouseLeave(object sender, EventArgs e)
-        {
-            if (_connectionControl.PointToClient(Control.MousePosition).Y < MainMenu.Height)
-                return;
-
-            this.SuspendLayout();
-
-            panel1.Visible = false;
-
-            this.ResumeLayout();
-        }
+        // Autohide: the bar off the screen but for the thin strip along the top (menu), sliding down over the screen when the
+        // pointer comes to that and back up once the pointer has been off the bar a moment, unless a list or menu opened from it
+        // is open or a button is held. A timer watches the pointer, as it leaves the bar over any of its many controls.
+        private const int AutoHideStayMs = 350, AutoHideSlideMs = 140;
+        private readonly System.Windows.Forms.Timer _autoHide = new System.Windows.Forms.Timer {Interval = 15};
+        private bool _barWanted;
+        private double _barShown;
+        private int _barAway, _barLast;
 
         void menu_MouseEnter(object sender, EventArgs e)
         {
-            this.SuspendLayout();
-            panel1.Location = new Point(0, 0);
-            panel1.Width = menu.Width;
-            panel1.BringToFront();
-            panel1.Visible = true;
-            this.ResumeLayout();
+            _barWanted = true;
+            _barAway = 0;
         }
 
         private void autoHideToolStripMenuItem_Click(object sender, EventArgs e)
@@ -5227,29 +5230,86 @@ namespace MissionPlanner
         {
             autoHideToolStripMenuItem.Checked = hide;
 
+            this.SuspendLayout();
             if (!hide)
             {
-                this.SuspendLayout();
+                _autoHide.Stop();
                 panel1.Dock = DockStyle.Top;
                 panel1.SendToBack();
                 panel1.Visible = true;
                 menu.Visible = false;
-                MainMenu.MouseLeave -= MainMenu_MouseLeave;
-                panel1.MouseLeave -= MainMenu_MouseLeave;
-                toolStripConnectionControl.MouseLeave -= MainMenu_MouseLeave;
-                this.ResumeLayout();
             }
             else
             {
-                this.SuspendLayout();
                 panel1.Dock = DockStyle.None;
                 panel1.Visible = false;
-                MainMenu.MouseLeave += MainMenu_MouseLeave;
-                panel1.MouseLeave += MainMenu_MouseLeave;
-                toolStripConnectionControl.MouseLeave += MainMenu_MouseLeave;
+                _barShown = 0;
+                _barWanted = false;
                 menu.Visible = true;
                 menu.SendToBack();
-                this.ResumeLayout();
+                _autoHide.Tick -= AutoHideTick;
+                _autoHide.Tick += AutoHideTick;
+                _barLast = Environment.TickCount;
+                _autoHide.Start();
+            }
+
+            this.ResumeLayout();
+        }
+
+        private void AutoHideTick(object sender, EventArgs e)
+        {
+            int now = Environment.TickCount, step = Math.Max(1, unchecked(now - _barLast));
+            _barLast = now;
+
+            var at = PointToClient(MousePosition);
+            bool overTop = at.X >= 0 && at.X < ClientSize.Width && at.Y >= 0 && at.Y <= menu.Height;
+            bool overBar = panel1.Visible && panel1.Bounds.Contains(at);
+            bool open = DropList.IsOpen || ToolbarIconMenu.AnyOpen || CTX_mainmenu.Visible;
+            bool held = _barWanted && MouseButtons != MouseButtons.None;
+            if (overTop || overBar || open || held)
+            {
+                _barWanted = true;
+                _barAway = 0;
+            }
+            else if (_barWanted && (_barAway += step) >= AutoHideStayMs)
+            {
+                _barWanted = false;
+            }
+
+            double target = _barWanted ? 1 : 0;
+            if (_barShown != target)
+            {
+                double by = step / (double) AutoHideSlideMs;
+                _barShown = target > _barShown ? Math.Min(1, _barShown + by) : Math.Max(0, _barShown - by);
+                PlaceHiddenBar();
+            }
+            else if (_barShown > 0 && panel1.Width != ClientSize.Width)
+            {
+                // the window resized while it is down
+                PlaceHiddenBar();
+            }
+
+            // quicker while it moves
+            int interval = _barShown != (_barWanted ? 1 : 0) ? 15 : 50;
+            if (_autoHide.Interval != interval)
+                _autoHide.Interval = interval;
+        }
+
+        // down by how far it has come, easing in at the end, over what is under it
+        private void PlaceHiddenBar()
+        {
+            if (_barShown <= 0)
+            {
+                panel1.Visible = false;
+                return;
+            }
+
+            double eased = 1 - (1 - _barShown) * (1 - _barShown);
+            panel1.SetBounds(0, (int) Math.Round((eased - 1) * panel1.Height), ClientSize.Width, panel1.Height);
+            if (!panel1.Visible)
+            {
+                panel1.Visible = true;
+                panel1.BringToFront();
             }
         }
 

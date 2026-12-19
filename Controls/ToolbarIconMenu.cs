@@ -27,6 +27,8 @@ namespace MissionPlanner.Controls
         private readonly ContextMenuStrip noContextMenu = new ContextMenuStrip();
 
         private ContextMenuStrip menu;
+        // the last of these menus shown, of any icon
+        private static ContextMenuStrip shown;
         private bool closedByClick;
         private int closedAt;
         private bool closingClick;
@@ -53,6 +55,9 @@ namespace MissionPlanner.Controls
                 control.MouseClick += Control_MouseClick;
             }
         }
+
+        /// <summary>Whether one of these menus is open, which the top bar stays down for while it hides itself.</summary>
+        public static bool AnyOpen => shown != null && !shown.IsDisposed && shown.Visible;
 
         /// <summary>
         /// A line of the menu that shows a value: drawn as its other items are, but not highlighted or chosen.
@@ -96,6 +101,7 @@ namespace MissionPlanner.Controls
             fill(menu);
             menu.Closing += Menu_Closing;
             ThemeManager.ApplyThemeTo(menu);
+            shown = menu;
             menu.Show(icon, new Point(0, icon.Height));
         }
 

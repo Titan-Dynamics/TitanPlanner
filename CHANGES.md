@@ -439,6 +439,8 @@ Built for air-gapped use. Opened from the **Offline Maps** button next to Find L
 Behavior that differs from upstream because the fork fixed it:
 
 - An error while the app starts is shown and the app closes, where upstream opens a half-made window that fails again in Windows' own error box
+- The top bar's **Autohide** (its right-click menu) slides the bar down over the screen as the pointer reaches the window's top edge and back up once the pointer is off it, staying down while a list or menu opened from it is open; upstream's stayed down after the pointer left it over most of its parts
+- The parameters' loading bar under the top bar goes once they have loaded, or once the download stops moving, where upstream's could stay at nearly full for good
 - **VTOL Tuning** (upstream's QP Extended Tuning) is listed under Config only for a plane that can hover (`Q_ENABLE`), where upstream lists it for every plane
 - Tuning: a rover's Write Params writes its changes, which went to the vehicle as they were typed (RC9 and RC10 on a copter's too); the pitch and roll lock works from Copter 3.4 on and on quadplanes; Refresh reads planes and rovers; a plane's roll and pitch I max isn't shown a hundredth of what it is; and Copter Basic Tuning has its settings on current firmware
 - A number field keeps its parameter's step each time its page opens, and goes back to the vehicle's value when the vehicle doesn't take one
