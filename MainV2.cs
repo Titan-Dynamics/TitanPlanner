@@ -56,6 +56,28 @@ namespace MissionPlanner
 
         public static menuicons displayicons; //do not initialize to allow update of custom icons
 
+        // the logo on the top bar: how high it is, the room either side of it, and the more after it
+        private const int LogoHeight = 30, LogoRoom = 10, LogoAfter = 4;
+
+        // the logo at a height. Its pictures (Resources/TD_MP.png, TD_MP_light.png) are its marks to their edges made at this one,
+        // each pixel the average of the 10 x 10 of the originals it covers, so the marks' edges fall on whole pixels: as they are
+        // there, as resizing softens them, else resized
+        private static Bitmap LogoOf(Image picture, int high)
+        {
+            if (picture.Height == high)
+                return new Bitmap(picture);
+
+            var logo = new Bitmap(Math.Max(1, picture.Width * high / picture.Height), high);
+            using (var g = Graphics.FromImage(logo))
+            {
+                g.InterpolationMode = System.Drawing.Drawing2D.InterpolationMode.HighQualityBicubic;
+                g.PixelOffsetMode = System.Drawing.Drawing2D.PixelOffsetMode.HighQuality;
+                g.DrawImage(picture, new Rectangle(0, 0, logo.Width, logo.Height));
+            }
+
+            return logo;
+        }
+
         // the connect button's plug, apart to connect and together to disconnect, colored as the screens' icons are, but for
         // the disconnecting one's red. Untagged: the timer that keeps the button to the link tags it once it has done the rest
         // (the port boxes, the link stats), which a tag already there would have it skip
@@ -1240,8 +1262,11 @@ namespace MissionPlanner
             var logoImage = ThemeManager.IsDarkTheme
                 ? Properties.Resources.TD_MP
                 : Properties.Resources.TD_MP_light;
-            MenuArduPilot.Image = new Bitmap(logoImage, (int)(200), 31);
-            MenuArduPilot.Width = MenuArduPilot.Image.Width;
+            // as high as the screens' icons, with a little room round it to be pressed, and a little more between it and the
+            // connection corner
+            MenuArduPilot.Image = LogoOf(logoImage, LogoHeight);
+            MenuArduPilot.Width = MenuArduPilot.Image.Width + LogoRoom * 2;
+            MenuArduPilot.Margin = new Padding(0, 0, LogoAfter, 0);
             // as tall as the bar, as the screens' buttons are, so its highlight fills it top to bottom
             MenuArduPilot.Height = MainMenu.DisplayRectangle.Height;
             // the logo is a link: the hand over it, no card
@@ -1462,10 +1487,40 @@ namespace MissionPlanner
                 // there will be something to see
                 // size the inside to the stats, so the borders don't cut off the right of the graph
                 this.connectionStatsForm.ClientSize = AttachConnectionStats();
+                PlaceUnderConnection(this.connectionStatsForm);
             }
 
             this.connectionStatsForm.Show();
             ThemeManager.ApplyThemeTo(this.connectionStatsForm);
+        }
+
+        /// <summary>
+        /// A window opened from the connection corner just under it, its right edge at the corner's, where it fits on that
+        /// screen; else in the middle of the screen.
+        /// </summary>
+        private void PlaceUnderConnection(Form form)
+        {
+            try
+            {
+                var corner = _connectionControl;
+                if (corner != null && corner.IsHandleCreated && corner.Visible && WindowState != FormWindowState.Minimized)
+                {
+                    var under = corner.RectangleToScreen(corner.ClientRectangle);
+                    var at = new Rectangle(under.Right - form.Width, under.Bottom + 4, form.Width, form.Height);
+                    if (Screen.FromRectangle(under).WorkingArea.Contains(at))
+                    {
+                        form.StartPosition = FormStartPosition.Manual;
+                        form.Location = at.Location;
+                        return;
+                    }
+                }
+            }
+            catch (Exception ex)
+            {
+                log.Error(ex);
+            }
+
+            form.StartPosition = FormStartPosition.CenterScreen;
         }
 
         private void CMB_serialport_DropDown(object sender, EventArgs e)
@@ -2344,7 +2399,17 @@ namespace MissionPlanner
             }
             else
             {
-                doConnect(comPort, _connectionControl.CMB_serialport.Text, _connectionControl.CMB_baudrate.Text);
+                // TCP and UDP open with what the corner's fields hold, the address and port, without asking for them
+                var port = _connectionControl.CMB_serialport.Text;
+                ConnectionControl.AnswerPrompts = port == "TCP" || port == "UDP";
+                try
+                {
+                    doConnect(comPort, port, _connectionControl.CMB_baudrate.Text);
+                }
+                finally
+                {
+                    ConnectionControl.AnswerPrompts = false;
+                }
             }
 
             _connectionControl.UpdateSysIDS();

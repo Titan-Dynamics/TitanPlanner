@@ -377,9 +377,14 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   in its own color through any theme pass. Its text is `MessageText`, a read-only `RichTextBox`, as a read-only
   `TextBox` paints in Windows' colors whatever its own: it can be selected and copied. Without a title, the window has
   the app's name. The main bar's panel (`panel1`, which the bar fills) comes out shorter than the screen buttons, so
-  `MainV2` gives it their height (`panel1.MinimumSize`): the port boxes' two rows fill 47 px. `SikRadio.csproj` links
-  the files of ExtLibs/Controls it uses one by one, so what `MyButton` or `CustomMessageBox` comes to need goes there
-  too.
+  `MainV2` gives it their height (`panel1.MinimumSize`): the connection corner's two rows (`ConnectionControl`) fill 47 px.
+  Not connected they are the port box (split for TCP's and UDP's port number) over the baud box, TCP's address or a box
+  that is off; connected, the vehicle list over `LinkStatsButton`. Only the baud box is typed in: the port box is a
+  `Controls/PortBox`, which puts a name it is given that its list lacks (a port not plugged in yet) in the list, after
+  the ports. Its fields hold what TCP and UDP open with (the settings they ask with), and `MainV2.Connect` has their
+  questions answered so (`ConnectionControl.AnswerPrompts`).
+  `SikRadio.csproj` links the files of ExtLibs/Controls it uses one by one, so what `MyButton` or `CustomMessageBox`
+  comes to need goes there too.
 - **Right-click menus.** `ThemeManager.ApplyThemeTo` gives every `ContextMenuStrip` on what it themes, or given to it, the
   `DropList`'s look (`Controls/ThemedMenuRenderer`), which also fits the room for ticks and pictures to what is in it, a
   submenu again as it opens, after `DropDownOpening` has ticked what is chosen (without the room no tick is drawn): a menu

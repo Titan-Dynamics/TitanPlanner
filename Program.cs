@@ -809,6 +809,10 @@ namespace MissionPlanner
 
         private static inputboxreturn CommsBaseOnInputBoxShow(string title, string prompttext, ref string text)
         {
+            // a TCP or UDP link opened from the top bar's corner, whose fields are what it asks for (in the settings it asks with)
+            if (Controls.ConnectionControl.AnswerPrompts)
+                return inputboxreturn.OK;
+
             var ans = InputBox.Show(title, prompttext, ref text);
 
             if (ans == DialogResult.Cancel || ans == DialogResult.Abort)

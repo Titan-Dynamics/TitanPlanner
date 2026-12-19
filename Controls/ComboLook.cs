@@ -14,6 +14,10 @@ namespace MissionPlanner.Controls
         public static void SetHeight(ComboBox combo, int height)
         {
         }
+
+        public static void Hint(ComboBox combo, string hint)
+        {
+        }
     }
 }
 #else
@@ -42,6 +46,9 @@ namespace MissionPlanner.Controls
             CB_GETDROPPEDSTATE = 0x0157;
 
         private static readonly ConditionalWeakTable<ComboBox, ComboLook> All = new ConditionalWeakTable<ComboBox, ComboLook>();
+
+        // what the boxes that are typed in are for, given them
+        private static readonly ConditionalWeakTable<ComboBox, string> Hints = new ConditionalWeakTable<ComboBox, string>();
 
         private readonly ComboBox _combo;
         private readonly Func<object, string> _text;
@@ -73,12 +80,25 @@ namespace MissionPlanner.Controls
         }
 
         /// <summary>Gives it to a combo box, once however often it is asked.</summary>
-        /// <param name="text">What to show an item as, where that isn't its text: a port with its device's name.</param>
+        /// <param name="text">What to show an item as in the list, where that isn't its text: a port with its device's name. The
+        /// box shows the item's text.</param>
         public static void Apply(ComboBox combo, Func<object, string> text = null)
         {
             if (combo.DropDownStyle == ComboBoxStyle.Simple || !NativeLook.IsWindows || All.TryGetValue(combo, out _))
                 return;
             All.Add(combo, new ComboLook(combo, text));
+        }
+
+        /// <summary>
+        /// What a box that is typed in is for ("Baud rate"), shown dim in it while it is empty and not being typed in, as a text
+        /// field's is.
+        /// </summary>
+        public static void Hint(ComboBox combo, string hint)
+        {
+            Hints.Remove(combo);
+            if (!string.IsNullOrEmpty(hint))
+                Hints.Add(combo, hint);
+            combo.Invalidate(true);
         }
 
         /// <summary>Makes a combo box this high, where it is otherwise as high as its font.</summary>
@@ -145,7 +165,8 @@ namespace MissionPlanner.Controls
             var items = Items();
             _shown = items.Select(a => a.Text).ToList();
             _list = items.Count == 0 ? null
-                : DropList.Open(_combo, _combo.ClientRectangle, items, _combo.SelectedIndex, a => Pick((int) a.Value));
+                : DropList.Open(_combo, _combo.ClientRectangle, items, _combo.SelectedIndex, a => Pick((int) a.Value),
+                    typedTo: Typed ? TypeInto : (Action<char>) null);
             if (_list == null)
             {
                 Raise(Closing);
@@ -195,6 +216,18 @@ namespace MissionPlanner.Controls
             _combo.SelectedIndex = index;
             Raise(Committed);
             _combo.Invalidate();
+        }
+
+        // one typed in takes what is typed while its list is open, which closes: a value the list hasn't, such as a baud rate.
+        // What was in it is selected as the list opens, so what is typed replaces it, as in the box itself
+        private void TypeInto(char typed)
+        {
+            if (_combo.IsDisposed)
+                return;
+            _combo.Focus();
+            _combo.Text = typed == '\b' ? "" : typed.ToString();
+            _combo.SelectionStart = _combo.Text.Length;
+            _combo.SelectionLength = 0;
         }
 
         private void DrawOwn(Graphics g, Rectangle r, int index, Color back, Color ink, DrawItemState state)
@@ -310,7 +343,7 @@ namespace MissionPlanner.Controls
             if (_combo.SelectedIndex >= 0 && DrawsOwn)
                 DrawOwn(g, Rectangle.Inflate(text, 0, -2), _combo.SelectedIndex, fill, ink, DrawItemState.ComboBoxEdit);
             else
-                TextRenderer.DrawText(g, _combo.SelectedIndex >= 0 ? _text(_combo.SelectedItem) : _combo.Text, _combo.Font, text, ink,
+                TextRenderer.DrawText(g, _combo.SelectedIndex >= 0 ? _combo.GetItemText(_combo.SelectedItem) : _combo.Text, _combo.Font, text, ink,
                     Look.OneLine);
         }
 
@@ -354,7 +387,24 @@ namespace MissionPlanner.Controls
                     return;
                 }
 
+                // empty and not typed in: its hint where its text would start
+                if (m.Msg == NativeLook.WM_PAINT && combo.Text.Length == 0 && !combo.ContainsFocus && Hints.TryGetValue(combo, out var hint))
+                {
+                    var size = _look.TextArea().Size;
+                    NativeLook.Paint(Handle, size, g =>
+                    {
+                        var fill = _look.Fill;
+                        g.Clear(fill);
+                        TextRenderer.DrawText(g, hint, combo.Font, new Rectangle(3, 0, Math.Max(0, size.Width - 3), size.Height), Look.Dim(fill),
+                            Look.OneLine);
+                    });
+                    return;
+                }
+
                 base.WndProc(ref m);
+                // the hint goes as it is typed in, and comes back after
+                if ((m.Msg == WM_SETFOCUS || m.Msg == WM_KILLFOCUS) && Hints.TryGetValue(combo, out _))
+                    combo.Invalidate(true);
             }
         }
 

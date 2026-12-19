@@ -30,7 +30,7 @@
         {
             System.ComponentModel.ComponentResourceManager resources = new System.ComponentModel.ComponentResourceManager(typeof(ConnectionControl));
             this.cmb_Baud = new System.Windows.Forms.ComboBox();
-            this.cmb_Connection = new System.Windows.Forms.ComboBox();
+            this.cmb_Connection = new MissionPlanner.Controls.PortBox();
             this.linkLabel1 = new System.Windows.Forms.LinkLabel();
             this.cmb_sysid = new System.Windows.Forms.ComboBox();
             this.SuspendLayout();

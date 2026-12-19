@@ -91,6 +91,8 @@ namespace MissionPlanner.Controls
         private object _chosen;
         private readonly Action<DropItem> _pick;
         private readonly bool _searches;
+        // a list of a box typed in: what is typed goes to the box, the list closing
+        private readonly Action<char> _typedTo;
         private readonly HoverTip _tip;
         private Popup _popup;
         private string _typed = "";
@@ -101,15 +103,16 @@ namespace MissionPlanner.Controls
         /// <summary>As it closes, whether or not something was picked.</summary>
         public event Action Closed;
 
-        private DropList(List<DropItem> items, object chosen, Action<DropItem> pick, bool searchSections)
+        private DropList(List<DropItem> items, object chosen, Action<DropItem> pick, bool searchSections, Action<char> typedTo)
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
             SetStyle(ControlStyles.Selectable, false);
             _items = items;
             _chosen = chosen;
             _pick = pick;
+            _typedTo = typedTo;
             _tip = new HoverTip(this);
-            _searches = items.Count(CanPick) > SearchOver && (searchSections || items.All(a => !a.Heading));
+            _searches = typedTo == null && items.Count(CanPick) > SearchOver && (searchSections || items.All(a => !a.Heading));
             Arrange();
             _at = _rows.FindIndex(IsChosen);
         }
@@ -136,15 +139,19 @@ namespace MissionPlanner.Controls
         /// <param name="searchSections">
         /// Whether a long one in sections is searched too, a section's name showing while something in it is found.
         /// </param>
+        /// <param name="typedTo">
+        /// For the list of a box typed in, which takes what isn't in the list: what is typed goes to it, the list closing, in
+        /// place of a search of the list.
+        /// </param>
         public static DropList Open(Control owner, Rectangle at, IEnumerable<DropItem> items, object chosen, Action<DropItem> pick,
-            Rectangle? room = null, bool searchSections = false)
+            Rectangle? room = null, bool searchSections = false, Action<char> typedTo = null)
         {
             var place = owner.RectangleToScreen(at);
             if (_justClosed.Owner == owner && _justClosed.At == place && Environment.TickCount - _justClosed.Time < 250)
                 return null;
 
             Close();
-            var list = new DropList(items.ToList(), chosen, pick, searchSections);
+            var list = new DropList(items.ToList(), chosen, pick, searchSections, typedTo);
             var within = room ?? owner.RectangleToClient(Screen.FromControl(owner).WorkingArea);
             int over = at.Top - within.Top - 4, under = within.Bottom - at.Bottom - 4;
             // under it where it fits, as lists open
@@ -390,7 +397,9 @@ namespace MissionPlanner.Controls
                     Pick(_at);
                     return true;
                 case Keys.Back:
-                    if (_typed.Length > 0)
+                    if (_typedTo != null)
+                        TypeTo('\b');
+                    else if (_typed.Length > 0)
                         Search(_typed.Substring(0, _typed.Length - 1));
                     return true;
                 case Keys.Escape:
@@ -409,10 +418,24 @@ namespace MissionPlanner.Controls
             }
         }
 
+        // to the box it is the list of, which it closes for
+        private void TypeTo(char typed)
+        {
+            var to = _typedTo;
+            _popup.Close(ToolStripDropDownCloseReason.Keyboard);
+            to(typed);
+        }
+
         private void Type(char typed)
         {
             if (char.IsControl(typed))
                 return;
+
+            if (_typedTo != null)
+            {
+                TypeTo(typed);
+                return;
+            }
 
             if (_searches)
             {

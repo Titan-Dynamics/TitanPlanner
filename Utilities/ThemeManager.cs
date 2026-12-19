@@ -1390,7 +1390,7 @@ mc:Ignorable=""d""
                     CheckBox CHK = (CheckBox)ctl;
                     // CHK.FlatStyle = FlatStyle.Flat;
                 }
-                else if (ctl.GetType() == typeof(ComboBox) || ctl.GetType() == typeof(MavlinkComboBox))
+                else if (ctl.GetType() == typeof(ComboBox) || ctl.GetType() == typeof(MavlinkComboBox) || ctl is PortBox)
                 {
                     ctl.BackColor = Look.FieldOn(Look.PageOf(ctl));
                     ctl.ForeColor = TextColor;
@@ -1720,7 +1720,7 @@ mc:Ignorable=""d""
                     CheckBox CHK = (CheckBox)ctl;
                     // CHK.FlatStyle = FlatStyle.Flat;
                 }
-                else if (ctl.GetType() == typeof(ComboBox) || ctl.GetType() == typeof(MavlinkComboBox))
+                else if (ctl.GetType() == typeof(ComboBox) || ctl.GetType() == typeof(MavlinkComboBox) || ctl is PortBox)
                 {
                     ctl.BackColor = Look.FieldOn(Look.PageOf(ctl));
                     ctl.ForeColor = TextColor;
