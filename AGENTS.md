@@ -459,7 +459,13 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   through `Tell`, one after another, and a Stop drops the spins still waiting. The frame is drawn by
   `Controls/MotorFrameCard` from `Utilities/MotorFrame`, which reads ArduPilot's SVG diagram by the names of its
   groups; both are tested in `MissionPlannerTests/Utilities/MotorFrameTests.cs`. Motor output functions aren't one
-  range: 1 to 8 are 33 to 40, 9 to 12 are 82 to 85 (`ConfigMotorTest.MotorOf`).
+  range: 1 to 8 are 33 to 40, 9 to 12 are 82 to 85 (`ConfigMotorTest.MotorOf`). A motor's Reverse is its output's bit in
+  `SERVO_BLH_RVMASK` (`Utilities/MotorReversal`, tested in `MissionPlannerTests/Utilities/MotorReversalTests.cs`), which
+  stays with the output when a motor is moved: from its start the autopilot sends that output's ESC DShot command 21
+  every second while disarmed, the other way from the direction the ESC has saved. That needs the output on DShot and
+  `SERVO_DSHOT_ESC` not None (the page sets 1, which has None's timing). ArduPilot sends an ESC no other command, so
+  unlike Betaflight's (7 or 8, then 12 to save) nothing is saved in the ESC: a change takes a reboot, and an ESC that
+  was reversed turns its own way again only once it is powered off (AM32 restarts once its signal is gone for 2 s).
 - **Compass pages.** `ConfigHWCompass2` and `ConfigHWCompass` (no COMPASS_PRIO1_ID) share `CompassCalibration`, which
   shows only what the vehicle says (MAG_CAL_PROGRESS, MAG_CAL_REPORT): upstream's changes to the calibration in either
   page go there. What the vehicle keeps of a compass (orientation, offsets) goes by its place when it last started

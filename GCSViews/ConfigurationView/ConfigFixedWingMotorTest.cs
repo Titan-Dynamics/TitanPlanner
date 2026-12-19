@@ -30,7 +30,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         // between the motors of a test in sequence
         const int SequenceGapMs = 500;
 
-        const int TestColumn = 3, SpinWidth = 62, IdentifyWidth = 76;
+        const int TestColumn = 4, SpinWidth = 62, IdentifyWidth = 76;
 
         // the warning is shown before the first test of each run of the app
         static bool _warned;
@@ -42,9 +42,11 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         readonly SettingsTable _table = new SettingsTable();
         readonly CardText _none = new CardText("No output is set to a motor yet. Choose the one that the motor's ESC is plugged into.", 9.5F);
         readonly CellRow _bar;
+        // once a motor is reversed, or no longer
+        readonly ActionCard _reboot = PageParams.RebootCard();
 
-        // what is going on beside the Stop; nothing while there is nothing to say
-        string _status;
+        // what is going on beside the Stop, or else what was done last; nothing while there is nothing to say
+        string _status, _said;
         readonly List<Row> _rows = new List<Row>();
         List<FixedWingMotors.Motor> _motors = new List<FixedWingMotors.Motor>();
         Dictionary<int, string> _functionNames = new Dictionary<int, string>();
@@ -76,13 +78,14 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             _settings.Add("All motors", TestButton("Spin All", false), TestButton("One by One", true));
 
             _table.AddColumn("Motor", 130, 1).AddColumn("Function", 130, 1).AddColumn("Output", 130, 2)
-                .AddColumn("Test", SpinWidth + IdentifyWidth);
+                .AddColumn("Reverse", 72, 0, TextFormatFlags.HorizontalCenter).AddColumn("Test", SpinWidth + IdentifyWidth);
 
             var page = new CardPage("Motor Setup", "Spin each motor to check its direction");
             page.Add(new CardWarning
             {
                 Text = "Remove the propellers before testing."
             }, 16);
+            page.Add(_reboot, 16);
             page.Add(_settings);
             page.Add(_none, 20);
             page.Add(_table);
@@ -237,6 +240,13 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 new ValueCell(() => NameOf(motor.Function)),
                 new ChoiceCell(() => row.Outputs, () => motor.Servo, a => MoveTo(motor, (int)a))
                     { FaintWhen = () => motor.Servo == 0, EnabledWhen = () => Idle && _asked == null },
+                // its output's ESC, which stays with the output when the motor is moved
+                new TickCell(() => MotorReversal.IsReversed(ParamOf, motor.Servo), a => Reverse(motor, a))
+                {
+                    VisibleWhen = () => motor.Servo > 0 && MotorReversal.Can(ParamOf),
+                    EnabledWhen = () => Idle && _asked == null,
+                    ToolTipWhen = () => Cell.Description(MotorReversal.Mask, MainV2.comPort.MAV.cs.firmware.ToString())
+                },
                 new Cell[]
                 {
                     // the running one's button stops it
@@ -280,7 +290,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 : _spinning.Count > 1 ? "All motors are spinning"
                 : _spinning.Count > 0 ? _spinning[0].Name + " is spinning"
                 : _testing ? "On to the next motor"
-                : null;
+                : _said;
             _bar.RefreshLive();
         }
 
@@ -323,6 +333,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 writes = FixedWingMotors.Move(motor.Servo, motor.Function, target, targetFunction);
             }
 
+            _said = null;
             await Write(writes);
             RebuildLater();
         }
@@ -470,6 +481,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             _cancel = cancel;
             _testing = true;
             _sequence = sequence;
+            _said = null;
             ShowState();
             return _test = RunTest(motors, sequence, _throttle, _duration, cancel.Token);
         }
@@ -674,6 +686,64 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             string name = $"SERVO{servo}_FUNCTION";
             if (!await MainV2.comPort.setParamAsync(sysid, compid, name, function).ConfigureAwait(true))
                 throw new Exception($"{name} is not on the vehicle");
+        }
+
+        static double? ParamOf(string name)
+        {
+            return Param.ContainsKey(name) ? Param[name].Value : (double?)null;
+        }
+
+        /// <summary>
+        /// Has the autopilot tell a motor's ESC to turn it the other way, or stop telling it, from when it next starts
+        /// (<see cref="MotorReversal"/>).
+        /// </summary>
+        async void Reverse(FixedWingMotors.Motor motor, bool reversed)
+        {
+            int servo = motor.Servo;
+            if (!Idle || servo <= 0 || MotorReversal.IsReversed(ParamOf, servo) == reversed)
+                return;
+            // a plane's motors are on DShot only by the BLHeli mask
+            if (reversed && !MotorReversal.OnDShot(ParamOf, servo, false, false))
+            {
+                CustomMessageBox.Show($"Servo {servo} isn't set to DShot, so its ESC can't be told to turn the motor the other way. " +
+                                      "Swap two of the motor's three wires instead.", "Motor Setup");
+                return;
+            }
+
+            uint sysid = MainV2.comPort.sysidcurrent;
+            byte compid = (byte)MainV2.comPort.compidcurrent;
+            string setting = null;
+            async Task Set(string name, double value)
+            {
+                setting = name;
+                if (!await MainV2.comPort.setParamAsync(sysid, compid, name, value).ConfigureAwait(true))
+                    throw new Exception("not set");
+            }
+
+            bool commands = MotorReversal.CommandsAreOn(ParamOf);
+            _writing = true;
+            _said = null;
+            ShowState();
+            try
+            {
+                // without which none is sent
+                if (reversed && !commands)
+                    await Set(MotorReversal.Commands, MotorReversal.CommandsOn);
+                await Set(MotorReversal.Mask, MotorReversal.With(ParamOf(MotorReversal.Mask) ?? 0, servo, reversed));
+                _reboot.Visible = true;
+                _said = reversed
+                    ? $"{motor.Name} turns the other way once the vehicle is rebooted."
+                    : $"{motor.Name} turns its own way again once the vehicle is rebooted and its battery unplugged and plugged back in.";
+            }
+            catch (Exception ex)
+            {
+                CustomMessageBox.Show($"Failed to set {setting}: " + ex.Message, Strings.ERROR);
+            }
+            finally
+            {
+                _writing = false;
+                ShowState();
+            }
         }
 
         // the output driven to a pulse; when asked to, refused is an error

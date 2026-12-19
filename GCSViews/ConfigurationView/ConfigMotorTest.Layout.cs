@@ -12,13 +12,15 @@ namespace MissionPlanner.GCSViews.ConfigurationView
     // the foot with what is going on and the Stop. The designer's controls have the values and texts, off the page
     public partial class ConfigMotorTest
     {
-        private const int TestColumn = 4, SpinWidth = 62, IdentifyWidth = 76;
+        private const int TestColumn = 5, SpinWidth = 62, IdentifyWidth = 76;
 
         private readonly SettingsTable _table = new SettingsTable();
         private readonly MotorFrameCard _frame = new MotorFrameCard();
         // while a test goes on, as the autopilot doesn't say how it goes
         private readonly Timer _timer = new Timer {Interval = 50};
         private CardWarning _warning;
+        // once a motor is reversed, or no longer
+        private readonly ActionCard _reboot = PageParams.RebootCard();
         private SettingsCard _test, _slow;
         private Control[] _parts;
         private CardGrid _grid;
@@ -47,8 +49,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 TestButton(btnTestAll, () => motors.Count > 1 && motors.All(Spins), () => but_TestAll(this, EventArgs.Empty)),
                 TestButton(btnTestSequence, () => _run.IsInOrder(DateTime.UtcNow), () => but_TestAllSeq(this, EventArgs.Empty)));
 
-            _table.AddColumn("Motor", 96).AddColumn("Position", 122, 1).AddColumn("Turns", 56).AddColumn("Output", 96, 1)
-                .AddColumn("Test", SpinWidth + IdentifyWidth);
+            // as wide as the card beside the frame
+            _table.AddColumn("Motor", 92).AddColumn("Position", 122, 1).AddColumn("Turns", 56).AddColumn("Output", 92, 1)
+                .AddColumn("Reverse", 64, 0, TextFormatFlags.HorizontalCenter).AddColumn("Test", SpinWidth + IdentifyWidth);
 
             _slow = new SettingsCard("Slowest spin");
             foreach (var (label, number) in new[]
@@ -73,6 +76,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             var page = new CardPage("Motor Setup", "Spin each motor to check its position and direction");
             page.Add(_warning = new CardWarning {Text = label2.Text}, 16);
+            page.Add(_reboot, 16);
             page.Add(_grid);
             page.Add(_none, 20);
             _parts = new Control[] {page, _grid, left, right};
@@ -194,6 +198,13 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 },
                 new ChoiceCell(() => motor.Outputs, () => motor.ServoChannel, a => AssignServo(motor, (int) a))
                     {FaintWhen = () => motor.ServoChannel == 0, EnabledWhen = () => Free() && _asked == null},
+                // its output's ESC, which stays with the output when the motor is moved
+                new TickCell(() => MotorReversal.IsReversed(ParamOf, motor.ServoChannel), a => Reverse(motor, a))
+                {
+                    VisibleWhen = () => motor.ServoChannel > 0 && MotorReversal.Can(ParamOf),
+                    EnabledWhen = () => Free() && _asked == null,
+                    ToolTipWhen = () => Cell.Description(MotorReversal.Mask, MainV2.comPort.MAV.cs.firmware.ToString())
+                },
                 new Cell[]
                 {
                     // the running one's button stops it

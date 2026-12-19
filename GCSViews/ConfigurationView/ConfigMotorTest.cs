@@ -212,14 +212,19 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         private bool writing;
 
         /// <summary>Has an output's function written.</summary>
-        private async Task SetFunction(int servo, int function)
+        private Task SetFunction(int servo, int function)
         {
-            string paramName = $"SERVO{servo}_FUNCTION";
+            return SetParam($"SERVO{servo}_FUNCTION", function);
+        }
+
+        /// <summary>Has a parameter written.</summary>
+        private static async Task SetParam(string paramName, double value)
+        {
             bool set;
             try
             {
                 set = await MainV2.comPort.setParamAsync(MainV2.comPort.sysidcurrent,
-                    (byte)MainV2.comPort.compidcurrent, paramName, function).ConfigureAwait(true);
+                    (byte)MainV2.comPort.compidcurrent, paramName, value).ConfigureAwait(true);
             }
             catch (Exception ex)
             {
@@ -230,7 +235,45 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 throw new Exception($"Failed to set {paramName}");
         }
 
-        /// <summary>Writes the functions of outputs, and shows what the vehicle has after, or what went wrong.</summary>
+        /// <summary>A parameter's value, or null where the vehicle hasn't one by that name.</summary>
+        private static double? ParamOf(string name)
+        {
+            return MainV2.comPort.MAV.param.ContainsKey(name) ? MainV2.comPort.MAV.param[name].Value : (double?)null;
+        }
+
+        private static bool IsRover => MainV2.comPort.MAV.aptype == MAVLink.MAV_TYPE.GROUND_ROVER ||
+                                       MainV2.comPort.MAV.aptype == MAVLink.MAV_TYPE.SURFACE_BOAT;
+
+        /// <summary>
+        /// Has the autopilot tell a motor's ESC to turn it the other way, or stop telling it, from when it next starts
+        /// (<see cref="MotorReversal"/>).
+        /// </summary>
+        private async void Reverse(MotorOutput motor, bool reversed)
+        {
+            int servo = motor.ServoChannel;
+            if (writing || servo <= 0 || MotorReversal.IsReversed(ParamOf, servo) == reversed)
+                return;
+            if (reversed && !MotorReversal.OnDShot(ParamOf, servo, true, IsRover))
+            {
+                Say($"Servo {servo} isn't set to DShot, so its ESC can't be told to turn motor {motor.Letter} the other way. " +
+                    "Swap two of the motor's three wires instead.", true);
+                return;
+            }
+
+            bool commands = MotorReversal.CommandsAreOn(ParamOf);
+            await Write(async () =>
+            {
+                // without which none is sent
+                if (reversed && !commands)
+                    await SetParam(MotorReversal.Commands, MotorReversal.CommandsOn);
+                await SetParam(MotorReversal.Mask, MotorReversal.With(ParamOf(MotorReversal.Mask) ?? 0, servo, reversed));
+                _reboot.Visible = true;
+            }, reversed
+                ? $"Motor {motor.Letter} turns the other way once the vehicle is rebooted."
+                : $"Motor {motor.Letter} turns its own way again once the vehicle is rebooted and its battery unplugged and plugged back in.");
+        }
+
+        /// <summary>Writes outputs' functions or a motor's reversal, and shows what the vehicle has after, or what went wrong.</summary>
         private async Task Write(Func<Task> writes, string done)
         {
             writing = true;
