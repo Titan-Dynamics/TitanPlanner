@@ -80,8 +80,9 @@ The dependency flow is: **transport → protocol → vehicle state → UI**.
 
 ### Connection & telemetry stack (in `ExtLibs/`)
 
-- **`ExtLibs/Comms/`** — transport layer implementing `ICommsSerial`: `CommsSerialPort`,
-  `CommsTCP`, `CommsUDP`, `CommsBLE`, `CommsNTRIP`, etc. Pick a transport, hand it to the interface.
+- **`ExtLibs/Comms/`** — transport layer implementing `ICommsSerial`: `SerialPort` (`CommsSerialPort.cs`),
+  `TcpSerial`, `UdpSerial`, `UdpSerialConnect`, `WebSocket`, `CommsBLE`, `CommsNTRIP`, etc. Pick a transport, hand it
+  to the interface.
 - **`ExtLibs/Mavlink/` (`MAVLink.csproj`)** — the MAVLink protocol: generated message structs,
   `MavlinkParse` (frame parse/serialize), CRC. Largely machine-generated.
 - **`ExtLibs/ArduPilot/Mavlink/`** — the live link logic:

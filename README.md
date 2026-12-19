@@ -16,7 +16,7 @@
 
 ## Enhancements
 
-This fork implements every feature we've always yearned for with considerable UI/UX upgrades, a reworked HUD, a real-time 3D map with vehicle rendering (and ADSB), an overhauled parameter editor and tab layout, a Betaflight-style motor setup, USB auto-connect, offline map packs for air-gapped planning, a one-click fixed wing autoland sequence, several aircraft flown from one ground station, and dozens of large improvements throughout the app.
+This fork implements every feature we've always yearned for with considerable UI/UX upgrades, a reworked HUD, a real-time 3D map with vehicle rendering (and ADS-B), an overhauled parameter editor and tab layout, a Betaflight-style motor setup, USB auto-connect, offline map packs for air-gapped planning, a one-click fixed wing autoland sequence, several aircraft flown from one ground station, and dozens of large improvements throughout the app.
 
 **See [CHANGES.md](CHANGES.md) for the full list of features and fixes added in this fork.**
 
@@ -69,6 +69,7 @@ See [Linux/README.md](Linux/README.md) for the upstream build (`./Linux/build.sh
 ## Data Sources
 
 - Live ADS-B traffic: [adsb.fi](https://adsb.fi) open data (personal, non-commercial use)
+- US temporary flight restrictions: the FAA's [TFR list](https://tfr.faa.gov)
 - Motor frame diagrams: [ArduPilot documentation](https://ardupilot.org/copter/docs/connect-escs-and-motors.html) (CC BY-SA 3.0), shipped in `MotorFrames/`
 
 ## Upstream
