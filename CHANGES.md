@@ -42,6 +42,7 @@ The HUD's right-click **HUD Style** is **Titan**, the default, or **Legacy**, Mi
 - **Corners:** the link as its signal bars and quality, and EKF and VIB in green, orange or red as on the legacy HUD (the GPS is on the main bar; EKF and VIB clickable), the batteries with a gauge (per-cell voltage with Battery Cell Voltage), where the autopilot is going and its ETA in the bottom-left corner until it is about there (within the waypoint radius, or for a plane the loiter radius it circles at), home and wind with arrows, whether it is ready to arm and the safety switch, and the mode
 - **User Items** in one block at the left, names and values in two columns (each value under its name where the HUD is narrow), with a count of any that don't fit
 - **Callouts** over the middle: LINK LOST and FAILSAFE
+- **Messages** over the flight mode in their severity's color, as wide as they need up to the HUD's width, shrunk only past that
 
 A smaller HUD shows less, so its text stays readable. Recording the HUD, its web stream, the 3D map's HUD overlay and plugins' drawings all follow the chosen style.
 

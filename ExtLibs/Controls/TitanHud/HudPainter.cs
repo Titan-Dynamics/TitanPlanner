@@ -2105,18 +2105,20 @@ namespace MissionPlanner.Controls.TitanHud
 
             if (f.HasVehicle && f.Message.Length > 0)
             {
-                // Over the flight mode, between the tapes, shrunk to fit
+                // Over the flight mode, as wide as it needs up to the HUD's width less its margins; only a message wider than
+                // that is shrunk, and one too wide even then is cut short
                 var color = SeverityColor(f.MessageSeverity, _symbol);
-                var maxWidth = 2f * (_tapeOffset - 2f * _unit);
+                var maxWidth = f.Width - 2f * (_margin + _unit);
                 var size = _textSize;
                 var width = TextWidth(size, f.Message) + 1.6f * size;
                 if (width > maxWidth)
                     size = Math.Max(0.8f * _smallTextSize, size * maxWidth / width);
+                var message = Fit(size, f.Message, maxWidth - 1.6f * size);
                 var modeSize = _detail == Detail.Minimal ? _textSize : _largeTextSize;
                 var messageY = f.Height - _margin - 1.44f * modeSize - 0.5f * _unit - 0.8f * size;
-                var messageWidth = TextWidth(size, f.Message) + 1.6f * size;
+                var messageWidth = TextWidth(size, message) + 1.6f * size;
                 Plate(SKRect.Create(_cx - messageWidth / 2f, messageY - 0.8f * size, messageWidth, 1.6f * size));
-                Text(_cx, messageY, size, f.Message, color, Align.Center);
+                Text(_cx, messageY, size, message, color, Align.Center);
             }
         }
 
