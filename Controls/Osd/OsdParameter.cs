@@ -103,6 +103,11 @@ namespace MissionPlanner.Controls.Osd
         /// <summary>How much an arrow changes it by, or null where that isn't documented.</summary>
         public double? Step { get; }
 
+        /// <summary>The least and most it can be, as documented, or no limit.</summary>
+        public double Least => _least;
+
+        public double Most => _most;
+
         /// <summary>A number in what it can be.</summary>
         public double Within(double value)
         {

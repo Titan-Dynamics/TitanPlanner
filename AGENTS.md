@@ -580,7 +580,10 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   `Controls/Osd` builds the Onboard OSD page on the models, `LayoutControl` and `Visualizer` of
   `ExtLibs/OSDConfigurator`; that project's `OSDUserControl`, `ScreenControl`, item and option controls aren't used
   here, so upstream's changes to them belong in `Controls/Osd`. A screen (`OsdScreenView`) is a split of its preview,
-  drawn in characters as large as its side has room for, and its tables, whose width is kept as `OSD_TablesWidth`.
+  drawn in characters as large as its side has room for, at the grid its `TXT_RES` gives, under a line of the screen's
+  settings (`CellRow`s in a `ToolBarRow`: known ones in few words, any others by their names), and a search over its items,
+  whose width is kept as `OSD_TablesWidth` and whose place is typed in their table (`OsdTable.CanBeCurrent`); an item with
+  settings besides those (screens 5 and 6) has them in a table under the list.
 - **Startup.** `Program.Main` starts multicore JIT (`ProfileOptimization`, the profile in local app data) and builds the
   theme's `XmlSerializer` on another core; GDAL's setup runs on another core from when logging is up until the map
   providers are added. A form that starts maximized is put on screen before its `OnLoad` runs, so `MainV2` cloaks its

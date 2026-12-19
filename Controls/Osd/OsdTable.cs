@@ -7,7 +7,7 @@ namespace MissionPlanner.Controls.Osd
 {
     /// <summary>
     /// A table on the Onboard OSD page, drawn as PLAN's is (<see cref="WaypointTable"/>). Its rows are for what its owner has,
-    /// which it asks as it draws them. The keys act on one column, wherever a row is pressed.
+    /// which it asks as it draws them. The keys act on one column, wherever a row is pressed, but for columns that are typed in.
     /// </summary>
     internal abstract class OsdTable : DataGridView
     {
@@ -66,6 +66,9 @@ namespace MissionPlanner.Controls.Osd
         /// <summary>What goes over a cell's text.</summary>
         protected abstract void PaintOver(Graphics g, Rectangle cell, int row, int column);
 
+        /// <summary>Whether a column other than the keys' can have the current cell, for one that is typed in.</summary>
+        protected virtual bool CanBeCurrent(int column) => false;
+
         /// <summary>The left button went down on a cell, at this place in it.</summary>
         protected abstract void Press(int row, int column, Point at);
 
@@ -95,13 +98,13 @@ namespace MissionPlanner.Controls.Osd
         protected override bool SetCurrentCellAddressCore(int columnIndex, int rowIndex, bool setAnchorCellAddress,
             bool validateCurrentCell, bool throughMouseClick)
         {
-            return base.SetCurrentCellAddressCore(columnIndex < 0 ? columnIndex : _keyColumn, rowIndex, setAnchorCellAddress,
-                validateCurrentCell, throughMouseClick);
+            return base.SetCurrentCellAddressCore(columnIndex < 0 || CanBeCurrent(columnIndex) ? columnIndex : _keyColumn, rowIndex,
+                setAnchorCellAddress, validateCurrentCell, throughMouseClick);
         }
 
         protected override void SetSelectedCellCore(int columnIndex, int rowIndex, bool selected)
         {
-            base.SetSelectedCellCore(_keyColumn, rowIndex, selected);
+            base.SetSelectedCellCore(CanBeCurrent(columnIndex) ? columnIndex : _keyColumn, rowIndex, selected);
         }
 
         #endregion
