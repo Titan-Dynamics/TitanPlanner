@@ -276,6 +276,7 @@ namespace MissionPlanner.GCSViews
             int start = Commands.Rows.Count;
             WriteAutolandRows(start, layout, true);
             SelectAutoland(start);
+            Tracking.AddFeature("autoland");
         }
 
         /// <summary>

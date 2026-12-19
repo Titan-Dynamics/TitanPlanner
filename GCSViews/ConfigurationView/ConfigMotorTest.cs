@@ -267,6 +267,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                     await SetParam(MotorReversal.Commands, MotorReversal.CommandsOn);
                 await SetParam(MotorReversal.Mask, MotorReversal.With(ParamOf(MotorReversal.Mask) ?? 0, servo, reversed));
                 _reboot.Visible = true;
+                Tracking.AddFeature("motor_reverse", new Dictionary<string, object> {{"reversed", reversed}});
             }, reversed
                 ? $"Motor {motor.Letter} turns the other way once the vehicle is rebooted."
                 : $"Motor {motor.Letter} turns its own way again once the vehicle is rebooted and its battery unplugged and plugged back in.");
@@ -618,6 +619,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             int time = (int)NUM_duration.Value;
             int stops = _stops;
             bool spins = false;
+            Tracking.AddFeature("motor_test");
 
             await Tell(async () =>
             {

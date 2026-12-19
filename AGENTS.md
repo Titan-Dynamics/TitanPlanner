@@ -708,11 +708,22 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   unpacked. A new log or download the app leaves there belongs in it. Flight logs, map tiles and elevation data are the
   user's and aren't touched. Tested in `MissionPlannerTests/Utilities/DataCleanupTests.cs`.
 - **Usage statistics.** `ExtLibs/Utilities/Tracking.cs`, with upstream's public API, sends the anonymous statistics to
-  PostHog in batches from the thread pool: `$screen`, `firmware_upload`, `timing` and `$exception` (each distinct one
-  once a run, its message without paths, IPs or the user name), person-less under the `guid` setting's id, dropped on
-  failure, the last ones given a second at exit. Nothing is sent while `Tracking.OptOut` (Config, Planner's opt-out,
-  `analyticsoptout`) is set, and upstream's changes to its Google Analytics code don't apply here. `Tracking.AddEvent`
-  sends the app's own events.
+  PostHog in batches from the thread pool: `$screen`, `firmware_upload` (after the flash, with its `result`), `timing`
+  and `$exception` (each distinct one once a run, its message without paths, IPs or the user name), person-less under
+  the `guid` setting's id, dropped on failure, the last ones given a second at exit. Nothing is sent while
+  `Tracking.OptOut` (Config, Planner's opt-out, `analyticsoptout`) is set, and upstream's changes to its Google
+  Analytics code don't apply here. `Tracking.AddEvent` sends the app's own events, and `AddOnce` and `AddFeature`
+  (`feature_used`) send one once a run. Every event says the build: `$app_version` is version.txt's, which releases are
+  named by (the assembly's is the csproj's `Version` in every build), `channel` is `Update.Channel` (channel.txt, which
+  CI writes, else "local"; an update brings it into a local build's folder too, so `debug_build` is what tells a build
+  made here), and `sitl` whether the vehicle picked is a simulator's (`UsageStats.OnSimulator`). `Utilities/UsageStats`
+  has the rest of the app's own: `app_started` once the plugins have loaded (a first run, settings brought over, and
+  `previous_run_closed` from `Utilities/AppRuns`, a file for each run in the local app data, deleted as it closes; with
+  the settings the session starts with), `update_downloaded` and, the next run, `update_installed` (the Updater adds
+  `elevated` to the file its `--result=` names when it had to ask for admin), `log_download`, and `params_written` for
+  the writes `MAVLinkInterface.ParamWritten` and `ParamWriteFailed` report, counted until 15 s pass without one. A
+  plugin's tab is "plugin" in `tab_opened` and a theme the user made is "custom": nothing sent may say who or where the
+  user is. Tested in `MissionPlannerTests/Utilities/UsageStatsTests.cs`.
 - **Flights.** `CurrentState` records each vehicle's flight (`GetFlight`, an `ExtLibs/ArduPilot/FlightRecord`) from
   the heartbeat that arms it (or the first one heard, `ArmedBeforeConnect`) to the one that disarms it, its link's
   vehicles cleared (`MAVList.Clear`, a reconnect) or a disconnect or exit (`FlightTracking.EndFlights`), and raises

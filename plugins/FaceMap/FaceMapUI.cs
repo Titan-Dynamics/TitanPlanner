@@ -1658,6 +1658,8 @@ namespace MissionPlanner
 
                 MainV2.instance.FlightPlanner.writeKML();
 
+                Tracking.AddFeature("survey", new Dictionary<string, object> {{"kind", "face_map"}});
+
                 this.Close();
             }
             else

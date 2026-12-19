@@ -2,6 +2,7 @@ using System;
 using System.IO;
 using Microsoft.Web.WebView2.Core;
 using MissionPlanner.GCSViews.ConfigurationView;
+using MissionPlanner.Utilities;
 
 namespace MissionPlanner.Controls
 {
@@ -68,6 +69,7 @@ namespace MissionPlanner.Controls
         /// <summary>Opens the log viewer, or brings it forward if it is open.</summary>
         public static void ShowWindow()
         {
+            Tracking.AddFeature("log_viewer");
             if (_open == null || _open.IsDisposed)
             {
                 _open = new LogViewerWindow();
@@ -84,6 +86,7 @@ namespace MissionPlanner.Controls
         /// </summary>
         public static void ShowLog(string path)
         {
+            Tracking.AddFeature("log_viewer");
             if (_open == null || _open.IsDisposed)
             {
                 _open = new LogViewerWindow();

@@ -309,10 +309,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                     catch
                     {
                         CustomMessageBox.Show(Strings.FailedDownload, Strings.ERROR);
+                        Tracking.AddFW(mavtype.ToString(), deviceInfo.board, "download_failed");
                         return;
                     }
-
-                    MissionPlanner.Utilities.Tracking.AddFW(mavtype.ToString(), deviceInfo.board);
 
                     var fw = new Firmware();
                     fw.Progress += fw_Progress1;
@@ -321,8 +320,17 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
                     flashdone = true;
 
-                    fw.UploadFlash(deviceInfo.name, tempfile, BoardDetect.boards.pass);
-                    
+                    bool flashed = false;
+                    try
+                    {
+                        flashed = fw.UploadFlash(deviceInfo.name, tempfile, BoardDetect.boards.pass);
+                    }
+                    finally
+                    {
+                        // sent once flashed, with how it went
+                        Tracking.AddFW(mavtype.ToString(), deviceInfo.board, flashed ? "done" : "failed");
+                    }
+
                     var uploadtime = (DateTime.Now - uploadstarttime).TotalMilliseconds;
 
                     Tracking.AddTiming("Firmware Upload", deviceInfo.board, uploadtime, deviceInfo.description);

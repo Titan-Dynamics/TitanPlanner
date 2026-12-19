@@ -546,15 +546,23 @@ namespace MissionPlanner.Utilities
             {
                 updateProgress(50, Strings.FailedDownload);
                 CustomMessageBox.Show("Failed to download new firmware : " + ex.ToString());
+                Tracking.AddFW(temp.name, board.ToString(), "download_failed");
                 return false;
             }
 
-            MissionPlanner.Utilities.Tracking.AddFW(temp.name, board.ToString());
-
             var uploadstarttime = DateTime.Now;
 
-            var ans = UploadFlash(comport,
-                Settings.GetUserDataDirectory() + @"firmware.hex", board);
+            bool ans = false;
+            try
+            {
+                ans = UploadFlash(comport,
+                    Settings.GetUserDataDirectory() + @"firmware.hex", board);
+            }
+            finally
+            {
+                // sent once flashed, with how it went
+                Tracking.AddFW(temp.name, board.ToString(), ans ? "done" : "failed");
+            }
 
             var uploadtime = (DateTime.Now - uploadstarttime).TotalMilliseconds;
 

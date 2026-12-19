@@ -2,6 +2,7 @@ using log4net;
 using System;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
@@ -87,8 +88,8 @@ namespace MissionPlanner.Utilities
 
         private volatile FileSetDownload.Stage _state = FileSetDownload.Stage.Checking;
         private volatile string _checkingLine = "Getting the list of files";
-        private volatile string _current, _error;
-        private long _done, _total, _currentDone, _currentSize;
+        private volatile string _current, _error, _failureKind;
+        private long _done, _total, _currentDone, _currentSize, _zipLength, _tookTicks;
         private int _filesDone, _filesToGet;
 
         /// <param name="directory">The install folder.</param>
@@ -108,6 +109,19 @@ namespace MissionPlanner.Utilities
         public long CurrentDone => Interlocked.Read(ref _currentDone);
         public long CurrentSize => Interlocked.Read(ref _currentSize);
         public string Error => _error;
+
+        /// <summary>
+        /// What kind of failure it was, for the usage statistics ("network", "timeout", "bad_update", "disk" or
+        /// "error"): not its message, which can hold a server's answer or a path.
+        /// </summary>
+        public string FailureKind => _failureKind;
+
+        /// <summary>The whole zip's size, once its directory has been read; 0 before.</summary>
+        public long ZipLength => Interlocked.Read(ref _zipLength);
+
+        /// <summary>How long it took, from its start to how it ended; zero until then.</summary>
+        public TimeSpan Took => TimeSpan.FromTicks(Interlocked.Read(ref _tookTicks));
+
         public long Done => Interlocked.Read(ref _done);
         public long Total => Interlocked.Read(ref _total);
         public int FilesDone => Volatile.Read(ref _filesDone);
@@ -116,20 +130,25 @@ namespace MissionPlanner.Utilities
 
         public async Task RunAsync(CancellationToken cancel)
         {
+            var watch = Stopwatch.StartNew();
             try
             {
                 await Task.Run(() => Fetch(cancel), cancel).ConfigureAwait(false);
                 _current = null;
+                Interlocked.Exchange(ref _tookTicks, watch.Elapsed.Ticks);
                 _state = FileSetDownload.Stage.Done;
             }
             catch (Exception) when (cancel.IsCancellationRequested)
             {
+                Interlocked.Exchange(ref _tookTicks, watch.Elapsed.Ticks);
                 _state = FileSetDownload.Stage.Canceled;
             }
             catch (Exception ex)
             {
                 log.Error("Update download failed", ex);
                 _error = Reason(ex);
+                _failureKind = KindOf(ex);
+                Interlocked.Exchange(ref _tookTicks, watch.Elapsed.Ticks);
                 _state = FileSetDownload.Stage.Failed;
             }
         }
@@ -266,6 +285,7 @@ namespace MissionPlanner.Utilities
             GetBytes(0, 0, cancel, out length);
             if (length <= 0)
                 throw new InvalidDataException("the server didn't give the update's size");
+            Interlocked.Exchange(ref _zipLength, length);
 
             long ignored;
             var tailStart = Math.Max(0, length - TailBytes);
@@ -599,6 +619,26 @@ namespace MissionPlanner.Utilities
             while (ex.InnerException != null && (ex is HttpRequestException || ex is AggregateException))
                 ex = ex.InnerException;
             return ex.Message;
+        }
+
+        private static string KindOf(Exception ex)
+        {
+            for (var inner = ex; inner != null; inner = inner.InnerException)
+            {
+                if (inner is HttpRequestException || inner is WebException ||
+                    inner is System.Net.Sockets.SocketException)
+                    return "network";
+            }
+
+            while (ex.InnerException != null && ex is AggregateException)
+                ex = ex.InnerException;
+            if (ex is TimeoutException)
+                return "timeout";
+            if (ex is InvalidDataException)
+                return "bad_update";
+            if (ex is IOException || ex is UnauthorizedAccessException)
+                return "disk";
+            return "error";
         }
 
         private static HttpClient Client()

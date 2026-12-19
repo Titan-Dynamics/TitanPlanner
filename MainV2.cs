@@ -955,6 +955,8 @@ namespace MissionPlanner
             }
 
             MissionPlanner.Utilities.Tracking.cid = new Guid(Settings.Instance["guid"].ToString());
+            // every usage statistic says whether it was on a simulator's link
+            MissionPlanner.Utilities.Tracking.Simulator = UsageStats.OnSimulator;
 
             // the vehicles' flights in the usage statistics
             FlightTracking.Start();
@@ -3925,7 +3927,8 @@ namespace MissionPlanner
         /// <summary>
         /// Posted at the end of OnLoad, so it runs once the window is shown: on the next idle, when everything has
         /// painted, the window comes on screen, and on the one after, the plugins load, so the window doesn't wait on
-        /// them (the compiled .cs plugins were always initialized after it appeared).
+        /// them (the compiled .cs plugins were always initialized after it appeared). Then the run's start goes in the
+        /// usage statistics, with the plugins it has.
         /// </summary>
         private void AfterFirstShow()
         {
@@ -3941,7 +3944,10 @@ namespace MissionPlanner
                         LoadPlugins();
                         // and if a plugin's controls did
                         FlightData?.ReapplySplitsIfResized();
+                        UsageStats.AppStarted();
                     });
+                else
+                    UsageStats.AppStarted();
             });
         }
 

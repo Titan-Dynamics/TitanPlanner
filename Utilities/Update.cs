@@ -71,7 +71,8 @@ namespace MissionPlanner.Utilities
         /// <summary>
         /// Starts the Updater, which puts the downloaded .new files in place once this has exited, and closes.
         /// </summary>
-        static void StartUpdater(IProgressReporterDialogue frmProgressReporter)
+        /// <param name="result">The file the Updater adds to when it has to ask for admin, for the usage statistics.</param>
+        static void StartUpdater(IProgressReporterDialogue frmProgressReporter, string result = null)
         {
             MONO = Type.GetType("Mono.Runtime") != null;
 
@@ -79,19 +80,21 @@ namespace MissionPlanner.Utilities
                 var process = new Process();
                 string exePath = Path.GetDirectoryName(Application.ExecutablePath);
                 // the updater waits for this process to exit before replacing its files
-                var pidArg = "--pid=" + Process.GetCurrentProcess().Id;
+                var updaterArgs = "--pid=" + Process.GetCurrentProcess().Id;
+                if (!string.IsNullOrEmpty(result))
+                    updaterArgs += " \"--result=" + result + "\"";
                 if (MONO)
                 {
                     process.StartInfo.WorkingDirectory = exePath;
                     process.StartInfo.FileName = "/bin/bash";
                     process.StartInfo.Arguments = " -c 'mono \"" + exePath + Path.DirectorySeparatorChar + "Updater.exe\"" +
-                                                  "  \"" + Application.ExecutablePath + "\" " + pidArg + "'";
+                                                  "  \"" + Application.ExecutablePath + "\" " + updaterArgs + "'";
                 }
                 else
                 {
                     process.StartInfo.WorkingDirectory = exePath;
                     process.StartInfo.FileName = exePath + Path.DirectorySeparatorChar + "Updater.exe";
-                    process.StartInfo.Arguments = "\"" + Application.ExecutablePath + "\" " + pidArg;
+                    process.StartInfo.Arguments = "\"" + Application.ExecutablePath + "\" " + updaterArgs;
                 }
 
                 try
@@ -123,33 +126,39 @@ namespace MissionPlanner.Utilities
         }
 
         /// <summary>
-        /// Whether the running build is a development one, by channel.txt next to the exe, which the CI build writes:
-        /// "release" for a release, "development" for the development channel. A build without it is a local one, which
-        /// isn't a release either. Known without GitHub, so in the field too.
+        /// Whether the running build is a development one, by its <see cref="Channel"/>: a build that isn't a release.
+        /// Known without GitHub, so in the field too.
         /// </summary>
-        public static bool IsDevChannel
+        public static bool IsDevChannel => Channel != "release";
+
+        /// <summary>
+        /// The channel the running build is for, by channel.txt next to the exe, which the CI build writes: "release"
+        /// for a release, "development" for the development channel; "local" for a build without it.
+        /// </summary>
+        public static string Channel
         {
             get
             {
-                if (_devChannel == null)
+                if (_channel == null)
                 {
                     try
                     {
                         var path = Path.Combine(Path.GetDirectoryName(Application.ExecutablePath), "channel.txt");
-                        _devChannel = !File.Exists(path) || File.ReadAllText(path).Trim() != "release";
+                        var text = File.Exists(path) ? File.ReadAllText(path).Trim() : "";
+                        _channel = text == "release" || text == "development" ? text : "local";
                     }
                     catch (Exception ex)
                     {
                         log.Warn("Reading channel.txt", ex);
-                        _devChannel = true;
+                        _channel = "local";
                     }
                 }
 
-                return _devChannel.Value;
+                return _channel;
             }
         }
 
-        private static bool? _devChannel;
+        private static string _channel;
 
         /// <summary>
         /// The running build's version, from version.txt next to the exe (what the update check compares), else the
@@ -456,7 +465,17 @@ namespace MissionPlanner.Utilities
             try
             {
                 CheckInstallWritable();
+            }
+            catch (Exception ex)
+            {
+                UsageStats.UpdateDownloaded(null, "install_not_writable");
+                log.Error("Update Failed", ex);
+                CustomMessageBox.Show("Update Failed " + ex.Message);
+                return;
+            }
 
+            try
+            {
                 var directory = Settings.GetRunningDirectory();
                 // the dlls and exes as they are, for those the release doesn't have to be removed after
                 var dlls = Directory.GetFiles(directory, "*.dll", SearchOption.AllDirectories);
@@ -475,11 +494,12 @@ namespace MissionPlanner.Utilities
                     dialog.ShowDialog(owner);
                 }
 
+                UsageStats.UpdateDownloaded(download);
                 if (download.State != FileSetDownload.Stage.Done)
                     return;
 
                 RemoveUnlisted(download.Listed.ToList(), dlls, exes);
-                StartUpdater(null);
+                StartUpdater(null, UsageStats.UpdateStarting());
             }
             catch (Exception ex)
             {

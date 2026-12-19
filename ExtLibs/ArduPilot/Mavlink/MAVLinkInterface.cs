@@ -197,6 +197,11 @@ namespace MissionPlanner
         public static event Action<string> ParamWritten;
 
         /// <summary>
+        /// Raised when the vehicle hasn't confirmed a parameter write, as the write gives up.
+        /// </summary>
+        public static event Action<string> ParamWriteFailed;
+
+        /// <summary>
         /// When a reboot/shutdown command was last sent to any vehicle (UTC), so reconnecting can hold off.
         /// </summary>
         public static DateTime LastRebootSent { get; private set; } = DateTime.MinValue;
@@ -1813,7 +1818,18 @@ Mission Planner waits for 2 valid heartbeat packets before connecting
                         }
 
                         if (DateTime.Now > giveup)
+                        {
+                            try
+                            {
+                                ParamWriteFailed?.Invoke(paramname);
+                            }
+                            catch (Exception ex)
+                            {
+                                log.Error(ex);
+                            }
+
                             throw new TimeoutException("Timeout on read - setParam " + paramname);
+                        }
                     }
 
                     await readPacketAsync().ConfigureAwait(false);

@@ -32,9 +32,17 @@ namespace MissionPlanner.Utilities
         {
             /// <summary>Existing source folders, highest priority first.</summary>
             public List<string> From = new List<string>();
+            /// <summary>The app each source folder is of, in the same order.</summary>
+            public List<string> FromNames = new List<string>();
             public string To;
             public bool IsUserFolder;
         }
+
+        /// <summary>
+        /// The app whose settings (config.xml) <see cref="CopySettings"/> brought over this run, as
+        /// <see cref="Settings.PreviousAppConfigNames"/> names it; null when it brought none.
+        /// </summary>
+        public static string SettingsCopiedFrom { get; private set; }
 
         /// <summary>
         /// Copies the old user folders' top-level files (config.xml, configuration profiles) and the
@@ -48,12 +56,18 @@ namespace MissionPlanner.Utilities
                 {
                     Directory.CreateDirectory(pair.To);
 
-                    foreach (var from in pair.From)
+                    for (int i = 0; i < pair.From.Count; i++)
                     {
+                        var from = pair.From[i];
                         if (pair.IsUserFolder)
                         {
                             foreach (var file in Directory.GetFiles(from))
-                                CopyIfMissing(file, Path.Combine(pair.To, Path.GetFileName(file)));
+                            {
+                                var name = Path.GetFileName(file);
+                                if (CopyIfMissing(file, Path.Combine(pair.To, name)) && SettingsCopiedFrom == null &&
+                                    string.Equals(name, "config.xml", StringComparison.OrdinalIgnoreCase))
+                                    SettingsCopiedFrom = pair.FromNames[i];
+                            }
                         }
 
                         // tiny, and has to arrive before the map writes a new one
@@ -118,9 +132,16 @@ namespace MissionPlanner.Utilities
                     var oldUser = Trim(Settings.GetUserDataDirectory());
                     var oldData = Trim(Settings.GetDataDirectory());
                     if (Directory.Exists(oldUser))
+                    {
                         user.From.Add(oldUser);
+                        user.FromNames.Add(name);
+                    }
+
                     if (!sameFolder && Directory.Exists(oldData))
+                    {
                         data.From.Add(oldData);
+                        data.FromNames.Add(name);
+                    }
                 }
             }
             finally
@@ -233,11 +254,14 @@ namespace MissionPlanner.Utilities
             }
         }
 
-        /// <summary>Copies via a temporary name so an interrupted copy never leaves a truncated file behind.</summary>
-        private static void CopyIfMissing(string src, string dst)
+        /// <summary>
+        /// Copies via a temporary name so an interrupted copy never leaves a truncated file behind; whether it
+        /// copied the file.
+        /// </summary>
+        private static bool CopyIfMissing(string src, string dst)
         {
             if (File.Exists(dst))
-                return;
+                return false;
 
             Directory.CreateDirectory(Path.GetDirectoryName(dst));
             var tmp = dst + TempSuffix;
@@ -245,11 +269,13 @@ namespace MissionPlanner.Utilities
             try
             {
                 File.Move(tmp, dst);
+                return true;
             }
             catch (IOException) when (File.Exists(dst))
             {
                 // the app created it meanwhile; keep the newer one
                 File.Delete(tmp);
+                return false;
             }
         }
 

@@ -452,6 +452,8 @@ namespace MissionPlanner.SimpleGrid
 
                 savesettings();
 
+                Tracking.AddFeature("survey", new Dictionary<string, object> {{"kind", "simple_grid"}});
+
                 this.Close();
             }
             else

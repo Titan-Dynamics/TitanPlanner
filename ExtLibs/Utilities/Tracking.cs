@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Net.Sockets;
@@ -17,9 +18,12 @@ namespace MissionPlanner.Utilities
 {
     /// <summary>
     /// Anonymous usage statistics, sent to PostHog: the screens opened, firmware uploads, timings, exceptions and the
-    /// app's own events (the vehicles' flights, <c>MissionPlanner.Utilities.FlightTracking</c>), under
-    /// the install's random id (<see cref="cid"/>) and without a person profile. They wait in a queue and go in batches
-    /// from the thread pool; a failed send is dropped, and nothing is sent while <see cref="OptOut"/> is set.
+    /// app's own events (the vehicles' flights, <c>MissionPlanner.Utilities.FlightTracking</c>, and the runs, updates,
+    /// features and transfers, <c>MissionPlanner.Utilities.UsageStats</c>), under the install's random id
+    /// (<see cref="cid"/>) and without a person profile. Every event says which build sent it (<see cref="Channel"/>,
+    /// <see cref="DebugBuild"/>) and whether a simulator was connected (<see cref="Simulator"/>). They wait in a queue
+    /// and go in batches from the thread pool; a failed send is dropped, and nothing is sent while
+    /// <see cref="OptOut"/> is set.
     /// </summary>
     public class Tracking
     {
@@ -49,9 +53,27 @@ namespace MissionPlanner.Utilities
         // each different exception is sent once a run, and no more than this many of them
         const int maxExceptions = 50;
 
+        // and each event sent once a run (a feature used, a tab opened), no more than this many
+        const int maxOnce = 500;
+
         static string currentscreen = "";
 
         public static bool OptOut = false;
+
+        /// <summary>
+        /// The channel the build is for, which every event says: "release", "development", or "local" for one built
+        /// elsewhere than the release builds.
+        /// </summary>
+        public static string Channel { get; set; }
+
+        /// <summary>Whether the app is a debug build, which every event says.</summary>
+        public static bool DebugBuild { get; set; }
+
+        /// <summary>
+        /// Whether the app is connected to a simulator (SITL) as an event happens, which it then says; null until the
+        /// app can tell.
+        /// </summary>
+        public static Func<bool> Simulator { get; set; }
 
         public static Guid cid
         {
@@ -69,6 +91,7 @@ namespace MissionPlanner.Utilities
         static bool sending;
         static Task inflight;
         static readonly HashSet<string> exceptionsSent = new HashSet<string>();
+        static readonly HashSet<string> sentOnce = new HashSet<string>();
         static string sessionId;
         static DateTime sessionStart;
         static DateTime lastEvent;
@@ -138,6 +161,48 @@ namespace MissionPlanner.Utilities
             catch
             {
             }
+        }
+
+        /// <summary>
+        /// An event of the app's own, as <see cref="AddEvent(string, IDictionary{string, object})"/>, sent once a run
+        /// for the same properties: a tab opened, a feature used.
+        /// </summary>
+        public static void AddOnce(string name, IDictionary<string, object> properties)
+        {
+            try
+            {
+                if (string.IsNullOrEmpty(name) || OptOut)
+                    return;
+
+                var key = name;
+                if (properties != null)
+                    foreach (var property in properties.OrderBy(a => a.Key, StringComparer.Ordinal))
+                        key += "|" + property.Key + "=" +
+                               Convert.ToString(property.Value, CultureInfo.InvariantCulture);
+
+                lock (sync)
+                {
+                    if (sentOnce.Count >= maxOnce || !sentOnce.Add(key))
+                        return;
+                }
+
+                AddEvent(name, properties);
+            }
+            catch
+            {
+            }
+        }
+
+        /// <summary>
+        /// A feature used (feature_used), once a run: its name, and its kind where it has kinds (a survey's).
+        /// </summary>
+        public static void AddFeature(string feature, IDictionary<string, object> properties = null)
+        {
+            var all = properties == null
+                ? new Dictionary<string, object>()
+                : new Dictionary<string, object>(properties);
+            all["feature"] = feature;
+            AddOnce("feature_used", all);
         }
 
         public static string productVersion
@@ -215,9 +280,21 @@ namespace MissionPlanner.Utilities
 
         public static void AddFW(string name, string board)
         {
+            AddFW(name, board, null);
+        }
+
+        /// <summary>
+        /// A firmware flashed, or not: its name and board, and how it went: "done", "failed", or "download_failed"
+        /// when the firmware didn't arrive to be flashed.
+        /// </summary>
+        public static void AddFW(string name, string board, string result)
+        {
             try
             {
-                Capture("firmware_upload", new Dictionary<string, object> {{"firmware", name}, {"board", board}});
+                var properties = new Dictionary<string, object> {{"firmware", name}, {"board", board}};
+                if (!string.IsNullOrEmpty(result))
+                    properties["result"] = result;
+                Capture("firmware_upload", properties);
             }
             catch
             {
@@ -252,6 +329,19 @@ namespace MissionPlanner.Utilities
             var screen = currentscreen;
             if (!properties.ContainsKey("$screen_name") && !string.IsNullOrEmpty(screen))
                 properties["$screen_name"] = screen;
+
+            // and whether on a simulator's link (a flight's event says it of its own vehicle)
+            var simulator = Simulator;
+            if (simulator != null && !properties.ContainsKey("sitl"))
+            {
+                try
+                {
+                    properties["sitl"] = simulator();
+                }
+                catch
+                {
+                }
+            }
 
             lock (sync)
             {
@@ -444,7 +534,8 @@ namespace MissionPlanner.Utilities
         }
 
         /// <summary>
-        /// What every event carries: the app, the operating system, the language, the screen and the processors.
+        /// What every event carries: the app and its build, the operating system, the language, the screen and the
+        /// processors.
         /// </summary>
         static Dictionary<string, object> CommonProperties()
         {
@@ -454,6 +545,9 @@ namespace MissionPlanner.Utilities
                 properties["$app_name"] = productName;
             if (!string.IsNullOrEmpty(productVersion))
                 properties["$app_version"] = productVersion;
+            if (!string.IsNullOrEmpty(Channel))
+                properties["channel"] = Channel;
+            properties["debug_build"] = DebugBuild;
 
             try
             {

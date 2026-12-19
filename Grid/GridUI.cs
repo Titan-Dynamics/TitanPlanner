@@ -1926,6 +1926,8 @@ namespace MissionPlanner.Grid
 
                 MainV2.instance.FlightPlanner.writeKML();
 
+                Tracking.AddFeature("survey", new Dictionary<string, object> {{"kind", "survey_grid"}});
+
                 this.Close();
             }
             else

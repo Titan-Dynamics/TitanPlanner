@@ -58,6 +58,9 @@ namespace MissionPlanner.Controls
         /// <param name="unreachable">What to say when the site doesn't answer, such as that it needs the internet.</param>
         public static void Open(string title, string url, string unreachable)
         {
+            // the title in the usage statistics, which is the app's own words, not the site's
+            Tracking.AddFeature("web_window", new Dictionary<string, object> {{"title", title}});
+
             if (Sites.TryGetValue(url, out var open) && !open.IsDisposed)
             {
                 open.Raise();

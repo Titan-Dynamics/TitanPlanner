@@ -266,7 +266,7 @@ namespace MissionPlanner.Utilities
                 {"vehicle_type", FlightInfo.Words(mav.aptype)},
                 {"autopilot", FlightInfo.AutopilotName(mav.apname)},
                 {"firmware", FlightInfo.FirmwareName(mav.apname, vehicle)},
-                {"sitl", Param(mav, "SIM_RATE_HZ").HasValue || Param(mav, "SIM_SPEEDUP").HasValue},
+                {"sitl", IsSimulator(mav)},
                 {"vehicles_connected", Math.Max(1, Vehicles().Count)}
             };
 
@@ -320,6 +320,12 @@ namespace MissionPlanner.Utilities
             }
 
             return properties;
+        }
+
+        /// <summary>Whether a vehicle is a simulator's (SITL), by the parameters only a simulator has.</summary>
+        public static bool IsSimulator(MAVState mav)
+        {
+            return mav != null && (Param(mav, "SIM_RATE_HZ").HasValue || Param(mav, "SIM_SPEEDUP").HasValue);
         }
 
         static double? Param(MAVState mav, string name)

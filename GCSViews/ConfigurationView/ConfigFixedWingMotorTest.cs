@@ -477,6 +477,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         Task StartTest(List<FixedWingMotors.Motor> motors, bool sequence)
         {
+            Tracking.AddFeature("motor_test", new Dictionary<string, object> {{"fixed_wing", true}});
             var cancel = new CancellationTokenSource();
             _cancel = cancel;
             _testing = true;
@@ -731,6 +732,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                     await Set(MotorReversal.Commands, MotorReversal.CommandsOn);
                 await Set(MotorReversal.Mask, MotorReversal.With(ParamOf(MotorReversal.Mask) ?? 0, servo, reversed));
                 _reboot.Visible = true;
+                Tracking.AddFeature("motor_reverse",
+                    new Dictionary<string, object> {{"reversed", reversed}, {"fixed_wing", true}});
                 _said = reversed
                     ? $"{motor.Name} turns the other way once the vehicle is rebooted."
                     : $"{motor.Name} turns its own way again once the vehicle is rebooted and its battery unplugged and plugged back in.";

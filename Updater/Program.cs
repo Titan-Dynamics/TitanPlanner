@@ -15,6 +15,10 @@ namespace Updater
         // given to the copy of the updater started as admin, so it doesn't ask again
         private const string ElevatedArg = "--elevated";
 
+        // the planner's file on the update (--result=<path>), which the copy started as admin adds "elevated" to, for the
+        // planner's usage statistics as it next starts (AppRuns)
+        private const string ResultArg = "--result=";
+
         // set when a file couldn't be moved for want of permission
         private static bool accessDenied;
 
@@ -25,6 +29,8 @@ namespace Updater
         private static void Main(string[] args)
         {
             bool elevated = args.Contains(ElevatedArg);
+            if (elevated)
+                NoteElevated(args);
 
             OperatingSystem os = Environment.OSVersion;
 
@@ -104,6 +110,23 @@ namespace Updater
                 catch
                 {
                 } // likely file didnt exist
+            }
+        }
+
+        /// <summary>Adds "elevated" to the planner's file on the update, where it gave one.</summary>
+        private static void NoteElevated(string[] args)
+        {
+            var arg = args.FirstOrDefault(a => a.StartsWith(ResultArg));
+            if (arg == null)
+                return;
+
+            try
+            {
+                File.AppendAllText(arg.Substring(ResultArg.Length), Environment.NewLine + "elevated" + Environment.NewLine);
+            }
+            catch (Exception ex)
+            {
+                Console.WriteLine(ex.Message);
             }
         }
 

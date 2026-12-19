@@ -201,6 +201,8 @@ namespace MissionPlanner
             // Check for Titan Dynamics edition - if not set, this is a new install or upgrade from original Mission Planner
             if (Settings.Instance["td_edition"] == null)
             {
+                UsageStats.FirstRun = true;
+
                 // Set Titan Dynamics default theme
                 Settings.Instance["theme"] = "titandynamics.mpsystheme";
 
@@ -267,6 +269,8 @@ namespace MissionPlanner
             int at = Array.IndexOf(args, ResetSettingsArg);
             if (at < 0)
                 return args;
+
+            UsageStats.SettingsReset = true;
 
             int pid = 0;
             bool hasPid = at + 1 < args.Length && int.TryParse(args[at + 1], out pid);
@@ -584,6 +588,9 @@ namespace MissionPlanner
                                           Environment.OSVersion?.VersionString + ")";
             GMap.NET.MapProviders.GMapProvider.UserAgent = Settings.Instance.UserAgent;
 
+            // the build every usage statistic says, and this run kept until it closes (Update needs the user agent)
+            UsageStats.Start();
+
             Console.WriteLine("Setup check gdal dir");
             // optionally add gdal support
             if (Directory.Exists(Application.StartupPath + Path.DirectorySeparatorChar + "gdal"))
@@ -699,6 +706,9 @@ namespace MissionPlanner
 #endif
                 Console.WriteLine("Application.Run(new MainV2())");
                 Application.Run(new MainV2());
+
+                // closed, not crashed or killed
+                UsageStats.Closed();
             }
             catch (Exception ex)
             {

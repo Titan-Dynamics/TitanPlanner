@@ -380,7 +380,7 @@ namespace MissionPlanner.Controls.Logs
         private void Download(MAVLink.mavlink_log_entry_t[] entries, MAVState vehicle, CancellationToken cancel)
         {
             int done = 0;
-            string failure = null;
+            string failure = null, failedBy = null;
             bool canceled = false;
             try
             {
@@ -413,8 +413,11 @@ namespace MissionPlanner.Controls.Logs
             {
                 log.Error(ex);
                 failure = ex is TimeoutException ? "the vehicle stopped sending it" : ex.Message;
+                failedBy = ex is TimeoutException ? "timeout" : "error";
             }
 
+            UsageStats.LogDownload(entries.Length, done, _finished + Math.Min(_current, _currentSize),
+                DateTime.Now - _started, canceled ? "canceled" : failure != null ? "failed" : "done", failedBy);
             LogStyle.Post(this, () => Downloaded(done, entries.Length, failure, canceled));
         }
 
