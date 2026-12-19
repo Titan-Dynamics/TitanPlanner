@@ -21,6 +21,16 @@ namespace MissionPlanner
     {
         private static readonly ILog log = LogManager.GetLogger(MethodBase.GetCurrentMethod().DeclaringType);
 
+        /// <summary>
+        /// Whether the maps draw a vehicle as a plane (a fixed-wing plane, a quadplane or a tailsitter), with the turn its bank
+        /// makes (<see cref="CurrentState.radius"/>): a copter banks to move, not to turn.
+        /// </summary>
+        public static bool IsPlane(MAVLink.MAV_TYPE type)
+        {
+            return type == MAVLink.MAV_TYPE.FIXED_WING ||
+                   type >= MAVLink.MAV_TYPE.VTOL_TAILSITTER_DUOROTOR && type <= MAVLink.MAV_TYPE.VTOL_RESERVED5;
+        }
+
         public static GMapMarker getMAVMarker(MAVState MAV, GMapOverlay overlay = null)
         {
             PointLatLng portlocation = MAV.cs.Location;
@@ -105,8 +115,7 @@ namespace MissionPlanner
                 };
             }
 
-            if (MAV.aptype == MAVLink.MAV_TYPE.FIXED_WING ||
-                MAV.aptype >= MAVLink.MAV_TYPE.VTOL_TAILSITTER_DUOROTOR && MAV.aptype <= MAVLink.MAV_TYPE.VTOL_RESERVED5)
+            if (IsPlane(MAV.aptype))
             {
                 return new GMapMarkerPlane(
                     (long)MAV.sysid - 1,

@@ -72,7 +72,7 @@ namespace MissionPlanner.Controls.Scene3D
         public void DrawIndicators(LineRenderer lines, Map3DSettings settings, VehicleTracker vehicle,
             PointLatLngAlt navTarget, double navTargetAltitude, WorldFrame frame, ref Matrix4 projection, ref Matrix4 view)
         {
-            var cs = MainV2.comPort?.MAV?.cs;
+            var mav = MainV2.comPort?.MAV;
             double pitch = vehicle.Pitch * Math.PI / 180;
             GL.Enable(EnableCap.DepthTest);
 
@@ -108,7 +108,8 @@ namespace MissionPlanner.Controls.Scene3D
                 lines.Draw(_vertices, PrimitiveType.Lines, 1.5f, ref projection, ref view);
             }
 
-            double radius = cs?.radius ?? 0;
+            // a plane's only, as the 2D map has it; in meters, as CurrentState gives it in the distance unit shown
+            double radius = mav != null && Common.IsPlane(mav.aptype) ? CurrentState.fromDistDisplayUnit(mav.cs.radius) : 0;
             if (settings.ShowTurnRadius && Math.Abs(radius) > 1)
             {
                 _vertices.Clear();
