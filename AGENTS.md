@@ -381,8 +381,9 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   the files of ExtLibs/Controls it uses one by one, so what `MyButton` or `CustomMessageBox` comes to need goes there
   too.
 - **Right-click menus.** `ThemeManager.ApplyThemeTo` gives every `ContextMenuStrip` on what it themes, or given to it, the
-  `DropList`'s look (`Controls/ThemedMenuRenderer`), which also fits the room for ticks and pictures to what is in it: a menu made
-  later, or shown from code, needs theming or `ThemedMenuRenderer.Apply`. The DATA map's is put in order by
+  `DropList`'s look (`Controls/ThemedMenuRenderer`), which also fits the room for ticks and pictures to what is in it, a
+  submenu again as it opens, after `DropDownOpening` has ticked what is chosen (without the room no tick is drawn): a menu
+  made later, or shown from code, needs theming or `ThemedMenuRenderer.Apply`. The DATA map's is put in order by
   `FlightData.ArrangeMapMenu`, the designer's list left as upstream's: an item upstream adds goes in there, and its
   Flight Planner and Takeoff are hidden. Its Misc, at the bottom, has Jump to tag and the Stats and External Guided plugins'
   items, which they add once loaded and `MovePluginItemsToMisc` moves there by their names as the menu opens.

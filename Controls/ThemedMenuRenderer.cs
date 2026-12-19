@@ -1,5 +1,6 @@
 using System.Drawing;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Windows.Forms;
 using MissionPlanner.Utilities;
 
@@ -27,6 +28,10 @@ namespace MissionPlanner.Controls
             menu.Opening += (s, e) => Fit(menu);
         }
 
+        // the submenus fitted again as they open
+        private static readonly ConditionalWeakTable<ToolStripDropDownMenu, object> Refitted =
+            new ConditionalWeakTable<ToolStripDropDownMenu, object>();
+
         // rows as high as a list's, and no more room for ticks and pictures than there are
         private static void Fit(ToolStripDropDownMenu menu)
         {
@@ -40,8 +45,15 @@ namespace MissionPlanner.Controls
                 menu.ShowImageMargin = needed;
             foreach (var item in items.Where(a => a.HasDropDownItems))
             {
-                if (item.DropDown is ToolStripDropDownMenu submenu)
-                    Fit(submenu);
+                if (!(item.DropDown is ToolStripDropDownMenu submenu))
+                    continue;
+                Fit(submenu);
+                // and again as it opens, once what holds it has ticked what is chosen (its DropDownOpening, after the menu's
+                // Opening): fitted before, it had no room for the ticks, which aren't drawn without it
+                if (Refitted.TryGetValue(submenu, out _))
+                    continue;
+                Refitted.Add(submenu, null);
+                submenu.Opening += (s, e) => Fit(submenu);
             }
         }
 
