@@ -20,8 +20,8 @@ namespace MissionPlanner.Controls.Osd
         private const int Gap = 10;
         // the least the list needs beside the screen
         private const int TablesWidth = 380;
-        // the search over the items
-        private const int SearchHeight = 28, SearchGap = 6;
+        // the search over the items, and the room under it
+        private const int SearchHeight = 28, SearchGap = 10;
         // the least the screen's side keeps, and the room either side of the bar, which with it is the gap between the two
         private const int ScreenSideWidth = 200, BarMargin = (Gap - SplitterBar.BarWidth) / 2;
         // the line under the screen
@@ -69,6 +69,8 @@ namespace MissionPlanner.Controls.Osd
         private IList<KeyValuePair<int, string>> _resolutions = new KeyValuePair<int, string>[0];
         private OSDItem _picked;
         private Size _charSize, _grid;
+        // whether the arrow keys move the picked item, from a click on the preview until one in the list or a setting
+        private bool _arrowsMove;
 
         public OsdScreenView(OsdScreens owner, OSDScreen screen, IItemCaptionProvider captions)
         {
@@ -132,6 +134,14 @@ namespace MissionPlanner.Controls.Osd
                 {EmptyText = _inUse ? "Nothing is shown on this screen" : "Its items are here once it is in use. Tick Use this screen, then press Write and Refresh."};
             _items.Picked += a => SelectedItem = a;
             _items.Changed += ItemsChanged;
+            _preview.MouseDown += (s, e) =>
+            {
+                _arrowsMove = true;
+                // the keys come to this, through what has the focus in it
+                if (!_preview.Focus())
+                    _items.Focus();
+            };
+            _items.MouseDown += (s, e) => _arrowsMove = false;
             _more = new OsdSettingTable("", new IOSDSetting[0]) {Visible = false};
 
             MakeSettings();
@@ -144,7 +154,12 @@ namespace MissionPlanner.Controls.Osd
             _split.Panel1.Paint += PaintHint;
             _split.SplitterMoved += (s, e) => LayOutSides();
             SplitterBar.Apply(_split);
-            SplitterBar.OnDragEnded(_split, () => Settings.Instance[TablesWidthSetting] = _split.Panel2.Width.ToString());
+            SplitterBar.OnDragEnded(_split, () =>
+            {
+                Settings.Instance[TablesWidthSetting] = _split.Panel2.Width.ToString();
+                // up to the preview's edge again
+                PerformLayout();
+            });
 
             // nothing to look at or to lay out: its settings over the list, to put it in use
             if (!_inUse)
@@ -221,6 +236,8 @@ namespace MissionPlanner.Controls.Osd
 
             _strip = new ToolBarRow();
             _strip.AddSettings(_settings.Cast<Control>().ToArray());
+            foreach (var setting in _settings)
+                setting.MouseDown += (s, e) => _arrowsMove = false;
             // the preview under it as high as it comes to need, as it wraps
             int height = 0;
             _strip.SizeChanged += (s, e) =>
@@ -300,6 +317,7 @@ namespace MissionPlanner.Controls.Osd
             // as the Status tab's and the Inspector's
             _search = new PlaceholderTextBox {Font = new Font(Font.FontFamily, 10), PlaceholderText = "Search", Height = SearchHeight};
             _search.TextChanged += (s, e) => _items.Search(_search.Text);
+            _search.Enter += (s, e) => _arrowsMove = false;
 
             var copy = new SecondaryButton {Text = "Copy Layout"};
             copy.Click += (s, e) =>
@@ -331,6 +349,34 @@ namespace MissionPlanner.Controls.Osd
         }
 
         #endregion
+
+        // the arrow keys move the picked item a character at a time, on the screen, once the preview has been clicked
+        protected override bool ProcessCmdKey(ref Message msg, Keys keyData)
+        {
+            if (_arrowsMove && _inUse && _picked != null)
+            {
+                int across = keyData == Keys.Left ? -1 : keyData == Keys.Right ? 1 : 0;
+                int down = keyData == Keys.Up ? -1 : keyData == Keys.Down ? 1 : 0;
+                if (across != 0 || down != 0)
+                {
+                    var grid = Grid;
+                    Move(_picked.X, across, grid.Width - 1);
+                    Move(_picked.Y, down, grid.Height - 1);
+                    return true;
+                }
+            }
+
+            return base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        private static void Move(IOSDSetting setting, int by, int most)
+        {
+            if (by == 0)
+                return;
+            double to = Math.Round(OsdParameter.Of(setting.Name).Within(Math.Max(0, Math.Min(most, setting.Value + by))));
+            if (to != setting.Value)
+                setting.Value = to;
+        }
 
         // on the window's thread, once it is there
         private void Later(Action action)
@@ -378,7 +424,8 @@ namespace MissionPlanner.Controls.Osd
             if (_split == null || Width <= Gap * 2)
                 return;
 
-            _split.SetBounds(Gap, Gap, Width - Gap * 2, Math.Max(0, Height - Gap * 2));
+            // the list out to the right edge, its scroll bar there
+            _split.SetBounds(Gap, Gap, Math.Max(0, Width - Gap), Math.Max(0, Height - Gap * 2));
             if (_inUse)
                 PlaceBar();
             LayOutSides();
@@ -407,6 +454,15 @@ namespace MissionPlanner.Controls.Osd
             }
 
             int distance = width - Math.Max(TablesWidth, Math.Min(width - ScreenSideWidth, tables));
+
+            // the bar at the preview's edge: the preview is whole characters wide, and the rest of its room goes to the list
+            {
+                var grid = Grid;
+                int high = _split.Height - (_strip.Height - BarInset / 2 + 2) - HintHeight;
+                int wide = Math.Max(LeastCharWidth, Math.Min((distance - BarMargin) / grid.Width, high * 2 / (3 * grid.Height)));
+                distance = Math.Max(ScreenSideWidth, Math.Min(distance, wide * grid.Width + BarMargin));
+            }
+
             try
             {
                 _split.Panel1MinSize = ScreenSideWidth;
@@ -447,10 +503,10 @@ namespace MissionPlanner.Controls.Osd
             _search.SetBounds(left + pad.Left, pad.Top, Math.Max(0, wide - pad.Horizontal), SearchHeight);
             int y = pad.Top + SearchHeight + SearchGap;
 
-            // the tools for the layout at the foot, going out by their inset too
-            _actions.Width = wide + BarInset * 2;
+            // the tools for the layout at the foot, going out by their inset at the left, in from the edge as the search is
+            _actions.Width = wide + BarInset;
             int foot = side.Height - _actions.Height;
-            _actions.SetBounds(left - BarInset, foot, wide + BarInset * 2, _actions.Height);
+            _actions.SetBounds(left - BarInset, foot, wide + BarInset, _actions.Height);
 
             // the picked item's other settings over them, where it has some
             int bottom = foot;
@@ -487,7 +543,8 @@ namespace MissionPlanner.Controls.Osd
         private void PaintHint(object sender, PaintEventArgs e)
         {
             if (_preview?.Visible == true)
-                Look.DrawText(e.Graphics, "Drag and drop elements to their desired location", Look.Small, Look.Dim(_split.Panel1.BackColor),
+                Look.DrawText(e.Graphics, "Drag and drop elements to their desired location, or move the selected one with the arrow keys",
+                    Look.Small, Look.Dim(_split.Panel1.BackColor),
                     new Rectangle(_preview.Left, _preview.Bottom + 4, _preview.Width, 18), pad: 0);
         }
     }
