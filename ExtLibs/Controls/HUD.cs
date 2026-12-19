@@ -1263,6 +1263,36 @@ namespace MissionPlanner.Controls
 
         DateTime lastinvalidate = DateTime.MinValue;
 
+        // A paint skipped, as it came too soon after the last or while another was drawing, is drawn once that has passed.
+        // Without a vehicle nothing else asks for one: coming back to the screen, a frame drawn as it was laid out, before it
+        // showed, was followed within the 30 ms by the window's own paint, and the HUD stayed blank until a value changed.
+        private System.Windows.Forms.Timer _catchUp;
+
+        private void CatchUp()
+        {
+            if (IsDisposed || !IsHandleCreated)
+                return;
+            if (InvokeRequired)
+            {
+                BeginInvoke((Action) CatchUp);
+                return;
+            }
+
+            if (_catchUp == null)
+            {
+                _catchUp = new System.Windows.Forms.Timer {Interval = 40};
+                _catchUp.Tick += (s, e) =>
+                {
+                    _catchUp.Stop();
+                    Invalidate();
+                };
+                Disposed += (s, e) => _catchUp.Dispose();
+            }
+
+            if (!_catchUp.Enabled)
+                _catchUp.Start();
+        }
+
         /// <summary>
         /// Override to prevent offscreen drawing the control - mono mac
         /// </summary>
@@ -1465,6 +1495,7 @@ namespace MissionPlanner.Controls
             {
                 //Console.WriteLine("ms "+(DateTime.Now - starttime).TotalMilliseconds);
                 //e.Graphics.DrawImageUnscaled(objBitmap, 0, 0);
+                CatchUp();
                 return;
             }
 
@@ -1482,6 +1513,7 @@ namespace MissionPlanner.Controls
                 {
                     log.Info("Was in onpaint Hud th:" + System.Threading.Thread.CurrentThread.Name + " in " +
                              otherthread);
+                    CatchUp();
                     return;
                 }
 
