@@ -4,8 +4,9 @@ using System.Drawing;
 namespace MissionPlanner.Utilities
 {
     /// <summary>
-    /// How the Multi Plot lays out its graphs: as many columns as make each graph nearest a target shape (5:3 by
-    /// default) in the space there is, in rows filled left to right, the last row's graphs sharing its width.
+    /// How the Multi Plot lays out its graphs (and the dashboard its tiles): as many columns as make each graph nearest a
+    /// target shape (5:3 by default) in the space there is, in rows as even as they can be, filled left to right, the last
+    /// row's graphs sharing its width.
     /// </summary>
     public static class MultiPlotGrid
     {
@@ -16,8 +17,9 @@ namespace MissionPlanner.Utilities
         /// The columns that make <paramref name="count"/> graphs nearest <paramref name="aspect"/> (width over
         /// height) in <paramref name="area"/>, with <paramref name="gap"/> between them; ties go to fewer empty places,
         /// then to fewer columns. An even count is split evenly, into columns that divide it, so every row is full
-        /// (an odd one can't be without being one row or one column, so its last row may be short). 0 for no graphs,
-        /// 1 when there is no space to measure.
+        /// (an odd one can't be without being one row or one column, so its last row may be short). Never more columns
+        /// than its rows need, so the rows are as even as they can be: 15 go in rows of 5, not of 7, 7 and 1, whose last
+        /// would be one graph across. 0 for no graphs, 1 when there is no space to measure.
         /// </summary>
         public static int Columns(int count, Size area, int gap = 0, double aspect = TargetAspect)
         {
@@ -29,10 +31,10 @@ namespace MissionPlanner.Utilities
             int bestEmpty = int.MaxValue;
             for (int columns = 1; columns <= count; columns++)
             {
-                if (count % 2 == 0 && count % columns != 0)
+                int rows = (count + columns - 1) / columns;
+                if (count % 2 == 0 && count % columns != 0 || (count + rows - 1) / rows != columns)
                     continue;
 
-                int rows = (count + columns - 1) / columns;
                 double width = (area.Width - gap * (columns - 1)) / (double) columns;
                 double height = (area.Height - gap * (rows - 1)) / (double) rows;
                 if (width <= 0 || height <= 0)

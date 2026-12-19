@@ -74,6 +74,20 @@ namespace MissionPlanner.Utilities.Tests
         }
 
         [TestMethod]
+        public void TheRowsAreAsEvenAsTheyCanBe()
+        {
+            // the dashboard's 15 tiles in a wide strip: 7 columns are nearest 2:1, but leave one tile across the last row
+            var area = new Size(1940, 440);
+            Assert.AreEqual(5, MultiPlotGrid.Columns(15, area, 10, 2.0));
+            for (int count = 1; count <= 40; count++)
+            {
+                int columns = MultiPlotGrid.Columns(count, area, 10, 2.0);
+                int rows = (count + columns - 1) / columns;
+                Assert.AreEqual(columns, (count + rows - 1) / rows, count + " in " + columns + " columns");
+            }
+        }
+
+        [TestMethod]
         public void CellsAreRowsWithGapsBetween()
         {
             var cells = MultiPlotGrid.Cells(4, new Rectangle(0, 0, 1000, 600), 2, 10);

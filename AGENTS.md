@@ -634,7 +634,8 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   Status value (`FollowStatus`: `Utilities/StatusValues` reads `CurrentState`'s number and yes/no properties 20 times
   a second). `Controls/MultiPlotPicker` lists both, the fields of the messages each system and component has sent
   (`MAVState.packetspersecond`). The columns (`Utilities/MultiPlotGrid`, nearest 5:3 per graph; an even count
-  only into columns that divide it, an odd one's short last row sharing its width) and the remembered list
+  only into columns that divide it, and never more than its rows need, so the rows are as even as they can be, an odd
+  one's short last row sharing its width) and the remembered list
   (`Utilities/MultiPlotGraph`, one setting) are pure, tested in `MissionPlannerTests/Utilities/MultiPlotTests.cs`.
 - **Dashboard.** The FLY screen's Dashboard tab is `Controls/Dashboard`, a control that draws its tiles itself (cards laid
   out by `MultiPlotGrid` near 2:1, one number size fitted to the smallest, each in its tile's color made to read on the card
