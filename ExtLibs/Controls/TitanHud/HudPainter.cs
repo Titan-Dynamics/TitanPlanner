@@ -83,7 +83,7 @@ namespace MissionPlanner.Controls.TitanHud
             /// <summary>Picture in picture: attitude, the readouts and alerts.</summary>
             Minimal,
 
-            /// <summary>Nominal system rows and secondary readouts left out.</summary>
+            /// <summary>Secondary readouts left out.</summary>
             Compact,
 
             Full
@@ -459,7 +459,6 @@ namespace MissionPlanner.Controls.TitanHud
             f.SpeedTrend = Readout(f.SpeedTrend);
             f.TargetSpeed = Optional(f.TargetSpeed);
             f.VerticalSpeed = Readout(f.VerticalSpeed);
-            f.Aoa = Optional(f.Aoa);
             f.Altitude = Readout(f.Altitude);
             f.AltitudeTrend = Readout(f.AltitudeTrend);
             f.TargetAltitude = Optional(f.TargetAltitude);
@@ -1636,20 +1635,10 @@ namespace MissionPlanner.Controls.TitanHud
             if (_detail == Detail.Minimal)
                 return;
 
-            var color = _symbol;
-            var x = _cx - _tapeOffset;
-            var y = _cy + _tapeHalfHeight + 1.4f * _unit;
             if (air)
             {
-                Text(x, y, _smallTextSize, "GS " + Round64(f.Groundspeed).ToString(Invariant),
-                    f.LowGroundspeed ? Caution : color, Align.Right);
-                y += 1.5f * _smallTextSize;
-            }
-
-            if (IsFinite(f.Aoa))
-            {
-                var aoaColor = f.Aoa >= f.AoaWarning ? Warning : f.Aoa >= f.AoaCaution ? Caution : color;
-                Text(x, y, _smallTextSize, "AOA " + f.Aoa.ToString("0.0", Invariant), aoaColor, Align.Right);
+                Text(_cx - _tapeOffset, _cy + _tapeHalfHeight + 1.4f * _unit, _smallTextSize,
+                    "GS " + Round64(f.Groundspeed).ToString(Invariant), f.LowGroundspeed ? Caution : _symbol, Align.Right);
             }
         }
 
@@ -1686,91 +1675,72 @@ namespace MissionPlanner.Controls.TitanHud
 
             var normal = _symbol;
             _rows.Clear();
+            // the link as its bars, then its quality
             if (!f.Connected)
             {
-                _rows.Add(new Row("LNK", "LOST", 2, 0, false, 0.0));
+                _rows.Add(new Row("", "LOST", 2, 0, false, 0.0));
             }
             else if (IsFinite(f.LinkQuality))
             {
-                _rows.Add(new Row("LNK", Round(f.LinkQuality).ToString(Invariant) + "%",
+                _rows.Add(new Row("", Round(f.LinkQuality).ToString(Invariant) + "%",
                     f.LinkQuality >= 80.0 ? 0 : f.LinkQuality >= 50.0 ? 1 : 2, 0, false, f.LinkQuality));
             }
 
-            // the GPS is on the main bar, so it isn't here
+            // the EKF and the vibration as the legacy HUD has them: their names in green, orange or red. The GPS is on the
+            // main bar, so it isn't here
             if (f.EkfCustom)
-            {
                 _rows.Add(new Row("EKF", "", 0, 1, true));
-            }
             else if (IsFinite(f.EkfStatus))
-            {
-                var level = f.EkfStatus > EkfWarning ? 2 : f.EkfStatus > EkfCaution ? 1 : 0;
-                _rows.Add(new Row("EKF", level == 0 ? "OK" : f.EkfStatus.ToString("0.00", Invariant), level, 1));
-            }
+                _rows.Add(new Row("EKF", "", f.EkfStatus > EkfWarning ? 2 : f.EkfStatus > EkfCaution ? 1 : 0, 1));
 
             if (f.VibrationCustom)
-            {
                 _rows.Add(new Row("VIB", "", 0, 2, true));
-            }
             else if (IsFinite(f.Vibration))
-            {
-                _rows.Add(new Row("VIB", Round(f.Vibration).ToString(Invariant),
-                    f.Vibration > VibrationWarning ? 2 : f.Vibration > VibrationCaution ? 1 : 0, 2));
-            }
+                _rows.Add(new Row("VIB", "", f.Vibration > VibrationWarning ? 2 : f.Vibration > VibrationCaution ? 1 : 0, 2));
 
             if (IsFinite(f.Load) && f.Load >= 90.0)
                 _rows.Add(new Row("CPU", Round(f.Load).ToString(Invariant) + "%", 1));
 
             var size = _smallTextSize;
             var left = _margin;
-            var valueX = left + TextWidth(size, "LNK ");
             var barStep = 0.75f * _unit;
+            var barsWidth = 2f * barStep + 0.45f * _unit;
             var y = _margin + 0.5f * size + 0.2f * _unit;
             var drawn = false;
             foreach (var row in _rows)
             {
-                // Nominal rows recede, or are left out on a small HUD; anything off is boxed in its color, warnings
-                // flashing. A plugin's row is always kept.
-                if (row.Level == 0 && !row.Custom && _detail != Detail.Full)
-                    continue;
-
-                var color = row.Level == 2 ? Warning : row.Level == 1 ? Caution : WithAlpha(normal, 0.8);
-                var valueWidth = row.Custom ? TextWidth(size, "00.00") : TextWidth(size, row.Value);
+                // each in the color of how it is, green while well; a plugin's row is kept for it to draw
+                var color = row.Level == 2 ? Warning : row.Level == 1 ? Caution : _good;
                 var signal = IsFinite(row.Signal);
-                var barsX = valueX + valueWidth + 0.7f * _unit;
-                var barsWidth = signal ? 0.7f * _unit + 3f * barStep : 0f;
-                var box = SKRect.Create(left - 0.4f * _unit, y - 0.75f * size,
-                    valueX - left + valueWidth + barsWidth + 0.8f * _unit, 1.5f * size);
-                if (!row.Custom)
+                var x = left;
+                if (signal)
                 {
-                    if (row.Level == 2)
-                        _hits.Blinking = true;
-                    if (row.Level == 1 || row.Level == 2 && BlinkOn)
+                    // The legacy HUD's three bars, lit past 20, 50 and 80%
+                    var lit = NewPath();
+                    var dark = NewPath();
+                    for (var i = 0; i < 3; i++)
                     {
-                        Plate(box);
-                        var frame = NewPath();
-                        frame.AddRect(box);
-                        Stroke(frame, color, 0.8f * _lineWidth);
+                        var height = (0.4f + 0.3f * i) * 0.8f * size;
+                        var bar = SKRect.Create(left + i * barStep, y + 0.4f * size - height, 0.45f * _unit, height);
+                        (row.Signal > SignalBars[i] ? lit : dark).AddRect(bar);
                     }
 
-                    Text(left, y, size, row.Label, color);
-                    Text(valueX, y, size, row.Value, color);
-                    if (signal)
+                    if (!row.Custom)
                     {
-                        // The legacy HUD's three bars, lit past 20, 50 and 80%: green while the link is good
-                        var lit = NewPath();
-                        var dark = NewPath();
-                        for (var i = 0; i < 3; i++)
-                        {
-                            var height = (0.4f + 0.3f * i) * 0.8f * size;
-                            var bar = SKRect.Create(barsX + i * barStep, y + 0.4f * size - height, 0.45f * _unit,
-                                height);
-                            (row.Signal > SignalBars[i] ? lit : dark).AddRect(bar);
-                        }
-
-                        Fill(lit, row.Level == 0 ? _good : color);
+                        Fill(lit, color);
                         Fill(dark, WithAlpha(normal, 0.35));
                     }
+
+                    x += barsWidth + 0.6f * _unit;
                 }
+
+                // the link's quality in the HUD's own color, its bars saying how it is; LOST in red
+                var text = row.Label.Length > 0 && row.Value.Length > 0 ? row.Label + " " + row.Value : row.Label + row.Value;
+                var textWidth = row.Custom ? TextWidth(size, "VIB 00.00") : TextWidth(size, text);
+                if (!row.Custom)
+                    Text(x, y, size, text, signal && f.Connected ? normal : color);
+                var box = SKRect.Create(left - 0.4f * _unit, y - 0.75f * size, x - left + textWidth + 0.8f * _unit,
+                    1.5f * size);
 
                 if (row.Hit == 1)
                     _hits.Ekf = box;
@@ -2128,9 +2098,7 @@ namespace MissionPlanner.Controls.TitanHud
         private void DrawAlerts(HudFrame f)
         {
             var y = _cy - 0.42f * _fieldRadius;
-            if (!f.HasVehicle)
-                y = AlertCallout(y, "NO VEHICLE", _symbol, false);
-            else if (!f.Connected)
+            if (f.HasVehicle && !f.Connected)
                 y = AlertCallout(y, "LINK LOST", Warning, true);
             if (f.HasVehicle && f.Failsafe)
                 AlertCallout(y, "FAILSAFE", Warning, true);

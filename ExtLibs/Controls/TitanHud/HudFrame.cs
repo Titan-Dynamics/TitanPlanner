@@ -96,12 +96,6 @@ namespace MissionPlanner.Controls.TitanHud
 
         public double VerticalSpeed;
 
-        /// <summary>Angle of attack; NaN for none.</summary>
-        public double Aoa = double.NaN;
-
-        public double AoaCaution = 15.0;
-        public double AoaWarning = 21.0;
-
         /// <summary>Above home.</summary>
         public double Altitude;
 

@@ -52,7 +52,6 @@ namespace MissionPlanner.Controls
         private Size _titanTextureSize;
         private object _titanTextureContext;
 
-        private bool _titanAoaSeen;
         private System.Windows.Forms.Timer _titanBlink;
 
         /// <summary>
@@ -314,14 +313,6 @@ namespace MissionPlanner.Controls
             f.LowSpeed = armed && _lowairspeed;
             f.LowGroundspeed = armed && _lowgroundspeed;
             f.VerticalSpeed = _verticalspeed;
-
-            // only from a vehicle that reports it (AOA_SSA)
-            _titanAoaSeen = connected && (_titanAoaSeen || _AOA != 0 || _SSA != 0);
-            f.Aoa = displayAOASSA && _titanAoaSeen ? _AOA : double.NaN;
-            var critical = _critAOA > 0 ? _critAOA : 25f;
-            // the legacy AOA bar's yellow and red
-            f.AoaCaution = 0.6 * critical;
-            f.AoaWarning = 0.85 * critical;
 
             f.Altitude = _alt;
             f.AltitudeTrend = climbMeters / altToMeters * TitanTrendSeconds;
