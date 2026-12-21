@@ -298,6 +298,26 @@ namespace MissionPlanner.Controls.TitanHud
         private float _leftTop;
         private float _leftBottom;
 
+        // What the user's readouts keep clear of at the speed tape: how far out from its spine its labels and readout
+        // reach, and its caption over it
+        private float _speedReach;
+        private SKRect _speedCaption;
+
+        // The rows in the top corners, as wide as their values can make them, which the heading tape and the tapes'
+        // captions keep clear of
+        private SKRect _leftHead;
+        private SKRect _rightHead;
+
+        // What a message keeps clear of at the foot: the rows in each corner and the lines under the tapes; empty where
+        // nothing is drawn
+        private SKRect _leftFoot;
+        private SKRect _rightFoot;
+        private SKRect _speedFoot;
+        private SKRect _altitudeFoot;
+
+        /// <summary>Where a message over the flight mode stands.</summary>
+        private float _messageBottom;
+
         private SKCanvas _canvas;
         private HudHits _hits;
         private long _clockMs;
@@ -402,6 +422,9 @@ namespace MissionPlanner.Controls.TitanHud
             _pathsUsed = 0;
             Layout(f);
             _hits.FontSize = (int) Math.Round(_smallTextSize);
+            _speedReach = 0f;
+            _speedCaption = _leftHead = _rightHead = SKRect.Empty;
+            _leftFoot = _rightFoot = _speedFoot = _altitudeFoot = SKRect.Empty;
 
             try
             {
@@ -412,6 +435,12 @@ namespace MissionPlanner.Controls.TitanHud
                     DrawPitchLadder(f);
                     DrawBankScale(f);
                 }
+
+                // the rows in the corners first: the tapes keep clear of them
+                DrawSystems(f);
+                DrawBatteries(f);
+                DrawNavigation(f);
+                DrawArming(f);
 
                 if (f.ShowHeading)
                     DrawHeadingTape(f);
@@ -428,10 +457,6 @@ namespace MissionPlanner.Controls.TitanHud
                     DrawFlightPathMarker(f);
                 }
 
-                DrawSystems(f);
-                DrawBatteries(f);
-                DrawNavigation(f);
-                DrawArming(f);
                 DrawUserItems(f);
                 DrawFlightMode(f);
                 DrawAlerts(f);
@@ -495,14 +520,22 @@ namespace MissionPlanner.Controls.TitanHud
             var minimal = _detail == Detail.Minimal;
             _lineWidth = Math.Max(1.25f, 0.24f * _unit);
             _outlineWidth = Math.Max(1f, 0.2f * _unit);
-            _textSize = Math.Max(minimal ? 7.5f : 8.5f, 2.6f * _unit);
-            _smallTextSize = Math.Max(minimal ? 7f : 7.5f, 2.05f * _unit);
-            _largeTextSize = Math.Max(minimal ? 9f : 10f, 3.3f * _unit);
+            // The text as large as the legacy HUD's, whose text is a 28th of its height: the small size has its
+            // capitals as tall in B612 as the legacy HUD's in Arial, and the readouts and the mode are a size or two
+            // larger
+            _textSize = Math.Max(minimal ? 7.5f : 8.5f, 3.9f * _unit);
+            _smallTextSize = Math.Max(minimal ? 7f : 7.5f, 3.4f * _unit);
+            _largeTextSize = Math.Max(minimal ? 9f : 10f, 4.4f * _unit);
             _pxPerDegree = 1.75f * _unit;
             _tapeOffset = Math.Min(0.31f * f.Width, 44f * _unit);
             _tapeHalfHeight = Math.Min(0.27f * f.Height, 27f * _unit);
-            _fieldRadius = Math.Max(10f * _unit, Math.Min(0.36f * f.Height, _tapeOffset - 5f * _unit));
             _margin = Math.Max(3f, 1.6f * _unit);
+            // At the foot, the flight mode and a message over it, which the bank scale keeps clear of with its
+            // reference, 1.5 units under the circle
+            _messageBottom = f.Height - _margin - 1.44f * (minimal ? _textSize : _largeTextSize) - 0.5f * _unit;
+            var underCenter = _messageBottom - 1.6f * _textSize - 0.5f * _unit - 1.5f * _unit - _cy;
+            _fieldRadius = Math.Max(10f * _unit,
+                Math.Min(Math.Min(0.36f * f.Height, _tapeOffset - 5f * _unit), underCenter));
             // Without a live link the symbology is light gray, as on the legacy HUD, so stale values don't read as live
             _symbol = f.Connected ? f.SymbolColor : NoLink;
             _target = f.Connected ? f.TargetColor : NoLink;
@@ -1319,7 +1352,13 @@ namespace MissionPlanner.Controls.TitanHud
         private void DrawHeadingTape(HudFrame f)
         {
             var color = _symbol;
-            var halfWidth = Math.Max(10f * _unit, Math.Min(0.27f * f.Width, _tapeOffset - 6f * _unit));
+            var halfWidth = Math.Min(0.27f * f.Width, _tapeOffset - 6f * _unit);
+            // clear of the rows in the corners, with the bugs held at its ends
+            if (!_leftHead.IsEmpty)
+                halfWidth = Math.Min(halfWidth, _cx - _leftHead.Right - 1.5f * _unit);
+            if (!_rightHead.IsEmpty)
+                halfWidth = Math.Min(halfWidth, _rightHead.Left - _cx - 1.5f * _unit);
+            halfWidth = Math.Max(10f * _unit, halfWidth);
             var pxPerDegree = (float) (halfWidth / HeadingHalfRange);
             var fade = new Fade(FadeKind.Horizontal, _cx, 0f, 0.7f * halfWidth, halfWidth);
             var heading = f.Heading;
@@ -1403,14 +1442,16 @@ namespace MissionPlanner.Controls.TitanHud
 
             if (f.HomeSet && IsFinite(f.HeadingToHome) && IsFinite(f.DistanceToHome) && f.DistanceToHome > 0.0)
             {
-                // Home, green as on the legacy HUD, with a chevron pointing on round when it is off the tape
+                // Home, green as on the legacy HUD, with a chevron pointing on round when it is off the tape, at its
+                // end
                 var relative = Wrap180(f.HeadingToHome - heading);
-                var x = xFor(f.HeadingToHome);
+                var off = Math.Abs(relative) > HeadingHalfRange;
+                var side = relative > 0.0 ? 1f : -1f;
+                var x = xFor(f.HeadingToHome) - (off ? side * 0.75f * _smallTextSize : 0f);
                 var y = markerY + 1.8f * _unit + 0.5f * _smallTextSize;
                 Text(x, y, _smallTextSize, "H", _good, Align.Center);
-                if (Math.Abs(relative) > HeadingHalfRange)
+                if (off)
                 {
-                    var side = relative > 0.0 ? 1f : -1f;
                     var chevronX = x + side * 0.75f * _smallTextSize;
                     var s = 0.3f * _smallTextSize;
                     var chevron = NewPath();
@@ -1490,6 +1531,7 @@ namespace MissionPlanner.Controls.TitanHud
             Func<double, float> yFor = value => _cy - (float) (value - tape.Value) * pxPerUnit;
             var fade = new Fade(FadeKind.Vertical, spineX, _cy, 0.55f * _tapeHalfHeight, _tapeHalfHeight);
             var labelAlign = tape.RightSide ? Align.Left : Align.Right;
+            var labelOffset = 2.3f * _unit;
             var boxHeight = 1.4f * _largeTextSize;
 
             // Labels at least two and a half text heights apart, ticks at least one and a half units
@@ -1523,7 +1565,7 @@ namespace MissionPlanner.Controls.TitanHud
                 ticks.LineTo(spineX + outward * (isMajor ? 1.6f : 0.8f) * _unit, y);
                 if (isMajor && _detail != Detail.Minimal && Math.Abs(y - _cy) > boxHeight / 2f + 0.5f * _smallTextSize)
                 {
-                    var x = spineX + outward * 2.3f * _unit;
+                    var x = spineX + outward * labelOffset;
                     Text(x, y, _smallTextSize, Round64(value).ToString(Invariant), color, labelAlign,
                         fade.AlphaAt(x, y));
                 }
@@ -1607,11 +1649,26 @@ namespace MissionPlanner.Controls.TitanHud
             var digits = SKRect.Create(digitsRight - digitsWidth - 0.3f * _unit,
                 _cy - boxHeight / 2f + 0.5f * _lineWidth, digitsWidth + 0.3f * _unit, boxHeight - _lineWidth);
             RollingNumber(digits, tape.Value, _largeTextSize, readoutColor);
+            if (!tape.RightSide)
+            {
+                // labels of up to three digits, and the readout
+                _speedReach = Math.Max(labelOffset + TextWidth(_smallTextSize, "000"), Math.Abs(farX - spineX)) +
+                              _lineWidth;
+            }
 
             if (_detail != Detail.Minimal)
             {
-                Text(spineX, top - 2.2f * _unit, _smallTextSize, tape.Caption, WithAlpha(color, 0.85),
-                    tape.RightSide ? Align.Left : Align.Right);
+                // over the tape, where the rows in its corner leave room for it
+                var captionY = top - 2.2f * _unit;
+                var width = TextWidth(_smallTextSize, tape.Caption);
+                var caption = LineAt(tape.RightSide ? spineX : spineX - width, captionY, width, _smallTextSize);
+                if (!Near(caption, tape.RightSide ? _rightHead : _leftHead))
+                {
+                    Text(spineX, captionY, _smallTextSize, tape.Caption, WithAlpha(color, 0.85),
+                        tape.RightSide ? Align.Left : Align.Right);
+                    if (!tape.RightSide)
+                        _speedCaption = caption;
+                }
             }
         }
 
@@ -1637,8 +1694,18 @@ namespace MissionPlanner.Controls.TitanHud
 
             if (air)
             {
-                Text(_cx - _tapeOffset, _cy + _tapeHalfHeight + 1.4f * _unit, _smallTextSize,
-                    "GS " + Round64(f.Groundspeed).ToString(Invariant), f.LowGroundspeed ? Caution : _symbol, Align.Right);
+                // under the tape, where the rows in the corner leave room for it; as wide as three digits make it, so
+                // what keeps clear of it doesn't move as it changes
+                var x = _cx - _tapeOffset;
+                var y = _cy + _tapeHalfHeight + 1.4f * _unit;
+                var text = "GS " + Round64(f.Groundspeed).ToString(Invariant);
+                var width = Math.Max(TextWidth(_smallTextSize, text), TextWidth(_smallTextSize, "GS 000"));
+                var line = LineAt(x - width, y, width, _smallTextSize);
+                if (!Near(line, _leftFoot))
+                {
+                    Text(x, y, _smallTextSize, text, f.LowGroundspeed ? Caution : _symbol, Align.Right);
+                    _speedFoot = line;
+                }
             }
         }
 
@@ -1659,9 +1726,17 @@ namespace MissionPlanner.Controls.TitanHud
             if (_detail == Detail.Minimal)
                 return;
 
-            var climb = (f.VerticalSpeed >= 0.0 ? "+" : "") + f.VerticalSpeed.ToString("0.0", Invariant);
-            Text(_cx + _tapeOffset, _cy + _tapeHalfHeight + 1.4f * _unit, _smallTextSize, "VS " + climb, _symbol,
-                Align.Left);
+            // under the tape, where the rows in the corner leave room for it
+            var climb = "VS " + (f.VerticalSpeed >= 0.0 ? "+" : "") + f.VerticalSpeed.ToString("0.0", Invariant);
+            var x = _cx + _tapeOffset;
+            var y = _cy + _tapeHalfHeight + 1.4f * _unit;
+            var line = LineAt(x, y, Math.Max(TextWidth(_smallTextSize, climb), TextWidth(_smallTextSize, "VS +00.0")),
+                _smallTextSize);
+            if (!Near(line, _rightFoot))
+            {
+                Text(x, y, _smallTextSize, climb, _symbol, Align.Left);
+                _altitudeFoot = line;
+            }
         }
 
         // ---------------------------------------------------------------------------
@@ -1746,6 +1821,11 @@ namespace MissionPlanner.Controls.TitanHud
                     _hits.Ekf = box;
                 else if (row.Hit == 2)
                     _hits.Vibration = box;
+                // a value at its widest, 100%, so what keeps clear of the rows doesn't move with it
+                var widest = row.Value.Length == 0
+                    ? textWidth
+                    : Math.Max(textWidth, TextWidth(size, row.Label.Length > 0 ? row.Label + " 100%" : "100%"));
+                _leftHead = Join(_leftHead, LineAt(left, y, x - left + widest, size));
                 y += 1.8f * size;
                 drawn = true;
             }
@@ -1777,17 +1857,24 @@ namespace MissionPlanner.Controls.TitanHud
             var percent = IsFinite(remaining)
                 ? Round(Clamp(remaining, 0, 100)).ToString(Invariant) + "%"
                 : voltage.ToString("0.0", Invariant) + "V";
+            // what keeps clear of the corner goes by each value at its widest, so it doesn't move as they change: the
+            // percentage at 100%, or the voltage shown where there is none
+            var valueWidth = Math.Max(TextWidth(_textSize, IsFinite(remaining) ? "100%" : "00.0V"),
+                Text(right, y, _textSize, percent, color, Align.Right));
             if (_detail == Detail.Minimal)
             {
-                Text(right, y, _textSize, percent, color, Align.Right);
+                _rightHead = Join(_rightHead, LineAt(right - valueWidth, y, valueWidth, _textSize));
                 y += 1.6f * _textSize;
                 return;
             }
 
             var labelWidth = TextWidth(_smallTextSize, label + " ");
             var percentWidth = TextWidth(_textSize, "100%");
-            Text(right, y, _textSize, percent, color, Align.Right);
-            Text(right - percentWidth - 0.4f * _unit, y, _smallTextSize, label, WithAlpha(color, 0.85), Align.Right);
+            // clear of the voltage too
+            var labelRight = right - valueWidth - 0.4f * _unit;
+            var labelLeft = labelRight -
+                            Text(labelRight, y, _smallTextSize, label, WithAlpha(color, 0.85), Align.Right);
+            _rightHead = Join(_rightHead, LineAt(labelLeft, y, right - labelLeft, _textSize));
             y += 0.5f * _textSize + 0.7f * _unit;
 
             // Ten-segment gauge under the percentage
@@ -1805,22 +1892,35 @@ namespace MissionPlanner.Controls.TitanHud
                 // green while the pack is well
                 Fill(on, battery.State == 0 ? _good : color);
                 Stroke(off, WithAlpha(color, 0.5), 0.5f * _lineWidth);
+                _rightHead = Join(_rightHead, SKRect.Create(right - width, y, width, height));
                 y += height + 0.6f * _unit;
             }
 
             // The pack's voltage, or its cells' as "4S 3.92V", and its current
             var details = "";
+            var widest = "";
             if (IsFinite(voltage))
             {
                 details = battery.Cells > 0
                     ? battery.Cells.ToString(Invariant) + "S " + (voltage / battery.Cells).ToString("0.00", Invariant) + "V"
                     : voltage.ToString("0.0", Invariant) + "V";
+                widest = battery.Cells > 0 ? "0S 0.00V" : "00.0V";
             }
 
             if (IsFinite(battery.Current) && _detail == Detail.Full)
+            {
                 details += (details.Length > 0 ? " " : "") + battery.Current.ToString("0.0", Invariant) + "A";
+                widest += (widest.Length > 0 ? " " : "") + "00.0A";
+            }
+
             y += 0.5f * _smallTextSize;
-            Text(right, y, _smallTextSize, details, WithAlpha(color, 0.85), Align.Right);
+            if (details.Length > 0)
+            {
+                var detailsWidth = Math.Max(TextWidth(_smallTextSize, widest),
+                    Text(right, y, _smallTextSize, details, WithAlpha(color, 0.85), Align.Right));
+                _rightHead = Join(_rightHead, LineAt(right - detailsWidth, y, detailsWidth, _smallTextSize));
+            }
+
             y += 0.5f * _smallTextSize + 1.6f * _unit + 0.5f * _textSize;
         }
 
@@ -1847,7 +1947,9 @@ namespace MissionPlanner.Controls.TitanHud
                     x -= arrowSize / 2f;
                 }
 
-                Text(x - 0.6f * _unit, y, _smallTextSize, label, WithAlpha(color, 0.85), Align.Right);
+                x -= 0.6f * _unit;
+                x -= Text(x, y, _smallTextSize, label, WithAlpha(color, 0.85), Align.Right);
+                _rightFoot = Join(_rightFoot, LineAt(x, y, right - x, Math.Max(size, arrowSize)));
                 y -= 1.9f * size;
             };
 
@@ -1879,7 +1981,8 @@ namespace MissionPlanner.Controls.TitanHud
             if (IsFinite(f.WpEta))
             {
                 var after = _margin + Text(_margin, y, _smallTextSize, "ETA", WithAlpha(_symbol, 0.85)) + 0.6f * _unit;
-                Text(after, y, _smallTextSize, FormatTime(f.WpEta), _symbol);
+                var end = after + Text(after, y, _smallTextSize, FormatTime(f.WpEta), _symbol);
+                _leftFoot = Join(_leftFoot, LineAt(_margin, y, end - _margin, _smallTextSize));
                 // spaced as the rows at the right are
                 y -= 1.9f * _smallTextSize;
             }
@@ -1904,7 +2007,8 @@ namespace MissionPlanner.Controls.TitanHud
             }
 
             // as large as the rest of the line, as HOME's is
-            Text(x, y, _smallTextSize, FormatDistance(f.WpDistance, f), _symbol);
+            x += Text(x, y, _smallTextSize, FormatDistance(f.WpDistance, f), _symbol);
+            _leftFoot = Join(_leftFoot, LineAt(_margin, y, x - _margin, arrowSize));
             return y - 0.5f * _smallTextSize;
         }
 
@@ -1935,13 +2039,15 @@ namespace MissionPlanner.Controls.TitanHud
                     f.PrearmOk ? _good : Caution);
                 _hits.Prearm = SKRect.Create(_margin - 0.4f * _unit, y - 0.75f * _smallTextSize, width + 0.8f * _unit,
                     1.5f * _smallTextSize);
+                _leftFoot = Join(_leftFoot, LineAt(_margin, y, width, _smallTextSize));
                 top = y - 0.5f * _smallTextSize;
                 y -= 1.7f * _smallTextSize;
             }
 
             if (f.SafetyActive)
             {
-                Text(_margin, y, _smallTextSize, "SAFETY ON", Caution);
+                var width = Text(_margin, y, _smallTextSize, "SAFETY ON", Caution);
+                _leftFoot = Join(_leftFoot, LineAt(_margin, y, width, _smallTextSize));
                 top = y - 0.5f * _smallTextSize;
             }
 
@@ -1964,11 +2070,30 @@ namespace MissionPlanner.Controls.TitanHud
             var dim = WithAlpha(color, 0.7);
             var pad = 0.6f * _unit;
             var left = Math.Max(1f, _margin - pad);
-            // clear of the speed tape's labels and readout, or of the pitch ladder without it
-            var right = f.ShowSpeed ? _cx - _tapeOffset - 10f * _unit : _cx - _fieldRadius - 2f * _unit;
+            var top = _leftTop;
+            var bottom = _leftBottom;
+            float right;
+            if (f.ShowSpeed)
+            {
+                // clear of the speed tape's labels and readout, and under its caption and over the ground speed under
+                // it where those reach as far
+                right = _cx - _tapeOffset - _speedReach - pad;
+                if (!_speedCaption.IsEmpty && _speedCaption.Left < right + pad)
+                    top = Math.Max(top, _speedCaption.Bottom + pad);
+                if (!_speedFoot.IsEmpty && _speedFoot.Left < right + pad)
+                    bottom = Math.Min(bottom, _speedFoot.Top - pad);
+            }
+            else
+            {
+                // or of the pitch ladder without it
+                right = _cx - _fieldRadius - 2f * _unit;
+            }
+
             var width = right - left - 2f * pad;
-            var labelSize = Math.Max(7f, 0.85f * _smallTextSize);
-            var valueSize = _smallTextSize;
+            // the size of the HUD's text where eight characters of it fit, smaller in a narrower column
+            var valueSize = Math.Max(7.5f,
+                Math.Min(_smallTextSize, _smallTextSize * width / TextWidth(_smallTextSize, "00000000")));
+            var labelSize = Math.Max(7f, 0.85f * valueSize);
             if (width < 5f * labelSize)
                 return;
 
@@ -2001,7 +2126,7 @@ namespace MissionPlanner.Controls.TitanHud
             var moreHeight = 1.4f * labelSize;
 
             // as many as fit, the last line counting the rest
-            var room = _leftBottom - _leftTop - 2f * pad;
+            var room = bottom - top - 2f * pad;
             var total = 0f;
             foreach (var item in items)
                 total += item.Value == null ? lineHeight : pairHeight;
@@ -2028,9 +2153,9 @@ namespace MissionPlanner.Controls.TitanHud
             var blockWidth = Math.Min(width, Math.Max(textWidth, oneLine ? rowWidth : Math.Max(labelWidth, valueWidth)));
             var textLeft = left + pad;
             var textRight = textLeft + blockWidth;
-            Plate(SKRect.Create(left, _leftTop, blockWidth + 2f * pad, used + 2f * pad));
+            Plate(SKRect.Create(left, top, blockWidth + 2f * pad, used + 2f * pad));
 
-            var y = _leftTop + pad;
+            var y = top + pad;
             for (var i = 0; i < shown; i++)
             {
                 var item = items[i];
@@ -2112,14 +2237,47 @@ namespace MissionPlanner.Controls.TitanHud
                 var size = _textSize;
                 var width = TextWidth(size, f.Message) + 1.6f * size;
                 if (width > maxWidth)
-                    size = Math.Max(0.8f * _smallTextSize, size * maxWidth / width);
+                {
+                    // to the whole pixels text is drawn in, which a size worked out from the width can round up past
+                    var least = 0.8f * _smallTextSize;
+                    size = (float) Math.Floor(size * maxWidth / width);
+                    while (size > least && TextWidth(size, f.Message) + 1.6f * size > maxWidth)
+                        size--;
+                    size = Math.Max(least, size);
+                }
+
                 var message = Fit(size, f.Message, maxWidth - 1.6f * size);
-                var modeSize = _detail == Detail.Minimal ? _textSize : _largeTextSize;
-                var messageY = f.Height - _margin - 1.44f * modeSize - 0.5f * _unit - 0.8f * size;
                 var messageWidth = TextWidth(size, message) + 1.6f * size;
-                Plate(SKRect.Create(_cx - messageWidth / 2f, messageY - 0.8f * size, messageWidth, 1.6f * size));
-                Text(_cx, messageY, size, message, color, Align.Center);
+                var plate = SKRect.Create(_cx - messageWidth / 2f, _messageBottom - 1.6f * size, messageWidth,
+                    1.6f * size);
+                // over the rows in the corners and the lines under the tapes where it would cover them
+                for (var i = 0; i < 4; i++)
+                {
+                    if (!(Lift(ref plate, _leftFoot) | Lift(ref plate, _rightFoot) | Lift(ref plate, _speedFoot) |
+                          Lift(ref plate, _altitudeFoot)))
+                        break;
+                }
+
+                Plate(plate);
+                Text(_cx, plate.MidY, size, message, color, Align.Center);
             }
+        }
+
+        /// <summary>Moves a plate up over what it would cover; returns whether it moved.</summary>
+        private bool Lift(ref SKRect plate, SKRect below)
+        {
+            if (!Near(plate, below))
+                return false;
+            plate.Offset(0f, below.Top - 0.5f * _unit - plate.Bottom);
+            return true;
+        }
+
+        /// <summary>Whether one thing would cover another, or come within half a unit of it.</summary>
+        private bool Near(SKRect rect, SKRect other)
+        {
+            var gap = 0.5f * _unit;
+            return !rect.IsEmpty && !other.IsEmpty && rect.Left < other.Right + gap && rect.Right > other.Left - gap &&
+                   rect.Top < other.Bottom + gap && rect.Bottom > other.Top - gap;
         }
 
         /// <summary>A callout over the center, the next going above it; returns where the next goes.</summary>
@@ -2151,6 +2309,21 @@ namespace MissionPlanner.Controls.TitanHud
             }
 
             return (total / 60).ToString(Invariant) + ":" + (total % 60).ToString("00", Invariant);
+        }
+
+        /// <summary>Where a line of text drawn from left, centered on y, is.</summary>
+        private static SKRect LineAt(float left, float y, float width, float size)
+        {
+            return new SKRect(left, y - 0.5f * size, left + width, y + 0.5f * size);
+        }
+
+        /// <summary>The rectangle taking in both; an empty one adds nothing.</summary>
+        private static SKRect Join(SKRect rect, SKRect other)
+        {
+            if (rect.IsEmpty)
+                return other;
+            return new SKRect(Math.Min(rect.Left, other.Left), Math.Min(rect.Top, other.Top),
+                Math.Max(rect.Right, other.Right), Math.Max(rect.Bottom, other.Bottom));
         }
 
         /// <summary>The smallest 1-2-5 step of at least minimum.</summary>
