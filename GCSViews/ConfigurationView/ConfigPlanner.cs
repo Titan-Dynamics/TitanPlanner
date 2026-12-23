@@ -584,7 +584,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             if (startup)
                 return;
             Settings.Instance["distunits"] = CMB_distunits.Text;
-            MainV2.instance.ChangeUnits();
+            UnitsPicked();
         }
 
         private void CMB_speedunits_SelectedIndexChanged(object sender, EventArgs e)
@@ -592,7 +592,15 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             if (startup)
                 return;
             Settings.Instance["speedunits"] = CMB_speedunits.Text;
+            UnitsPicked();
+        }
+
+        // applies the new units everywhere, including to dashboard tiles that have their own unit
+        private static void UnitsPicked()
+        {
+            var was = PlannerUnits.Current;
             MainV2.instance.ChangeUnits();
+            MainV2.instance.FlightData?.DashboardData.FollowPlanner(was);
         }
 
         private void CMB_rateattitude_SelectedIndexChanged(object sender, EventArgs e)
@@ -1092,7 +1100,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             if (startup)
                 return;
             Settings.Instance["altunits"] = CMB_altunits.Text;
-            MainV2.instance.ChangeUnits();
+            UnitsPicked();
         }
 
         private void num_gcsid_ValueChanged(object sender, EventArgs e)

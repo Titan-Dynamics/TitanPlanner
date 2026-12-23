@@ -984,6 +984,7 @@ namespace MissionPlanner
                         NativeMethods.ES_CONTINUOUS | NativeMethods.ES_SYSTEM_REQUIRED);
             }
 
+            SetFirstRunUnits();
             ChangeUnits();
 
             if (Settings.Instance["showairports"] != null)
@@ -5231,6 +5232,20 @@ namespace MissionPlanner
             }
         }
 
+
+        // Sets knots and feet for new users. MainMaximised is saved every time the program closes, so if it is missing, these
+        // settings have never been used. Existing users keep their units, because mission altitudes are entered in them.
+        private static void SetFirstRunUnits()
+        {
+            if (Settings.Instance.ContainsKey("MainMaximised") || Settings.Instance.ContainsKey(DashboardTiles.Setting) ||
+                Settings.Instance.ContainsKey("dashboardItem0"))
+                return;
+
+            if (Settings.Instance["speedunits"] == null)
+                Settings.Instance["speedunits"] = speeds.knots.ToString();
+            if (Settings.Instance["altunits"] == null)
+                Settings.Instance["altunits"] = altitudes.Feet.ToString();
+        }
 
         public void ChangeUnits()
         {

@@ -43,7 +43,6 @@ namespace MissionPlanner.Utilities.Tests
             Assert.AreEqual("ft", DashboardUnits.Default(Quantity.Distance, Imperial).Key);
             Assert.AreEqual("ft", DashboardUnits.Default(Quantity.Altitude, Imperial).Key);
             Assert.AreEqual("kn", DashboardUnits.Default(Quantity.Speed, Imperial).Key);
-            Assert.AreEqual("kn", DashboardUnits.Default(Quantity.Climb, Imperial).Key);
             Assert.AreEqual("km/h", DashboardUnits.Default(Quantity.Speed, new PlannerUnits(1, 1, 3.6f)).Key);
             Assert.AreEqual("mph", DashboardUnits.Default(Quantity.Speed, new PlannerUnits(1, 1, 2.23693629f)).Key);
             Assert.AreEqual("ft/s", DashboardUnits.Default(Quantity.Speed, new PlannerUnits(1, 1, 3.2808399f)).Key);
@@ -51,6 +50,44 @@ namespace MissionPlanner.Utilities.Tests
             Assert.AreEqual("C", DashboardUnits.Default(Quantity.Temperature, Imperial).Key);
             Assert.AreEqual(DashboardUnits.Clock, DashboardUnits.Default(Quantity.Time, Imperial).Key);
             Assert.IsNull(DashboardUnits.Default(Quantity.None, Metric));
+        }
+
+        [TestMethod]
+        public void AClimbRateGoesWithTheSpeed()
+        {
+            string Climb(float speed) => DashboardUnits.Default(Quantity.Climb, new PlannerUnits(1, 1, speed)).Key;
+            Assert.AreEqual("ft/min", Climb(1.94384449f));
+            Assert.AreEqual("ft/min", Climb(2.23693629f));
+            Assert.AreEqual("ft/s", Climb(3.2808399f));
+            Assert.AreEqual("m/s", Climb(1));
+            Assert.AreEqual("m/s", Climb(3.6f));
+        }
+
+        [TestMethod]
+        public void UnitsCanBeAddedAndRemoved()
+        {
+            var yards = new DashboardUnit("yd", "yd", 1 / 0.9144, 0);
+            DashboardUnits.Add(Quantity.Distance, yards);
+            try
+            {
+                Assert.AreSame(yards, DashboardUnits.Of(Quantity.Distance).Last());
+                Assert.AreEqual(100, DashboardUnits.Find(Quantity.Distance, "yd", Metric).FromBase(91.44), 1e-9);
+                Assert.AreEqual(1, DashboardUnits.Of(Quantity.Altitude).Count(a => a.Key == "ft"));
+
+                // adding a unit with the same key replaces the existing one
+                int count = DashboardUnits.Of(Quantity.Distance).Count;
+                DashboardUnits.Add(Quantity.Distance, new DashboardUnit("yd", "yds", 1 / 0.9144, 1));
+                Assert.AreEqual(count, DashboardUnits.Of(Quantity.Distance).Count);
+                Assert.AreEqual("yds", DashboardUnits.Find(Quantity.Distance, "yd", Metric).Symbol);
+            }
+            finally
+            {
+                Assert.IsTrue(DashboardUnits.Remove(Quantity.Distance, "yd"));
+            }
+
+            Assert.IsFalse(DashboardUnits.Remove(Quantity.Distance, "yd"));
+            // a tile still set to the removed unit uses the default
+            Assert.AreEqual("m", DashboardUnits.Find(Quantity.Distance, "yd", Metric).Key);
         }
 
         [TestMethod]
@@ -326,6 +363,72 @@ namespace MissionPlanner.Utilities.Tests
             Assert.AreEqual(DashboardTiles.Defaults().Count, DashboardTiles.Load(Setting(settings), Metric).Count);
         }
 
+        [TestMethod]
+        public void TheTilesItStartsWithAreThreeByThree()
+        {
+            var tiles = DashboardTiles.Defaults();
+            Assert.AreEqual("airspeed,yaw,alt,battery_voltage,wp_dist,verticalspeed,current,DistToHome,linkqualitygcs",
+                string.Join(",", tiles.Select(a => a.Value)));
+            Assert.AreEqual(3, DashboardTiles.ColumnsOf(null, tiles));
+
+            // each value exists and supports the unit it is set to
+            foreach (var tile in tiles)
+            {
+                var value = DashboardValues.Of(tile.Value);
+                Assert.IsNotNull(value, tile.Value);
+                Assert.IsTrue(tile.Unit == "" || DashboardUnits.Of(value.Quantity).Any(a => a.Key == tile.Unit), tile.Value);
+            }
+
+            Assert.AreEqual("NM", DashboardUnits.Find(Quantity.Distance, tiles[4].Unit, Metric).Symbol);
+            Assert.AreEqual("NM", DashboardUnits.Find(Quantity.Distance, tiles[7].Unit, Metric).Symbol);
+            // the bar runs from -1000 to 1000 ft/min
+            var climb = DashboardUnits.Find(Quantity.Climb, tiles[5].Unit, Metric);
+            Assert.AreEqual(-1000, climb.FromBase(tiles[5].BarFrom), 1e-3);
+            Assert.AreEqual(1000, climb.FromBase(tiles[5].BarTo), 1e-3);
+        }
+
+        [TestMethod]
+        public void ColumnsAreAsKept()
+        {
+            Assert.AreEqual(5, DashboardTiles.ColumnsOf("5", DashboardTiles.Defaults()));
+            Assert.AreEqual(0, DashboardTiles.ColumnsOf("0", DashboardTiles.Defaults()));
+            Assert.AreEqual(DashboardTiles.MostColumns, DashboardTiles.ColumnsOf("99", DashboardTiles.Defaults()));
+            // custom tiles saved before the columns setting existed use the best fit
+            Assert.AreEqual(0, DashboardTiles.ColumnsOf(null, new[] {new DashboardTile {Value = "alt"}}));
+        }
+
+        [TestMethod]
+        public void ThePlannersUnitsTakeOverFromATilesOwn()
+        {
+            var tiles = DashboardTiles.Defaults();
+            tiles[0].Unit = "mph";
+            tiles.Add(new DashboardTile {Value = "timeInAir", Unit = "min"});
+
+            // changing only the speed unit resets airspeed and climb rate, not the distances or the time
+            Assert.IsTrue(DashboardTiles.FollowPlanner(tiles, Metric, new PlannerUnits(1, 1, 3.6f)));
+            Assert.AreEqual("", tiles[0].Unit);
+            Assert.AreEqual("", tiles[5].Unit);
+            Assert.AreEqual("nmi", tiles[4].Unit);
+            Assert.AreEqual("min", tiles[9].Unit);
+
+            Assert.IsTrue(DashboardTiles.FollowPlanner(tiles, Metric, new PlannerUnits(3.2808399f, 1, 1)));
+            Assert.AreEqual("", tiles[4].Unit);
+            Assert.AreEqual("", tiles[7].Unit);
+
+            tiles[4].Unit = "km";
+            Assert.IsFalse(DashboardTiles.FollowPlanner(tiles, Metric, Metric));
+            Assert.AreEqual("km", tiles[4].Unit);
+        }
+
+        [TestMethod]
+        public void AnOldClimbRateKeepsTheSpeedsUnit()
+        {
+            var tile = DashboardTiles.FromOld(new[] {"0|0|verticalspeed|Vertical Speed (kts)|White|0.00|1|0|0|0|100"}, Imperial).Single();
+            Assert.AreEqual("kn", tile.Unit);
+            tile = DashboardTiles.FromOld(new[] {"0|0|verticalspeed|Vertical Speed (m/s)|White|0.00|1|0|0|0|100"}, Metric).Single();
+            Assert.AreEqual("", tile.Unit);
+        }
+
         private static Func<string, string> Setting(Dictionary<string, string> settings)
         {
             return a => settings.TryGetValue(a, out var value) ? value : null;
@@ -345,7 +448,7 @@ namespace MissionPlanner.Utilities.Tests
             {
                 var parts = a.Split('|');
                 // each in a color of its own, but one left white
-                var color = parts[0] == "rxrssi" ? "White" : "#FFFF80";
+                var color = parts[0] == "current" ? "White" : "#FFFF80";
                 return (i / 5) + "|" + (i % 5) + "|" + parts[0] + "|" + parts[1] + "|" + color + "|0.00|1|0|0|0|100|0|0|50|100";
             }).Reverse();
 
@@ -357,7 +460,7 @@ namespace MissionPlanner.Utilities.Tests
             for (int i = 0; i < tiles.Count; i++)
             {
                 var value = tiles[i].Value;
-                var color = value == "rxrssi" ? "" : value == "timeInAir" || value == "battery_whperkm" ? defaults[i].Color : "#FFFF80";
+                var color = value == "linkqualitygcs" ? defaults[i].Color : value == "current" ? "" : "#FFFF80";
                 Assert.AreEqual(color, tiles[i].Color, value);
                 tiles[i].Color = defaults[i].Color = "";
             }

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Drawing;
+using System.Globalization;
 using System.Linq;
 using MissionPlanner.Utilities;
 
@@ -93,6 +94,9 @@ namespace MissionPlanner.Controls
 
         public IReadOnlyList<DashboardTile> Tiles => _tiles;
 
+        /// <summary>The number of tiles in a row, or 0 for the best fit.</summary>
+        public int Columns { get; private set; }
+
         /// <summary>Whether the readings are a vehicle's now: of a link, or a log playing.</summary>
         public bool Live { get; private set; }
 
@@ -106,17 +110,21 @@ namespace MissionPlanner.Controls
         /// <summary>The tiles kept, those of the dashboard before, or the ones it starts with.</summary>
         public void Load()
         {
-            Set(DashboardTiles.Load(a => Settings.Instance[a], PlannerUnits.Current));
+            var tiles = DashboardTiles.Load(a => Settings.Instance[a], PlannerUnits.Current);
+            Columns = DashboardTiles.ColumnsOf(Settings.Instance[DashboardTiles.ColumnsSetting], tiles);
+            Set(tiles);
         }
 
         public void Save()
         {
             Settings.Instance[DashboardTiles.Setting] = DashboardTiles.Write(_tiles);
+            Settings.Instance[DashboardTiles.ColumnsSetting] = Columns.ToString(CultureInfo.InvariantCulture);
         }
 
         /// <summary>The tiles it starts with, in place of these.</summary>
         public void Reset()
         {
+            Columns = DashboardTiles.DefaultColumns;
             Set(DashboardTiles.Defaults());
             Save();
         }
@@ -164,6 +172,35 @@ namespace MissionPlanner.Controls
                 _shown[index] = new TileShown();
             _tiles[index] = tile;
             Refresh();
+        }
+
+        /// <summary>Sets the number of tiles in a row, or 0 for the best fit.</summary>
+        public void SetColumns(int columns)
+        {
+            Columns = columns;
+            Save();
+            Refresh();
+        }
+
+        /// <summary>Sets a tile's unit by its key, or "" for the default unit.</summary>
+        public void SetUnit(int index, string unit)
+        {
+            if (index < 0 || index >= _tiles.Count)
+                return;
+            var tile = _tiles[index].Copy();
+            tile.Unit = unit;
+            Replace(index, tile);
+            Save();
+        }
+
+        /// <summary>
+        /// Call after the units in Config, Planner change: resets the affected tiles to the default unit, including any with
+        /// their own unit.
+        /// </summary>
+        public void FollowPlanner(PlannerUnits was)
+        {
+            if (DashboardTiles.FollowPlanner(_tiles, was, PlannerUnits.Current))
+                Save();
         }
 
         /// <summary>A tile moved to another place, those between moving up one.</summary>

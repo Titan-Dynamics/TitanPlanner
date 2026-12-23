@@ -89,6 +89,18 @@ namespace MissionPlanner.Utilities
         /// <summary>The setting they are kept in.</summary>
         public const string Setting = "Dashboard_Tiles";
 
+        /// <summary>The setting that stores the number of tiles in a row; 0 is the best fit.</summary>
+        public const string ColumnsSetting = "Dashboard_Columns";
+
+        /// <summary>The number of tiles in a row for the default tiles.</summary>
+        public const int DefaultColumns = 3;
+
+        /// <summary>The maximum number of tiles in a row.</summary>
+        public const int MostColumns = 8;
+
+        // one foot per minute in m/s, the base unit for climb rates
+        private const double FeetPerMinute = 0.3048 / 60;
+
         /// <summary>How many tiles the dashboard before kept, each as dashboardItem and its number.</summary>
         public const int OldMost = 30;
 
@@ -117,34 +129,58 @@ namespace MissionPlanner.Utilities
         };
 
         /// <summary>
-        /// The tiles it starts with: how the vehicle flies, where it is going, and its battery, in the colors the dashboard
-        /// before had them (theirs where it had a color for them, else one of its others).
+        /// The default tiles, three in a row: airspeed, heading and altitude; battery voltage, distance to the next waypoint
+        /// in nautical miles and vertical speed in feet per minute; battery current, distance to home in nautical miles and
+        /// link quality.
         /// </summary>
         public static List<DashboardTile> Defaults()
         {
             return new List<DashboardTile>
             {
-                new DashboardTile {Value = "alt", Color = "#0080C0", Trend = true},
-                new DashboardTile {Value = "groundspeed", Color = "#408080", Trend = true},
-                new DashboardTile {Value = "airspeed", Color = "#FF80FF", Trend = true},
-                new DashboardTile {Value = "verticalspeed", Color = "#FFFF80", Bar = true, BarFrom = -10, BarTo = 10},
+                new DashboardTile {Value = "airspeed", Color = "#FF80FF", Decimals = 0, Trend = true},
                 new DashboardTile {Value = "yaw", Color = "#8080C0"},
-                new DashboardTile {Value = "timeInAir", Color = "LightSteelBlue"},
-                new DashboardTile {Value = "DistToHome", Color = "LimeGreen"},
-                new DashboardTile {Value = "wp_dist", Color = "Orange"},
-                new DashboardTile {Value = "distTraveled", Color = "YellowGreen"},
-                // weak in yellow under 30 %, and in red under 15 %
+                new DashboardTile {Value = "alt", Color = "#0080C0", Decimals = 0, Trend = true},
+                new DashboardTile {Value = "battery_voltage", Color = "#FFFF80", Decimals = 1, Trend = true},
+                new DashboardTile {Value = "wp_dist", Color = "Orange", Unit = "nmi"},
                 new DashboardTile
                 {
-                    Value = "rxrssi", Color = "Aqua", Bar = true, BarFrom = 0, BarTo = 100, Alert = AlertWhen.Below, Caution = 30,
-                    Warning = 15
+                    Value = "verticalspeed", Color = "#FFFF80", Unit = "ft/min", Bar = true, BarFrom = -1000 * FeetPerMinute,
+                    BarTo = 1000 * FeetPerMinute
                 },
-                new DashboardTile {Value = "battery_voltage", Color = "#FFFF80", Trend = true},
                 new DashboardTile {Value = "current", Color = "#FF8080"},
-                new DashboardTile {Value = "watts", Color = "#FF8080"},
-                new DashboardTile {Value = "battery_usedmah", Color = "Violet"},
-                new DashboardTile {Value = "battery_whperkm", Color = "CornflowerBlue"}
+                new DashboardTile {Value = "DistToHome", Color = "LimeGreen", Unit = "nmi"},
+                new DashboardTile {Value = "linkqualitygcs", Color = "YellowGreen"}
             };
+        }
+
+        /// <summary>
+        /// The number of tiles in a row from the saved setting. If it isn't saved, the default tiles are three in a row and
+        /// any others use the best fit (0).
+        /// </summary>
+        public static int ColumnsOf(string kept, IEnumerable<DashboardTile> tiles)
+        {
+            if (int.TryParse(kept, NumberStyles.Integer, CultureInfo.InvariantCulture, out var columns))
+                return Math.Max(0, Math.Min(MostColumns, columns));
+            return tiles.Select(a => a.Value).SequenceEqual(Defaults().Select(a => a.Value)) ? DefaultColumns : 0;
+        }
+
+        /// <summary>
+        /// Resets tiles with their own unit to the default if the Config, Planner unit for that kind of value has changed.
+        /// Returns whether any tile was reset.
+        /// </summary>
+        public static bool FollowPlanner(IEnumerable<DashboardTile> tiles, PlannerUnits was, PlannerUnits now)
+        {
+            bool any = false;
+            foreach (var tile in tiles.Where(a => a.Unit.Length > 0))
+            {
+                var value = DashboardValues.Of(tile.Value);
+                if (value == null || !DashboardUnits.FollowsPlanner(value.Quantity) || was.Of(value.Quantity) == now.Of(value.Quantity))
+                    continue;
+                tile.Unit = "";
+                any = true;
+            }
+
+            return any;
         }
 
         /// <summary>
@@ -359,8 +395,8 @@ namespace MissionPlanner.Utilities
             // what it showed, in the value's base unit
             double Base(double shown) => value.ToBase((shown - old.Offset) / old.Scale, planner);
 
-            // a unit it was scaled to
-            if (value.HasUnits && (old.Scale != 1 || old.Offset != 0))
+            // keep the unit the old tile was scaled to or, for a climb rate, the speed unit it was shown in
+            if (value.HasUnits && (old.Scale != 1 || old.Offset != 0 || value.Quantity == Quantity.Climb))
             {
                 double perBase = old.Scale / value.ToBase(1, planner), offset = old.Offset;
                 var unit = DashboardUnits.Of(value.Quantity).FirstOrDefault(a =>

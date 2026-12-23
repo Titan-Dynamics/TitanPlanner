@@ -52,7 +52,7 @@ namespace MissionPlanner.Controls
             _label = new TextCell(() => _tile.Label, a => Change(() => _tile.Label = (a ?? "").Trim())) {Placeholder = Value?.Label ?? ""};
             card.Add("Label", _label);
 
-            var units = Cell.Choice(UnitItems, () => _tile.Unit, a => Change(() => _tile.Unit = (string) a));
+            var units = Cell.Choice(() => UnitItems(Value), () => _tile.Unit, a => Change(() => _tile.Unit = (string) a));
             units.VisibleWhen = () => Value?.HasUnits == true;
             card.Add("Units", units);
 
@@ -155,9 +155,9 @@ namespace MissionPlanner.Controls
             return items;
         }
 
-        private IEnumerable<DropItem> UnitItems()
+        /// <summary>The units a value can be shown in, starting with the default.</summary>
+        public static IEnumerable<DropItem> UnitItems(DashboardValue value)
         {
-            var value = Value;
             if (value == null || !value.HasUnits)
                 return new DropItem[0];
 

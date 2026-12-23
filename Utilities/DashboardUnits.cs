@@ -127,7 +127,7 @@ namespace MissionPlanner.Utilities
                 new DashboardUnit("km", "km", 0.001, 2),
                 new DashboardUnit("ft", "ft", Feet, 0),
                 new DashboardUnit("mi", "mi", 1 / 1609.344, 2),
-                new DashboardUnit("nmi", "nmi", 1 / 1852.0, 2)
+                new DashboardUnit("nmi", "NM", 1 / 1852.0, 2)
             },
             [Quantity.Altitude] = new[]
             {
@@ -179,6 +179,40 @@ namespace MissionPlanner.Utilities
         // for distances of a long way, in place of the planner's
         private static readonly Dictionary<string, string> LongerOf = new Dictionary<string, string> {["m"] = "km", ["ft"] = "mi"};
 
+        // the default climb rate unit for each speed unit: ft/min for knots and mph, m/s for km/h
+        private static readonly Dictionary<string, string> ClimbWith = new Dictionary<string, string>
+        {
+            ["kn"] = "ft/min", ["mph"] = "ft/min", ["km/h"] = "m/s"
+        };
+
+        /// <summary>
+        /// Adds a unit to the end of a quantity's list, or replaces the existing unit with the same key. Plugins can use this
+        /// to add their own units. Call from the UI thread.
+        /// </summary>
+        public static void Add(Quantity quantity, DashboardUnit unit)
+        {
+            var units = Of(quantity).ToList();
+            int at = units.FindIndex(a => a.Key == unit.Key);
+            if (at >= 0)
+                units[at] = unit;
+            else
+                units.Add(unit);
+            Units[quantity] = units.ToArray();
+        }
+
+        /// <summary>
+        /// Removes a unit from a quantity's list by its key. Tiles set to that unit show the default instead. Returns whether
+        /// the unit was found. Call from the UI thread.
+        /// </summary>
+        public static bool Remove(Quantity quantity, string key)
+        {
+            var units = Of(quantity).Where(a => a.Key != key).ToArray();
+            if (units.Length == Of(quantity).Count)
+                return false;
+            Units[quantity] = units;
+            return true;
+        }
+
         /// <summary>The units a value of the quantity can be shown in; none for one that has a unit of its own.</summary>
         public static IReadOnlyList<DashboardUnit> Of(Quantity quantity)
         {
@@ -194,7 +228,8 @@ namespace MissionPlanner.Utilities
 
         /// <summary>
         /// The unit a value is shown in where none is chosen: the planner's, its longer one (km for m, mi for ft) for a
-        /// distance of a long way, or the quantity's first. Null for a quantity with none.
+        /// distance of a long way, the unit that matches the speed unit for a climb rate (ft/min for kn), or the quantity's
+        /// first. Null for a quantity with none.
         /// </summary>
         public static DashboardUnit Default(Quantity quantity, PlannerUnits planner, bool longWay = false)
         {
@@ -203,6 +238,10 @@ namespace MissionPlanner.Utilities
                 return null;
             if (!FollowsPlanner(quantity))
                 return units[0];
+
+            if (quantity == Quantity.Climb && ClimbWith.TryGetValue(Default(Quantity.Speed, planner)?.Key ?? "", out var climb) &&
+                units.FirstOrDefault(a => a.Key == climb) is DashboardUnit withSpeed)
+                return withSpeed;
 
             double multiplier = planner.Of(quantity);
             var unit = units.FirstOrDefault(a => a.Offset == 0 && Math.Abs(a.PerBase - multiplier) <= multiplier * 1e-4);

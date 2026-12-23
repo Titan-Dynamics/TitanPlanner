@@ -11,7 +11,7 @@ namespace MissionPlanner.Controls
 {
     /// <summary>
     /// The FLY screen's Dashboard: a tile for each value, its label at the top and its number large, in its color and the
-    /// unit chosen for it, with a bar and the last minute's trend where it has them, tinted with an icon when it is past a
+    /// unit chosen for it (click the unit to change it), with a bar and the last minute's trend where it has them, tinted with an icon when it is past a
     /// level. The tiles
     /// fill the room, each as near twice as wide as high as their count allows. A tile is edited by a double-click or its
     /// right-click menu, and moved by dragging it.
@@ -40,6 +40,8 @@ namespace MissionPlanner.Controls
         private Rectangle[] _cells = new Rectangle[0];
         private int[] _order = new int[0];
         private long[] _drawn = new long[0];
+        // where each tile's unit was drawn, for clicking it; empty if the tile has no other units
+        private Rectangle[] _units = new Rectangle[0];
 
         private int _labelPx = 11, _numberPx = 24;
         private bool _labeled = true;
@@ -141,11 +143,13 @@ namespace MissionPlanner.Controls
             var room = new Rectangle(Pad, Pad, Math.Max(0, ClientSize.Width - Pad * 2), Math.Max(0, ClientSize.Height - Pad * 2));
             // with none, the place of one, to add it
             int places = Math.Max(1, count);
-            _cells = MultiPlotGrid.Cells(places, room, MultiPlotGrid.Columns(places, room.Size, Gap, Aspect), Gap);
+            _cells = MultiPlotGrid.Cells(places, room,
+                _data.Columns > 0 ? _data.Columns : MultiPlotGrid.Columns(places, room.Size, Gap, Aspect), Gap);
             if (count == 0)
                 _cells = new Rectangle[0];
             _order = Enumerable.Range(0, count).ToArray();
             _drawn = new long[count];
+            _units = new Rectangle[count];
             for (int i = 0; i < count; i++)
                 _drawn[i] = -1;
             Measure(room, places);
@@ -153,7 +157,7 @@ namespace MissionPlanner.Controls
         }
 
         // the labels' and numbers' sizes, alike in every tile: as large as the smallest has room for, with five figures
-        // and a short unit across it
+        // and a short unit and its arrow across it
         private void Measure(Rectangle room, int places)
         {
             var cells = _cells.Length > 0 ? _cells : MultiPlotGrid.Cells(places, room, 1, Gap);
@@ -168,7 +172,7 @@ namespace MissionPlanner.Controls
             double byHeight = (high - Top - label - Foot - 4) * 0.78 / FigureHeight;
 
             var probe = FontOf(NumberFamily, 100);
-            double across = WidthOf("00000", probe) + WidthOf(" ft", FontOf(LabelFamily, 42));
+            double across = WidthOf("00000", probe) + WidthOf(" ft", FontOf(LabelFamily, 42)) + ArrowWidth(42);
             double byWidth = (wide - Side * 2) / (across / 100);
             _numberPx = Math.Max(10, Math.Min(160, (int) Math.Floor(Math.Min(byHeight, byWidth))));
         }
@@ -308,7 +312,10 @@ namespace MissionPlanner.Controls
                     DrawAlertIcon(g, new Rectangle(r.Right - 18, r.Y + 4, 14, 14), status.Value, back);
                 }
 
-                DrawNumber(g, numberRoom, shown.Text, shown.Symbol, live ? tint ?? ink : Look.Off(back), live ? quiet : Look.Off(back));
+                var unit = DrawNumber(g, numberRoom, shown.Text, shown.Symbol, live ? tint ?? ink : Look.Off(back),
+                    live ? quiet : Look.Off(back), !Locked && shown.Value?.HasUnits == true);
+                if (!lifted && index < _units.Length)
+                    _units[index] = unit;
 
                 if (bar > 0)
                 {
@@ -324,23 +331,25 @@ namespace MissionPlanner.Controls
             }
         }
 
-        // a number, and its unit after it smaller, as large as the tiles have them unless it is too long for its own
-        private void DrawNumber(Graphics g, Rectangle room, string text, string symbol, Color color, Color unitColor)
+        // draws a number followed by its unit in smaller text, at the size all tiles share, or smaller if it doesn't fit.
+        // With choose, an arrow after the unit shows that it can be changed. Returns the clickable area of the unit and
+        // arrow, or empty if the unit can't be changed
+        private Rectangle DrawNumber(Graphics g, Rectangle room, string text, string symbol, Color color, Color unitColor, bool choose)
         {
             if (room.Width <= 0 || room.Height <= 0)
-                return;
+                return Rectangle.Empty;
 
             int size = _numberPx;
             for (int tries = 0; tries < 3; tries++)
             {
-                int width = WidthOfNumber(text, symbol, size, out _);
+                int width = WidthOfNumber(text, symbol, size, choose, out _);
                 if (width <= room.Width || size <= 9)
                     break;
                 size = Math.Max(9, (int) Math.Floor(size * room.Width / (double) width));
             }
 
             var font = FontOf(NumberFamily, size);
-            WidthOfNumber(text, symbol, size, out var unitFont);
+            WidthOfNumber(text, symbol, size, choose, out var unitFont);
             // degrees go with the number, as 274°
             if (symbol == "°")
             {
@@ -352,22 +361,45 @@ namespace MissionPlanner.Controls
             int baseline = room.Y + (int) Math.Round(room.Height / 2.0 + size * FigureHeight / 2);
             int x = room.X;
             TextRenderer.DrawText(g, text, font, new Point(x, baseline - AscentOf(font)), color, Plain);
-            if (string.IsNullOrEmpty(symbol))
-                return;
+            if (string.IsNullOrEmpty(symbol) && !choose)
+                return Rectangle.Empty;
 
             x += WidthOf(text, font) + Math.Max(2, size / 8);
-            TextRenderer.DrawText(g, symbol, unitFont, new Point(x, baseline - AscentOf(unitFont)), unitColor, Plain);
+            if (!string.IsNullOrEmpty(symbol))
+                TextRenderer.DrawText(g, symbol, unitFont, new Point(x, baseline - AscentOf(unitFont)), unitColor, Plain);
+            if (!choose)
+                return Rectangle.Empty;
+
+            int unitSize = (int) unitFont.Size, wide = WidthOf(symbol, unitFont) + ArrowWidth(unitSize);
+            DrawArrow(g, x + wide - ArrowWidth(unitSize) * 0.4f, baseline - unitSize * 0.28f, Math.Max(2.5f, unitSize * 0.18f), unitColor);
+            // slightly larger than the text, so it is easier to click
+            return Rectangle.Intersect(room, Rectangle.FromLTRB(x - 3, baseline - unitSize - 4, x + wide + 3, baseline + unitSize / 3 + 4));
         }
 
-        private int WidthOfNumber(string text, string symbol, int size, out Font unitFont)
+        // the width of the arrow after a unit, for a unit font of this size in pixels
+        private static int ArrowWidth(int unitSize)
+        {
+            return Math.Max(8, (int) Math.Round(unitSize * 0.65));
+        }
+
+        private static void DrawArrow(Graphics g, float x, float y, float half, Color color)
+        {
+            var smoothing = g.SmoothingMode;
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var brush = new SolidBrush(color))
+                g.FillPolygon(brush, new[] {new PointF(x - half, y - half / 2), new PointF(x + half, y - half / 2), new PointF(x, y + half / 2)});
+            g.SmoothingMode = smoothing;
+        }
+
+        private int WidthOfNumber(string text, string symbol, int size, bool choose, out Font unitFont)
         {
             unitFont = FontOf(LabelFamily, Math.Max(9, (int) Math.Round(size * 0.42)));
             if (symbol == "°")
                 return WidthOf(text + symbol, FontOf(NumberFamily, size));
             int width = WidthOf(text, FontOf(NumberFamily, size));
-            if (!string.IsNullOrEmpty(symbol))
+            if (!string.IsNullOrEmpty(symbol) || choose)
                 width += Math.Max(2, size / 8) + WidthOf(symbol, unitFont);
-            return width;
+            return choose ? width + ArrowWidth((int) unitFont.Size) : width;
         }
 
         // the last minute's readings, in the time they take across the tile, the newest at its right
@@ -588,13 +620,21 @@ namespace MissionPlanner.Controls
                 InvalidateTile(_hover);
                 _hover = hover;
                 InvalidateTile(_hover);
-                Cursor = Count == 0 && hover == 0 ? Cursors.Hand : Cursors.Default;
             }
+
+            Cursor = Count == 0 && hover == 0 || UnitAt(e.Location) >= 0 ? Cursors.Hand : Cursors.Default;
 
             if (hover >= 0 && Count > 0)
                 _tip.Set(TipOf(hover), CellOf(hover));
             else
                 _tip.Set(null, Rectangle.Empty);
+        }
+
+        // the index of the tile whose unit is at this point, or -1 if there is none or it can't be changed
+        private int UnitAt(Point point)
+        {
+            int index = Locked ? -1 : TileAt(point);
+            return index >= 0 && index < _units.Length && _units[index].Contains(point) ? index : -1;
         }
 
         // its whole label, where the tile cuts it short or has none, and the value's own where it was given another
@@ -638,6 +678,8 @@ namespace MissionPlanner.Controls
                     EndDrag(true);
                 else if (Count == 0 && AddRectangle().Contains(e.Location) && !Locked)
                     AddAt(0, AddRectangle());
+                else if (_pressed >= 0 && UnitAt(_pressAt) == _pressed && UnitAt(e.Location) == _pressed)
+                    ChooseUnit(_pressed);
                 _pressed = -1;
                 return;
             }
@@ -652,7 +694,8 @@ namespace MissionPlanner.Controls
         protected override void OnMouseDoubleClick(MouseEventArgs e)
         {
             base.OnMouseDoubleClick(e);
-            if (e.Button != MouseButtons.Left || Locked || _dragging)
+            // a double-click on a unit doesn't open the edit window
+            if (e.Button != MouseButtons.Left || Locked || _dragging || UnitAt(e.Location) >= 0)
                 return;
             int index = TileAt(e.Location);
             if (index >= 0)
@@ -730,6 +773,7 @@ namespace MissionPlanner.Controls
 
                 var place = at >= 0 ? CellOf(at) : new Rectangle(PointToClient(Cursor.Position), new Size(1, 1));
                 _menu.Items.Add("Add Tile...", null, (s, a) => AddAt(at >= 0 ? at + 1 : Count, place));
+                _menu.Items.Add(ColumnsMenu());
             }
 
             if (Undock != null)
@@ -747,6 +791,32 @@ namespace MissionPlanner.Controls
             }
 
             e.Cancel = _menu.Items.Count == 0;
+        }
+
+        // the menu for choosing the number of tiles in a row
+        private ToolStripMenuItem ColumnsMenu()
+        {
+            var menu = new ToolStripMenuItem("Columns");
+            for (int i = 0; i <= DashboardTiles.MostColumns; i++)
+            {
+                int columns = i;
+                menu.DropDownItems.Add(new ToolStripMenuItem(columns == 0 ? "Best fit" : columns.ToString(), null,
+                    (s, a) => _data.SetColumns(columns)) {Checked = _data.Columns == columns});
+            }
+
+            return menu;
+        }
+
+        // opens the list of units for a tile, below its unit, and applies the one selected
+        private void ChooseUnit(int index)
+        {
+            var tile = _data.Tiles[index];
+            DropList.Open(this, _units[index], DashboardTileWindow.UnitItems(_data.ShownAt(index).Value), tile.Unit, item =>
+            {
+                // the tiles may have changed while the list was open
+                if (index < Count && _data.Tiles[index] == tile)
+                    _data.SetUnit(index, (string) item.Value);
+            });
         }
 
         private void Edit(int index)
