@@ -44,8 +44,8 @@ namespace MissionPlanner.Controls
                 AddLegend(AddGroup(left, "Legend"), pending);
                 AddVehicle(AddGroup(left, "Vehicle"), dialog, pending);
                 AddInteraction(AddGroup(left, "On the Map"), pending);
-                var rotate = AddMap(AddGroup(right, "Map"), pending);
-                AddOverlays(AddGroup(right, "Overlays"), rotate, pending);
+                AddMap(AddGroup(right, "Map"), pending);
+                AddOverlays(AddGroup(right, "Overlays"), pending);
                 AddPropagation(AddGroup(right, "Propagation"));
                 EvenWidths(left);
                 EvenWidths(right);
@@ -509,12 +509,17 @@ namespace MissionPlanner.Controls
             pending.Check(amsl, false, on => Map2DSettings.AltAmsl = on);
         }
 
-        // the map's own settings; returns the rotation box, which the no-fly zones turn off (AddOverlays)
-        private static CheckBox AddMap(TableLayoutPanel column, Pending pending)
+        // the map's own settings
+        private static void AddMap(TableLayoutPanel column, Pending pending)
         {
-            // the rotation's applied with the no-fly zones (AddOverlays), which turn it off
             var rotate = AddCheck(column, "Rotate the map to follow the vehicle",
                 Settings.Instance.GetBoolean("CHK_maprotation"));
+            pending.Check(rotate, false, on =>
+            {
+                Settings.Instance["CHK_maprotation"] = on.ToString();
+                if (GCSViews.FlightData.mymap != null)
+                    GCSViews.FlightData.mymap.Bearing = 0;
+            });
             var distance = AddCheck(column, "Show the distance to home",
                 Settings.Instance.GetBoolean("CHK_disttohomeflightdata"));
             pending.Check(distance, false, on => Settings.Instance["CHK_disttohomeflightdata"] = on.ToString());
@@ -553,12 +558,11 @@ namespace MissionPlanner.Controls
                     CustomMessageBox.Show(path + " doesn't exist.", Strings.ERROR);
             };
             AddRow(column, "", folder);
-            return rotate;
         }
 
-        private static void AddOverlays(TableLayoutPanel column, CheckBox rotate, Pending pending)
+        private static void AddOverlays(TableLayoutPanel column, Pending pending)
         {
-            // airports, no-fly zones and TFRs shown by default, ADS-B off, the map not rotated
+            // airports, no-fly zones and TFRs shown by default, ADS-B off
             var airports = AddCheck(column, "Airports", MainV2.ShowAirports);
             pending.Check(airports, true, on =>
             {
@@ -605,25 +609,6 @@ namespace MissionPlanner.Controls
                 GCSViews.FlightData.instance?.UpdateTfrs();
             });
             AddSpanning(column, Note(Utilities.nfz.USTFR.Status(DateTime.UtcNow)));
-
-            // the map can't be rotated with the no-fly zones shown: each box unticks the other as it's ticked
-            rotate.CheckedChanged += (s, e) =>
-            {
-                if (rotate.Checked)
-                    noFly.Checked = false;
-            };
-            noFly.CheckedChanged += (s, e) =>
-            {
-                if (noFly.Checked)
-                    rotate.Checked = false;
-            };
-            pending.Check(rotate, false, on =>
-            {
-                Settings.Instance["CHK_maprotation"] = on.ToString();
-                if (GCSViews.FlightData.mymap != null)
-                    GCSViews.FlightData.mymap.Bearing = 0;
-            });
-            AddSpanning(column, Note("No-fly zones change after a restart, and the map can't rotate while they're shown."));
         }
 
         /// <summary>
