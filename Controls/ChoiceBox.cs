@@ -108,6 +108,9 @@ namespace MissionPlanner.Controls
             if (e.Button != MouseButtons.Left)
                 return;
             Focus();
+            // taking the focus can have what it is on make it again (a table entering its row), this one gone
+            if (IsDisposed)
+                return;
             Open();
         }
 

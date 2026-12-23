@@ -89,9 +89,11 @@ namespace GMap.NET.WindowsForms.Markers
 
       void LoadBitmap()
       {
-         Bitmap = GetIcon(Type.ToString());
-        lock(Bitmap)
-            Size = new System.Drawing.Size(Bitmap.Width, Bitmap.Height);
+         // the size the icon was loaded at, not asked of it: every marker of a type shares its icon, and GDI+
+         // refuses an image used on two threads at once, so a marker made off the UI thread mustn't touch it
+         System.Drawing.Size size;
+         Bitmap = GetIcon(Type.ToString(), out size);
+         Size = size;
 
          switch(Type)
          {
@@ -202,16 +204,29 @@ namespace GMap.NET.WindowsForms.Markers
       }
 
       static readonly Dictionary<string, Image> iconCache = new Dictionary<string, Image>();
+      static readonly Dictionary<string, System.Drawing.Size> iconSizes = new Dictionary<string, System.Drawing.Size>();
 
       internal static Image GetIcon(string name)
       {
-          Image ret;
-         if(!iconCache.TryGetValue(name, out ret))
+         System.Drawing.Size size;
+         return GetIcon(name, out size);
+      }
+
+      static Image GetIcon(string name, out System.Drawing.Size size)
+      {
+         lock(iconCache)
          {
-             ret = new Bitmap(new MemoryStream(Resources.ResourceManager.GetObject(name, Resources.Culture) as byte[]));
-            iconCache.Add(name, ret);
+            Image ret;
+            if(!iconCache.TryGetValue(name, out ret))
+            {
+               ret = new Bitmap(new MemoryStream(Resources.ResourceManager.GetObject(name, Resources.Culture) as byte[]));
+               iconCache.Add(name, ret);
+               iconSizes.Add(name, new System.Drawing.Size(ret.Width, ret.Height));
+            }
+
+            size = iconSizes[name];
+            return ret;
          }
-         return ret;
       }
 
       static readonly Point[] Arrow = new Point[] { new Point(-7, 7), new Point(0, -22), new Point(7, 7), new Point(0, 2) };
@@ -258,7 +273,10 @@ namespace GMap.NET.WindowsForms.Markers
       {
          if(Bitmap != null)
          {
-            if(!iconCache.ContainsValue(Bitmap))
+            bool shared;
+            lock(iconCache)
+               shared = iconCache.ContainsValue(Bitmap);
+            if(!shared)
             {
                Bitmap.Dispose();
                Bitmap = null;

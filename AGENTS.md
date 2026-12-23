@@ -317,7 +317,8 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   `CellSurface` draws it, gives it the mouse and keys, and makes a text box only for the one being typed in, so a page of
   hundreds opens at once. `Cell.Of(control)` takes a page's own control off the page and shows it as a cell: the control goes
   on holding the value with its events, so upstream's code for it merges and works as it is, and what it does to its
-  Enabled, Visible, Text or colors shows. Take it right after `InitializeComponent`: a combo box off a page has no items of
+  Enabled, Visible, Text or colors shows. Off the page, `Controls.Find` doesn't find it: give its window a property for
+  it (`ParamCompare.ContinueText`). Take it right after `InitializeComponent`: a combo box off a page has no items of
   its data source until then. Data bindings don't run on one (it has no window): show a live value with a function
   (`Cell.Value`, `Cell.Bar`) and call `RefreshLive` from the page's timer. `Cell.Param` is a cell for a parameter by its name.
   No explanations: a setting is its name, value and units, with its parameter's documentation as a tooltip where it has

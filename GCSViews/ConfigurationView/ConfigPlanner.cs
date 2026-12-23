@@ -438,9 +438,11 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         private void CMB_language_SelectedIndexChanged(object sender, EventArgs e)
         {
-            if (startup)
+            if (startup || !(CMB_language.SelectedItem is CultureInfo language))
                 return;
-            MainV2.instance.changelanguage((CultureInfo)CMB_language.SelectedItem);
+            // only kept: the app starts again in it, its windows made in it, as the ones open can't all be put in it
+            // again (their layout is the app's own, not the resources')
+            Settings.Instance["language"] = language.Name;
 
             CustomMessageBox.Show("TitanPlanner closes now. Start it again for the new language.", "Language");
 

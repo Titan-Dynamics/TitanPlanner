@@ -471,6 +471,8 @@ Behavior that differs from upstream because the fork fixed it:
 - Mission transfers with ArduPilot always use the `_INT` messages (`MISSION_REQUEST_INT`, `MISSION_ITEM_INT`), so connecting to an armed vehicle doesn't draw its "got MISSION_REQUEST; use MISSION_REQUEST_INT!" warning
 - Distance traveled is counted as the aircraft's OSD counts it: the ground speed over time while armed, every 100 ms, ignoring speeds under 0.18 m/s
 - The EKF status window keeps working on long sessions instead of failing with a GDI+ error ([#31](https://github.com/Titan-Dynamics/TitanPlanner/issues/31))
+- Map markers made while the map is drawing don't fail with GDI+'s `Object is currently in use elsewhere`
+- A WebSocket connection to an address that isn't one fails as any connection does, and one that drops while its host is down doesn't end the app
 - SSH (terminal, SCP/SFTP log download, Solo tools) uses SSH.NET 2026, with current key exchanges and ciphers and the `ScpClient` security fixes (upstream PR [#3729](https://github.com/ArduPilot/MissionPlanner/pull/3729))
 - **TFRs** in the 2D Map Settings shows the US temporary flight restrictions on the DATA map, from the FAA: red while in effect (daily hours too), orange while scheduled. They refresh every 15 minutes, stay for a day without internet, and the settings say how old they are (upstream PR [#3957](https://github.com/ArduPilot/MissionPlanner/pull/3957), with the FAA in place of its feed)
 - The Log Index lists each log once however often its folder is scanned, a damaged log as one that can't be read, and distances in meters whatever the planner's unit (upstream PR [#3945](https://github.com/ArduPilot/MissionPlanner/pull/3945), with fixes)

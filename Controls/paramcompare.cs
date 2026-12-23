@@ -27,6 +27,13 @@ namespace MissionPlanner.Controls
             Say(Params.RowCount == 1 ? "1 parameter differs" : Params.RowCount + " parameters differ");
         }
 
+        /// <summary>The text of the button that takes the ticked values, Continue by default.</summary>
+        public string ContinueText
+        {
+            get { return BUT_save.Text; }
+            set { BUT_save.Text = value; }
+        }
+
         private void BuildWindow()
         {
             Params.SelectionMode = DataGridViewSelectionMode.FullRowSelect;

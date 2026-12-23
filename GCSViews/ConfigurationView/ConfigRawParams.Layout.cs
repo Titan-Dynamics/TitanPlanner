@@ -217,7 +217,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             try
             {
-                Params_RowEnter(Params, new DataGridViewCellEventArgs(Math.Max(0, Params.CurrentCellAddress.X), current.Index));
+                MakeOptions(new DataGridViewCellEventArgs(Math.Max(0, Params.CurrentCellAddress.X), current.Index));
             }
             catch (Exception ex)
             {
@@ -256,7 +256,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             if (optionsControl.Controls[0] is BitsBox || optionsControl.Controls[0] is OptionsBox)
                 optionsControl.Controls[0].Invalidate();
             else
-                Params_RowEnter(Params, e);
+                MakeOptions(e);
         }
 
         private void PlaceOptions(int row)

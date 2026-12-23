@@ -134,7 +134,7 @@ namespace MissionPlanner.Controls
 
         /// <summary>
         /// Opens a list under a part of a control, or over it where there is more room. Null if it was open there, and the press
-        /// that asks for it has closed it.
+        /// that asks for it has closed it, or the control is gone.
         /// </summary>
         /// <param name="at">The part, in the owner's client space.</param>
         /// <param name="chosen">The value of the item chosen now, or null.</param>
@@ -150,6 +150,9 @@ namespace MissionPlanner.Controls
         public static DropList Open(Control owner, Rectangle at, IEnumerable<DropItem> items, object chosen, Action<DropItem> pick,
             Rectangle? room = null, bool searchSections = false, Action<char> typedTo = null)
         {
+            if (owner.IsDisposed)
+                return null;
+
             var place = owner.RectangleToScreen(at);
             if (_justClosed.Owner == owner && _justClosed.At == place && Environment.TickCount - _justClosed.Time < 250)
                 return null;

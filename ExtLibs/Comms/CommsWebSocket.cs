@@ -180,7 +180,15 @@ namespace MissionPlanner.Comms
                     if (autoReconnect)
                     {
                         Thread.Sleep(100);
-                        Open(_url);
+                        // kept here: out of this async void, it would end the app
+                        try
+                        {
+                            Open(_url);
+                        }
+                        catch (Exception reconnect)
+                        {
+                            log.Error(reconnect);
+                        }
                     }
                 }
             }
@@ -189,7 +197,9 @@ namespace MissionPlanner.Comms
         private bool socketio = false;
         private string _url;
 
-        private async void Open(string url)
+        // not async void: what goes wrong (an address that isn't one, a host that doesn't answer) goes to the caller,
+        // as a connection that failed
+        private void Open(string url)
         {
             _url = url;
             client = new ClientWebSocket();

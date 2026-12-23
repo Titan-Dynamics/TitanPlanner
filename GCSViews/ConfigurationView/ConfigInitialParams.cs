@@ -227,11 +227,10 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             }
 
-            Form paramCompareForm = new ParamCompare(null, MainV2.comPort.MAV.param, new_params);
+            Form paramCompareForm =
+                new ParamCompare(null, MainV2.comPort.MAV.param, new_params) {ContinueText = "Write to FC"};
             ThemeManager.ApplyThemeTo(paramCompareForm);
 
-            MissionPlanner.Controls.MyButton button = paramCompareForm.Controls.Find("BUT_save", true).FirstOrDefault() as MissionPlanner.Controls.MyButton;
-            button.Text = "Write to FC";
             paramCompareForm.StartPosition = FormStartPosition.CenterParent;
             paramCompareForm.ShowDialog();
 

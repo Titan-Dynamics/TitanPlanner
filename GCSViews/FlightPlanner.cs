@@ -2195,8 +2195,8 @@ namespace MissionPlanner.GCSViews
         /// <summary>The guided target marker or its loiter circle.</summary>
         internal static bool IsGuidedMarker(GMapMarker marker)
         {
-            return Equals(marker.Tag, GuidedModeTag) ||
-                   Equals((marker as GMapMarkerRect)?.InnerMarker?.Tag, GuidedModeTag);
+            return marker != null && (Equals(marker.Tag, GuidedModeTag) ||
+                                      Equals((marker as GMapMarkerRect)?.InnerMarker?.Tag, GuidedModeTag));
         }
 
         /// <summary>
@@ -2214,25 +2214,36 @@ namespace MissionPlanner.GCSViews
 
         /// <summary>
         /// Shows the guided target, circled at the vehicle's loiter radius, while in guided mode; removes it
-        /// otherwise.
+        /// otherwise. Done on the UI thread, whatever thread calls it (the DATA map's loop has one of its own): the
+        /// overlay's markers are changed there, and a list being changed can't be read on another thread.
         /// </summary>
         internal static void UpdateGuidedMarker(Control src, GMapOverlay overlay)
         {
-            var mav = MainV2.comPort.MAV;
-            if (mav.cs.mode.ToLower() == "guided" && mav.GuidedMode.x != 0)
+            if (!src.IsHandleCreated)
+                return;
+
+            src.BeginInvokeIfRequired(() =>
             {
-                addpolygonmarker(src, GuidedModeTag, mav.GuidedMode.y / 1e7, mav.GuidedMode.x / 1e7,
-                    (int) Math.Round(mav.GuidedMode.z * CurrentState.multiplieralt), Color.Blue, overlay,
-                    LoiterRadiusMeters());
-            }
-            else if (src.IsHandleCreated && overlay.Markers.Any(IsGuidedMarker))
-            {
-                src.BeginInvoke((Action) delegate
+                try
                 {
-                    foreach (var marker in overlay.Markers.Where(IsGuidedMarker).ToList())
-                        overlay.Markers.Remove(marker);
-                });
-            }
+                    var mav = MainV2.comPort.MAV;
+                    if (mav.cs.mode.ToLower() == "guided" && mav.GuidedMode.x != 0)
+                    {
+                        addpolygonmarker(src, GuidedModeTag, mav.GuidedMode.y / 1e7, mav.GuidedMode.x / 1e7,
+                            (int) Math.Round(mav.GuidedMode.z * CurrentState.multiplieralt), Color.Blue, overlay,
+                            LoiterRadiusMeters());
+                    }
+                    else
+                    {
+                        foreach (var marker in overlay.Markers.Where(IsGuidedMarker).ToList())
+                            overlay.Markers.Remove(marker);
+                    }
+                }
+                catch (Exception ex)
+                {
+                    log.Error(ex);
+                }
+            });
         }
 
         public void addPolygonPointToolStripMenuItem_Click(object sender, EventArgs e)

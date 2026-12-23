@@ -4966,29 +4966,16 @@ namespace MissionPlanner.GCSViews
                     // BATT_CRT_VOLT
                     // BATT_CRT_MAH
 
-                    double warnvolt = 0;
-                    double warnpercent = 0;
-                    double critvolt = 0;
-                    double critpercent = 0;
-
-
-                    if (MainV2.comPort.MAV.param.ContainsKey("BATT_LOW_VOLT")) warnvolt = MainV2.comPort.MAV.param["BATT_LOW_VOLT"].Value;
-                    if (MainV2.comPort.MAV.param.ContainsKey("BATT_LOW_MAH") && MainV2.comPort.MAV.param.ContainsKey("BATT_CAPACITY"))
-                    {
-                        if (MainV2.comPort.MAV.param["BATT_LOW_MAH"].Value > 0)
-                        {
-                            warnpercent = MainV2.comPort.MAV.param["BATT_LOW_MAH"].Value / MainV2.comPort.MAV.param["BATT_CAPACITY"].Value * 100 ;
-                        }
-                    }
-
-                    if (MainV2.comPort.MAV.param.ContainsKey("BATT_CRT_VOLT")) critvolt = MainV2.comPort.MAV.param["BATT_CRT_VOLT"].Value;
-                    if (MainV2.comPort.MAV.param.ContainsKey("BATT_CRT_MAH") && MainV2.comPort.MAV.param.ContainsKey("BATT_CAPACITY"))
-                    {
-                        if (MainV2.comPort.MAV.param["BATT_CRT_MAH"].Value > 0)
-                        {
-                            critpercent = MainV2.comPort.MAV.param["BATT_CRT_MAH"].Value / MainV2.comPort.MAV.param["BATT_CAPACITY"].Value * 100 ;
-                        }
-                    }
+                    // each read once: a parameter refresh empties the list and fills it again on another thread, so
+                    // one there a moment ago can be missing the next
+                    var param = MainV2.comPort.MAV.param;
+                    double warnvolt = param["BATT_LOW_VOLT"]?.Value ?? 0;
+                    double critvolt = param["BATT_CRT_VOLT"]?.Value ?? 0;
+                    double capacity = param["BATT_CAPACITY"]?.Value ?? 0;
+                    double lowmah = param["BATT_LOW_MAH"]?.Value ?? 0;
+                    double critmah = param["BATT_CRT_MAH"]?.Value ?? 0;
+                    double warnpercent = lowmah > 0 && capacity > 0 ? lowmah / capacity * 100 : 0;
+                    double critpercent = critmah > 0 && capacity > 0 ? critmah / capacity * 100 : 0;
 
                     if (warnvolt == 0)
                     {
@@ -5043,7 +5030,9 @@ namespace MissionPlanner.GCSViews
                     // update 3D map: every vehicle with a position, on a link or in a log playing, as the 2D map
                     // (disconnected, it follows the 2D map's centre). Not while it is hidden: the terrain lookup would
                     // load back an SRTM cell the hide just freed.
-                    if (Map3D.instance != null && Map3D.instance.IsActive)
+                    // the map as it is now: closing the app or the map's tab disposes it on the UI thread
+                    var map3D = Map3D.instance;
+                    if (map3D != null && map3D.IsActive)
                     {
                         var selectedPort = MainV2.comPort;
                         var selected = selectedPort.MAV;
@@ -5058,9 +5047,9 @@ namespace MissionPlanner.GCSViews
                         }
 
                         if (HasVehicleData(selectedPort) && Add3DMapVehicle(vehicles, selected))
-                            Map3D.instance.WPs = selected.wps.Values.Select(a => (Locationwp) a).ToList();
+                            map3D.WPs = selected.wps.Values.Select(a => (Locationwp) a).ToList();
 
-                        Map3D.instance.SetVehicles(vehicles);
+                        map3D.SetVehicles(vehicles);
                     }
 
                     // update vario info
