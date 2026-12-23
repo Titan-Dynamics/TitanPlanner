@@ -26,8 +26,12 @@ namespace MissionPlanner.ArduPilot.Mavlink
         // Tracks whether we have received a `CAMERA_INFORMATION` message yet
         private bool have_camera_information = false;
 
+        // and a `CAMERA_FOV_STATUS`, which where the image is on the ground is worked out from
+        private bool have_fov_status = false;
+
         public MAVState MavState => parent;
         public bool HasCameraInformation => have_camera_information;
+        public bool HasFOVStatus => have_fov_status;
 
         public MAVLink.mavlink_camera_information_t CameraInformation { get; private set; }
         public MAVLink.mavlink_camera_settings_t CameraSettings { get; private set; }
@@ -179,7 +183,8 @@ namespace MissionPlanner.ArduPilot.Mavlink
         {
             get
             {
-                if (!UseFOVStatus || CameraFOVStatus.hfov == float.NaN)
+                // (NaN where the camera doesn't know it: NaN equals nothing, NaN itself included)
+                if (!UseFOVStatus || float.IsNaN(CameraFOVStatus.hfov))
                 {
                     return _hfov;
                 }
@@ -196,7 +201,7 @@ namespace MissionPlanner.ArduPilot.Mavlink
         {
             get
             {
-                if (!UseFOVStatus || CameraFOVStatus.vfov == float.NaN)
+                if (!UseFOVStatus || float.IsNaN(CameraFOVStatus.vfov))
                 {
                     return _vfov;
                 }
@@ -295,6 +300,7 @@ namespace MissionPlanner.ArduPilot.Mavlink
                 break;
             case MAVLink.MAVLINK_MSG_ID.CAMERA_FOV_STATUS:
                 CameraFOVStatus = (MAVLink.mavlink_camera_fov_status_t)message.data;
+                have_fov_status = true;
                 break;
             case MAVLink.MAVLINK_MSG_ID.CAMERA_TRACKING_IMAGE_STATUS:
                 CameraTrackingImageStatus = (MAVLink.mavlink_camera_tracking_image_status_t)message.data;
@@ -569,10 +575,25 @@ namespace MissionPlanner.ArduPilot.Mavlink
         /// <returns>PointLatLngAlt with the calculated position, or null if the calculation failed</returns>
         public PointLatLngAlt CalculateImagePointLocation(double x, double y)
         {
+            // Nothing to place it by until the camera has said where it is and where it looks, nor where it doesn't
+            // know, or the image doesn't meet the ground (INT32_MAX unknown, INT32_MIN above the horizon)
+            var status = CameraFOVStatus;
+            if (!have_fov_status || !IsPosition(status.lat_image) || !IsPosition(status.lon_image) ||
+                !IsPosition(status.lat_camera) || !IsPosition(status.lon_camera))
+            {
+                return null;
+            }
+
             var imagePosition = new PointLatLngAlt(CameraFOVStatus.lat_image * 1e-7, CameraFOVStatus.lon_image * 1e-7, CameraFOVStatus.alt_image * 1e-3);
             if (x == 0 && y == 0)
             {
                 return imagePosition;
+            }
+
+            // a point off the middle needs the fields of view
+            if (float.IsNaN(HFOV) || float.IsNaN(VFOV))
+            {
+                return null;
             }
 
             var camPosition = new PointLatLngAlt(CameraFOVStatus.lat_camera * 1e-7, CameraFOVStatus.lon_camera * 1e-7, CameraFOVStatus.alt_camera * 1e-3);
@@ -599,6 +620,12 @@ namespace MissionPlanner.ArduPilot.Mavlink
             return pos;
         }
 
+        // a latitude or longitude in 1e-7 degrees, not one of MAVLink's markers for none
+        private static bool IsPosition(int value)
+        {
+            return value != int.MaxValue && value != int.MinValue;
+        }
+
 
         /// <summary>
         /// Calculate the 3D unit vector of a pixel in the camera frame, given its x/y position in the image.
@@ -609,7 +636,8 @@ namespace MissionPlanner.ArduPilot.Mavlink
         private Vector3 CalculateImagePointVectorCameraFrame(double x, double y)
         {
             var vector = new Vector3(1, 0, 0); // Camera-frame vector pointing straight ahead
-            if (HFOV != float.NaN && VFOV != float.NaN && x != 0 && y != 0)
+            // any point but the middle, a point on either center line too
+            if (!float.IsNaN(HFOV) && !float.IsNaN(VFOV) && (x != 0 || y != 0))
             {
                 var hfov = HFOV * Math.PI / 180;
                 var vfov = VFOV * Math.PI / 180;

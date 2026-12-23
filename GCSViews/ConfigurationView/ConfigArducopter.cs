@@ -403,8 +403,9 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         private void OnEnter_NumUpDown(object sender, EventArgs e)
         {
             // show unit change warning for Copter 4.7 renamed parameters
-            if (VersionDetection.GetVersion(MainV2.comPort.MAV.VersionString) >= new Version(4, 7)
-                && sender is MavlinkNumericUpDown mnud)
+            // where the vehicle has said its version: not for a log playing back, say
+            if (VersionDetection.TryGetVersion(MainV2.comPort.MAV.VersionString, out var version) &&
+                version >= new Version(4, 7) && sender is MavlinkNumericUpDown mnud)
             {
                 var warning = ParamChanges47.changedByNewParamWarning(mnud.ParamName);
                 // not for one that only has another name

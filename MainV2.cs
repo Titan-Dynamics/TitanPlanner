@@ -3647,19 +3647,38 @@ namespace MissionPlanner
 
                         DateTime startread = DateTime.UtcNow;
 
-                        // must be open, we have bytes, we are not yielding the port,
-                        // the thread is meant to be running and we only spend 1 seconds max in this read loop
-                        while (port.BaseStream.IsOpen && port.BaseStream.BytesToRead > minbytes &&
-                               port.giveComport == false && serialThread && startread.AddSeconds(1) > DateTime.UtcNow)
+                        try
                         {
+                            // must be open, we have bytes, we are not yielding the port,
+                            // the thread is meant to be running and we only spend 1 seconds max in this read loop
+                            while (port.BaseStream.IsOpen && port.BaseStream.BytesToRead > minbytes &&
+                                   port.giveComport == false && serialThread && startread.AddSeconds(1) > DateTime.UtcNow)
+                            {
+                                try
+                                {
+                                    await port.readPacketAsync().ConfigureAwait(false);
+                                }
+                                catch (Exception ex)
+                                {
+                                    log.Error(ex);
+                                }
+                            }
+                        }
+                        catch (Exception ex) when (ex is IOException || ex is UnauthorizedAccessException)
+                        {
+                            // its device is gone (unplugged, reset, asleep): that link is closed, as a link that drops is,
+                            // and not the one chosen with it
+                            log.Warn("Link closed, its device gone: " + ex.Message);
                             try
                             {
-                                await port.readPacketAsync().ConfigureAwait(false);
+                                port.Close();
                             }
-                            catch (Exception ex)
+                            catch (Exception closing)
                             {
-                                log.Error(ex);
+                                log.Error(closing);
                             }
+
+                            continue;
                         }
 
                         // update currentstate of sysids on the port
@@ -4897,6 +4916,12 @@ namespace MissionPlanner
             Settings.Instance["kindex"] = CurrentState.KIndexstatic.ToString();
         }
 
+        // The shell thumbnail handler's queue of logs to make pictures of (tlogThumbnailHandler.queuefile), named here:
+        // a method that names the handler's class can't run at all where its DLL is missing
+        private static readonly string ThumbnailQueue = Path.Combine(
+            Environment.GetFolderPath(Environment.SpecialFolder.CommonApplicationData), "Mission Planner", "tlogimagecache",
+            "queue.txt");
+
         private void BGCreateMaps(object state)
         {
             // sort logs
@@ -4918,11 +4943,11 @@ namespace MissionPlanner
                 Log.LogMap.MapLogs(Directory.GetFiles(Settings.Instance.LogDir, "*.bin", SearchOption.AllDirectories));
                 Log.LogMap.MapLogs(Directory.GetFiles(Settings.Instance.LogDir, "*.log", SearchOption.AllDirectories));
 
-                if (File.Exists(tlogThumbnailHandler.tlogThumbnailHandler.queuefile))
+                if (File.Exists(ThumbnailQueue))
                 {
-                    Log.LogMap.MapLogs(File.ReadAllLines(tlogThumbnailHandler.tlogThumbnailHandler.queuefile));
+                    Log.LogMap.MapLogs(File.ReadAllLines(ThumbnailQueue));
 
-                    File.Delete(tlogThumbnailHandler.tlogThumbnailHandler.queuefile);
+                    File.Delete(ThumbnailQueue);
                 }
             }
             catch (Exception ex)
@@ -4932,11 +4957,11 @@ namespace MissionPlanner
 
             try
             {
-                if (File.Exists(tlogThumbnailHandler.tlogThumbnailHandler.queuefile))
+                if (File.Exists(ThumbnailQueue))
                 {
-                    Log.LogMap.MapLogs(File.ReadAllLines(tlogThumbnailHandler.tlogThumbnailHandler.queuefile));
+                    Log.LogMap.MapLogs(File.ReadAllLines(ThumbnailQueue));
 
-                    File.Delete(tlogThumbnailHandler.tlogThumbnailHandler.queuefile);
+                    File.Delete(ThumbnailQueue);
                 }
             }
             catch (Exception ex)
@@ -4994,12 +5019,36 @@ namespace MissionPlanner
             if (KeyboardShortcuts.Handle(this, ref msg, keyData))
                 return true;
 
-            if (ProcessCmdKeyCallback != null)
-            {
-                return ProcessCmdKeyCallback(ref msg, keyData);
-            }
+            if (ProcessCmdKeyCallback != null && PluginsTakeKey(ref msg, keyData))
+                return true;
 
             return base.ProcessCmdKey(ref msg, keyData);
+        }
+
+        /// <summary>
+        /// Gives a key to each plugin that asked for keys, true if one took it. What goes wrong in one is logged rather
+        /// than shown for every key, and one built against an older planner (a sysid that was a byte), which can't run,
+        /// is dropped.
+        /// </summary>
+        private bool PluginsTakeKey(ref Message msg, Keys keyData)
+        {
+            var taken = false;
+            foreach (ProcessCmdKeyHandler handler in ProcessCmdKeyCallback.GetInvocationList())
+            {
+                try
+                {
+                    taken |= handler(ref msg, keyData);
+                }
+                catch (Exception ex)
+                {
+                    log.Error("Plugin key handler " + handler.Method.DeclaringType + " failed", ex);
+                    Tracking.AddException(ex);
+                    if (ex is MissingMemberException || ex is TypeLoadException)
+                        ProcessCmdKeyCallback -= handler;
+                }
+            }
+
+            return taken;
         }
 
         public delegate bool ProcessCmdKeyHandler(ref Message msg, Keys keyData);

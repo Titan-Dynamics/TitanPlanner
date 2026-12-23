@@ -5693,36 +5693,8 @@ namespace MissionPlanner.GCSViews
                         prop.altasl = MainV2.comPort.MAV.cs.altasl / CurrentState.multiplieralt;
                         prop.center = gMapControl1.Position;
 
-                        // Update camera bounds
-                        cameraBounds.Polygons.Clear();
-                        if (MainV2.comPort?.MAV?.Camera != null)
-                        {
-                            var cam = MainV2.comPort.MAV.Camera;
-                            var p1 = cam?.CalculateImagePointLocation(-1, -1);
-                            var p2 = cam?.CalculateImagePointLocation(-1, 1);
-                            var p3 = cam?.CalculateImagePointLocation(1, 1);
-                            var p4 = cam?.CalculateImagePointLocation(1, -1);
-
-                            if(p1 != null && p2 != null && p3 != null && p4 != null)
-                            {
-                                cameraBounds.Polygons.Add(
-                                    new GMap.NET.WindowsForms.GMapPolygon(
-                                        new List<GMap.NET.PointLatLng>
-                                        {
-                                            new GMap.NET.PointLatLng(p1.Lat, p1.Lng),
-                                            new GMap.NET.PointLatLng(p2.Lat, p2.Lng),
-                                            new GMap.NET.PointLatLng(p3.Lat, p3.Lng),
-                                            new GMap.NET.PointLatLng(p4.Lat, p4.Lng)
-                                        },
-                                        "CameraBounds"
-                                    )
-                                    {
-                                        Fill = Brushes.Transparent,
-                                        Stroke = new Pen(Color.DarkBlue, 3)
-                                    }
-                                );
-                            }
-                        }
+                        // the ground the camera sees
+                        ShowCameraBounds(CameraFootprint());
 
                         gMapControl1.HoldInvalidation = false;
 
@@ -7247,6 +7219,56 @@ namespace MissionPlanner.GCSViews
                 log.Error(ex);
                 Tracking.AddException(ex);
             }
+        }
+
+        /// <summary>
+        /// Where the corners of the selected vehicle's camera image are on the ground (the image's place from its
+        /// CAMERA_FOV_STATUS), or null where that isn't known.
+        /// </summary>
+        private static List<PointLatLng> CameraFootprint()
+        {
+            var camera = MainV2.comPort?.MAV?.Camera;
+            if (camera == null)
+                return null;
+
+            var footprint = new List<PointLatLng>(4);
+            foreach (var corner in new[] {(-1, -1), (-1, 1), (1, 1), (1, -1)})
+            {
+                var point = camera.CalculateImagePointLocation(corner.Item1, corner.Item2);
+                if (point == null)
+                    return null;
+                footprint.Add(new PointLatLng(point.Lat, point.Lng));
+            }
+
+            return footprint;
+        }
+
+        // the camera footprint drawn, which the main loop compares the next with
+        private List<PointLatLng> _cameraFootprint;
+
+        /// <summary>
+        /// Draws the camera's footprint where it has moved, or takes it off where it is gone. Called from the main loop,
+        /// it changes the overlay on the UI thread, which reads the overlays whenever the map moves.
+        /// </summary>
+        private void ShowCameraBounds(List<PointLatLng> footprint)
+        {
+            if (footprint == null ? _cameraFootprint == null
+                    : _cameraFootprint != null && footprint.SequenceEqual(_cameraFootprint))
+                return;
+
+            _cameraFootprint = footprint;
+            this.BeginInvokeIfRequired(() =>
+            {
+                cameraBounds.Polygons.Clear();
+                if (footprint != null)
+                {
+                    cameraBounds.Polygons.Add(new GMapPolygon(footprint, "CameraBounds")
+                    {
+                        Fill = Brushes.Transparent,
+                        Stroke = new Pen(Color.DarkBlue, 3)
+                    });
+                }
+            });
         }
 
         // to prevent cross thread calls while in a draw and exception

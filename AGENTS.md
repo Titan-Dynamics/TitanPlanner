@@ -133,7 +133,9 @@ The solution has ~93 projects; treat `ExtLibs/` as the bulk of the real function
 - **Keyboard shortcuts** are methods marked `[KeyboardShortcut(keys, description)]` (`Utilities/KeyboardShortcuts.cs`),
   run by the class's `ProcessCmdKey` through `KeyboardShortcuts.Handle` and listed by the Planner settings page
   under the class's `[KeyboardShortcutScope]`. Add a shortcut that way, not as a `keyData ==` check, or it won't
-  be listed; `KeyboardShortcuts.Label` puts a shortcut's keys in a label or tooltip.
+  be listed; `KeyboardShortcuts.Label` puts a shortcut's keys in a label or tooltip. Plugins' `ProcessCmdKeyCallback`
+  handlers each get the key after the shortcuts (`MainV2.PluginsTakeKey`): one that throws is logged, and one built
+  against an older planner, which can't run, is dropped.
 - **`.editorconfig`** intentionally downgrades many `CAxxxx` analyzer rules to suggestion/silent —
   don't treat those as actionable warnings.
 - **`Resources/`** holds icons/images; themes are `*.mpsystheme` files driven by `ThemeManager.cs`.
@@ -266,7 +268,9 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   `Position` on the centre), measure with `myGMAP.FromLatLngToMapLocal`, and zoom through `myGMAP`, which
   moves the pivot back to the centre first. A rotated map turns its tiles about that point but its overlays
   about the view centre, so there `Pan` moves `Position` itself (re-centring and re-projecting each step). The DATA update loop changes overlays on its own thread and GMap's
-  collections don't lock, so UI-thread code that walks overlays has to survive a collection changing under it.
+  collections don't lock, so UI-thread code that walks overlays has to survive a collection changing under it. New
+  overlay changes from that loop go to the UI thread instead (`BeginInvokeIfRequired`), as the guided target's
+  (`FlightPlanner.UpdateGuidedMarker`) and the camera footprint's (`ShowCameraBounds`) do.
 - **PLAN waypoint table.** `GCSViews/FlightPlanner.Table.cs` puts the designer's map and waypoint panels in a
   `SplitContainer` with the FLY screen's `SplitterBar` (its `splitter1` and `splitter2` stay hidden; `FP_docking` is which
   side, named for the old right-hand panel's) and gives the `Commands` grid to `Controls/WaypointTable`, which paints it as

@@ -896,19 +896,21 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
                 Params.Sort(Params.Columns[Command.Index], ListSortDirection.Ascending);
 
-                // on the parameter it was on, or the first
-                var row = Params.Rows.Cast<DataGridViewRow>()
-                    .FirstOrDefault(a => current == null || a.Cells[Command.Index].Value as string == current);
+                // on the parameter it was on, or the first, of those shown: rows kept from before can be hidden by a
+                // search, and a hidden one can't be current
+                var row = Params.Rows.Cast<DataGridViewRow>().FirstOrDefault(a =>
+                    a.Visible && (current == null || a.Cells[Command.Index].Value as string == current));
                 if (row != null)
                     Params.CurrentCell = row.Cells[Command.Index];
             }
             finally
             {
                 _filling = false;
+                // shown again whatever went wrong, or the table stays blank
+                Params.Visible = true;
+                Params.ResumeLayout();
             }
 
-            Params.Visible = true;
-            Params.ResumeLayout();
             // the row it is on was entered while they were put in, which showed nothing
             ShowCurrentOptions();
 
@@ -1302,7 +1304,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             {
                 foreach (DataGridViewRow row in Params.Rows)
                 {
-                    row.Visible = row.Cells[Default_value.Index].Value.ToString() != row.Cells[Value.Index].Value.ToString();
+                    row.Visible = Convert.ToString(row.Cells[Default_value.Index].Value) !=
+                                  Convert.ToString(row.Cells[Value.Index].Value);
                 }
             }
 
@@ -1359,12 +1362,18 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         public void FilterTimerOnElapsed(object sender, ElapsedEventArgs elapsedEventArgs)
         {
             _filterTimer.Stop();
-            Invoke((Action)delegate
-           {
-               filterList(txt_search.Text);
-               optionsControlUpateBounds();
-               ScheduleVisibleMetadataLoad();
-           });
+            // on the window's thread: as it is, where the page asks for it, or through it from the timer's
+            if (InvokeRequired)
+                Invoke((Action) ApplyFilter);
+            else
+                ApplyFilter();
+        }
+
+        private void ApplyFilter()
+        {
+            filterList(txt_search.Text);
+            optionsControlUpateBounds();
+            ScheduleVisibleMetadataLoad();
         }
 
         private void Params_CellContentClick(object sender, DataGridViewCellEventArgs e)

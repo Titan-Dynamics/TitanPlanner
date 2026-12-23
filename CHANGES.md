@@ -473,6 +473,12 @@ Behavior that differs from upstream because the fork fixed it:
 - The EKF status window keeps working on long sessions instead of failing with a GDI+ error ([#31](https://github.com/Titan-Dynamics/TitanPlanner/issues/31))
 - Map markers made while the map is drawing don't fail with GDI+'s `Object is currently in use elsewhere`
 - A WebSocket connection to an address that isn't one fails as any connection does, and one that drops while its host is down doesn't end the app
+- A plugin built for an older Mission Planner that fails on a key press is logged and dropped, where upstream shows an error on every key
+- The app starts without the log thumbnail handler's DLL, and where Windows won't let it make its simulator folder (Controlled Folder Access)
+- Copter tuning shows no error for a value clicked while the firmware's version isn't known (a log playing back), and versions with a letter (4.5.7a) are read
+- The Parameters page's Non-default filter takes parameters without a default, and the table doesn't go blank when the row it was on is hidden by the search
+- Unplugging one vehicle's USB link closes that link only, not the vehicle chosen
+- The DATA map's camera footprint, and the gimbal video's point under the mouse and click to aim, wait until the camera reports where it looks (`CAMERA_FOV_STATUS`), where upstream puts them at latitude 0, longitude 0; a click on the video's center lines turns the gimbal too
 - SSH (terminal, SCP/SFTP log download, Solo tools) uses SSH.NET 2026, with current key exchanges and ciphers and the `ScpClient` security fixes (upstream PR [#3729](https://github.com/ArduPilot/MissionPlanner/pull/3729))
 - **TFRs** in the 2D Map Settings shows the US temporary flight restrictions on the DATA map, from the FAA: red while in effect (daily hours too), orange while scheduled. They refresh every 15 minutes, stay for a day without internet, and the settings say how old they are (upstream PR [#3957](https://github.com/ArduPilot/MissionPlanner/pull/3957), with the FAA in place of its feed)
 - The Log Index lists each log once however often its folder is scanned, a damaged log as one that can't be read, and distances in meters whatever the planner's unit (upstream PR [#3945](https://github.com/ArduPilot/MissionPlanner/pull/3945), with fixes)

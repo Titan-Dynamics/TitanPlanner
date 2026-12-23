@@ -44,7 +44,7 @@ namespace MissionPlanner.Utilities
                 if (!String.IsNullOrEmpty(match.Groups[7].Value))
                 {
                     // convert a to 1, b to 2, etc, it will break at j
-                    verstring += "." + (char) ((match.Groups[6].Value.ToString().ToLower()[0]) - 0x30);
+                    verstring += "." + (char) ((match.Groups[7].Value.ToString().ToLower()[0]) - 0x30);
                 }
 
                 Version version = new Version(verstring);
@@ -55,6 +55,27 @@ namespace MissionPlanner.Utilities
             }
 
             throw new Exception("Bad Version");
+        }
+
+        /// <summary>
+        /// The version in a firmware's version string, false where there is none: the vehicle's is empty until it has
+        /// said it, and stays so for a log playing back.
+        /// </summary>
+        public static bool TryGetVersion(string input, out Version version)
+        {
+            version = null;
+            if (string.IsNullOrEmpty(input))
+                return false;
+
+            try
+            {
+                version = GetVersion(input);
+                return true;
+            }
+            catch (Exception)
+            {
+                return false;
+            }
         }
     }
 }

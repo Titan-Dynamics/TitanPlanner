@@ -116,8 +116,17 @@ namespace MissionPlanner.GCSViews
             InitializeComponent();
             BuildPage();
 
-            if (!Directory.Exists(sitldirectory))
-                Directory.CreateDirectory(sitldirectory);
+            // where Windows won't have it made (Controlled Folder Access, a Documents folder that isn't there), the app
+            // still starts: this screen is made with the main window, and what it writes there copes without it
+            try
+            {
+                if (!Directory.Exists(sitldirectory))
+                    Directory.CreateDirectory(sitldirectory);
+            }
+            catch (Exception ex)
+            {
+                log.Error(ex);
+            }
 
             // Populate the version selection box
             var versionSelect = new Dictionary<string, APFirmware.RELEASE_TYPES?>()

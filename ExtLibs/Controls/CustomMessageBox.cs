@@ -202,8 +202,17 @@ namespace MissionPlanner.MsgBox
                     dialog.CancelButton = Add("Cancel", DialogResult.Cancel, false);
                     break;
 
+                case MessageBoxButtons.YesNoCancel:
+                    Add(YesText, DialogResult.Yes, true);
+                    Add(NoText, DialogResult.No, false);
+                    dialog.CancelButton = Add("Cancel", DialogResult.Cancel, false);
+                    // closed by its corner, it is canceled
+                    _state = DialogResult.Cancel;
+                    break;
+
                 default:
-                    throw new NotImplementedException("Only MessageBoxButtons.OK and YesNo supported at this time");
+                    throw new NotImplementedException(
+                        "Only MessageBoxButtons.OK, OKCancel, YesNo and YesNoCancel are supported at this time");
             }
         }
 
