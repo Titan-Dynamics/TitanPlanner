@@ -45,7 +45,6 @@ namespace MissionPlanner.Controls
 
         private HudStyle _style = HudStyle.Legacy;
         private HudTextSize _titanTextSize = HudTextSize.Medium;
-        private float _satcount;
 
         private HudPainter _titanPainter;
         private readonly HudFrame _titanFrame = new HudFrame();
@@ -98,21 +97,6 @@ namespace MissionPlanner.Controls
                 if (_titanTextSize != value)
                 {
                     _titanTextSize = value;
-                    this.Invalidate();
-                }
-            }
-        }
-
-        /// <summary>The first GPS's satellites, shown by the Titan HUD.</summary>
-        [System.ComponentModel.Browsable(true), System.ComponentModel.Category("Values"), DefaultValue(0f)]
-        public float satcount
-        {
-            get { return _satcount; }
-            set
-            {
-                if (_satcount != value)
-                {
-                    _satcount = value;
                     this.Invalidate();
                 }
             }

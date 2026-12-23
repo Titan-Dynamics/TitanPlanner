@@ -32,7 +32,7 @@ Tornado and Proton aircraft are the default rendered icons for plane and copter 
 # HUD Overhaul
 
 ## HUD Style
-The HUD's right-click **HUD Style** is **Titan**, the default, or **Legacy**, Mission Planner's HUD with the changes below. The choice is remembered.
+The HUD's right-click **HUD Style** is **Titan**, the default, or **Legacy**, Mission Planner's HUD with the changes below. The choice is remembered. The right-click **HUD Items** shows or hides each part of either style (GPS in Legacy only), also remembered.
 
 **Titan** is a fighter-style HUD after Titan Ground Control's, in the legacy HUD's font and colors: the theme's sky, ground and symbols (Alt Ground Color too), text and lines outlined in dark, a red nose and bank pointer, the autopilot's targets in the theme's target color, green for home and what is well, blue for trends, and orange and red for cautions and warnings. The ground has a grid that slides by as the vehicle flies. Its right-click **Font Size** is **Large** (the legacy HUD's text size), **Medium**, the default, or **Small**, with the mode, the arming state, EKF and VIB in bold.
 

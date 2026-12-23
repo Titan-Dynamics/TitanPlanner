@@ -814,8 +814,7 @@ namespace MissionPlanner.GCSViews
             AddAspectRatioItems();
             AddHudStyleItems();
             AddHudTextSizeItems();
-            // the satellites the Titan HUD shows with the GPS fix
-            hud1.DataBindings.Add(new System.Windows.Forms.Binding("satcount", bindingSourceHud, "satcount", true));
+            AddHudItemsMenu();
 
             // the map's side and the HUD's go to the screen's edges and the bars between them, with no outline round them or
             // their cells and no gap inside those
@@ -1031,6 +1030,7 @@ namespace MissionPlanner.GCSViews
                                  Enum.IsDefined(typeof(HudTextSize), textSize)
                 ? textSize
                 : HudTextSize.Medium;
+            ShowHudItems();
 
             // Note: ThemedTabStrip wraps the tabs that don't fit onto more rows (FlatTabs), no need for Multiline
 
@@ -6476,6 +6476,80 @@ namespace MissionPlanner.GCSViews
             contextMenuStripHud.Opening += (s, e) => sizeItem.Visible = hud1.Style == HudStyle.Titan;
             // under HUD Style, the first
             contextMenuStripHud.Items.Insert(1, sizeItem);
+        }
+
+        /// <summary>
+        /// What the HUD's right-click HUD Items shows and hides: the HUD's switch, the name the HudItems setting keeps it
+        /// by while hidden, and its name in the menu. The setting and its names are those of upstream's HUD Items plugin
+        /// (example9-hudonoff.cs, not shipped), so what was hidden with it stays hidden.
+        /// </summary>
+        private static readonly (string Property, string Saved, string Text)[] HudItemSwitches =
+        {
+            (nameof(HUD.displayheading), "Heading", "Heading"),
+            (nameof(HUD.displayspeed), "Speed", "Speed"),
+            (nameof(HUD.displaywp), "WP Distance", "WP Distance"),
+            (nameof(HUD.displaywind), "Wind", "Wind"),
+            (nameof(HUD.displayalt), "Alt", "Altitude"),
+            (nameof(HUD.displayconninfo), "Connection", "Connection"),
+            (nameof(HUD.displayxtrack), "X-Track", "X-Track"),
+            (nameof(HUD.displayrollpitch), "Roll/Pitch", "Roll/Pitch"),
+            (nameof(HUD.displaygps), "GPS", "GPS"),
+            (nameof(HUD.batteryon), "Battery", "Battery"),
+            (nameof(HUD.batteryon2), "Battery2", "Battery 2"),
+            (nameof(HUD.displayekf), "EKF", "EKF"),
+            (nameof(HUD.displayvibe), "Vibe", "Vibration"),
+            (nameof(HUD.displayprearm), "Prearm Status", "Prearm Status"),
+            (nameof(HUD.displayAOASSA), "AOA", "AOA")
+        };
+
+        private const string HudItemsSetting = "HudItems";
+
+        /// <summary>Hides what is unticked in the HUD's HUD Items and shows the rest.</summary>
+        private void ShowHudItems()
+        {
+            var hidden = new HashSet<string>(Settings.Instance.GetList(HudItemsSetting));
+            foreach (var item in HudItemSwitches)
+                typeof(HUD).GetProperty(item.Property).SetValue(hud1, !hidden.Contains(item.Saved));
+        }
+
+        /// <summary>
+        /// The HUD's right-click HUD Items, over User Items: what the HUD draws, each ticked while shown. GPS is there with
+        /// the Legacy style only, as the Titan HUD has none (the main bar has the GPS).
+        /// </summary>
+        private void AddHudItemsMenu()
+        {
+            var menu = new ToolStripMenuItem("HUD Items");
+            var properties = new PropertyInfo[HudItemSwitches.Length];
+            for (int i = 0; i < HudItemSwitches.Length; i++)
+            {
+                var property = properties[i] = typeof(HUD).GetProperty(HudItemSwitches[i].Property);
+                var saved = HudItemSwitches[i].Saved;
+                var item = new ToolStripMenuItem(HudItemSwitches[i].Text);
+                item.Click += (s, e) =>
+                {
+                    var show = !(bool) property.GetValue(hud1);
+                    property.SetValue(hud1, show);
+                    if (show)
+                        Settings.Instance.RemoveList(HudItemsSetting, saved);
+                    else
+                        Settings.Instance.AppendList(HudItemsSetting, saved);
+                    hud1.Invalidate();
+                };
+                menu.DropDownItems.Add(item);
+            }
+
+            menu.DropDownOpening += (s, e) =>
+            {
+                for (int i = 0; i < properties.Length; i++)
+                {
+                    var item = (ToolStripMenuItem) menu.DropDownItems[i];
+                    item.Checked = (bool) properties[i].GetValue(hud1);
+                    if (properties[i].Name == nameof(HUD.displaygps))
+                        item.Visible = hud1.Style == HudStyle.Legacy;
+                }
+            };
+
+            contextMenuStripHud.Items.Insert(contextMenuStripHud.Items.IndexOf(userItemsToolStripMenuItem), menu);
         }
 
         private void SetHudAspect(bool sixteenXNine, bool freeform)

@@ -534,8 +534,10 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   raster fills a gradient about ten times slower than a solid color, and draws a hairline with a shader ten times
   slower than one without, so the sky and ground are bands of solid color and the ground grid's fade is steps of one.
   It uses only SkiaSharp calls in both 2.80, which the shared libraries build against for the mobile apps, and 3.x,
-  which the desktop app runs. FlightData keeps the choice as `HUD_Style` (Titan unless it says Legacy) and binds
-  `satcount`, which only Titan shows.
+  which the desktop app runs. FlightData keeps the choice as `HUD_Style` (Titan unless it says Legacy). Its right-click
+  HUD Items (`FlightData.HudItemSwitches`) are the HUD's `display...` and `batteryon` switches, which both styles follow
+  (Titan has no GPS); the hidden ones are kept in `HudItems` by the names upstream's HUD Items plugin kept them by
+  (`example9-hudonoff.cs`, not shipped).
 - **Joystick.** `JoystickBase.mainloop` reads the joystick at `JoystickBase.RateHz` (25 to 100 Hz, the Send Rate on the
   joystick page) and signals each reading; `MainV2.joysticksend` waits on `WaitForReading` and sends it straight away
   (RC_CHANNELS_OVERRIDE, or MANUAL_CONTROL). `JoystickBase.FineTimer` holds Windows' timer at 1 ms while the joystick or
