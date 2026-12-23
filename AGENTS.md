@@ -519,12 +519,14 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   lines. The flight path marker is the legacy HUD's: off the nose by the autopilot's angle of attack and sideslip
   (`_AOA`, `_SSA`), not turned with the horizon, shown with `displayAOASSA`. The painter
   draws with SkiaSharp into a premultiplied BGRA picture of its own, which is uploaded as one texture (OpenGL) or drawn
-  with GDI+, and its text is from a cache of characters with their outlines (the embedded B612 Mono font). The text is
-  the legacy HUD's size (`Layout`): the legacy's is a 28th of its height in Arial, and the small size has B612's
-  capitals as tall (B612's are 0.75 of the size, Arial's 0.716). The corners are drawn first, and what would cover them
-  gives way: the heading tape is shorter, a tape's caption or the line under it isn't drawn, and a message rises over
-  them (`Near`, `Lift`). Their rows count at their widest values (100%, 00.0A), so nothing moves as the values change,
-  and the bank scale leaves room for the flight mode and a message over it. Skia's CPU
+  with GDI+, and its text is from a cache of characters with their outlines, in the legacy HUD's font (`HUDT.Font`)
+  or its bold (`Text(..., bold)`, measured with the same flag: the mode, the arming state, EKF and VIB, the User Items'
+  values). Its size is the right-click Font Size (`HUD.TitanTextSize`, kept as `HUD_TitanTextSize`, Medium by
+  default): at Large the small size is the legacy HUD's text, a 28th of its height (`Layout`). The corners are drawn
+  first, and what would cover them gives way: the heading tape is shorter, a tape's caption or the line under it isn't
+  drawn, and a message rises over them (`Near`, `Lift`). Their rows count at their widest values (100%, 00.0A), so
+  nothing moves as the values change, and the bank scale leaves room for the flight mode and a message over it. The
+  User Items are text alone, at whatever size fits them all in their column, down to 7 px. Skia's CPU
   raster fills a gradient about ten times slower than a solid color, and draws a hairline with a shader ten times
   slower than one without, so the sky and ground are bands of solid color and the ground grid's fade is steps of one.
   It uses only SkiaSharp calls in both 2.80, which the shared libraries build against for the mobile apps, and 3.x,

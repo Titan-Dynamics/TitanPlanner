@@ -34,13 +34,13 @@ Tornado and Proton aircraft are the default rendered icons for plane and copter 
 ## HUD Style
 The HUD's right-click **HUD Style** is **Titan**, the default, or **Legacy**, Mission Planner's HUD with the changes below. The choice is remembered.
 
-**Titan** is a fighter-style HUD after Titan Ground Control's, in the B612 cockpit font at the legacy HUD's text size and in the legacy HUD's colors: the theme's sky, ground and symbols (Alt Ground Color too), text and lines outlined in dark, a red nose and bank pointer, the autopilot's targets in the theme's target color, green for home and what is well, blue for trends, and orange and red for cautions and warnings. The ground has a grid that slides by as the vehicle flies.
+**Titan** is a fighter-style HUD after Titan Ground Control's, in the legacy HUD's font and colors: the theme's sky, ground and symbols (Alt Ground Color too), text and lines outlined in dark, a red nose and bank pointer, the autopilot's targets in the theme's target color, green for home and what is well, blue for trends, and orange and red for cautions and warnings. The ground has a grid that slides by as the vehicle flies. Its right-click **Font Size** is **Large** (the legacy HUD's text size), **Medium**, the default, or **Small**, with the mode, the arming state, EKF and VIB in bold.
 
 - **Heading tape** along the top, with the ground track, home, the target heading, the turn trend and the cross-track error under it
 - **Speed and altitude tapes** with rolling digits, where each value is heading over the next six seconds, the autopilot's targets, and hatching below home
 - **Flight path marker** off the steady nose by the angle of attack and sideslip, as on the legacy HUD, with its AOA/SSA option
 - **Corners:** the link as its signal bars and quality, and EKF and VIB in green, orange or red as on the legacy HUD (the GPS is on the main bar; EKF and VIB clickable), the batteries with a gauge (per-cell voltage with Battery Cell Voltage), where the autopilot is going and its ETA in the bottom-left corner until it is about there (within the waypoint radius, or for a plane the loiter radius it circles at), home and wind with arrows, whether it is ready to arm and the safety switch, and the mode
-- **User Items** in one block at the left, names and values in two columns (each value under its name where the HUD is narrow, and smaller where it is narrower still), with a count of any that don't fit
+- **User Items** as text alone at the left, each value in bold under its name, as small as it takes for all of them to fit
 - **Callouts** over the middle: LINK LOST and FAILSAFE
 - **Messages** over the flight mode in their severity's color, as wide as they need up to the HUD's width, shrunk only past that, and raised over the rows in the corners where they would cover them
 

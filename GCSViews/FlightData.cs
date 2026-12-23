@@ -813,6 +813,7 @@ namespace MissionPlanner.GCSViews
             AddMapTabs();
             AddAspectRatioItems();
             AddHudStyleItems();
+            AddHudTextSizeItems();
             // the satellites the Titan HUD shows with the GPS fix
             hud1.DataBindings.Add(new System.Windows.Forms.Binding("satcount", bindingSourceHud, "satcount", true));
 
@@ -1024,6 +1025,12 @@ namespace MissionPlanner.GCSViews
             hud1.Freeform = Settings.Instance.GetBoolean("HUD_Freeform", false);
             hud1.displayicons = Settings.Instance.GetBoolean("HUD_showicons", false);
             hud1.Style = Settings.Instance["HUD_Style"] == nameof(HudStyle.Legacy) ? HudStyle.Legacy : HudStyle.Titan;
+            // Medium unless another was picked
+            HudTextSize textSize;
+            hud1.TitanTextSize = Enum.TryParse(Settings.Instance["HUD_TitanTextSize"], out textSize) &&
+                                 Enum.IsDefined(typeof(HudTextSize), textSize)
+                ? textSize
+                : HudTextSize.Medium;
 
             // Note: ThemedTabStrip wraps the tabs that don't fit onto more rows (FlatTabs), no need for Multiline
 
@@ -6464,6 +6471,39 @@ namespace MissionPlanner.GCSViews
         {
             hud1.Style = style;
             Settings.Instance["HUD_Style"] = style.ToString();
+        }
+
+        /// <summary>The HUD's right-click Font Size, under HUD Style while the Titan style is chosen, which it sizes.</summary>
+        private void AddHudTextSizeItems()
+        {
+            var choices = new[]
+            {
+                (Text: "Large", Size: HudTextSize.Large),
+                (Text: "Medium", Size: HudTextSize.Medium),
+                (Text: "Small", Size: HudTextSize.Small)
+            };
+
+            var sizeItem = new ToolStripMenuItem("Font Size");
+            foreach (var choice in choices)
+            {
+                var item = new ToolStripMenuItem(choice.Text);
+                item.Click += (s, e) =>
+                {
+                    hud1.TitanTextSize = choice.Size;
+                    Settings.Instance["HUD_TitanTextSize"] = choice.Size.ToString();
+                };
+                sizeItem.DropDownItems.Add(item);
+            }
+
+            sizeItem.DropDownOpening += (s, e) =>
+            {
+                for (int i = 0; i < choices.Length; i++)
+                    ((ToolStripMenuItem) sizeItem.DropDownItems[i]).Checked = hud1.TitanTextSize == choices[i].Size;
+            };
+
+            contextMenuStripHud.Opening += (s, e) => sizeItem.Visible = hud1.Style == HudStyle.Titan;
+            // under HUD Style, the first
+            contextMenuStripHud.Items.Insert(1, sizeItem);
         }
 
         private void SetHudAspect(bool sixteenXNine, bool freeform)

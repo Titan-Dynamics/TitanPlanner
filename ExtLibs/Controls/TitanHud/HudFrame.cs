@@ -18,6 +18,9 @@ namespace MissionPlanner.Controls.TitanHud
         /// <summary>Text and symbol size relative to the HUD's own size.</summary>
         public double SymbolScale = 1.0;
 
+        /// <summary>How large the text is; Large is the legacy HUD's size.</summary>
+        public HudTextSize TextSize = HudTextSize.Medium;
+
         /// <summary>Lines and text, light gray without a link; cautions and warnings stay orange and red.</summary>
         public SKColor SymbolColor = SKColors.White;
 

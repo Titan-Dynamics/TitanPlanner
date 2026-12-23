@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
-using System.IO;
 using SkiaSharp;
 
 namespace MissionPlanner.Controls.TitanHud
@@ -216,20 +215,23 @@ namespace MissionPlanner.Controls.TitanHud
 
         private struct GlyphKey : IEquatable<GlyphKey>
         {
-            public GlyphKey(char character, int pixelSize, uint color)
+            public GlyphKey(char character, int pixelSize, uint color, bool bold)
             {
                 Character = character;
                 PixelSize = pixelSize;
                 Color = color;
+                Bold = bold;
             }
 
             private readonly char Character;
             private readonly int PixelSize;
             private readonly uint Color;
+            private readonly bool Bold;
 
             public bool Equals(GlyphKey other)
             {
-                return Character == other.Character && PixelSize == other.PixelSize && Color == other.Color;
+                return Character == other.Character && PixelSize == other.PixelSize && Color == other.Color &&
+                       Bold == other.Bold;
             }
 
             public override bool Equals(object obj)
@@ -243,7 +245,8 @@ namespace MissionPlanner.Controls.TitanHud
                 {
                     var hash = (int) Color;
                     hash = hash * 397 ^ Character;
-                    return hash * 397 ^ PixelSize;
+                    hash = hash * 397 ^ PixelSize;
+                    return Bold ? ~hash : hash;
                 }
             }
         }
@@ -328,8 +331,9 @@ namespace MissionPlanner.Controls.TitanHud
 
         private readonly SKPaint _image = new SKPaint {IsAntialias = true, FilterQuality = SKFilterQuality.Low};
 
-        // the HUD's typeface, for drawing and measuring characters
+        // the HUD's typeface, for drawing and measuring characters, and its bold
         private readonly SKPaint _text = new SKPaint {IsAntialias = true, Typeface = HudTypeface};
+        private readonly SKPaint _boldText = new SKPaint {IsAntialias = true, Typeface = HudBoldTypeface};
 
         private readonly SKPaint _glyphOutline = new SKPaint
         {
@@ -346,7 +350,7 @@ namespace MissionPlanner.Controls.TitanHud
         private readonly List<Row> _rows = new List<Row>();
 
         private readonly Dictionary<GlyphKey, Glyph> _glyphs = new Dictionary<GlyphKey, Glyph>();
-        private readonly Dictionary<int, float> _advances = new Dictionary<int, float>();
+        private readonly Dictionary<long, float> _advances = new Dictionary<long, float>();
 
         // gradient stops, copied by Skia as a shader is made
         private readonly SKColor[] _colors3 = new SKColor[3];
@@ -361,35 +365,40 @@ namespace MissionPlanner.Controls.TitanHud
 
         private static readonly object TypefaceLock = new object();
         private static SKTypeface _hudTypeface;
+        private static SKTypeface _hudBoldTypeface;
 
-        /// <summary>B612 Mono Bold, made for cockpit displays; the system's default where it can't be loaded.</summary>
+        /// <summary>
+        /// The legacy HUD's font (<see cref="HUDT.Font"/>: Arial, or one with the language's characters), regular; the
+        /// system's default where it isn't there.
+        /// </summary>
         private static SKTypeface HudTypeface
         {
             get
             {
                 lock (TypefaceLock)
                 {
-                    return _hudTypeface ?? (_hudTypeface = LoadTypeface() ?? SKTypeface.Default);
+                    return _hudTypeface ?? (_hudTypeface = LoadTypeface(SKFontStyle.Normal) ?? SKTypeface.Default);
                 }
             }
         }
 
-        private static SKTypeface LoadTypeface()
+        /// <summary>The same font in bold, for what has to stand out; the regular one where there is no bold.</summary>
+        private static SKTypeface HudBoldTypeface
+        {
+            get
+            {
+                lock (TypefaceLock)
+                {
+                    return _hudBoldTypeface ?? (_hudBoldTypeface = LoadTypeface(SKFontStyle.Bold) ?? HudTypeface);
+                }
+            }
+        }
+
+        private static SKTypeface LoadTypeface(SKFontStyle style)
         {
             try
             {
-                using (var stream = typeof(HudPainter).Assembly.GetManifestResourceStream("TitanHud.B612Mono-Bold.ttf"))
-                {
-                    if (stream == null)
-                        return null;
-
-                    using (var memory = new MemoryStream())
-                    {
-                        stream.CopyTo(memory);
-                        using (var data = SKData.CreateCopy(memory.ToArray()))
-                            return SKTypeface.FromData(data, 0);
-                    }
-                }
+                return SKTypeface.FromFamilyName(HUDT.Font, style);
             }
             catch
             {
@@ -520,12 +529,12 @@ namespace MissionPlanner.Controls.TitanHud
             var minimal = _detail == Detail.Minimal;
             _lineWidth = Math.Max(1.25f, 0.24f * _unit);
             _outlineWidth = Math.Max(1f, 0.2f * _unit);
-            // The text as large as the legacy HUD's, whose text is a 28th of its height: the small size has its
-            // capitals as tall in B612 as the legacy HUD's in Arial, and the readouts and the mode are a size or two
-            // larger
-            _textSize = Math.Max(minimal ? 7.5f : 8.5f, 3.9f * _unit);
-            _smallTextSize = Math.Max(minimal ? 7f : 7.5f, 3.4f * _unit);
-            _largeTextSize = Math.Max(minimal ? 9f : 10f, 4.4f * _unit);
+            // At Large, the small size is the legacy HUD's text, a 28th of its height, and the readouts and the mode are
+            // a size or two larger; Medium and Small are smaller
+            var textScale = f.TextSize == HudTextSize.Small ? 0.7f : f.TextSize == HudTextSize.Medium ? 0.85f : 1f;
+            _textSize = Math.Max(minimal ? 7.5f : 8.5f, 4.1f * textScale * _unit);
+            _smallTextSize = Math.Max(minimal ? 7f : 7.5f, 3.57f * textScale * _unit);
+            _largeTextSize = Math.Max(minimal ? 9f : 10f, 4.6f * textScale * _unit);
             _pxPerDegree = 1.75f * _unit;
             _tapeOffset = Math.Min(0.31f * f.Width, 44f * _unit);
             _tapeHalfHeight = Math.Min(0.27f * f.Height, 27f * _unit);
@@ -743,28 +752,29 @@ namespace MissionPlanner.Controls.TitanHud
         // ---------------------------------------------------------------------------
         // Text
 
-        private float Advance(char character, int pixelSize)
+        private float Advance(char character, int pixelSize, bool bold)
         {
-            var key = (pixelSize << 16) | character;
+            var key = ((long) pixelSize << 17) | (bold ? 1L << 16 : 0L) | character;
             float advance;
             if (!_advances.TryGetValue(key, out advance))
             {
-                _text.TextSize = pixelSize;
-                advance = _text.MeasureText(character.ToString());
+                var paint = bold ? _boldText : _text;
+                paint.TextSize = pixelSize;
+                advance = paint.MeasureText(character.ToString());
                 _advances[key] = advance;
             }
 
             return advance;
         }
 
-        private float TextWidth(float size, string text)
+        private float TextWidth(float size, string text, bool bold = false)
         {
             if (string.IsNullOrEmpty(text))
                 return 0f;
             var pixelSize = PixelSize(size);
             var width = 0f;
             foreach (var character in text)
-                width += Advance(character, pixelSize);
+                width += Advance(character, pixelSize, bold);
             return width;
         }
 
@@ -773,19 +783,20 @@ namespace MissionPlanner.Controls.TitanHud
             return Math.Max(1, (int) Math.Round(size, MidpointRounding.AwayFromZero));
         }
 
-        private Glyph GlyphOf(char character, int pixelSize, SKColor color)
+        private Glyph GlyphOf(char character, int pixelSize, SKColor color, bool bold)
         {
             if (_glyphs.Count > MaxCachedGlyphs)
                 ClearGlyphs();
 
-            var key = new GlyphKey(character, pixelSize, (uint) color);
+            var key = new GlyphKey(character, pixelSize, (uint) color, bold);
             Glyph glyph;
             if (_glyphs.TryGetValue(key, out glyph))
                 return glyph;
 
             glyph = new Glyph();
-            _text.TextSize = pixelSize;
-            using (var path = _text.GetTextPath(character.ToString(), 0f, 0f))
+            var paint = bold ? _boldText : _text;
+            paint.TextSize = pixelSize;
+            using (var path = paint.GetTextPath(character.ToString(), 0f, 0f))
             {
                 if (path != null && !path.IsEmpty)
                 {
@@ -825,13 +836,13 @@ namespace MissionPlanner.Controls.TitanHud
 
         /// <summary>Text vertically centered on y, from the cached characters; returns its width.</summary>
         private float Text(float x, float y, float size, string text, SKColor color, Align align = Align.Left,
-            float opacity = 1f)
+            float opacity = 1f, bool bold = false)
         {
             if (string.IsNullOrEmpty(text) || size < 1f || opacity <= 0f)
                 return 0f;
 
             var pixelSize = PixelSize(size);
-            var width = TextWidth(size, text);
+            var width = TextWidth(size, text, bold);
             var pen = x;
             if (align == Align.Center)
                 pen -= width / 2f;
@@ -846,7 +857,7 @@ namespace MissionPlanner.Controls.TitanHud
             _image.Color = new SKColor(0, 0, 0, (byte) Math.Round(255 * Math.Min(1f, opacity)));
             foreach (var character in text)
             {
-                var glyph = GlyphOf(character, pixelSize, color);
+                var glyph = GlyphOf(character, pixelSize, color, bold);
                 if (glyph.Image != null)
                 {
                     var left = pen + glyph.OriginX;
@@ -862,26 +873,26 @@ namespace MissionPlanner.Controls.TitanHud
                     _canvas.DrawImage(glyph.Image, left, top, _image);
                 }
 
-                pen += Advance(character, pixelSize);
+                pen += Advance(character, pixelSize, bold);
             }
 
             return width;
         }
 
         /// <summary>The text, cut short with an ellipsis where it is wider than the width.</summary>
-        private string Fit(float size, string text, float maxWidth)
+        private string Fit(float size, string text, float maxWidth, bool bold = false)
         {
             // a room worked out from this text's own width can come out a rounding short of it
-            if (TextWidth(size, text) <= maxWidth + 0.01f)
+            if (TextWidth(size, text, bold) <= maxWidth + 0.01f)
                 return text;
 
             var pixelSize = PixelSize(size);
-            var room = maxWidth - TextWidth(size, Ellipsis);
+            var room = maxWidth - TextWidth(size, Ellipsis, bold);
             var width = 0f;
             var count = 0;
             while (count < text.Length)
             {
-                var advance = Advance(text[count], pixelSize);
+                var advance = Advance(text[count], pixelSize, bold);
                 if (width + advance > room)
                     break;
                 width += advance;
@@ -1809,11 +1820,12 @@ namespace MissionPlanner.Controls.TitanHud
                     x += barsWidth + 0.6f * _unit;
                 }
 
-                // the link's quality in the HUD's own color, its bars saying how it is; LOST in red
+                // the link's quality in the HUD's own color, its bars saying how it is; LOST in red. EKF and VIB in bold
                 var text = row.Label.Length > 0 && row.Value.Length > 0 ? row.Label + " " + row.Value : row.Label + row.Value;
-                var textWidth = row.Custom ? TextWidth(size, "VIB 00.00") : TextWidth(size, text);
+                var bold = row.Hit != 0;
+                var textWidth = row.Custom ? TextWidth(size, "VIB 00.00") : TextWidth(size, text, bold);
                 if (!row.Custom)
-                    Text(x, y, size, text, signal && f.Connected ? normal : color);
+                    Text(x, y, size, text, signal && f.Connected ? normal : color, bold: bold);
                 var box = SKRect.Create(left - 0.4f * _unit, y - 0.75f * size, x - left + textWidth + 0.8f * _unit,
                     1.5f * size);
 
@@ -2036,7 +2048,7 @@ namespace MissionPlanner.Controls.TitanHud
             if (!f.Armed && f.PrearmAvailable)
             {
                 var width = Text(_margin, y, _smallTextSize, f.PrearmOk ? "READY TO ARM" : "NOT READY",
-                    f.PrearmOk ? _good : Caution);
+                    f.PrearmOk ? _good : Caution, bold: true);
                 _hits.Prearm = SKRect.Create(_margin - 0.4f * _unit, y - 0.75f * _smallTextSize, width + 0.8f * _unit,
                     1.5f * _smallTextSize);
                 _leftFoot = Join(_leftFoot, LineAt(_margin, y, width, _smallTextSize));
@@ -2056,9 +2068,10 @@ namespace MissionPlanner.Controls.TitanHud
         }
 
         /// <summary>
-        /// The user's own readouts, as a data block in the left column, between the system rows and the pre-arm state:
-        /// labels dim on the left and values right-aligned, a long label cut short, or each value under its label where
-        /// the column is too narrow for that. What doesn't fit is counted on its last line.
+        /// The user's own readouts, as text alone in the left column, between the system rows and the pre-arm state: each
+        /// label with its value in bold on the line under it, both at the left, at the HUD's small text size or as much
+        /// smaller as it takes to fit the column. Only past the least size is a label cut short, a value made smaller
+        /// still and what doesn't fit counted on its last line.
         /// </summary>
         private void DrawUserItems(HudFrame f)
         {
@@ -2067,7 +2080,6 @@ namespace MissionPlanner.Controls.TitanHud
                 return;
 
             var color = _symbol;
-            var dim = WithAlpha(color, 0.7);
             var pad = 0.6f * _unit;
             var left = Math.Max(1f, _margin - pad);
             var top = _leftTop;
@@ -2090,106 +2102,100 @@ namespace MissionPlanner.Controls.TitanHud
             }
 
             var width = right - left - 2f * pad;
-            // the size of the HUD's text where eight characters of it fit, smaller in a narrower column
-            var valueSize = Math.Max(7.5f,
-                Math.Min(_smallTextSize, _smallTextSize * width / TextWidth(_smallTextSize, "00000000")));
-            var labelSize = Math.Max(7f, 0.85f * valueSize);
-            if (width < 5f * labelSize)
+            var room = bottom - top - 2f * pad;
+            // In the values' size: a line of the user's text, or the count of what isn't shown, is a line; a label and
+            // its value are two, the value nearer its label than the next, with as much room over the label as under
+            // the value
+            const float line = 1.3f, pair = 2.35f, least = 7f;
+            if (width < 2f * least || room < line * least)
                 return;
 
-            // One line each while every value fits beside at least the start of its label
-            var gap = 1.5f * _unit;
-            var oneLine = true;
-            var rowWidth = 0f;
-            var labelWidth = 0f;
-            var valueWidth = 0f;
-            var textWidth = 0f;
+            // The HUD's small text, or as small as it takes for all of it to fit the column's height and width, down
+            // to the least that can be read
+            var lines = 0f;
             foreach (var item in items)
-            {
-                if (item.Value == null)
-                {
-                    textWidth = Math.Max(textWidth, TextWidth(labelSize, item.Label));
-                    continue;
-                }
+                lines += item.Value == null ? line : pair;
+            // (a hair under the height, so the sum of the lines comes out within it)
+            var size = Math.Min(_smallTextSize, 0.999f * room / lines);
+            var widest = WidestUserItem(items, size);
+            if (widest > width)
+                size *= width / widest;
+            size = Math.Max(least, size);
+            // whole pixels can come out a little wider
+            while (size > least && WidestUserItem(items, size) > width)
+                size = Math.Max(least, size - 0.5f);
 
-                var label = TextWidth(labelSize, item.Label);
-                var value = TextWidth(valueSize, item.Value);
-                if (Math.Min(label, 0.4f * width) + gap + value > width)
-                    oneLine = false;
-                rowWidth = Math.Max(rowWidth, label + gap + value);
-                labelWidth = Math.Max(labelWidth, label);
-                valueWidth = Math.Max(valueWidth, value);
-            }
-
-            var lineHeight = 1.5f * valueSize;
-            var pairHeight = oneLine ? lineHeight : 1.2f * labelSize + 1.4f * valueSize;
-            var moreHeight = 1.4f * labelSize;
+            var labelSize = UserLabelSize(size);
+            var lineHeight = line * size;
+            var pairHeight = pair * size;
 
             // as many as fit, the last line counting the rest
-            var room = bottom - top - 2f * pad;
-            var total = 0f;
-            foreach (var item in items)
-                total += item.Value == null ? lineHeight : pairHeight;
-            var shown = items.Count;
-            var used = total;
-            if (total > room)
+            var used = 0f;
+            var shown = 0;
+            while (shown < items.Count)
             {
-                shown = 0;
-                used = 0f;
-                while (shown < items.Count)
-                {
-                    var height = items[shown].Value == null ? lineHeight : pairHeight;
-                    if (used + height + moreHeight > room)
-                        break;
-                    used += height;
-                    shown++;
-                }
-
-                if (used + moreHeight > room)
-                    return;
-                used += moreHeight;
+                var height = items[shown].Value == null ? lineHeight : pairHeight;
+                // the last one needs no line for the rest under it
+                var after = shown + 1 < items.Count ? lineHeight : 0f;
+                if (used + height + after > room)
+                    break;
+                used += height;
+                shown++;
             }
 
-            var blockWidth = Math.Min(width, Math.Max(textWidth, oneLine ? rowWidth : Math.Max(labelWidth, valueWidth)));
-            var textLeft = left + pad;
-            var textRight = textLeft + blockWidth;
-            Plate(SKRect.Create(left, top, blockWidth + 2f * pad, used + 2f * pad));
+            var more = shown < items.Count ? "+" + (items.Count - shown).ToString(Invariant) + " MORE" : null;
+            if (more != null)
+            {
+                if (used + lineHeight > room)
+                    return;
+                used += lineHeight;
+            }
 
+            // as wide as its widest line, within the column
+            var blockWidth = Math.Min(width, Math.Max(TextWidth(labelSize, more), WidestUserItem(items, size, shown)));
+
+            var textLeft = left + pad;
             var y = top + pad;
             for (var i = 0; i < shown; i++)
             {
                 var item = items[i];
+                Text(textLeft, y + 0.65f * size, labelSize, Fit(labelSize, item.Label, blockWidth), color);
                 if (item.Value == null)
                 {
                     // a line of the user's text
-                    Text(textLeft, y + lineHeight / 2f, labelSize, Fit(labelSize, item.Label, blockWidth), color);
                     y += lineHeight;
                     continue;
                 }
 
-                var value = TextWidth(valueSize, item.Value);
-                if (oneLine)
-                {
-                    var middle = y + lineHeight / 2f;
-                    Text(textLeft, middle, labelSize, Fit(labelSize, item.Label, blockWidth - gap - value), dim);
-                    Text(textRight, middle, valueSize, item.Value, color, Align.Right);
-                }
-                else
-                {
-                    // a value wider than the column is made smaller
-                    var size = value > blockWidth ? Math.Max(6f, valueSize * blockWidth / value) : valueSize;
-                    Text(textLeft, y + 0.6f * labelSize, labelSize, Fit(labelSize, item.Label, blockWidth), dim);
-                    Text(textRight, y + 1.2f * labelSize + 0.7f * valueSize, size, item.Value, color, Align.Right);
-                }
-
+                // a value wider than the block made smaller, as a number cut short would read as another
+                var value = TextWidth(size, item.Value, true);
+                var valueSize = value > blockWidth ? size * blockWidth / value : size;
+                Text(textLeft, y + 1.65f * size, valueSize, item.Value, color, bold: true);
                 y += pairHeight;
             }
 
-            if (shown < items.Count)
-            {
-                Text(textLeft, y + moreHeight / 2f, labelSize,
-                    "+" + (items.Count - shown).ToString(Invariant) + " MORE", dim);
-            }
+            if (more != null)
+                Text(textLeft, y + 0.65f * size, labelSize, more, color);
+        }
+
+        /// <summary>A user item's label beside its value's size: a little smaller, and never under the least.</summary>
+        private static float UserLabelSize(float size)
+        {
+            return Math.Max(6f, 0.85f * size);
+        }
+
+        /// <summary>
+        /// The widest label or bold value of the first <paramref name="count"/> user items (all by default), at a value
+        /// size.
+        /// </summary>
+        private float WidestUserItem(IList<HudUserItem> items, float size, int count = int.MaxValue)
+        {
+            var labelSize = UserLabelSize(size);
+            var widest = 0f;
+            for (var i = 0; i < Math.Min(count, items.Count); i++)
+                widest = Math.Max(widest,
+                    Math.Max(TextWidth(labelSize, items[i].Label), TextWidth(size, items[i].Value, true)));
+            return widest;
         }
 
         private void DrawFlightMode(HudFrame f)
@@ -2200,7 +2206,7 @@ namespace MissionPlanner.Controls.TitanHud
             var color = _symbol;
             var mode = f.Mode.Length == 0 ? "----" : f.Mode.ToUpperInvariant();
             var size = _detail == Detail.Minimal ? _textSize : _largeTextSize;
-            var halfWidth = TextWidth(size, mode) / 2f + 1.2f * _unit;
+            var halfWidth = TextWidth(size, mode, true) / 2f + 1.2f * _unit;
             var halfHeight = 0.72f * size;
             var y = f.Height - _margin - halfHeight;
             var arm = 0.9f * _unit;
@@ -2217,7 +2223,7 @@ namespace MissionPlanner.Controls.TitanHud
             }
 
             Stroke(brackets, color);
-            Text(_cx, y, size, mode, color, Align.Center);
+            Text(_cx, y, size, mode, color, Align.Center, bold: true);
         }
 
         private void DrawAlerts(HudFrame f)
@@ -2454,6 +2460,7 @@ namespace MissionPlanner.Controls.TitanHud
             _area.Dispose();
             _image.Dispose();
             _text.Dispose();
+            _boldText.Dispose();
             _glyphOutline.Dispose();
             _glyphFill.Dispose();
         }
