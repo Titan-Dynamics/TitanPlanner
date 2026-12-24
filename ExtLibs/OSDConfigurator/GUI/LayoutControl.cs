@@ -149,6 +149,8 @@ namespace OSDConfigurator.GUI
             if (DesignMode)
                 return;
 
+            // with what it is on in its corners
+            Visualizer.DrawSky(e.Graphics, Parent?.BackColor ?? BackColor);
             if(IsHighDef)
             {
                 Visualizer.DrawHDBackground(e.Graphics);
