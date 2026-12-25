@@ -1975,8 +1975,8 @@ namespace MissionPlanner.Controls.TitanHud
 
             if (full && f.HomeSet && IsFinite(f.DistanceToHome))
             {
-                // green, as home is on the heading tape
-                row("HOME", f.DistanceToHome > 0.0 ? f.HeadingToHome : double.NaN, _good,
+                // H, with its arrow green, as home is on the heading tape
+                row("H", f.DistanceToHome > 0.0 ? f.HeadingToHome : double.NaN, _good,
                     FormatDistance(f.DistanceToHome, f), _smallTextSize);
             }
 
@@ -2018,7 +2018,7 @@ namespace MissionPlanner.Controls.TitanHud
                 x += arrowSize + 0.5f * _unit;
             }
 
-            // as large as the rest of the line, as HOME's is
+            // as large as the rest of the line, as home's is
             x += Text(x, y, _smallTextSize, FormatDistance(f.WpDistance, f), _symbol);
             _leftFoot = Join(_leftFoot, LineAt(_margin, y, x - _margin, arrowSize));
             return y - 0.5f * _smallTextSize;
