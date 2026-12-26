@@ -44,9 +44,6 @@ namespace MissionPlanner.Controls
         private Timer _updateTimer;
         private const string PinnedSettingsKey = "ModeSelectorPinned";
         private const string FavoritesSettingsKey = "ModeSelectorFavorites";
-        private const string PinAllSettingsKey = "ModeSelectorPinAll";
-        // Pin All: the configured FLTMODEs lead the toolbar, ahead of the user's own pins
-        private bool _pinAllFltModes = false;
         private int _visiblePinnedCount = 0;
         private MenuStrip _parentMenuStrip = null;
         private MAVLinkInterface _subscribedComPort = null;
@@ -315,7 +312,6 @@ namespace MissionPlanner.Controls
             _modeDropdown.ModeSelected += ModeDropdown_ModeSelected;
             _modeDropdown.FavoriteToggled += ModeDropdown_FavoriteToggled;
             _modeDropdown.PinToggled += ModeDropdown_PinToggled;
-            _modeDropdown.PinAllToggled += ModeDropdown_PinAllToggled;
 
             // Pinned modes panel (shows in toolbar)
             _pinnedPanel = new TableLayoutPanel
@@ -562,41 +558,30 @@ namespace MissionPlanner.Controls
             _modeDropdown.SetPinned(_pinnedModes);
         }
 
-        private void ModeDropdown_PinAllToggled(object sender, bool pinAll)
-        {
-            _pinAllFltModes = pinAll;
-            SaveSettings();
-            _visiblePinnedCount = ToolbarModes().Count;
-            UpdatePinnedButtons();
-            AdjustWidthToAvailableSpace();
-            _modeDropdown.SetPinAll(_pinAllFltModes);
-        }
-
         /// <summary>
-        /// The modes on the toolbar, each once: with Pin All, the configured FLTMODEs in configured order
-        /// followed by the user's own pins; otherwise just the user's pins. Pins the connected vehicle's firmware
-        /// doesn't have (a plane's FBWA on a copter) stay saved but don't show.
+        /// The modes on the toolbar, each once: the configured FLTMODEs in configured order, followed by the user's
+        /// own pins. Pins the connected vehicle's firmware doesn't have (a plane's FBWA on a copter) stay saved but
+        /// don't show.
         /// </summary>
         private List<string> ToolbarModes()
         {
             var pinned = _pinnedModes.Where(_vehicleModes.Contains);
-            var modes = _pinAllFltModes ? _fltModes.Take(6).Concat(pinned) : pinned;
-            return modes.Distinct().ToList();
+            return _fltModes.Take(6).Concat(pinned).Distinct().ToList();
         }
 
         /// <summary>
-        /// How many of the toolbar's modes are the configured FLTMODEs Pin All puts first: the divider goes after them.
+        /// How many of the toolbar's modes are the configured FLTMODEs, which come first: the divider goes after them.
         /// </summary>
         private int PinnedFltModeCount()
         {
-            return _pinAllFltModes ? _fltModes.Take(6).Distinct().Count() : 0;
+            return _fltModes.Take(6).Distinct().Count();
         }
 
         /// <summary>The width of the line between the configured modes and the user's own pins.</summary>
         private const int DividerWidth = 13;
 
         /// <summary>
-        /// A short vertical line in the text colour, between the configured modes Pin All docks and the user's own
+        /// A short vertical line in the text colour, between the configured modes and the user's own
         /// pins, as the dropdown has a line between its configured modes and the rest. A Label, so the theme sets only
         /// its colour.
         /// </summary>
@@ -658,9 +643,6 @@ namespace MissionPlanner.Controls
                 _pinnedModes = savedPinned.Split(',').Where(s => !string.IsNullOrWhiteSpace(s)).Distinct().ToList();
             }
 
-            _pinAllFltModes = Settings.Instance.GetBoolean(PinAllSettingsKey, false);
-            _modeDropdown.SetPinAll(_pinAllFltModes);
-
             var savedFavorites = Settings.Instance.GetString(FavoritesSettingsKey, "");
             if (!string.IsNullOrEmpty(savedFavorites))
             {
@@ -676,7 +658,6 @@ namespace MissionPlanner.Controls
         {
             Settings.Instance[PinnedSettingsKey] = string.Join(",", _pinnedModes);
             Settings.Instance[FavoritesSettingsKey] = string.Join(",", _favoriteModes);
-            Settings.Instance[PinAllSettingsKey] = _pinAllFltModes.ToString();
         }
 
         private void UpdatePinnedButtons()
@@ -865,13 +846,10 @@ namespace MissionPlanner.Controls
             _fltModes = vehicleModes;
             _modeDropdown.SetFltModes(_fltModes);
 
-            // with Pin All the toolbar follows the configured modes
-            if (_pinAllFltModes)
-            {
-                _visiblePinnedCount = ToolbarModes().Count;
-                UpdatePinnedButtons();
-                AdjustWidthToAvailableSpace();
-            }
+            // the toolbar follows the configured modes
+            _visiblePinnedCount = ToolbarModes().Count;
+            UpdatePinnedButtons();
+            AdjustWidthToAvailableSpace();
         }
 
         /// <summary>
@@ -1263,7 +1241,8 @@ namespace MissionPlanner.Controls
 
     /// <summary>
     /// Shows the current mode, and opens the list of modes (<see cref="DropList"/>): those configured on the vehicle's switch
-    /// first, then the rest, each with a pin for the toolbar and a star that puts it among the first
+    /// first, which are always on the toolbar, then the rest, each with a pin for the toolbar and a star that puts it among
+    /// the first
     /// </summary>
     internal class ModeDropdownButton : Control
     {
@@ -1272,7 +1251,6 @@ namespace MissionPlanner.Controls
         private List<string> _favorites = new List<string>();
         private List<string> _pinned = new List<string>();
         private List<string> _fltModes = new List<string>();
-        private bool _pinAll = false;
         private string _currentMode = "---";
 
         public string CurrentMode
@@ -1291,7 +1269,6 @@ namespace MissionPlanner.Controls
         public event EventHandler<string> ModeSelected;
         public event EventHandler<string> FavoriteToggled;
         public event EventHandler<string> PinToggled;
-        public event EventHandler<bool> PinAllToggled;
 
         public ModeDropdownButton()
         {
@@ -1326,12 +1303,6 @@ namespace MissionPlanner.Controls
         public void SetFltModes(List<string> fltModes)
         {
             _fltModes = fltModes?.ToList() ?? new List<string>();
-            RefreshPopupIfOpen();
-        }
-
-        public void SetPinAll(bool pinAll)
-        {
-            _pinAll = pinAll;
             RefreshPopupIfOpen();
         }
 
@@ -1381,9 +1352,6 @@ namespace MissionPlanner.Controls
             {
                 if (a.Value is string mode)
                     ModeSelected?.Invoke(this, mode);
-                else
-                    // it saves the setting and calls SetPinAll, which updates the open list
-                    PinAllToggled?.Invoke(this, a.Ticked == true);
             }, room);
             if (_list != null)
                 _list.Closed += () =>
@@ -1415,9 +1383,8 @@ namespace MissionPlanner.Controls
             if (configured.Count > 0)
             {
                 items.Add(new DropItem("Configured modes") {Heading = true});
-                items.Add(new DropItem("Pin All") {Ticked = _pinAll});
-                // with Pin All they are all on the toolbar, so they have no pin of their own
-                items.AddRange(configured.Select(a => Mode(a, pin: !_pinAll, star: false)));
+                // they are all on the toolbar, so they have no pin of their own
+                items.AddRange(configured.Select(a => Mode(a, pin: false, star: false)));
             }
 
             if (others.Count > 0)
