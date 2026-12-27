@@ -89,7 +89,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             card.Add(label4, Choice(CMB_theme, ThemeText, 142),
                 Cell.Of(BUT_themecustom, 70, "Edit the theme's colors, the HUD's too, or make one of your own"));
             card.Add(label93, Cell.Of(CMB_language));
-            card.Add(label5, Cell.Of(CMB_Layout));
+            card.Add("Autohide top bar", Cell.Tick(() => MainV2.instance.AutoHideBar, a => MainV2.instance.AutoHideBar = a));
             card.Add("Always start full screen", Cell.Tick(() => Settings.Instance.GetBoolean("always_fullscreen", true),
                 a => Settings.Instance["always_fullscreen"] = a.ToString()));
             return card;

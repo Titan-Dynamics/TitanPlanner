@@ -29,10 +29,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             SuspendLayout();
 
             InitializeComponent();
-            CMB_Layout.Items.Add(DisplayNames.Basic);
-            CMB_Layout.Items.Add(DisplayNames.Advanced);
-            CMB_Layout.Items.Add(DisplayNames.Custom);
-
             txt_log_dir.TextChanged += OnLogDirTextChanged;
             // one that isn't there isn't taken
             txt_log_dir.Leave += (s, e) => txt_log_dir.Text = Settings.Instance.LogDir;
@@ -166,29 +162,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         private void LoadSettings()
         {
-            if (MainV2.DisplayConfiguration.displayName == DisplayNames.Advanced)
-            {
-                CMB_Layout.SelectedIndex = 1;
-            }
-            else if (MainV2.DisplayConfiguration.displayName == DisplayNames.Basic)
-            {
-                CMB_Layout.SelectedIndex = 0;
-            }
-            else if (MainV2.DisplayConfiguration.displayName == DisplayNames.Custom)
-            {
-                CMB_Layout.SelectedIndex = 2;
-            }
-            else
-            {
-                CMB_Layout.SelectedIndex = 0;
-            }
-
-            if (!MainV2.DisplayConfiguration.displayPlannerLayout)
-            {
-                label5.Visible = false;
-                CMB_Layout.Visible = false;
-            }
-
             // set distance/speed unit states
             CMB_distunits.DataSource = Enum.GetNames(typeof(distances));
             CMB_speedunits.DataSource = Enum.GetNames(typeof(speeds));
@@ -1051,26 +1024,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
         private void chk_norcreceiver_CheckedChanged(object sender, EventArgs e)
         {
             Settings.Instance["norcreceiver"] = chk_norcreceiver.Checked.ToString();
-        }
-
-        private void CMB_Layout_SelectedIndexChanged(object sender, EventArgs e)
-        {
-            // only as one is chosen, which puts all that the layout has back to its own
-            if (startup)
-                return;
-            if ((DisplayNames)CMB_Layout.SelectedItem == DisplayNames.Advanced)
-            {
-                MainV2.DisplayConfiguration = MainV2.DisplayConfiguration.Advanced();
-            }
-            else if ((DisplayNames)CMB_Layout.SelectedItem == DisplayNames.Basic)
-            {
-                MainV2.DisplayConfiguration = MainV2.DisplayConfiguration.Basic();
-            }
-            else if ((DisplayNames)CMB_Layout.SelectedItem == DisplayNames.Custom)
-            {
-                MainV2.DisplayConfiguration = MainV2.DisplayConfiguration.Custom();
-            }
-            Settings.Instance["displayview"] = MainV2.DisplayConfiguration.ConvertToString();
         }
 
         private void CHK_AutoParamCommit_CheckedChanged(object sender, EventArgs e)

@@ -221,7 +221,7 @@ The outputs are a table in the look of the PLAN screen's, which opens at once an
 A **Web Tools** section under Optional Hardware gathers the hardware websites: **AM32** (the AM32 configurator), **TitanLRS** (the TitanLRS web flasher), **Backpack** (the radio backpack's web page at 10.0.0.1, or, while it doesn't answer, that the page needs MAVLink telemetry through an ExpressLRS or TitanLRS radio, with a Retry) and **EdgeTX Buddy** (EdgeTX Buddy's radio flasher).
 
 ## Planner Settings
-Config, Planner is cards: the settings profile with **Save** and **Reset** at the top, then units, appearance, connection and telemetry rates. The speech options show under **Enable speech** while it is on, the rate preset in use (**Fast**, **Medium** or **Slow**) is lit, and the keyboard shortcuts are a table at the end with each key drawn as one. Choosing another profile puts its theme, units, ground station ID and USB auto-connect in use straight away.
+Config, Planner is cards: the settings profile with **Save** and **Reset** at the top, then units, appearance, connection and telemetry rates. The speech options show under **Enable speech** while it is on, the rate preset in use (**Fast**, **Medium** or **Slow**) is lit, and the keyboard shortcuts are a table at the end with each key drawn as one. Choosing another profile puts its theme, units, ground station ID and USB auto-connect in use straight away. **Autohide top bar** is with the theme and language, and there is no Layout to choose: every page and tab is there.
 
 ## Standard and Advanced Params
 The parameters in groups with plain names, each with what it does, its range and its units, and a search through all of it. They open at once, each change is written as you make it, and Undo puts back what it was.
@@ -440,7 +440,7 @@ Built for air-gapped use. Opened from the **Offline Maps** button next to Find L
 Behavior that differs from upstream because the fork fixed it:
 
 - An error while the app starts is shown and the app closes, where upstream opens a half-made window that fails again in Windows' own error box
-- The top bar's **Autohide** (its right-click menu) slides the bar down over the screen as the pointer reaches the window's top edge and back up once the pointer is off it, staying down while a list or menu opened from it is open; upstream's stayed down after the pointer left it over most of its parts
+- The top bar's **Autohide** (its right-click menu, or Config, Planner) slides the bar down over the screen as the pointer reaches the window's top edge and back up once the pointer is off it, staying down while a list or menu opened from it is open; upstream's stayed down after the pointer left it over most of its parts
 - The parameters' loading bar under the top bar goes once they have loaded, or once the download stops moving, where upstream's could stay at nearly full for good
 - A screen's button on the top bar (or its key, F2 to F4) does nothing while that screen shows, where upstream took the screen down and built it again
 - The HUD shows at once on coming back to the FLY screen without a vehicle, where a paint it skipped for coming too soon after the last left it blank until a value changed

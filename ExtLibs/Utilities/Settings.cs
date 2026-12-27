@@ -479,17 +479,6 @@ namespace MissionPlanner.Utilities
             return defaulti;
         }
 
-        public DisplayView GetDisplayView(string key)
-        {
-            DisplayView result;
-            string value;
-            if (config.TryGetValue(key, out value) && DisplayViewExtensions.TryParse(value, out result))
-            {
-                return result;
-            }
-            return new DisplayView();
-        }
-
         public bool GetBoolean(string key, bool defaultb = false)
         {
             bool result;
