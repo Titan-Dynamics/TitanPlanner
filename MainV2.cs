@@ -874,6 +874,10 @@ namespace MissionPlanner
             _joystickButton = new ToolStripJoystickButton();
             MainMenu.Items.Insert(MainMenu.Items.IndexOf(toolStripVehicleState) + 1, _joystickButton);
             _joystickButton.AvailableChanged += (joystickSender, joystickArgs) => toolStripVehicleState.Refit();
+            // the vehicle's controls, shown while connected, are between it and the screen buttons
+            _joystickButton.BesideScreens = !toolStripVehicleState.Available;
+            toolStripVehicleState.AvailableChanged += (vehicleSender, vehicleArgs) =>
+                _joystickButton.BesideScreens = !toolStripVehicleState.Available;
             JoystickDevices.Start(this);
 
             _connectionControl.ShowLinkStats += (sender, e) => ShowConnectionStatsForm();
@@ -1374,6 +1378,9 @@ namespace MissionPlanner
             // the connection's box on the bar in the bar's color
             if (_connectionControl != null)
                 _connectionControl.BackColor = displayicons.bgcolor;
+
+            // drawn in the theme's colors
+            _joystickButton?.Control.Invalidate();
 
             // Use new unified icons with theme recoloring
             MenuFlightData.Image = ThemeManager.RecolorMenuIcon(Properties.Resources.icon_fly);

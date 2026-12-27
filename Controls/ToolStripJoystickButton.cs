@@ -9,38 +9,33 @@ using System.Windows.Forms;
 namespace MissionPlanner.Controls
 {
     /// <summary>
-    /// The joystick on the main toolbar, beside the GPS: shown while a joystick is plugged in, white (the theme's text
-    /// color on a light theme), orange while enabled. Clicked or right-clicked, a menu to enable or disable it and to open
-    /// its settings (the joystick window), through the same ToolbarIconMenu as the GPS.
+    /// The joystick on the main toolbar, beside the GPS: a round button shown while a joystick is plugged in, its controller
+    /// gray, or in the theme's accent while it is enabled. Clicked or right-clicked, a menu to enable or disable it and to
+    /// open its settings (the joystick window), through the same ToolbarIconMenu as the GPS.
     /// </summary>
     public class ToolStripJoystickButton : ToolStripControlHost
     {
-        // the GPS icon's box beside it, and the controller in it as large as the satellite in that one (the satellite
-        // fills 95 of its picture's 128 pixels, the controller its square's width)
-        private const int BoxSize = 28;
-        private const int IconSize = 22;
+        // round, so a little larger than the screen buttons' square 32 px pictures to look as large
+        private const int Diameter = 36;
+        private const int IconSize = 24;
 
-        // Titan's orange, the theme's accent
-        private static readonly Color EnabledColor = Color.FromArgb(0xFF, 0x91, 0x1B);
+        // how far over the middle of the bar the middle of those pictures is, for their names under them. The bar puts each
+        // item in its middle, whatever its margins, so the button has the room to be drawn this much higher in
+        private const int Raise = 8;
+        private static readonly Size Box = new Size(Diameter, Diameter + 2 * Raise);
 
-        private readonly PictureBox picture;
+        private readonly Circle circle;
         private readonly ToolbarIconMenu menu;
-        private Color iconColor = Color.Empty;
 
-        // the icon in each color it has been shown in
-        private readonly Dictionary<Color, Bitmap> icons = new Dictionary<Color, Bitmap>();
-
-        public ToolStripJoystickButton() : base(new PictureBox())
+        public ToolStripJoystickButton() : base(new Circle())
         {
-            picture = (PictureBox)Control;
-            picture.Size = new Size(BoxSize, BoxSize);
-            picture.SizeMode = PictureBoxSizeMode.CenterImage;
-            picture.BackColor = Color.Transparent;
-            menu = new ToolbarIconMenu(picture, FillMenu);
+            circle = (Circle)Control;
+            circle.Size = Box;
+            menu = new ToolbarIconMenu(circle, FillMenu);
 
             AutoSize = false;
-            Size = new Size(BoxSize, BoxSize);
-            Margin = new Padding(6, 0, 0, 0);
+            Size = Box;
+            Margin = new Padding(8, 0, 0, 0);
             Padding = Padding.Empty;
             Name = "toolStripJoystick";
             Available = false;
@@ -51,7 +46,24 @@ namespace MissionPlanner.Controls
 
         public override Size GetPreferredSize(Size constrainingSize)
         {
-            return new Size(BoxSize, BoxSize);
+            return Box;
+        }
+
+        /// <summary>
+        /// Whether it is beside the screen buttons, level with their pictures; else it is in the middle of the bar, as the
+        /// vehicle's controls are.
+        /// </summary>
+        public bool BesideScreens
+        {
+            get => circle.Raised;
+            set
+            {
+                if (circle.Raised == value)
+                    return;
+
+                circle.Raised = value;
+                circle.Invalidate();
+            }
         }
 
         /// <summary>
@@ -61,8 +73,8 @@ namespace MissionPlanner.Controls
 
         private void ShowStateFromAnyThread()
         {
-            // through the bar: the picture has no window until it is first shown
-            Control target = Owner ?? (Control)picture;
+            // through the bar: the button has no window until it is first shown
+            Control target = Owner ?? (Control)circle;
             try
             {
                 if (target.IsHandleCreated && !target.IsDisposed)
@@ -85,14 +97,10 @@ namespace MissionPlanner.Controls
         public void ShowState()
         {
             var enabled = JoystickEnabled;
-
-            var color = enabled ? EnabledColor : ThemeManager.IsDarkTheme ? Color.White : ThemeManager.TextColor;
-            if (color != iconColor || picture.Image == null)
+            if (circle.On != enabled)
             {
-                iconColor = color;
-                if (!icons.TryGetValue(color, out var icon))
-                    icons[color] = icon = JoystickIcon.Create(IconSize, color);
-                picture.Image = icon;
+                circle.On = enabled;
+                circle.Invalidate();
             }
 
             // Available, the item's own: Visible reads false while the bar is hidden
@@ -118,8 +126,8 @@ namespace MissionPlanner.Controls
         // after the menu has closed, so a message box or window it opens isn't under it
         private void RunLater(Action action)
         {
-            if (picture.IsHandleCreated && !picture.IsDisposed)
-                picture.BeginInvoke(action);
+            if (circle.IsHandleCreated && !circle.IsDisposed)
+                circle.BeginInvoke(action);
             else
                 action();
         }
@@ -127,16 +135,88 @@ namespace MissionPlanner.Controls
         protected override void Dispose(bool disposing)
         {
             if (disposing)
-            {
                 menu.Dispose();
 
-                picture.Image = null;
-                foreach (var icon in icons.Values)
-                    icon.Dispose();
-                icons.Clear();
+            base.Dispose(disposing);
+        }
+
+        /// <summary>
+        /// The button, drawn on the bar: the controller on a faint disc in a gray ring, in the accent while the joystick is
+        /// enabled and gray while it isn't. Lighter under the pointer.
+        /// </summary>
+        private sealed class Circle : Control
+        {
+            // the ring's width
+            private const float Ring = 1.5f;
+
+            // the controller in each color it has been drawn in
+            private readonly Dictionary<Color, Bitmap> icons = new Dictionary<Color, Bitmap>();
+            private bool hover;
+
+            /// <summary>Whether the joystick is enabled.</summary>
+            public bool On;
+
+            /// <summary>Whether it is drawn at the top of its box, not in the middle.</summary>
+            public bool Raised;
+
+            public Circle()
+            {
+                SetStyle(ControlStyles.SupportsTransparentBackColor | ControlStyles.UserPaint | ControlStyles.ResizeRedraw |
+                         ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer, true);
+                SetStyle(ControlStyles.Selectable, false);
+                // the bar's color round it
+                BackColor = Color.Transparent;
             }
 
-            base.Dispose(disposing);
+            protected override void OnMouseEnter(EventArgs e)
+            {
+                base.OnMouseEnter(e);
+                hover = true;
+                Invalidate();
+            }
+
+            protected override void OnMouseLeave(EventArgs e)
+            {
+                base.OnMouseLeave(e);
+                hover = false;
+                Invalidate();
+            }
+
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                base.OnPaint(e);
+
+                var back = Look.Behind(this);
+                var fill = Look.Blend(back, Look.Ink, hover ? 0.16 : 0.08);
+                var glyph = On ? Look.Accent : Look.Blend(back, Look.Ink, hover ? 0.9 : 0.7);
+
+                var g = e.Graphics;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.PixelOffsetMode = PixelOffsetMode.HighQuality;
+                int top = Raised ? 0 : Raise;
+                var circle = new RectangleF(Ring / 2, top + Ring / 2, Diameter - Ring, Diameter - Ring);
+                using (var brush = new SolidBrush(fill))
+                    g.FillEllipse(brush, circle);
+                using (var pen = new Pen(Look.Blend(back, Look.Ink, hover ? 0.55 : 0.35), Ring))
+                    g.DrawEllipse(pen, circle);
+
+                if (!icons.TryGetValue(glyph, out var icon))
+                    icons[glyph] = icon = JoystickIcon.Create(IconSize, glyph);
+                g.PixelOffsetMode = PixelOffsetMode.None;
+                g.DrawImageUnscaled(icon, (Diameter - IconSize) / 2, top + (Diameter - IconSize) / 2);
+            }
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing)
+                {
+                    foreach (var icon in icons.Values)
+                        icon.Dispose();
+                    icons.Clear();
+                }
+
+                base.Dispose(disposing);
+            }
         }
     }
 
