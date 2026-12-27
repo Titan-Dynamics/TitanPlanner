@@ -142,7 +142,11 @@ namespace MissionPlanner
                 var found = new List<Tool>();
                 foreach (var (section, button, title, description, press) in group)
                 {
-                    var tool = new Tool {SearchText = section + " " + title + " " + description + " " + press};
+                    var tool = new Tool
+                    {
+                        // in English, and as it shows
+                        SearchText = string.Join(" ", new[] {section, title, description, press}.SelectMany(a => new[] {a, Translations.Of(a)}))
+                    };
                     button.Text = press;
                     var cell = (ButtonCell) Cell.Of(button, 96);
                     if (button == but_lockup || button == but_armandtakeoff || button == but_blupdate)

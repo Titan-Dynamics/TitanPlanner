@@ -233,7 +233,7 @@ namespace MissionPlanner.Controls
                 return;
 
             var (tag, text, note) = Readout();
-            var parts = new[] {tag, text, note};
+            var parts = new[] {tag, text, Translations.Of(note)};
             var fonts = new[] {MapButton.BoldFont, MapButton.TextFont, MapButton.TextFont};
             var widths = new float[3];
             for (int i = 0; i < 3; i++)

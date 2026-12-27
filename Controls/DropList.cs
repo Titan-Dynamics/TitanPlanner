@@ -32,6 +32,12 @@ namespace MissionPlanner.Controls
 
         public bool Enabled { get; set; } = true;
 
+        /// <summary>Whether its text is a name that is the same in every language: a flight mode.</summary>
+        public bool AsIs { get; set; }
+
+        /// <summary>Its text as it shows, in the language in use.</summary>
+        internal string Shown => AsIs ? Text : Translations.Of(Text);
+
         /// <summary>Dim text at its right.</summary>
         public string Detail { get; set; }
 
@@ -319,7 +325,8 @@ namespace MissionPlanner.Controls
                         continue;
                     }
 
-                    if ((item.Text + " " + item.Detail).IndexOf(_typed, StringComparison.CurrentCultureIgnoreCase) < 0)
+                    if (!Translations.Has(item.Text, _typed) && !Translations.Has(item.Detail, _typed) &&
+                        (item.Text + " " + item.Detail).IndexOf(_typed, StringComparison.CurrentCultureIgnoreCase) < 0)
                         continue;
                     if (section != null)
                         Add(section);
@@ -341,8 +348,9 @@ namespace MissionPlanner.Controls
             int text = 0;
             foreach (var item in _items)
             {
-                int wide = Look.WidthOf(item.Text, item.Heading ? Look.Small : Look.Text) + item.Marks.Length * MarkWidth +
-                           (item.Ticked != null ? TickWidth : 0);
+                int wide = item.Marks.Length * MarkWidth + (item.Ticked != null ? TickWidth : 0);
+                using (TextRenderer.AsIs(item.AsIs))
+                    wide += Look.WidthOf(item.Text, item.Heading ? Look.Small : Look.Text);
                 if (!string.IsNullOrEmpty(item.Detail))
                     wide += Look.WidthOf(item.Detail, Look.Small) + Pad * 2;
                 text = Math.Max(text, wide);
@@ -532,7 +540,7 @@ namespace MissionPlanner.Controls
             {
                 int row = (from + i) % _rows.Count;
                 if (!CanPick(_rows[row].Item) ||
-                    !_rows[row].Item.Text.StartsWith(_typed, StringComparison.CurrentCultureIgnoreCase))
+                    !_rows[row].Item.Shown.StartsWith(_typed, StringComparison.CurrentCultureIgnoreCase))
                     continue;
                 GoTo(row);
                 break;
@@ -546,7 +554,7 @@ namespace MissionPlanner.Controls
             _offset = 0;
             // the one that starts with it before one that only has it, not a section's name
             _at = typed.Length == 0 ? _rows.FindIndex(IsChosen)
-                : _rows.FindIndex(a => CanPick(a.Item) && a.Item.Text.StartsWith(typed, StringComparison.CurrentCultureIgnoreCase));
+                : _rows.FindIndex(a => CanPick(a.Item) && a.Item.Shown.StartsWith(typed, StringComparison.CurrentCultureIgnoreCase));
             if (_at < 0 && typed.Length > 0)
                 _at = _rows.FindIndex(a => CanPick(a.Item));
             Reveal(_at, middle: typed.Length == 0);
@@ -731,8 +739,12 @@ namespace MissionPlanner.Controls
 
             var text = Rectangle.FromLTRB(left, r.Y, Math.Max(left, right), r.Bottom);
             if (item.Draw != null)
+            {
                 item.Draw(g, text, back, ink);
-            else
+                return;
+            }
+
+            using (TextRenderer.AsIs(item.AsIs))
                 TextRenderer.DrawText(g, item.Text, chosen && !on ? Look.Strong : Look.Text, text, ink, Look.OneLine);
         }
 

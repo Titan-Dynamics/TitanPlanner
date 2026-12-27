@@ -651,6 +651,7 @@ namespace MissionPlanner.Utilities
             ApplyScrollBarTheme(control);
             ThemeMenus(control);
             ThemeParts(control);
+            NativeTexts.Apply(control);
 
             // Apply Windows dark mode and icon to title bar if this is a form
             if (control is Form form)

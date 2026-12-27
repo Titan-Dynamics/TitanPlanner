@@ -327,7 +327,7 @@ namespace MissionPlanner.Controls
         {
             var button = new MyButton { Text = text, Size = new Size(width, 28), Margin = new Padding(0, 0, 8, 6) };
             button.Click += onClick;
-            tips.SetToolTip(button, tip);
+            tips.SetToolTip(button, Translations.Of(tip));
             parent.Controls.Add(button);
             return button;
         }
@@ -387,6 +387,7 @@ namespace MissionPlanner.Controls
             if (string.IsNullOrEmpty(_previewCaption))
                 return;
 
+            var caption = Translations.Of(_previewCaption);
             g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.ClearTypeGridFit;
             using (var font = new Font("Segoe UI", 8.5F))
             {
@@ -395,15 +396,15 @@ namespace MissionPlanner.Controls
                     // nothing to show: caption sits in the middle of the empty box
                     using (var brush = new SolidBrush(_dimColor))
                     using (var format = new StringFormat { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
-                        g.DrawString(_previewCaption, font, brush, rect, format);
+                        g.DrawString(caption, font, brush, rect, format);
                     return;
                 }
 
-                var size = g.MeasureString(_previewCaption, font);
+                var size = g.MeasureString(caption, font);
                 var box = new RectangleF(8, rect.Height - size.Height - 10, size.Width + 10, size.Height + 4);
                 using (var shade = new SolidBrush(Color.FromArgb(160, 0, 0, 0)))
                     g.FillRectangle(shade, box);
-                g.DrawString(_previewCaption, font, Brushes.White, box.X + 5, box.Y + 2);
+                g.DrawString(caption, font, Brushes.White, box.X + 5, box.Y + 2);
             }
         }
 

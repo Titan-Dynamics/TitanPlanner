@@ -1342,7 +1342,7 @@ namespace MissionPlanner.GCSViews
 
             // said beside the button for a moment, whether or not the box below shows
             lbl_status.Text = string.Format(Strings.VerifyHeightUpdated, changed);
-            toolTip1.Show(lbl_status.Text, BUT_verifyheight, 0, BUT_verifyheight.Height + 2, 3000);
+            toolTip1.Show(Translations.Of(lbl_status.Text), BUT_verifyheight, 0, BUT_verifyheight.Height + 2, 3000);
 
             if (noTerrain > 0 || noPosition > 0)
             {

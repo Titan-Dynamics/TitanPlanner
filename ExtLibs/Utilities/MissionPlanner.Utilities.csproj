@@ -89,6 +89,10 @@
   </ItemGroup>
 
   <ItemGroup>
+    <EmbeddedResource Include="Translations\*.po" LogicalName="Translations.%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <ItemGroup>
     <None Update="libusb-1.0.dll">
       <CopyToOutputDirectory>Always</CopyToOutputDirectory>
     </None>

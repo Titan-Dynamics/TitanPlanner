@@ -50,14 +50,15 @@ namespace MissionPlanner.Controls
             if (string.IsNullOrEmpty(_text) || _owner.IsDisposed || !_owner.Visible)
                 return;
 
-            int height = TextRenderer.MeasureText(_text, SystemFonts.StatusFont).Height + 8;
+            var text = Translations.Of(_text);
+            int height = TextRenderer.MeasureText(text, SystemFonts.StatusFont).Height + 8;
             int y = _area.Bottom + 4;
             var screen = Screen.FromControl(_owner).WorkingArea;
             if (_owner.PointToScreen(new Point(0, y + height)).Y > screen.Bottom)
                 y = _area.Top - height - 4;
 
             // a long one for as long as it takes to read, up to the most Windows has
-            _tip.Show(_text, _owner, _area.Left, y, Math.Max(6000, Math.Min(32000, _text.Length * 50)));
+            _tip.Show(text, _owner, _area.Left, y, Math.Max(6000, Math.Min(32000, text.Length * 50)));
         }
 
         public void Dispose()

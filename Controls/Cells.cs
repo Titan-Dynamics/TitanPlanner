@@ -750,6 +750,9 @@ namespace MissionPlanner.Controls
         /// <summary>In the strong font, for a table's main column.</summary>
         public bool Strong { get; set; }
 
+        /// <summary>Whether its choices are names that are the same in every language: the vehicle's flight modes.</summary>
+        public bool AsIs { get; set; }
+
         /// <summary>Faint, for a choice that is none (Disabled).</summary>
         public Func<bool> FaintWhen { get; set; }
 
@@ -797,8 +800,12 @@ namespace MissionPlanner.Controls
             bool none = Placeholder != null && text.Length == 0;
             var ink = none || FaintWhen?.Invoke() == true ? Look.Blend(back, Look.Ink, 0.4) : InkOn(back);
             if (!look.Editing)
-                TextRenderer.DrawText(g, none ? Placeholder : text, Strong ? Look.Strong : Look.Text,
-                    new Rectangle(r.X + Look.CellPad, r.Y, Math.Max(0, r.Width - Look.CellPad - Look.ArrowRoom), r.Height), ink, Look.OneLine);
+            {
+                using (TextRenderer.AsIs(AsIs && !none))
+                    TextRenderer.DrawText(g, none ? Placeholder : text, Strong ? Look.Strong : Look.Text,
+                        new Rectangle(r.X + Look.CellPad, r.Y, Math.Max(0, r.Width - Look.CellPad - Look.ArrowRoom), r.Height), ink, Look.OneLine);
+            }
+
             if (Enabled)
                 Look.DrawListArrow(g, r, back, look.Hover || look.Focused || look.RowLit && !look.Boxed);
         }
@@ -806,6 +813,8 @@ namespace MissionPlanner.Controls
         protected internal override void Activate(Rectangle r)
         {
             var items = _items().ToList();
+            foreach (var item in items)
+                item.AsIs |= AsIs;
             if (items.Count > 0)
                 DropList.Open(Surface, r, items, _get(), a =>
                 {
@@ -992,9 +1001,11 @@ namespace MissionPlanner.Controls
                 return;
             var text = _get() ?? "";
             bool empty = text.Length == 0;
-            TextRenderer.DrawText(g, empty ? Placeholder ?? "" : Hidden ? new string('●', text.Length) : text, Look.Text,
-                Rectangle.Inflate(r, -Look.CellPad, 0), empty ? Look.Blend(back, Look.Ink, 0.45) : InkOn(back),
-                IsPath ? Look.OneLine & ~TextFormatFlags.EndEllipsis | TextFormatFlags.PathEllipsis : Look.OneLine);
+            // what was typed stays as it was
+            using (TextRenderer.AsIs(!empty && !ReadOnly))
+                TextRenderer.DrawText(g, empty ? Placeholder ?? "" : Hidden ? new string('●', text.Length) : text, Look.Text,
+                    Rectangle.Inflate(r, -Look.CellPad, 0), empty ? Look.Blend(back, Look.Ink, 0.45) : InkOn(back),
+                    IsPath ? Look.OneLine & ~TextFormatFlags.EndEllipsis | TextFormatFlags.PathEllipsis : Look.OneLine);
         }
     }
 

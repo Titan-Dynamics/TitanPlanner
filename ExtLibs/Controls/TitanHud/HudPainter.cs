@@ -771,11 +771,21 @@ namespace MissionPlanner.Controls.TitanHud
         {
             if (string.IsNullOrEmpty(text))
                 return 0f;
+            text = Say(text);
             var pixelSize = PixelSize(size);
             var width = 0f;
             foreach (var character in text)
                 width += Advance(character, pixelSize, bold);
             return width;
+        }
+
+        // the mode in capitals, which has the vehicle's name for it
+        private string _mode;
+
+        // only the HUD's own texts are translated: the vehicle's messages stay as it sent them
+        private string Say(string text)
+        {
+            return text == _mode ? text : Translations.Exact(text);
         }
 
         private static int PixelSize(float size)
@@ -841,6 +851,7 @@ namespace MissionPlanner.Controls.TitanHud
             if (string.IsNullOrEmpty(text) || size < 1f || opacity <= 0f)
                 return 0f;
 
+            text = Say(text);
             var pixelSize = PixelSize(size);
             var width = TextWidth(size, text, bold);
             var pen = x;
@@ -2204,7 +2215,7 @@ namespace MissionPlanner.Controls.TitanHud
                 return;
 
             var color = _symbol;
-            var mode = f.Mode.Length == 0 ? "----" : f.Mode.ToUpperInvariant();
+            var mode = _mode = f.Mode.Length == 0 ? "----" : f.Mode.ToUpperInvariant();
             var size = _detail == Detail.Minimal ? _textSize : _largeTextSize;
             var halfWidth = TextWidth(size, mode, true) / 2f + 1.2f * _unit;
             var halfHeight = 0.72f * size;

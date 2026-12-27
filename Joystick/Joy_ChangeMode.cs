@@ -10,7 +10,7 @@ namespace MissionPlanner.Joystick
         {
             // the vehicle's, or those of the type the settings are for
             var modes = ArduPilot.Common.getModesList(JoystickSetup.FirmwareOfConfig()).Select(a => new DropItem(a.Value, a.Value)).ToList();
-            Card.Add("Mode", Cell.Choice(() => modes, () => Button.mode, a => Button.mode = (string) a));
+            Card.Add("Mode", new ChoiceCell(() => modes, () => Button.mode, a => Button.mode = (string) a) {AsIs = true});
         }
     }
 }

@@ -196,7 +196,7 @@ System.ComponentModel.Description("values scaled for display")]
             if (!DrawLabel)
                 return;
 
-            var text = (m_Text + "  " + (displayvalue * _displayscale).ToString()).Trim();
+            var text = (Translations.Of(m_Text) + "  " + (displayvalue * _displayscale).ToString()).Trim();
             if (Width < Height)
             {
                 using (var brush = new SolidBrush(ForeColor))

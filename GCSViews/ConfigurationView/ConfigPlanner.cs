@@ -45,6 +45,15 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             ResumeLayout(false);
         }
 
+        // a language in itself, whatever the one in use, with its country where there is another of it
+        private string NameOf(CultureInfo language)
+        {
+            bool alone = _languages.Count(a => a.TwoLetterISOLanguageName == language.TwoLetterISOLanguageName) == 1;
+            while (alone && !language.IsNeutralCulture && !language.Parent.Equals(CultureInfo.InvariantCulture))
+                language = language.Parent;
+            return language.TextInfo.ToTitleCase(language.NativeName.Substring(0, 1)) + language.NativeName.Substring(1);
+        }
+
         /// <summary>
         /// Reset: once confirmed, TitanPlanner closes and starts again with the settings in use (the
         /// current profile's) back to their defaults, as at a first launch (Program.RestartResettingSettings).
@@ -183,10 +192,11 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             }
 
             // setup language selection
+            // the ones the whole app is in first
             var cultureCodes = new[]
             {
-                "en-US", "zh-Hans", "zh-TW", "ru-RU", "Fr", "Pl", "it-IT", "es-ES", "de-DE", "ja-JP", "id-ID", "ko-KR",
-                "ar", "pt", "tr", "ru-KZ", "uk"
+                "en-US", "es-ES", "Fr", "de-DE",
+                "zh-Hans", "zh-TW", "ru-RU", "Pl", "it-IT", "ja-JP", "id-ID", "ko-KR", "ar", "pt", "tr", "ru-KZ", "uk"
             };
 
             _languages = cultureCodes
@@ -194,22 +204,20 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 .Where(c => c != null)
                 .ToList();
 
-            CMB_language.DisplayMember = "DisplayName";
             CMB_language.DataSource = _languages;
-            var currentUiCulture = Thread.CurrentThread.CurrentUICulture;
-
-            for (var i = 0; i < _languages.Count; i++)
+            var language = L10N.GetConfigLang();
+            // or the same one of another country, as Mexico's Spanish
+            int at = _languages.FindIndex(a => language.IsChildOf(a));
+            if (at < 0)
+                at = _languages.FindIndex(a => a.TwoLetterISOLanguageName == language?.TwoLetterISOLanguageName);
+            if (at >= 0)
             {
-                if (currentUiCulture.IsChildOf(_languages[i]))
+                try
                 {
-                    try
-                    {
-                        CMB_language.SelectedIndex = i;
-                    }
-                    catch
-                    {
-                    }
-                    break;
+                    CMB_language.SelectedIndex = at;
+                }
+                catch
+                {
                 }
             }
 

@@ -68,7 +68,7 @@ namespace MissionPlanner.Controls.Logs
             _refresh = LogStyle.Button<SecondaryButton>("Refresh", _font);
             _refresh.Margin = new Padding(6, 0, 0, 0);
             _refresh.Click += (s, e) => Rescan();
-            _tips.SetToolTip(_refresh, "Look through the log folder again");
+            _tips.SetToolTip(_refresh, Translations.Of("Look through the log folder again"));
             _headerButtons = new FlowLayoutPanel
             {
                 AutoSize = true,
@@ -103,7 +103,7 @@ namespace MissionPlanner.Controls.Logs
             _tools.Margin = new Padding(0, 2, 0, 0);
             var openFolder = LogStyle.Button<SecondaryButton>("Open Log Folder", _font);
             openFolder.Click += (s, e) => LogStyle.ShowInFolder(SelectedFile ?? _loaded);
-            _tips.SetToolTip(openFolder, "Open the log folder, the log picked in the list picked out");
+            _tips.SetToolTip(openFolder, Translations.Of("Open the log folder, the log picked in the list picked out"));
             _tools.Controls.Add(openFolder);
 
             _root = new TableLayoutPanel
@@ -155,7 +155,7 @@ namespace MissionPlanner.Controls.Logs
                 button.Margin = new Padding(6, 0, 0, 0);
                 button.Click += (s, e) => Run(load);
                 if (!string.IsNullOrEmpty(load.ToolTip))
-                    _tips.SetToolTip(button, load.ToolTip);
+                    _tips.SetToolTip(button, Translations.Of(load.ToolTip));
                 _headerButtons.Controls.Add(button);
                 _headerButtons.Controls.SetChildIndex(button, 0);
             }
@@ -166,7 +166,7 @@ namespace MissionPlanner.Controls.Logs
                 var button = LogStyle.Button<SecondaryButton>(action.Text, _font);
                 button.Click += (s, e) => Run(action);
                 if (!string.IsNullOrEmpty(action.ToolTip))
-                    _tips.SetToolTip(button, action.ToolTip);
+                    _tips.SetToolTip(button, Translations.Of(action.ToolTip));
                 _tools.Controls.Add(button);
                 _tools.Controls.SetChildIndex(button, index++);
             }

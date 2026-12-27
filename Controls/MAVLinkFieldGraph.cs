@@ -264,7 +264,7 @@ namespace MissionPlanner.Controls
                 Settings.Instance[SmoothSetting] = _smooth.SelectedIndex.ToString(CultureInfo.InvariantCulture);
                 _changed = true;
             };
-            tips.SetToolTip(_smooth, SmoothTip);
+            tips.SetToolTip(_smooth, Translations.Of(SmoothTip));
 
             _bestFit = new CheckBox
             {
@@ -279,7 +279,7 @@ namespace MissionPlanner.Controls
                 _changed = true;
             };
             tips.SetToolTip(_bestFit,
-                BestFitTip + "\nIts slope, the change per second, is in the statistics under the graph.");
+                Translations.Of(BestFitTip + "\nIts slope, the change per second, is in the statistics under the graph."));
 
             _derivative = new CheckBox {Text = "Derivative", AutoSize = true, Margin = new Padding(0, 6, 12, 0)};
             _derivative.CheckedChanged += (s, e) =>
@@ -288,7 +288,7 @@ namespace MissionPlanner.Controls
                 _yHeld = false;
                 _changed = true;
             };
-            tips.SetToolTip(_derivative, DerivativeTip);
+            tips.SetToolTip(_derivative, Translations.Of(DerivativeTip));
 
             var points = _pointsBox = new NumericUpDown
             {
@@ -304,7 +304,7 @@ namespace MissionPlanner.Controls
                 Points = (int) points.Value;
                 PointsChanged?.Invoke(this, EventArgs.Empty);
             };
-            tips.SetToolTip(points, PointsTip);
+            tips.SetToolTip(points, Translations.Of(PointsTip));
 
             // wraps onto more rows where the graph is narrow
             var tools = _tools = new FlowLayoutPanel
@@ -346,7 +346,7 @@ namespace MissionPlanner.Controls
             {
                 var remove = new CloseGlyph {Margin = new Padding(0, 3, 0, 0)};
                 remove.Click += (s, e) => RemoveClicked?.Invoke(this, EventArgs.Empty);
-                tips.SetToolTip(remove, "Remove");
+                tips.SetToolTip(remove, Translations.Of("Remove"));
                 AddTrailing(remove);
             }
 
@@ -443,7 +443,7 @@ namespace MissionPlanner.Controls
             button.Height = 24;
             button.Click += click;
             if (!string.IsNullOrEmpty(toolTip))
-                _tips.SetToolTip(button, toolTip);
+                _tips.SetToolTip(button, Translations.Of(toolTip));
             return button;
         }
 

@@ -42,12 +42,15 @@ namespace MissionPlanner.Controls
             this.Close();
         }
 
+        // by its name in the list, as the label can be in another language
+        private string PickedItem => listboxThemeItems.Items[listboxThemeItems.SelectedIndex].ToString();
+
         private void listboxThemeItems_SelectedIndexChanged(object sender, EventArgs e)
         {
 
-            lblItemName.Text = listboxThemeItems.Items[listboxThemeItems.SelectedIndex].ToString();
-            lblColorName.Text = ThemeManager.thmColor.colors.Find(x => x.strColorItemName.Contains(lblItemName.Text)).clrColor.ToString() ;
-            colorPatch.BackColor = ThemeManager.thmColor.colors.Find(x => x.strColorItemName.Contains(lblItemName.Text)).clrColor;
+            lblItemName.Text = PickedItem;
+            lblColorName.Text = ThemeManager.thmColor.colors.Find(x => x.strColorItemName.Contains(PickedItem)).clrColor.ToString() ;
+            colorPatch.BackColor = ThemeManager.thmColor.colors.Find(x => x.strColorItemName.Contains(PickedItem)).clrColor;
 
         }
 
@@ -93,7 +96,7 @@ namespace MissionPlanner.Controls
             colorSelectDialog.Color = colorPatch.BackColor;
             colorSelectDialog.ShowDialog();
             colorPatch.BackColor = colorSelectDialog.Color;
-            ThemeManager.thmColor.colors.Find(x => x.strColorItemName.Contains(lblItemName.Text)).clrColor = colorSelectDialog.Color;
+            ThemeManager.thmColor.colors.Find(x => x.strColorItemName.Contains(PickedItem)).clrColor = colorSelectDialog.Color;
         }
 
         private void btnRestore_Click(object sender, EventArgs e)

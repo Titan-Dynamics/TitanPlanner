@@ -735,7 +735,7 @@ namespace MissionPlanner.Controls.TerrainProfile
             float right = _toggle.Left - 8;
             if (IsZoomed && _open)
             {
-                const string label = "Show all";
+                string label = Translations.Of("Show all");
                 float width = g.MeasureString(label, _font, PointF.Empty, StringFormat.GenericTypographic).Width + 18;
                 _showAll = Rectangle.Round(new RectangleF(right - width, middle - 10.5f, width, 21));
                 using (var path = MapButton.RoundedRect(_showAll, 10.5f))
@@ -847,6 +847,8 @@ namespace MissionPlanner.Controls.TerrainProfile
         // draws a label and value in a pill, if it fits before the right limit; returns where the next one goes
         float DrawChip(Graphics g, string label, string value, Color valueColor, Color fill, float x, int middle, float right)
         {
+            label = Translations.Of(label);
+            value = Translations.Of(value);
             float labelWidth = label == null ? 0 : g.MeasureString(label, _small, PointF.Empty, StringFormat.GenericTypographic).Width + 5;
             float valueWidth = g.MeasureString(value, _font, PointF.Empty, StringFormat.GenericTypographic).Width;
             var pill = new RectangleF(x, middle - 10.5f, labelWidth + valueWidth + 18, 21);
@@ -870,6 +872,7 @@ namespace MissionPlanner.Controls.TerrainProfile
         // draws text centred vertically on a line; returns its right edge
         static float DrawText(Graphics g, string text, Font font, Color color, float x, float middle)
         {
+            text = Translations.Of(text);
             var size = g.MeasureString(text, font, PointF.Empty, StringFormat.GenericTypographic);
             using (var brush = new SolidBrush(color))
                 g.DrawString(text, font, brush, x, middle - size.Height / 2, StringFormat.GenericTypographic);
@@ -1051,13 +1054,13 @@ namespace MissionPlanner.Controls.TerrainProfile
                 return;
 
             bool enforced = profile.Fence.Enforces(limit);
-            string label = name + " " + FormatAltitude(Math.Abs(limit.Altitude)) +
-                           (limit.Altitude < 0 ? " below home" : " above home");
+            string label = Translations.Of(name + " " + FormatAltitude(Math.Abs(limit.Altitude)) +
+                                           (limit.Altitude < 0 ? " below home" : " above home"));
             if (!limit.Used)
-                label += " · not in FENCE_TYPE";
+                label += " · " + Translations.Of("not in FENCE_TYPE");
             else if (floor && enforced)
                 // ArduPilot arms the floor once the vehicle has climbed above it, so a climb out from below is no breach
-                label += " · active once above it";
+                label += " · " + Translations.Of("active once above it");
 
             float y = Y(altitude);
             if (y < _plot.Top - 1 || y > _plot.Bottom + 1)
@@ -1088,7 +1091,7 @@ namespace MissionPlanner.Controls.TerrainProfile
             if (profile.FenceCircleCrossings.Count == 0)
                 return;
 
-            string label = "Fence radius " + FormatDistance(profile.Fence.CircleRadius);
+            string label = Translations.Of("Fence radius " + FormatDistance(profile.Fence.CircleRadius));
             var size = g.MeasureString(label, _small, PointF.Empty, StringFormat.GenericTypographic);
             float lastLabel = float.MinValue;
             using (var pen = new Pen(FenceOn, 1.5f) { DashStyle = DashStyle.Dash })
@@ -1335,6 +1338,8 @@ namespace MissionPlanner.Controls.TerrainProfile
         {
             const float rowHeight = 18, pad = 9, gap = 14;
             float labelWidth = 0, valueWidth = 0;
+            title = Translations.Of(title);
+            lines = lines.ConvertAll(a => Tuple.Create(Translations.Of(a.Item1), Translations.Of(a.Item2), a.Item3));
             foreach (var row in lines)
             {
                 labelWidth = Math.Max(labelWidth, g.MeasureString(row.Item1, _small, PointF.Empty, StringFormat.GenericTypographic).Width);

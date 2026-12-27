@@ -364,7 +364,7 @@ namespace MissionPlanner.Controls
 
                 using (var brush = new SolidBrush(Color.FromArgb(128, placeholderColor)))
                 {
-                    g.DrawString("No messages", displayFont, brush, containerPanel.ClientRectangle, centerFormat);
+                    g.DrawString(Translations.Of("No messages"), displayFont, brush, containerPanel.ClientRectangle, centerFormat);
                 }
                 return;
             }
@@ -457,7 +457,7 @@ namespace MissionPlanner.Controls
             using (var brush = new SolidBrush(Color.White))
             {
                 var badgeRect = new RectangleF(severityX, y, 50, itemHeight);
-                g.DrawString(severityText, badgeFont, brush, badgeRect, centerFormat);
+                g.DrawString(Translations.Of(severityText), badgeFont, brush, badgeRect, centerFormat);
             }
 
             // Draw message

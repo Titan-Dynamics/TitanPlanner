@@ -64,9 +64,9 @@ namespace MissionPlanner.Controls.Logs
             // download to, and the tools
             var openFolder = LogStyle.Button<SecondaryButton>("Open Log Folder", _font);
             openFolder.Click += (s, e) => LogStyle.ShowInFolder(_lastFile);
-            _tips.SetToolTip(openFolder, "Open the folder the logs download to");
+            _tips.SetToolTip(openFolder, Translations.Of("Open the folder the logs download to"));
             _tools = LogStyle.Button<MenuButton>("Tools", _font, MenuButton.ArrowRoom);
-            _tips.SetToolTip(_tools, "The log browser, and converting, analyzing and geotagging with logs");
+            _tips.SetToolTip(_tools, Translations.Of("The log browser, and converting, analyzing and geotagging with logs"));
             _viewRow = LogStyle.Flow();
             _viewRow.Controls.AddRange(new Control[] {openFolder, _tools});
 
@@ -74,7 +74,7 @@ namespace MissionPlanner.Controls.Logs
             _refresh = LogStyle.Button<SecondaryButton>("Refresh", _font);
             _refresh.Margin = new Padding(6, 0, 0, 0);
             _refresh.Click += (s, e) => LoadLogList();
-            _tips.SetToolTip(_refresh, "Get the list of logs on the vehicle");
+            _tips.SetToolTip(_refresh, Translations.Of("Get the list of logs on the vehicle"));
             var header = LogStyle.Row(new Control[] {_title}, new Control[] {_refresh});
             header.Margin = new Padding(0, 0, 0, 6);
 
@@ -98,18 +98,18 @@ namespace MissionPlanner.Controls.Logs
             _downloadSelected = LogStyle.Button<MyButton>("Download Selected", _font);
             _downloadSelected.Click += (s, e) =>
                 StartDownload(_list.TickedItems.Select(a => (MAVLink.mavlink_log_entry_t) a.Tag).ToArray());
-            _tips.SetToolTip(_downloadSelected, "Download the logs ticked in the list");
+            _tips.SetToolTip(_downloadSelected, Translations.Of("Download the logs ticked in the list"));
             _downloadAll = LogStyle.Button<SecondaryButton>("Download All", _font);
             _downloadAll.Click += (s, e) => StartDownload(_entries.ToArray());
-            _tips.SetToolTip(_downloadAll, "Download every log on the vehicle");
+            _tips.SetToolTip(_downloadAll, Translations.Of("Download every log on the vehicle"));
             _stop = LogStyle.Button<SecondaryButton>("Cancel", _font);
             _stop.Visible = false;
             _stop.Click += (s, e) => StopDownload();
-            _tips.SetToolTip(_stop, "Stop the download");
+            _tips.SetToolTip(_stop, Translations.Of("Stop the download"));
             _erase = LogStyle.Button<SecondaryButton>("Erase All Logs", _font);
             _erase.Danger = true;
             _erase.Click += (s, e) => EraseAll();
-            _tips.SetToolTip(_erase, "Erase every log on the vehicle. This can't be undone.");
+            _tips.SetToolTip(_erase, Translations.Of("Erase every log on the vehicle. This can't be undone."));
             var bottomRow = LogStyle.Flow();
             bottomRow.Margin = new Padding(0, 4, 0, 0);
             bottomRow.Controls.AddRange(new Control[] {_downloadSelected, _downloadAll, _stop, _erase});
@@ -156,7 +156,7 @@ namespace MissionPlanner.Controls.Logs
                     : LogStyle.Button<SecondaryButton>(action.Text, _font);
                 button.Click += (s, e) => Run(action);
                 if (!string.IsNullOrEmpty(action.ToolTip))
-                    _tips.SetToolTip(button, action.ToolTip);
+                    _tips.SetToolTip(button, Translations.Of(action.ToolTip));
                 _viewRow.Controls.Add(button);
                 _viewRow.Controls.SetChildIndex(button, index++);
             }
@@ -642,7 +642,7 @@ namespace MissionPlanner.Controls.Logs
             if (IsDisposed)
                 return;
             _status.Set(text, tone);
-            _tips.SetToolTip(_status, text);
+            _tips.SetToolTip(_status, Translations.Of(text));
         }
     }
 }

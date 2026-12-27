@@ -2,6 +2,7 @@ using log4net;
 using System;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Runtime.InteropServices;
 using System.Speech.Synthesis;
 using System.Text.RegularExpressions;
@@ -45,8 +46,19 @@ namespace MissionPlanner.Utilities
             }
         }
 
+        // whether what is said can be in the app's own translation, which takes a voice of that language: an English one
+        // says it in English
+        private Lazy<bool> HasOwnVoice { get; }
+
         public Speech()
         {
+#if LIB
+            HasOwnVoice = new Lazy<bool>(() => false);
+#else
+            HasOwnVoice = new Lazy<bool>(() => Translations.On && _speechwindows != null && _speechwindows.GetInstalledVoices().Any(a =>
+                a.Enabled && a.VoiceInfo.Culture.TwoLetterISOLanguageName == Translations.Culture.TwoLetterISOLanguageName));
+#endif
+
             var t = Type.GetType("Mono.Runtime");
             MONO = (t != null);
 
@@ -70,6 +82,8 @@ namespace MissionPlanner.Utilities
             if (text == null || String.IsNullOrWhiteSpace(text))
                 return;
 
+            if (HasOwnVoice.Value)
+                text = Translations.Of(text);
             text = Regex.Replace(text, @"\bPreArm\b", "Pre Arm", RegexOptions.IgnoreCase);
             text = Regex.Replace(text, @"\bdist\b", "distance", RegexOptions.IgnoreCase);
             text = Regex.Replace(text, @"\bNAV\b", "Navigation", RegexOptions.IgnoreCase);
@@ -116,7 +130,7 @@ namespace MissionPlanner.Utilities
                 {
                     if (_speechwindows != null)
                     {
-                        PromptBuilder pb = new PromptBuilder(CultureInfo.CurrentUICulture);
+                        PromptBuilder pb = new PromptBuilder(HasOwnVoice.Value ? Translations.Culture : CultureInfo.CurrentUICulture);
                         pb.AppendText(text);
                         _speechwindows.SpeakAsync(pb);
                     }

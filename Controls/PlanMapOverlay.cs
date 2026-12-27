@@ -283,7 +283,7 @@ namespace MissionPlanner.Controls
 
         private static float Measure(Graphics g, string text, Font font)
         {
-            return string.IsNullOrEmpty(text) ? 0 : g.MeasureString(text, font, PointF.Empty, Typographic).Width;
+            return string.IsNullOrEmpty(text) ? 0 : g.MeasureString(Translations.Of(text), font, PointF.Empty, Typographic).Width;
         }
 
         private static int HeightOf(Tool tool)
@@ -541,7 +541,7 @@ namespace MissionPlanner.Controls
 
         private static void DrawAt(Graphics g, string text, Font font, Brush brush, float x, float cy)
         {
-            g.DrawString(text, font, brush, x, cy - font.GetHeight(g) / 2f, Typographic);
+            g.DrawString(Translations.Of(text), font, brush, x, cy - font.GetHeight(g) / 2f, Typographic);
         }
 
         private void DrawCard(Graphics g, Card card)

@@ -57,7 +57,7 @@ namespace MissionPlanner.Controls
                        LineAlignment = StringAlignment.Center,
                        FormatFlags = StringFormatFlags.NoWrap, Trimming = StringTrimming.EllipsisCharacter
                    })
-                g.DrawString(text, font, brush, r, format);
+                g.DrawString(Translations.Of(text), font, brush, r, format);
         }
 
         /// <summary>

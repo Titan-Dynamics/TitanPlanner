@@ -154,8 +154,9 @@ namespace MissionPlanner.Controls
                 if (at == -1 || y >= g.VisibleClipBounds.Bottom)
                     return;
                 int length = lines ? Math.Min(Ask(EM_LINELENGTH, start), text.Length - start) : text.Length;
-                TextRenderer.DrawText(g, text.Substring(start, length), font, new Point(x, y), Look.Off(fill),
-                    TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.ExpandTabs);
+                using (TextRenderer.AsIs())
+                    TextRenderer.DrawText(g, text.Substring(start, length), font, new Point(x, y), Look.Off(fill),
+                        TextFormatFlags.NoPadding | TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.ExpandTabs);
                 if (!lines)
                     return;
             }

@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Threading.Tasks;
@@ -88,7 +89,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             // together as wide as the boxes under them
             card.Add(label4, Choice(CMB_theme, ThemeText, 142),
                 Cell.Of(BUT_themecustom, 70, "Edit the theme's colors, the HUD's too, or make one of your own"));
-            card.Add(label93, Cell.Of(CMB_language));
+            card.Add(label93, Choice(CMB_language, a => NameOf((CultureInfo) a)));
             card.Add("Autohide top bar", Cell.Tick(() => MainV2.instance.AutoHideBar, a => MainV2.instance.AutoHideBar = a));
             card.Add("Always start full screen", Cell.Tick(() => Settings.Instance.GetBoolean("always_fullscreen", true),
                 a => Settings.Instance["always_fullscreen"] = a.ToString()));

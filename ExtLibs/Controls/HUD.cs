@@ -3883,6 +3883,12 @@ namespace MissionPlanner.Controls
             drawstring(value, font, fontsize, _whiteBrush, cx + size / 2 + gap, y);
         }
 
+        // only the HUD's own texts are translated: the vehicle's messages and modes stay as it has them
+        private string Say(string text)
+        {
+            return text == _mode ? text : Translations.Exact(text);
+        }
+
         void drawstring(string text, Font font, float fontsize, SolidBrush brush, float x, float y, bool center = false)
         {
             if (!opengl)
@@ -3893,6 +3899,7 @@ namespace MissionPlanner.Controls
 
             if (string.IsNullOrEmpty(text))
                 return;
+            text = Say(text);
 
             GL.Enable(EnableCap.Texture2D);
             GL.BlendFunc(BlendingFactor.SrcAlpha, BlendingFactor.OneMinusSrcAlpha);
@@ -4072,6 +4079,7 @@ namespace MissionPlanner.Controls
         {
             if (string.IsNullOrEmpty(text))
                 return;
+            text = Say(text);
 
             int brushColorArgb = brush.Color.ToArgb();
             int fontsizeKey = (int)(fontsize * 1000);

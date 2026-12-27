@@ -63,11 +63,11 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             chk_log.Text = "Log to a file";
             chk_canonclose.Text = "Exit SLCAN on leaving";
             var tips = new ToolTip(components);
-            tips.SetToolTip(but_filter, "Which of the bus's messages the autopilot passes on. Fewer of them leave more of a slow link for the rest.");
-            tips.SetToolTip(but_uavcaninspector, "Every message on the bus, by node, with its values and graphs of them");
-            tips.SetToolTip(CHK_checkupdate, "Looks for newer firmware for each node as it is found");
-            tips.SetToolTip(chk_log, "Saves what is on the bus to a .can file in the log folder, from when it is connected");
-            tips.SetToolTip(chk_canonclose, "Closes SLCAN on the port when you disconnect or leave this page, so it can be used for MAVLink again");
+            tips.SetToolTip(but_filter, Translations.Of("Which of the bus's messages the autopilot passes on. Fewer of them leave more of a slow link for the rest."));
+            tips.SetToolTip(but_uavcaninspector, Translations.Of("Every message on the bus, by node, with its values and graphs of them"));
+            tips.SetToolTip(CHK_checkupdate, Translations.Of("Looks for newer firmware for each node as it is found"));
+            tips.SetToolTip(chk_log, Translations.Of("Saves what is on the bus to a .can file in the log folder, from when it is connected"));
+            tips.SetToolTip(chk_canonclose, Translations.Of("Closes SLCAN on the port when you disconnect or leave this page, so it can be used for MAVLink again"));
 
             var bar = new ToolBarRow {Dock = DockStyle.Top, Name = "canBar"};
             bar.AddSettings(way, _adapter, ToolBarRow.Button(but_connect, 96), ToolBarRow.Tick(CHK_checkupdate),

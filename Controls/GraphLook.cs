@@ -44,6 +44,21 @@ namespace MissionPlanner.Controls
             }
         }
 
+        /// <summary>Puts its titles in the language in use.</summary>
+        public static void Translate(GraphPane pane)
+        {
+            void Say(ZedGraph.Label title)
+            {
+                var said = Translations.Of(title.Text);
+                if (said != title.Text)
+                    title.Text = said;
+            }
+
+            Say(pane.Title);
+            foreach (var axis in new Axis[] {pane.XAxis, pane.YAxis, pane.Y2Axis})
+                Say(axis.Title);
+        }
+
         /// <summary>The app's font for what is written on a graph, at one size however large the graph is.</summary>
         public static void SetFonts(GraphPane pane)
         {
@@ -98,6 +113,12 @@ namespace MissionPlanner.Controls
         {
             if (_back != Look.Page || _ink != Look.Ink)
                 Restyle();
+            if (Translations.On)
+            {
+                foreach (var pane in MasterPane.PaneList)
+                    GraphLook.Translate(pane);
+            }
+
             base.OnPaint(e);
         }
     }
@@ -123,7 +144,7 @@ namespace MissionPlanner.Controls
             {
                 Text = text, Font = Look.Text, Size = new Size(Look.ButtonWidth(text) + 8, FieldHeight + 2), Margin = new Padding(0, 0, 8, 4)
             };
-            _tips.SetToolTip(button, toolTip);
+            _tips.SetToolTip(button, Translations.Of(toolTip));
             Controls.Add(button);
             return button;
         }
@@ -134,7 +155,7 @@ namespace MissionPlanner.Controls
             AddText(name, 4);
             field.Font = Look.Text;
             field.Margin = new Padding(0, 1, units == null ? Between : 4, 4);
-            _tips.SetToolTip(field, toolTip);
+            _tips.SetToolTip(field, Translations.Of(toolTip));
             Controls.Add(field);
             if (units != null)
                 AddText(units, Between);
@@ -143,7 +164,7 @@ namespace MissionPlanner.Controls
         public CheckBox AddTick(string text, string toolTip)
         {
             var tick = new CheckBox {Text = text, Font = Look.Text, AutoSize = true, Margin = new Padding(0, 4, Between, 4)};
-            _tips.SetToolTip(tick, toolTip);
+            _tips.SetToolTip(tick, Translations.Of(toolTip));
             Controls.Add(tick);
             return tick;
         }

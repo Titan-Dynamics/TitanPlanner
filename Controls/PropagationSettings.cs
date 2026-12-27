@@ -214,8 +214,8 @@ namespace MissionPlanner.Controls
             if (tip != null)
             {
                 var tips = new ToolTip();
-                tips.SetToolTip(name, tip);
-                tips.SetToolTip(input, tip);
+                tips.SetToolTip(name, Translations.Of(tip));
+                tips.SetToolTip(input, Translations.Of(tip));
                 Disposed += (s, e) => tips.Dispose();
             }
         }

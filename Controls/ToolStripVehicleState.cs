@@ -204,7 +204,7 @@ namespace MissionPlanner.Controls
             var pinnedButtonWidths = new List<int>();
             foreach (var mode in ToolbarModes())
             {
-                int btnWidth = TextRenderer.MeasureText(mode, new Font("Segoe UI", 9F)).Width + 20;
+                int btnWidth = ModeChip.WidthOf(mode) + 20;
                 pinnedButtonWidths.Add(btnWidth);
             }
 
@@ -698,7 +698,7 @@ namespace MissionPlanner.Controls
                 }
 
                 string displayName = mode;
-                int btnWidth = TextRenderer.MeasureText(displayName, new Font("Segoe UI", 9F)).Width + 16;
+                int btnWidth = ModeChip.WidthOf(displayName) + 16;
                 newPanel.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, btnWidth + 4));
 
                 var btn = new ModeChip
@@ -1411,11 +1411,18 @@ namespace MissionPlanner.Controls
                     FavoriteToggled?.Invoke(this, mode);
                     RefreshPopupIfOpen();
                 }));
-            return new DropItem(mode, mode) {Marks = marks.ToArray()};
+            return new DropItem(mode, mode) {Marks = marks.ToArray(), AsIs = true};
         }
 
         /// <summary>How wide it is for its mode's name: the name, and the arrow at its right.</summary>
-        internal int Wanted => TextRenderer.MeasureText(Text, Font).Width + 12 + Look.ArrowRoom;
+        internal int Wanted
+        {
+            get
+            {
+                using (TextRenderer.AsIs())
+                    return TextRenderer.MeasureText(Text, Font).Width + 12 + Look.ArrowRoom;
+            }
+        }
 
         // the app's drop-down field edged in the accent, and tinted with it under the pointer or open, the mode's name in bold
         protected override void OnPaint(PaintEventArgs e)
@@ -1430,8 +1437,9 @@ namespace MissionPlanner.Controls
                 fill = Look.Blend(fill, Look.Accent, 0.22);
             Look.DrawField(g, r, fill, _isHovered, Enabled, Enabled);
             Look.DrawListArrow(g, r, fill, true, Enabled);
-            TextRenderer.DrawText(g, Text, Font, new Rectangle(r.X + 8, r.Y, Math.Max(0, r.Width - 8 - Look.ArrowRoom), r.Height),
-                Enabled ? Look.Ink : Look.Off(fill), Look.OneLine);
+            using (TextRenderer.AsIs())
+                TextRenderer.DrawText(g, Text, Font, new Rectangle(r.X + 8, r.Y, Math.Max(0, r.Width - 8 - Look.ArrowRoom), r.Height),
+                    Enabled ? Look.Ink : Look.Off(fill), Look.OneLine);
         }
     }
 
@@ -1513,10 +1521,21 @@ namespace MissionPlanner.Controls
         }
     }
 
-    /// <summary>A mode pinned to the toolbar: a chip in the app's look, lit under the pointer, that sets the mode.</summary>
+    /// <summary>
+    /// A mode pinned to the toolbar: a chip in the app's look, lit under the pointer, that sets the mode. Modes have the
+    /// vehicle's names for them in every language.
+    /// </summary>
     internal sealed class ModeChip : Label
     {
         private bool _hover, _down;
+
+        /// <summary>How wide a mode's name is on one.</summary>
+        public static int WidthOf(string mode)
+        {
+            using (TextRenderer.AsIs())
+            using (var font = new Font("Segoe UI", 9F))
+                return TextRenderer.MeasureText(mode, font).Width;
+        }
 
         public ModeChip()
         {
@@ -1556,7 +1575,8 @@ namespace MissionPlanner.Controls
         {
             var back = Look.Behind(this);
             e.Graphics.Clear(back);
-            Look.DrawButton(e.Graphics, ClientRectangle, Text, back, ButtonTone.Quiet, _hover, _down, Enabled, Font);
+            using (TextRenderer.AsIs())
+                Look.DrawButton(e.Graphics, ClientRectangle, Text, back, ButtonTone.Quiet, _hover, _down, Enabled, Font);
         }
     }
 }

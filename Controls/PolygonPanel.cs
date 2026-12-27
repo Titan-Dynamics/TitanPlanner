@@ -100,7 +100,7 @@ namespace MissionPlanner.Controls
         {
             var button = new SecondaryButton {Text = text, Width = ButtonWidth, Height = 24, Margin = new Padding(3, 3, 3, 0)};
             button.Click += (s, e) => click();
-            _tips.SetToolTip(button, tip);
+            _tips.SetToolTip(button, Translations.Of(tip));
             return button;
         }
 

@@ -31,7 +31,7 @@ namespace MissionPlanner.Controls
         /// <param name="scrolls">Whether the text is in a box that scrolls and can be copied from; a very long one is anyway.</param>
         public DialogForm(string title, string text, MessageBoxIcon icon = MessageBoxIcon.None, bool scrolls = false)
         {
-            _said = (text ?? "").Trim();
+            _said = Translations.Of((text ?? "").Trim());
             // one without a title of its own has the app's
             Text = string.IsNullOrEmpty(title) ? Application.ProductName : title;
             Font = TextFont;

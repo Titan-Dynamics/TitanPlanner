@@ -679,7 +679,7 @@ namespace MissionPlanner
             speech_armed_only = Settings.Instance.GetBoolean("speech_armed_only", false);
 
             // force language to be loaded
-            L10N.GetConfigLang();
+            bool hasCatalog = L10N.UseCatalog();
 
             ShowAirports = true;
 
@@ -748,7 +748,7 @@ namespace MissionPlanner
 
             View = MyView;
 
-            if (Settings.Instance.ContainsKey("language") && !string.IsNullOrEmpty(Settings.Instance["language"]))
+            if (!hasCatalog && Settings.Instance.ContainsKey("language") && !string.IsNullOrEmpty(Settings.Instance["language"]))
             {
                 changelanguage(CultureInfoEx.GetCultureInfo(Settings.Instance["language"]));
             }

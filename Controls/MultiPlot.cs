@@ -89,7 +89,7 @@ namespace MissionPlanner.Controls
             _smooth.Items.AddRange(MAVLinkFieldGraph.SmoothNames.Cast<object>().ToArray());
             _smooth.SelectedIndex = MAVLinkFieldGraph.SavedSmooth;
             _smooth.SelectedIndexChanged += (s, e) => ForEachGraph(a => a.Smooth = _smooth.SelectedIndex);
-            tips.SetToolTip(_smooth, MAVLinkFieldGraph.SmoothTip);
+            tips.SetToolTip(_smooth, Translations.Of(MAVLinkFieldGraph.SmoothTip));
 
             _bestFit = new CheckBox
             {
@@ -97,7 +97,7 @@ namespace MissionPlanner.Controls
                 Checked = MAVLinkFieldGraph.SavedBestFit
             };
             _bestFit.CheckedChanged += (s, e) => ForEachGraph(a => a.BestFit = _bestFit.Checked);
-            tips.SetToolTip(_bestFit, MAVLinkFieldGraph.BestFitTip);
+            tips.SetToolTip(_bestFit, Translations.Of(MAVLinkFieldGraph.BestFitTip));
 
             _derivative = new CheckBox
             {
@@ -109,7 +109,7 @@ namespace MissionPlanner.Controls
                 ForEachGraph(a => a.Derivative = _derivative.Checked);
                 Save();
             };
-            tips.SetToolTip(_derivative, MAVLinkFieldGraph.DerivativeTip);
+            tips.SetToolTip(_derivative, Translations.Of(MAVLinkFieldGraph.DerivativeTip));
 
             _points = new NumericUpDown
             {
@@ -117,7 +117,7 @@ namespace MissionPlanner.Controls
                 Value = MAVLinkFieldGraph.SavedPoints, Width = 72, Margin = new Padding(4, 2, 0, 0)
             };
             _points.ValueChanged += (s, e) => ForEachGraph(a => a.Points = (int) _points.Value);
-            tips.SetToolTip(_points, MAVLinkFieldGraph.PointsTip);
+            tips.SetToolTip(_points, Translations.Of(MAVLinkFieldGraph.PointsTip));
 
             // wraps onto more rows where the window is narrow
             var bar = new FlowLayoutPanel

@@ -24,6 +24,9 @@ Native Windows title bars now follow the application theme rather than always be
 ## New Application Icon, Splash, and Tab Icons
 A new app icon (Titan Dynamics branding), redesigned splash screen with rounded corners, and a fresh icon set for the main top-level tabs in both dark and light variants. Connect and Disconnect are bold plugs in the same white and accent as those icons: apart to connect, and joined, in red, to disconnect. Beside them the connection corner is two rows of fields. Not connected: the port box, picked from its list, with the port number beside it for TCP and UDP, over the baud rate for a serial port (typed in, or picked), the address for TCP, or a box that is off for the rest, an empty one saying what goes in it; TCP and UDP connect with what those hold, without asking for them. Connected: the vehicles, picked from their list in the order of their numbers, each its number first (where there are several), then what it is and its link (4 · Fixed wing · TCP5760), over Link Stats in small (what comes down and goes up a second, and the link quality), which opens Link Stats just under it. The Titan Dynamics logo beside them is larger and sharp, made at the bar's size from the originals.
 
+## Spanish, French and German
+The whole app in Spanish, French or German, new screens included: menus, settings, messages, tooltips, the HUD's own labels and, with a voice of that language installed in Windows, speech. Parameter names and the vehicle's own messages stay as they are, and flight modes keep their names on the toolbar, the HUD and the **Flight Modes** page. Searches find a setting by its English name or the one shown. Config, Planner lists each language by its own name.
+
 ## Plane & Copter Default Icons
 Tornado and Proton aircraft are the default rendered icons for plane and copter vehicle classes. Users can also drop in a custom aircraft icon image to override per-vehicle defaults entirely.
 

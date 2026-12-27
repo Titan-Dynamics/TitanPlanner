@@ -100,7 +100,7 @@ namespace MissionPlanner.Controls
             but_subscribe.Size = new Size(Look.ButtonWidth(but_subscribe.Text), 26);
             but_subscribe.Margin = new Padding(0, 1, 0, 1);
             but_subscribe.Click += but_subscribe_Click;
-            new ToolTip().SetToolTip(but_subscribe, "The messages of the kind picked, written out in full as they come");
+            new ToolTip().SetToolTip(but_subscribe, Translations.Of("The messages of the kind picked, written out in full as they come"));
             var tools = new FlowLayoutPanel
             {
                 Dock = DockStyle.Right, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = false,

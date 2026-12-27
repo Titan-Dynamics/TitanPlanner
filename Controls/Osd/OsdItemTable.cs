@@ -74,8 +74,7 @@ namespace MissionPlanner.Controls.Osd
             {
                 _items = text.Length == 0
                     ? _all
-                    : _all.Where(a => a.Name.IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0 ||
-                                      (_about(a) ?? "").IndexOf(text, StringComparison.OrdinalIgnoreCase) >= 0).ToList();
+                    : _all.Where(a => Translations.Has(a.Name, text) || Translations.Has(_about(a), text)).ToList();
                 RowCount = 0;
                 RowCount = _items.Count;
                 if (picked != null && _items.Contains(picked))

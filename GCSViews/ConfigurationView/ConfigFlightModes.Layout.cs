@@ -52,6 +52,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             {
                 int position = i;
                 var mode = (ChoiceCell) Cell.Of(modes[i]);
+                mode.AsIs = true;
                 mode.Strong = true;
                 mode.ToolTipWhen = () => About(ModeParam((position + 1).ToString()));
                 Cell simply = Cell.Of(Simple[i]), superSimply = Cell.Of(SuperSimple[i]);

@@ -263,7 +263,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             var words = _search.Text.Split(new[] {' '}, StringSplitOptions.RemoveEmptyEntries);
             var group = Equals(_group.SelectedItem, All) ? null : (string) _group.SelectedItem;
             var found = _listed.Where(a => (group == null || a.Group == group) &&
-                                           words.All(b => a.Text.IndexOf(b, StringComparison.OrdinalIgnoreCase) >= 0));
+                                           words.All(b => a.Text.IndexOf(b, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                                                          Translations.Has(a.Group, b)));
 
             _list.EmptyText = _listed.Count == 0 ? "Connect to a vehicle to see its settings."
                 : group != null ? "Nothing in " + group + " matches."

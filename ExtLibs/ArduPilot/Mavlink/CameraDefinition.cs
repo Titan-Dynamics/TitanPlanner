@@ -41,7 +41,7 @@ namespace MissionPlanner.ArduPilot.Mavlink
                 throw new InvalidDataException("Not a MAVLink camera definition");
             Model = (string)root.Element("definition").Element("model") ?? "Camera";
             var locales = root.Element("localization")?.Elements("locale").ToList() ?? new List<XElement>();
-            var language = CultureInfo.CurrentUICulture.Name.Replace('-', '_');
+            var language = (Translations.On ? Translations.Culture : CultureInfo.CurrentUICulture).Name.Replace('-', '_');
             var locale = locales.FirstOrDefault(l => string.Equals((string)l.Attribute("name"), language, StringComparison.OrdinalIgnoreCase))
                 ?? locales.FirstOrDefault(l => ((string)l.Attribute("name") ?? "").Split('_')[0].Equals(language.Split('_')[0], StringComparison.OrdinalIgnoreCase));
             var translations = new Dictionary<string, string>();

@@ -263,13 +263,13 @@ namespace MissionPlanner.Controls
 
         private void Filter()
         {
-            var searchText = _searchBox.Text.Trim().ToLower();
+            var searchText = _searchBox.Text.Trim();
             _filteredItems = string.IsNullOrEmpty(searchText)
                 ? _allItems
                 : _allItems.Where(x =>
-                    x.DisplayName.ToLower().Contains(searchText) ||
-                    x.Name.ToLower().Contains(searchText) ||
-                    x.Group.ToLower().Contains(searchText)).ToList();
+                    Translations.Has(x.DisplayName, searchText) ||
+                    x.Name.IndexOf(searchText, StringComparison.OrdinalIgnoreCase) >= 0 ||
+                    Translations.Has(x.Group, searchText)).ToList();
 
             // other rows in the columns: their widths start again
             _nameWidths.Clear();
@@ -348,7 +348,7 @@ namespace MissionPlanner.Controls
                     foreach (var item in _filteredItems)
                     {
                         if (item.NameWidth == 0)
-                            item.NameWidth = Measure(g, item.DisplayName);
+                            item.NameWidth = Measure(g, Translations.Of(item.DisplayName));
                         if (item.MeasuredValue != item.Value)
                         {
                             item.MeasuredValue = item.Value;
@@ -440,7 +440,7 @@ namespace MissionPlanner.Controls
                 foreach (var item in _filteredItems)
                 {
                     if (item.HeaderRow >= 0)
-                        g.DrawString(item.Group, _headerFont, headerBrush, _columnX[item.HeaderColumn],
+                        g.DrawString(Translations.Of(item.Group), _headerFont, headerBrush, _columnX[item.HeaderColumn],
                             Pad + item.HeaderRow * RowHeight);
 
                     var x = item.Bounds.X;
@@ -458,7 +458,7 @@ namespace MissionPlanner.Controls
                     }
 
                     var textX = x + BoxWidth;
-                    g.DrawString(item.DisplayName, _normalFont, nameBrush, textX, y);
+                    g.DrawString(Translations.Of(item.DisplayName), _normalFont, nameBrush, textX, y);
                     g.DrawString(item.Value, _normalFont, valueBrush, textX + _nameWidths[item.Column], y);
                 }
             }

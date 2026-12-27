@@ -124,6 +124,23 @@ The solution has ~93 projects; treat `ExtLibs/` as the bulk of the real function
   / the `L10N` class (`Strings.Culture` is set from the `language` setting). Translations are
   managed via Crowdin (`crowdin.bat`) — **do not hand-edit the non-English `.resx`**; edit the
   English resource and let translation flow back.
+- **Update the translations when you add or change a text.** Spanish, French and German are the fork's own catalogs,
+  `ExtLibs/Utilities/Translations/{es,fr,de}.po`: the English text as the code has it, and what it is in the language. A text
+  that shows (a literal, an interpolated one, or a neutral `.resx`'s) and is new or reworded needs its entry in **all three**
+  in the same change, as the English is the key: a reworded one shows in English until its entry is reworded too. Run
+  `python ExtLibs/Utilities/Translations/texts.py`, which says what each lacks, has too much of or has wrong, and
+  `texts.py missing es` prints the entries to fill in. Values are `{0}`, `{1}`... in the order they come. Keep to the words
+  the catalog has already (search it for the term), about as short as the English, and leave ArduPilot parameter names,
+  flight modes and units as they are. What is found but isn't a text goes in `skip.txt`.
+- **How the catalogs are used.** With one for the language (`L10N.UseCatalog`), the resources load in English and their own
+  Spanish, French and German aren't used on the desktop; code goes on with the English and only what shows is translated
+  (`Translations.Of`, cached, with patterns for texts that have values in them). `TextRenderer` in the app's namespaces is
+  the fork's (`ExtLibs/Controls/TextRenderer.cs`), which translates what it draws and measures: what is typed and flight modes
+  go in a `using (TextRenderer.AsIs())` (`ChoiceCell.AsIs`, `DropItem.AsIs`). `Utilities/NativeTexts`, in the theme pass, sets
+  the text of what Windows draws (labels, ticks, titles, menus, tooltips), so don't compare a label's `Text` or use it as a key.
+  Wrap the text yourself for `Graphics.DrawString` and a tooltip set later, search with `Translations.Has`, and in the HUD only
+  whole known texts are translated (`Translations.Exact`), as the vehicle's messages show there. Write a text as a whole
+  phrase, not put together from words.
 - **WinForms file triplets.** A screen is `Foo.cs` (logic) + `Foo.Designer.cs` (generated layout) +
   `Foo.resx` (embedded resources). Edit the `Designer.cs` through intent, not by hand where possible.
 - **`createproj.bat`** regenerates the `<Compile>`/`<EmbeddedResource>` item lists for the csproj by

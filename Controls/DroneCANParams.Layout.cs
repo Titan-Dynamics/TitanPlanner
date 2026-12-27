@@ -57,8 +57,8 @@ namespace MissionPlanner.Controls
             txt_search.Size = new Size(180, Look.FieldHeight);
             txt_search.Margin = new Padding(6, (FieldBox.FieldHeight - Look.FieldHeight) / 2, 12, (FieldBox.FieldHeight - Look.FieldHeight) / 2);
 
-            toolTip1.SetToolTip(BUT_commitToFlash, "Has the node keep its parameters as they are now. Writing them does that too.");
-            toolTip1.SetToolTip(_restart, "Some changes apply once the node has started again");
+            toolTip1.SetToolTip(BUT_commitToFlash, Translations.Of("Has the node keep its parameters as they are now. Writing them does that too."));
+            toolTip1.SetToolTip(_restart, Translations.Of("Some changes apply once the node has started again"));
             _showGroups.Click += (s, e) => ShowGroups(_split.Panel1Collapsed);
             _restart.Click += (s, e) => RestartNode();
             _notDefault.CheckedChanged += chk_modified_CheckedChanged;
@@ -91,7 +91,7 @@ namespace MissionPlanner.Controls
         private void ShowGroups(bool show)
         {
             _split.Panel1Collapsed = !show;
-            toolTip1.SetToolTip(_showGroups, show ? "Hide the groups" : "Show the groups");
+            toolTip1.SetToolTip(_showGroups, Translations.Of(show ? "Hide the groups" : "Show the groups"));
             Settings.Instance[GroupsSetting] = (!show).ToString();
             if (!show && _group.Length > 0)
             {

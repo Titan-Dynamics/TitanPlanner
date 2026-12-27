@@ -170,7 +170,7 @@ namespace MissionPlanner.Controls
         public void Add(MyButton button, string tip)
         {
             _bar.AddButtons(button);
-            _tips.SetToolTip(button, tip);
+            _tips.SetToolTip(button, Translations.Of(tip));
         }
 
         /// <summary>Whether a folder is being listed, or the page is doing something: nothing else is to be started.</summary>

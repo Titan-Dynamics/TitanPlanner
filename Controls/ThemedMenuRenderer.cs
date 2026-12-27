@@ -36,6 +36,7 @@ namespace MissionPlanner.Controls
         private static void Fit(ToolStripDropDownMenu menu)
         {
             menu.Font = Look.Text;
+            NativeTexts.Apply(menu);
             var items = menu.Items.OfType<ToolStripMenuItem>().ToList();
             foreach (var item in items)
                 item.Padding = new Padding(0, (Look.MenuRowHeight - Look.Text.Height) / 2 - 2, 0, (Look.MenuRowHeight - Look.Text.Height) / 2 - 2);
@@ -108,7 +109,9 @@ namespace MissionPlanner.Controls
 
         protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs e)
         {
-            TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, e.TextRectangle, InkOf(e.Item), e.TextFormat);
+            // the item's own text is in the language already
+            using (TextRenderer.AsIs())
+                TextRenderer.DrawText(e.Graphics, e.Text, e.TextFont, e.TextRectangle, InkOf(e.Item), e.TextFormat);
         }
 
         protected override void OnRenderSeparator(ToolStripSeparatorRenderEventArgs e)

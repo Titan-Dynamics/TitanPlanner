@@ -42,7 +42,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             // designer's button, which upstream's code points one way or the other, stays off the page
             var groups = new SecondaryButton {Arrow = ButtonArrow.Menu, Name = "but_groups"};
             var tips = new ToolTip(components);
-            void Tell() => tips.SetToolTip(groups, splitContainer1.Panel1Collapsed ? "Show the groups" : "Hide the groups");
+            void Tell() => tips.SetToolTip(groups, Translations.Of(splitContainer1.Panel1Collapsed ? "Show the groups" : "Hide the groups"));
             groups.Click += (s, e) =>
             {
                 but_collapse_Click(but_collapse, e);

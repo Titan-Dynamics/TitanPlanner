@@ -194,6 +194,7 @@ namespace MissionPlanner.GCSViews
         /// <summary>A label beside the pointer for what is being placed on the map, kept inside it.</summary>
         private void DrawMouseLabel(Graphics g, Point mouse, string label)
         {
+            label = Translations.Of(label);
             var size = g.MeasureString(label, MouseLabelFont);
             var box = new RectangleF(mouse.X + 14, mouse.Y + 14, size.Width + 8, size.Height + 4);
             if (box.Right > MainMap.Width)
