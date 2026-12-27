@@ -1077,36 +1077,6 @@
   <data name="&gt;&gt;CMB_distunits.ZOrder" xml:space="preserve">
     <value>75</value>
   </data>
-  <data name="label96.AutoSize" type="System.Boolean, mscorlib">
-    <value>True</value>
-  </data>
-  <data name="label96.ImeMode" type="System.Windows.Forms.ImeMode, System.Windows.Forms">
-    <value>NoControl</value>
-  </data>
-  <data name="label96.Location" type="System.Drawing.Point, System.Drawing">
-    <value>9, 171</value>
-  </data>
-  <data name="label96.Size" type="System.Drawing.Size, System.Drawing">
-    <value>56, 16</value>
-  </data>
-  <data name="label96.TabIndex" type="System.Int32, mscorlib">
-    <value>62</value>
-  </data>
-  <data name="label96.Text" xml:space="preserve">
-    <value>Joystick</value>
-  </data>
-  <data name="&gt;&gt;label96.Name" xml:space="preserve">
-    <value>label96</value>
-  </data>
-  <data name="&gt;&gt;label96.Type" xml:space="preserve">
-    <value>System.Windows.Forms.Label, System.Windows.Forms, Version=4.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
-  </data>
-  <data name="&gt;&gt;label96.Parent" xml:space="preserve">
-    <value>$this</value>
-  </data>
-  <data name="&gt;&gt;label96.ZOrder" xml:space="preserve">
-    <value>76</value>
-  </data>
   <data name="label95.AutoSize" type="System.Boolean, mscorlib">
     <value>True</value>
   </data>
@@ -1610,33 +1580,6 @@
   </data>
   <data name="&gt;&gt;CHK_disttohomeflightdata.ZOrder" xml:space="preserve">
     <value>43</value>
-  </data>
-  <data name="BUT_Joystick.ImeMode" type="System.Windows.Forms.ImeMode, System.Windows.Forms">
-    <value>NoControl</value>
-  </data>
-  <data name="BUT_Joystick.Location" type="System.Drawing.Point, System.Drawing">
-    <value>107, 166</value>
-  </data>
-  <data name="BUT_Joystick.Size" type="System.Drawing.Size, System.Drawing">
-    <value>99, 23</value>
-  </data>
-  <data name="BUT_Joystick.TabIndex" type="System.Int32, mscorlib">
-    <value>76</value>
-  </data>
-  <data name="BUT_Joystick.Text" xml:space="preserve">
-    <value>Joystick Setup</value>
-  </data>
-  <data name="&gt;&gt;BUT_Joystick.Name" xml:space="preserve">
-    <value>BUT_Joystick</value>
-  </data>
-  <data name="&gt;&gt;BUT_Joystick.Type" xml:space="preserve">
-    <value>MissionPlanner.Controls.MyButton, MissionPlanner.Controls, Version=1.0.0.0, Culture=neutral, PublicKeyToken=null</value>
-  </data>
-  <data name="&gt;&gt;BUT_Joystick.Parent" xml:space="preserve">
-    <value>$this</value>
-  </data>
-  <data name="&gt;&gt;BUT_Joystick.ZOrder" xml:space="preserve">
-    <value>91</value>
   </data>
   <data name="BUT_videostop.ImeMode" type="System.Windows.Forms.ImeMode, System.Windows.Forms">
     <value>NoControl</value>

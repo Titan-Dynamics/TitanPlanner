@@ -24,7 +24,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             page.Add(ProfileCard(), 20);
             // two side by side on all but a narrow page
             page.Add(new CardGrid(420, GeneralCard(), AppearanceCard(), UnitsCard(), ConnectionCard(), RatesCard(), MessagesCard(),
-                MapsCard(), UpdatesCard()) {Packed = true});
+                UpdatesCard()) {Packed = true});
             page.AddHeading("Keyboard shortcuts");
             page.Add(ShortcutsTable());
             Controls.Add(page);
@@ -92,7 +92,26 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             card.Add("Autohide top bar", Cell.Tick(() => MainV2.instance.AutoHideBar, a => MainV2.instance.AutoHideBar = a));
             card.Add("Always start full screen", Cell.Tick(() => Settings.Instance.GetBoolean("always_fullscreen", true),
                 a => Settings.Instance["always_fullscreen"] = a.ToString()));
+            // the settings with a window of their own
+            card.AddAcross(new ButtonCell(() => "2D Map settings", ShowMap2DSettings),
+                new ButtonCell(() => "3D Map settings", ShowMap3DSettings)).Ruled = true;
             return card;
+        }
+
+        private void ShowMap2DSettings()
+        {
+            if (FlightData.instance != null)
+                FlightData.instance.ShowMap2DSettings();
+            else
+                Map2DSettingsDialog.Show(this);
+        }
+
+        private void ShowMap3DSettings()
+        {
+            if (FlightData.instance != null)
+                FlightData.instance.ShowMap3DSettings();
+            else
+                Map3DSettingsDialog.Show(this, Map3DSettings.Load());
         }
 
         // its file's name: TitanDynamics.mpsystheme is Titan Dynamics, and one of the user's is as they named it
@@ -195,29 +214,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             Tick(card, chk_slowMachine);
             Tick(card, chk_analytics);
             Tick(card, CHK_mavdebug);
-            return card;
-        }
-
-        // the settings with a window of their own
-        private SettingsCard MapsCard()
-        {
-            const int wide = 110;
-            var card = new SettingsCard("Maps and joystick");
-            card.Add("2D map", new ButtonCell(() => "Settings", () =>
-            {
-                if (FlightData.instance != null)
-                    FlightData.instance.ShowMap2DSettings();
-                else
-                    Map2DSettingsDialog.Show(this);
-            }) {Width = wide});
-            card.Add("3D map", new ButtonCell(() => "Settings", () =>
-            {
-                if (FlightData.instance != null)
-                    FlightData.instance.ShowMap3DSettings();
-                else
-                    Map3DSettingsDialog.Show(this, Map3DSettings.Load());
-            }) {Width = wide});
-            card.Add(label96, Cell.Of(BUT_Joystick, wide));
             return card;
         }
 

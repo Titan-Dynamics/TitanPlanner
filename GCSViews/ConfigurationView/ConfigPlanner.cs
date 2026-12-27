@@ -1,6 +1,5 @@
 ﻿using DirectShowLib;
 using MissionPlanner.Controls;
-using MissionPlanner.Joystick;
 using MissionPlanner.Maps;
 using MissionPlanner.Utilities;
 using System;
@@ -545,11 +544,6 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                     return;
                 Settings.Instance["speechbatterypercent"] = speechstring;
             }
-        }
-
-        private void BUT_Joystick_Click(object sender, EventArgs e)
-        {
-            JoystickSetup.Open();
         }
 
         private void CMB_distunits_SelectedIndexChanged(object sender, EventArgs e)
