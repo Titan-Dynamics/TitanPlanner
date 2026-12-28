@@ -2406,8 +2406,8 @@ msgid "Rotate the map to follow the vehicle"
 msgstr "Girar el mapa para seguir al vehículo"
 
 #: Controls/Map2DSettingsDialog.cs
-msgid "Show the distance to home"
-msgstr "Mostrar la distancia al origen"
+msgid "Show distance to home on cursor"
+msgstr "Mostrar distancia al origen en el cursor"
 
 #: Controls/Map2DSettingsDialog.cs
 msgid "Track Length"
@@ -2416,6 +2416,10 @@ msgstr "Longitud de traza"
 #: Controls/Map2DSettingsDialog.cs
 msgid "Clear Track"
 msgstr "Borrar traza"
+
+#: Controls/Map2DSettingsDialog.cs
+msgid "Map Type"
+msgstr "Tipo de mapa"
 
 #: Controls/Map2DSettingsDialog.cs
 msgid "Map Access"

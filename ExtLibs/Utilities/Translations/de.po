@@ -2406,8 +2406,8 @@ msgid "Rotate the map to follow the vehicle"
 msgstr "Karte mit dem Fahrzeug drehen"
 
 #: Controls/Map2DSettingsDialog.cs
-msgid "Show the distance to home"
-msgstr "Entfernung zum Home anzeigen"
+msgid "Show distance to home on cursor"
+msgstr "Entfernung zum Home am Mauszeiger anzeigen"
 
 #: Controls/Map2DSettingsDialog.cs
 msgid "Track Length"
@@ -2416,6 +2416,10 @@ msgstr "Spurlänge"
 #: Controls/Map2DSettingsDialog.cs
 msgid "Clear Track"
 msgstr "Spur löschen"
+
+#: Controls/Map2DSettingsDialog.cs
+msgid "Map Type"
+msgstr "Kartentyp"
 
 #: Controls/Map2DSettingsDialog.cs
 msgid "Map Access"

@@ -2638,23 +2638,31 @@ namespace MissionPlanner.GCSViews
         {
             try
             {
-                // check if we are setting the initial state
-                if (MainMap.MapProvider != GMapProviders.EmptyProvider &&
-                    (GMapProvider) comboBoxMapType.SelectedItem == MapboxUser.Instance)
+                if ((GMapProvider) comboBoxMapType.SelectedItem == MapboxUser.Instance)
                 {
+                    // the user's own map, by its share link: asked for as it is picked, and the last one given as the planner
+                    // starts with it
+                    var picked = Settings.Instance["MapType"] != MapboxUser.Instance.Name;
                     var url = Settings.Instance["MapBoxURL", ""];
-                    InputBox.Show("Enter MapBox Share URL", "Enter MapBox Share URL", ref url);
-                    var match = Regex.Matches(url, @"\/styles\/[^\/]+\/([^\/]+)\/([^\/\.]+).*access_token=([^#&=]+)");
-                    if (match != null)
+                    if (picked && InputBox.Show("Enter MapBox Share URL", "Enter MapBox Share URL", ref url) ==
+                        DialogResult.Cancel)
                     {
-                        MapboxUser.Instance.UserName = match[0].Groups[1].Value;
-                        MapboxUser.Instance.StyleId = match[0].Groups[2].Value;
-                        MapboxUser.Instance.MapKey = match[0].Groups[3].Value;
+                        comboBoxMapType.SelectedItem = MainMap.MapProvider;
+                        return;
+                    }
+
+                    var match = Regex.Match(url, @"\/styles\/[^\/]+\/([^\/]+)\/([^\/\.]+).*access_token=([^#&=]+)");
+                    if (match.Success)
+                    {
+                        MapboxUser.Instance.UserName = match.Groups[1].Value;
+                        MapboxUser.Instance.StyleId = match.Groups[2].Value;
+                        MapboxUser.Instance.MapKey = match.Groups[3].Value;
                         Settings.Instance["MapBoxURL"] = url;
                     }
-                    else
+                    else if (picked)
                     {
                         CustomMessageBox.Show(Strings.InvalidField, Strings.ERROR);
+                        comboBoxMapType.SelectedItem = MainMap.MapProvider;
                         return;
                     }
                 }

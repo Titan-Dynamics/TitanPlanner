@@ -250,7 +250,7 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   `Controls/Map2DSettings` for its own (wind, mission progress, the position and its coordinates, Double-click to go
   there, Click on a waypoint to go there: `FlightData.WaypointAt` / `GoToWaypoint`, set current then Auto after
   `Common.MessageShowAgain`; upstream's Alt AMSL, `AltAmsl`, which `FlightData.ShowAltAmsl` keeps to home's height).
-  Its Clear Track is `FlightData.ClearTrack`.
+  Its Clear Track is `FlightData.ClearTrack`, and its Map Type is PLAN's `comboBoxMapType`, whose handler sets both maps.
   Under the map is a second `ThemedTabStrip` (`_mapTabStrip`): its tabs, a `Closable`
   `Controls/FlatTabs`, are in the designer's `panel1`, whose `tableMap` row grows with the rows they wrap onto
   (`FlatTabs.PreferredHeight`; there is no overflow menu), and its pages in `splitContainer1`'s lower pane, open while a

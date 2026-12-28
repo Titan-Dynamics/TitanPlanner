@@ -7,6 +7,7 @@ using System.Drawing;
 using System.Drawing.Drawing2D;
 using System.Globalization;
 using System.IO;
+using System.Linq;
 using System.Windows.Forms;
 
 namespace MissionPlanner.Controls
@@ -15,7 +16,8 @@ namespace MissionPlanner.Controls
     /// The DATA (2D) map's settings window, from the gear in the map's corner or Config, Planner: the legend of the
     /// vehicle's lines (each can be hidden), the vehicle's icon, the map, its overlays, what clicks on it do, the wind
     /// compass, and Propagation, with the keys Config, Planner used for these. As the 3D map's window, what's changed
-    /// applies as it closes, by Save or its x, and Reset puts back the defaults and closes it.
+    /// applies as it closes, by Save or its x, and Reset puts back the defaults and closes it. The map type is PLAN's, and is
+    /// changed as it is picked, as there.
     /// </summary>
     public static class Map2DSettingsDialog
     {
@@ -520,7 +522,7 @@ namespace MissionPlanner.Controls
                 if (GCSViews.FlightData.mymap != null)
                     GCSViews.FlightData.mymap.Bearing = 0;
             });
-            var distance = AddCheck(column, "Show the distance to home",
+            var distance = AddCheck(column, "Show distance to home on cursor",
                 Settings.Instance.GetBoolean("CHK_disttohomeflightdata"));
             pending.Check(distance, false, on => Settings.Instance["CHK_disttohomeflightdata"] = on.ToString());
 
@@ -537,6 +539,8 @@ namespace MissionPlanner.Controls
             var clear = new MyButton {Text = "Clear Track", Width = InputWidth, Height = 24};
             clear.Click += (s, e) => GCSViews.FlightData.instance?.ClearTrack();
             AddRow(column, "", clear);
+
+            AddMapType(column, pending);
 
             var cache = new ComboBox {DropDownStyle = ComboBoxStyle.DropDownList, Width = InputWidth};
             cache.Items.AddRange(Enum.GetNames(typeof(GMap.NET.AccessMode)));
@@ -558,6 +562,35 @@ namespace MissionPlanner.Controls
                     CustomMessageBox.Show(path + " doesn't exist.", Strings.ERROR);
             };
             AddRow(column, "", folder);
+        }
+
+        // PLAN's map types and the one picked there: picking one here picks it there, which has both maps show it, keeps it, and
+        // asks for what it needs (a server, a link)
+        private static void AddMapType(TableLayoutPanel column, Pending pending)
+        {
+            var plan = MainV2.instance?.FlightPlanner?.comboBoxMapType;
+            if (plan == null)
+                return;
+
+            var type = new ComboBox
+            {
+                DropDownStyle = ComboBoxStyle.DropDownList, Width = InputWidth, DisplayMember = "Name"
+            };
+            type.Items.AddRange(plan.Items.Cast<object>().ToArray());
+            type.SelectedItem = plan.SelectedItem;
+            type.SelectedIndexChanged += (s, e) =>
+            {
+                if (type.SelectedItem == plan.SelectedItem)
+                    return;
+                plan.SelectedItem = type.SelectedItem;
+                // back to the one there was, where PLAN went back to it (canceled)
+                type.SelectedItem = plan.SelectedItem;
+            };
+            // the wheel would go through the maps, each one loaded and asking for what it needs
+            type.MouseWheel += (s, e) => ((HandledMouseEventArgs) e).Handled = true;
+            pending.Custom(() => { },
+                () => type.SelectedItem = GMap.NET.MapProviders.GMapProviders.GoogleSatelliteMap);
+            AddRow(column, "Map Type", type);
         }
 
         private static void AddOverlays(TableLayoutPanel column, Pending pending)
