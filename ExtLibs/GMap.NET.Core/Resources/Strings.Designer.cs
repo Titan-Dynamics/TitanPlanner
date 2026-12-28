@@ -61,24 +61,6 @@ namespace GMap.NET.Resources {
         }
         
         /// <summary>
-        ///   Looks up a localized string similar to AMap.
-        /// </summary>
-        internal static string AMap {
-            get {
-                return ResourceManager.GetString("AMap", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to AMapSatellite.
-        /// </summary>
-        internal static string AMapSatellite {
-            get {
-                return ResourceManager.GetString("AMapSatellite", resourceCulture);
-            }
-        }
-        
-        /// <summary>
         ///   Looks up a localized string similar to BingHybridMap.
         /// </summary>
         internal static string BingHybridMap {
@@ -102,42 +84,6 @@ namespace GMap.NET.Resources {
         internal static string BingSatelliteMap {
             get {
                 return ResourceManager.GetString("BingSatelliteMap", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to GoogleChinaHybridMap.
-        /// </summary>
-        internal static string GoogleChinaHybridMap {
-            get {
-                return ResourceManager.GetString("GoogleChinaHybridMap", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to GoogleChinaMap.
-        /// </summary>
-        internal static string GoogleChinaMap {
-            get {
-                return ResourceManager.GetString("GoogleChinaMap", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to GoogleChinaSatelliteMap.
-        /// </summary>
-        internal static string GoogleChinaSatelliteMap {
-            get {
-                return ResourceManager.GetString("GoogleChinaSatelliteMap", resourceCulture);
-            }
-        }
-        
-        /// <summary>
-        ///   Looks up a localized string similar to GoogleChinaTerrainMap.
-        /// </summary>
-        internal static string GoogleChinaTerrainMap {
-            get {
-                return ResourceManager.GetString("GoogleChinaTerrainMap", resourceCulture);
             }
         }
         

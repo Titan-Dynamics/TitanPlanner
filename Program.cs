@@ -539,11 +539,8 @@ namespace MissionPlanner
             GMap.NET.MapProviders.GMapProviders.List.Add(Maps.WMTSProvider.Instance);
             GMap.NET.MapProviders.GMapProviders.List.Add(Maps.Custom.Instance);
             GMap.NET.MapProviders.GMapProviders.List.Add(Maps.NoMap.Instance);
-            GMap.NET.MapProviders.GMapProviders.List.Add(Maps.Earthbuilder.Instance);
-            GMap.NET.MapProviders.GMapProviders.List.Add(Maps.Statkart_Topo2.Instance);
             GMap.NET.MapProviders.GMapProviders.List.Add(Maps.Eniro_Topo.Instance);
             GMap.NET.MapProviders.GMapProviders.List.Add(Maps.MapBox.Instance);
-            GMap.NET.MapProviders.GMapProviders.List.Add(Maps.MapboxNoFly.Instance);
             GMap.NET.MapProviders.GMapProviders.List.Add(Maps.MapboxUser.Instance);
             GMap.NET.MapProviders.GMapProviders.List.Add(Maps.Japan.Instance);
             GMap.NET.MapProviders.GMapProviders.List.Add(Maps.Japan_Lake.Instance);
@@ -610,6 +607,11 @@ namespace MissionPlanner
 #endif
                 GMap.NET.MapProviders.GMapProviders.List.Add(MissionPlanner.Utilities.GDAL.GetProvider());
             }
+
+            // the map types by name, None first (by the maintainer; Mission Planner keeps the order they were added in)
+            var none = GMap.NET.MapProviders.GMapProviders.EmptyProvider;
+            GMap.NET.MapProviders.GMapProviders.List.Sort((a, b) =>
+                a == b ? 0 : a == none ? -1 : b == none ? 1 : string.Compare(a.Name, b.Name, StringComparison.OrdinalIgnoreCase));
 
             Console.WriteLine("Setup proxy");
             // add proxy settings

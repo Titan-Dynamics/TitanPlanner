@@ -30,8 +30,6 @@ namespace GMap.NET.MapProviders
 
         public readonly string ServerAPIs /* ;}~~ */ = Stuff.GString(/*{^_^}*/"9gERyvblybF8iMuCt/LD6w=="/*d{'_'}b*/);
         public readonly string Server /* ;}~~~~ */ = Stuff.GString(/*{^_^}*/"gosr2U13BoS+bXaIxt6XWg=="/*d{'_'}b*/);
-        public readonly string ServerChina /* ;}~ */ = Stuff.GString(/*{^_^}*/"gosr2U13BoTEJoJJuO25gQ=="/*d{'_'}b*/);
-        public readonly string ServerKorea /* ;}~~ */ = Stuff.GString(/*{^_^}*/"8ZVBOEsBinzi+zmP7y7pPA=="/*d{'_'}b*/);
         public readonly string ServerKoreaKr /* ;}~ */ = Stuff.GString(/*{^_^}*/"gosr2U13BoQyz1gkC4QLfg=="/*d{'_'}b*/);
 
         public string SecureWord = "Galileo";
@@ -133,7 +131,6 @@ namespace GMap.NET.MapProviders
                                     string old = GMapProviders.GoogleMap.Version;
 
                                     GMapProviders.GoogleMap.Version = ver;
-                                    GMapProviders.GoogleChinaMap.Version = ver;
 #if DEBUG
                                     Debug.WriteLine("GMapProviders.GoogleMap.Version: " + ver + ", " +
                                                     (ver == old ? "OK" : "old: " + old + ", consider updating source"));
@@ -158,7 +155,6 @@ namespace GMap.NET.MapProviders
                                     string old = GMapProviders.GoogleHybridMap.Version;
 
                                     GMapProviders.GoogleHybridMap.Version = ver;
-                                    GMapProviders.GoogleChinaHybridMap.Version = ver;
 #if DEBUG
                                     Debug.WriteLine("GMapProviders.GoogleHybridMap.Version: " + ver + ", " +
                                                     (ver == old ? "OK" : "old: " + old + ", consider updating source"));
@@ -184,7 +180,6 @@ namespace GMap.NET.MapProviders
 
                                     GMapProviders.GoogleSatelliteMap.Version = ver;
                                     GMapProviders.GoogleKoreaSatelliteMap.Version = ver;
-                                    GMapProviders.GoogleChinaSatelliteMap.Version = "s@" + ver;
 #if DEBUG
                                     Debug.WriteLine("GMapProviders.GoogleSatelliteMap.Version: " + ver + ", " +
                                                     (ver == old ? "OK" : "old: " + old + ", consider updating source"));
@@ -210,7 +205,6 @@ namespace GMap.NET.MapProviders
                                     string old = GMapProviders.GoogleTerrainMap.Version;
 
                                     GMapProviders.GoogleTerrainMap.Version = ver;
-                                    GMapProviders.GoogleChinaTerrainMap.Version = ver;
 #if DEBUG
                                     Debug.WriteLine("GMapProviders.GoogleTerrainMap.Version: " + ver + ", " +
                                                     (ver == old ? "OK" : "old: " + old + ", consider updating source"));

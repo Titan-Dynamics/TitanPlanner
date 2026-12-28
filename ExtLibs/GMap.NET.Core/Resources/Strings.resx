@@ -117,12 +117,6 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=2.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
-  <data name="AMap" xml:space="preserve">
-    <value>AMap</value>
-  </data>
-  <data name="AMapSatellite" xml:space="preserve">
-    <value>AMapSatellite</value>
-  </data>
   <data name="BingHybridMap" xml:space="preserve">
     <value>BingHybridMap</value>
   </data>
@@ -131,18 +125,6 @@
   </data>
   <data name="BingSatelliteMap" xml:space="preserve">
     <value>BingSatelliteMap</value>
-  </data>
-  <data name="GoogleChinaHybridMap" xml:space="preserve">
-    <value>GoogleChinaHybridMap</value>
-  </data>
-  <data name="GoogleChinaMap" xml:space="preserve">
-    <value>GoogleChinaMap</value>
-  </data>
-  <data name="GoogleChinaSatelliteMap" xml:space="preserve">
-    <value>GoogleChinaSatelliteMap</value>
-  </data>
-  <data name="GoogleChinaTerrainMap" xml:space="preserve">
-    <value>GoogleChinaTerrainMap</value>
   </data>
   <data name="GoogleHybridMap" xml:space="preserve">
     <value>GoogleHybridMap</value>

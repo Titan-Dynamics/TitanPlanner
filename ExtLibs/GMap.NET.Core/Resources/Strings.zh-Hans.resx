@@ -117,12 +117,6 @@
   <resheader name="writer">
     <value>System.Resources.ResXResourceWriter, System.Windows.Forms, Version=2.0.0.0, Culture=neutral, PublicKeyToken=b77a5c561934e089</value>
   </resheader>
-  <data name="AMap" xml:space="preserve">
-    <value>高德地图</value>
-  </data>
-  <data name="AMapSatellite" xml:space="preserve">
-    <value>高德卫星地图</value>
-  </data>
   <data name="BingHybridMap" xml:space="preserve">
     <value>必应混合地图</value>
   </data>
@@ -131,18 +125,6 @@
   </data>
   <data name="BingSatelliteMap" xml:space="preserve">
     <value>必应卫星地图</value>
-  </data>
-  <data name="GoogleChinaHybridMap" xml:space="preserve">
-    <value>谷歌中国混合地图</value>
-  </data>
-  <data name="GoogleChinaMap" xml:space="preserve">
-    <value>谷歌中国地图</value>
-  </data>
-  <data name="GoogleChinaSatelliteMap" xml:space="preserve">
-    <value>谷歌中国卫星地图</value>
-  </data>
-  <data name="GoogleChinaTerrainMap" xml:space="preserve">
-    <value>谷歌中国地形图</value>
   </data>
   <data name="GoogleHybridMap" xml:space="preserve">
     <value>谷歌混合地图</value>

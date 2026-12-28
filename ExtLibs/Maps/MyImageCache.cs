@@ -131,12 +131,29 @@ namespace MissionPlanner.Maps
 
         int PureImageCache.DeleteOlderThan(DateTime date, int? type)
         {
-            int affectedRows = 0;
-
             if (!type.HasValue)
                 return 0;
 
-            string file = CacheLocation + Path.DirectorySeparatorChar + GMapProviders.TryGetProvider(type.Value).Name +
+            var provider = GMapProviders.TryGetProvider(type.Value);
+            if (provider == null)
+                return 0;
+
+            return DeleteOlderThan(date, provider.Name);
+        }
+
+        /// <summary>
+        /// Deletes the tiles older than date from a map's folder, by the folder's name: a map taken out of the list has
+        /// its folder still
+        /// </summary>
+        public int DeleteOlderThan(DateTime date, string name)
+        {
+            int affectedRows = 0;
+
+            // never the whole cache, nor the folder over it
+            if (string.IsNullOrWhiteSpace(name) || name == "." || name == "..")
+                return 0;
+
+            string file = CacheLocation + Path.DirectorySeparatorChar + name +
                           Path.DirectorySeparatorChar;
 
             if (!Directory.Exists(file))

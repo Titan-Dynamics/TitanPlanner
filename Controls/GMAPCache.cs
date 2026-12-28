@@ -97,12 +97,12 @@ namespace MissionPlanner.Controls
             // Ignore clicks that are not on button cells. 
             if (e.RowIndex < 0) return;
 
+            // a row is a map's folder, which a map taken out of the list still has, so its tiles go by the folder's name
             if (e.ColumnIndex == buttonColumn.Index)
             {
                 string dir = myDataGridView1[0, e.RowIndex].Value as string;
 
-                var removed = ((PureImageCache) MyImageCache.Instance).DeleteOlderThan(DateTime.Now.AddDays(-30),
-                    GMapProviders.List.First(a => a.Name == dir).DbId);
+                var removed = MyImageCache.Instance.DeleteOlderThan(DateTime.Now.AddDays(-30), dir);
 
                 CustomMessageBox.Show("Removed " + removed + " images");
 
@@ -113,8 +113,7 @@ namespace MissionPlanner.Controls
             {
                 string dir = myDataGridView1[0, e.RowIndex].Value as string;
 
-                var removed = ((PureImageCache) MyImageCache.Instance).DeleteOlderThan(DateTime.Now.AddDays(0),
-                    GMapProviders.List.First(a => a.Name == dir).DbId);
+                var removed = MyImageCache.Instance.DeleteOlderThan(DateTime.Now.AddDays(0), dir);
 
                 CustomMessageBox.Show("Removed " + removed + " images");
 
