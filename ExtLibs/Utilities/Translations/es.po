@@ -15670,6 +15670,10 @@ msgid "The servos are moved by hand. Set Manual servo mode to Disabled to fly: t
 msgstr "Los servos se mueven a mano. Pon Modo de servo manual en Desactivado para volar: el helicóptero no se arma hasta entonces."
 
 #: GCSViews/ConfigurationView/ConfigWebPage.cs
+msgid "Open in Browser"
+msgstr "Abrir en el navegador"
+
+#: GCSViews/ConfigurationView/ConfigWebPage.cs
 msgid "No answer from {0}."
 msgstr "Sin respuesta de {0}."
 

@@ -79,6 +79,44 @@ namespace MissionPlanner.Utilities
         }
 
         /// <summary>
+        /// What an exception says the app was doing: whether it was connected or playing a log, by what kind of link, and
+        /// the kind, firmware and version of the vehicle picked.
+        /// </summary>
+        public static IDictionary<string, object> State()
+        {
+            var properties = new Dictionary<string, object>();
+            try
+            {
+                var port = MainV2.comPort;
+                if (port == null)
+                    return properties;
+
+                var connected = port.BaseStream != null && port.BaseStream.IsOpen;
+                properties["connected"] = connected;
+                properties["log_playing"] = port.logreadmode;
+                if (!connected && !port.logreadmode)
+                    return properties;
+
+                var mav = port.MAV;
+                var vehicle = FlightInfo.Classify(mav.aptype);
+                if (connected)
+                    Put(properties, "link_type", LinkType(port));
+                properties["vehicle_class"] = vehicle.ToString();
+                properties["firmware"] = FlightInfo.FirmwareName(mav.apname, vehicle);
+                Put(properties, "firmware_version", FlightInfo.FirmwareVersion(mav.cs.version, mav.VersionString));
+                properties["armed"] = mav.cs.armed;
+                properties["params"] = mav.param.Count;
+            }
+            catch (Exception ex)
+            {
+                // a link closing as it is read: what was read so far
+                log.Debug(ex);
+            }
+
+            return properties;
+        }
+
+        /// <summary>
         /// Once the window is up and the plugins have loaded: app_started, and update_installed after an update.
         /// </summary>
         public static void AppStarted()

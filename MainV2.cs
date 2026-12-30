@@ -907,6 +907,8 @@ namespace MissionPlanner
             MissionPlanner.Utilities.Tracking.cid = new Guid(Settings.Instance["guid"].ToString());
             // every usage statistic says whether it was on a simulator's link
             MissionPlanner.Utilities.Tracking.Simulator = UsageStats.OnSimulator;
+            // and an exception what the app was connected to
+            MissionPlanner.Utilities.Tracking.State = UsageStats.State;
 
             // the vehicles' flights in the usage statistics
             FlightTracking.Start();
@@ -984,7 +986,7 @@ namespace MissionPlanner
                 //System.ArgumentException: Font 'Arial' does not support style 'Regular'.
 
                 log.Fatal(e);
-                Tracking.AddException(e);
+                Tracking.AddException(e, "startup", false);
                 CustomMessageBox.Show($"{e}\n\n Font Issues? Please install this http://www.microsoft.com/en-us/download/details.aspx?id=16083", Strings.ERROR);
                 //splash.Close();
                 //this.Close();
@@ -995,7 +997,7 @@ namespace MissionPlanner
             catch (Exception e)
             {
                 log.Fatal(e);
-                Tracking.AddException(e);
+                Tracking.AddException(e, "startup", false);
                 CustomMessageBox.Show($"A major error has occurred: {e}", Strings.ERROR);
                 // as above
                 Environment.Exit(1);
@@ -3618,7 +3620,7 @@ namespace MissionPlanner
                 }
                 catch (Exception e)
                 {
-                    Tracking.AddException(e);
+                    Tracking.AddException(e, "serial_reader");
                     log.Error("Serial Reader fail :" + e.ToString());
                     try
                     {
@@ -4963,7 +4965,7 @@ namespace MissionPlanner
                 catch (Exception ex)
                 {
                     log.Error("Plugin key handler " + handler.Method.DeclaringType + " failed", ex);
-                    Tracking.AddException(ex);
+                    Tracking.AddException(ex, "plugin_key");
                     if (ex is MissingMemberException || ex is TypeLoadException)
                         ProcessCmdKeyCallback -= handler;
                 }

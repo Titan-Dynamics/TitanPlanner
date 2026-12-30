@@ -4727,6 +4727,8 @@ namespace MissionPlanner.GCSViews
                 MainH.Panel1Collapsed = false;
         }
 
+        // left as it is written: optimized, some of what goes wrong in it can't be told the line of, only that it was here
+        [System.Runtime.CompilerServices.MethodImpl(System.Runtime.CompilerServices.MethodImplOptions.NoOptimization)]
         private void mainloop()
         {
             threadrun = true;
@@ -5445,7 +5447,7 @@ namespace MissionPlanner.GCSViews
                             // add new - populate camera_feedback to map
                             // the photos already on the map, by their time
                             var photosshown = new HashSet<object>();
-                            foreach (var p in photosoverlay.Markers)
+                            foreach (var p in photosoverlay.Markers.ToArray())
                                 photosshown.Add(p.Tag);
                             foreach (var mark in camerapoints)
                             {
@@ -5458,7 +5460,8 @@ namespace MissionPlanner.GCSViews
                             // age current
                             int camcount = camerapoints.Count;
                             int a = 0;
-                            foreach (var mark in photosoverlay.Markers)
+                            // a copy: those just added go on the map on the window's thread meanwhile
+                            foreach (var mark in photosoverlay.Markers.ToArray())
                             {
                                 if (mark is GMapMarkerPhoto)
                                 {
@@ -5712,7 +5715,7 @@ namespace MissionPlanner.GCSViews
                 catch (Exception ex)
                 {
                     log.Error(ex);
-                    Tracking.AddException(ex);
+                    Tracking.AddException(ex, "data_loop");
                     Console.WriteLine("FD Main loop exception " + ex);
                 }
 
@@ -7291,7 +7294,7 @@ namespace MissionPlanner.GCSViews
             catch (Exception ex)
             {
                 log.Error(ex);
-                Tracking.AddException(ex);
+                Tracking.AddException(ex, "data_screen_update");
             }
         }
 

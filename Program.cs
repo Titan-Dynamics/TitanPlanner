@@ -963,7 +963,7 @@ namespace MissionPlanner
 
             }
 
-            handleException((Exception) e.ExceptionObject);
+            handleException((Exception) e.ExceptionObject, "app_domain");
         }
 
         static string GetStackTrace(Exception e)
@@ -990,7 +990,8 @@ namespace MissionPlanner
             return stackTrace;
         }
 
-        static void handleException(Exception ex)
+        // for what nothing else caught
+        static void handleException(Exception ex, string caughtBy)
         {
             if (ex.Message == "Safe handle has been closed")
             {
@@ -1000,7 +1001,7 @@ namespace MissionPlanner
             if (MainV2.instance != null && MainV2.instance.IsDisposed)
                 return;
 
-            MissionPlanner.Utilities.Tracking.AddException(ex);
+            MissionPlanner.Utilities.Tracking.AddException(ex, caughtBy, false);
 
             log.Debug(ex.ToString());
 
@@ -1151,7 +1152,7 @@ namespace MissionPlanner
         {
             Exception ex = e.Exception;
 
-            handleException(ex);
+            handleException(ex, "window");
         }
 
         //kill -QUIT pid

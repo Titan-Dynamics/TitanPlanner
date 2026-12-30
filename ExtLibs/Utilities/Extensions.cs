@@ -645,6 +645,24 @@ namespace MissionPlanner.Utilities
                 ExceptionDispatchInfo.Capture(error).Throw();
         }
 
+        /// <summary>
+        /// Calls a method found by reflection, and lets out what it throws as it threw it, where Invoke wraps that in a
+        /// TargetInvocationException.
+        /// </summary>
+        public static object InvokeUnwrapped(this System.Reflection.MethodInfo method, object target,
+            params object[] arguments)
+        {
+            try
+            {
+                return method.Invoke(target, arguments);
+            }
+            catch (System.Reflection.TargetInvocationException ex) when (ex.InnerException != null)
+            {
+                ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
+                throw;
+            }
+        }
+
         public static void CallWithTimeout<T>(Action<T> action, int timeoutMilliseconds, T data)
         {
             CallWithTimeout(() => action(data), timeoutMilliseconds);

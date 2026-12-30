@@ -70,6 +70,12 @@ namespace MissionPlanner.Controls
         public static void ShowWindow()
         {
             Tracking.AddFeature("log_viewer");
+            if (!NativeLook.IsWindows)
+            {
+                OpenInBrowser(ViewerUrl);
+                return;
+            }
+
             if (_open == null || _open.IsDisposed)
             {
                 _open = new LogViewerWindow();
@@ -82,11 +88,17 @@ namespace MissionPlanner.Controls
 
         /// <summary>
         /// Opens the log viewer on a log file (.bin, .tlog), or shows that log in the viewer that is open (the viewer
-        /// holds one log: the page loads again).
+        /// holds one log: the page loads again). In the browser, where it isn't Windows, the log is picked there.
         /// </summary>
         public static void ShowLog(string path)
         {
             Tracking.AddFeature("log_viewer");
+            if (!NativeLook.IsWindows)
+            {
+                OpenInBrowser(ViewerUrl);
+                return;
+            }
+
             if (_open == null || _open.IsDisposed)
             {
                 _open = new LogViewerWindow();

@@ -2,7 +2,6 @@ using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Reflection;
-using System.Runtime.ExceptionServices;
 using System.Windows.Forms;
 
 namespace MissionPlanner.Utilities
@@ -82,17 +81,8 @@ namespace MissionPlanner.Utilities
             if (owner == null || !HandlersOf(owner.GetType()).TryGetValue(keyData, out var method))
                 return false;
 
-            object result;
-            try
-            {
-                result = method.Invoke(owner, method.GetParameters().Length == 1 ? new object[] { keyData } : null);
-            }
-            catch (TargetInvocationException ex) when (ex.InnerException != null)
-            {
-                // the handler's own exception, as it was before shortcuts were declared
-                ExceptionDispatchInfo.Capture(ex.InnerException).Throw();
-                throw;
-            }
+            // with the handler's own exceptions, as it was before shortcuts were declared
+            object result = method.InvokeUnwrapped(owner, method.GetParameters().Length == 1 ? new object[] { keyData } : null);
 
             bool taken = !(result is bool handled) || handled;
             if (taken && (keyData & Keys.Alt) != 0)

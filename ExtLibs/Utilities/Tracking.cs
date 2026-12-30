@@ -10,6 +10,7 @@ using System.Net.Sockets;
 using System.Runtime.InteropServices;
 using System.Text;
 using System.Text.RegularExpressions;
+using System.Threading;
 using System.Threading.Tasks;
 using log4net;
 using Newtonsoft.Json;
@@ -56,6 +57,9 @@ namespace MissionPlanner.Utilities
         // and each event sent once a run (a feature used, a tab opened), no more than this many
         const int maxOnce = 500;
 
+        // the events before it that an exception says
+        const int maxRecent = 15;
+
         static string currentscreen = "";
 
         public static bool OptOut = false;
@@ -75,6 +79,12 @@ namespace MissionPlanner.Utilities
         /// </summary>
         public static Func<bool> Simulator { get; set; }
 
+        /// <summary>
+        /// What the app is doing as an exception happens, which it then says: whether it is connected, to what kind of
+        /// vehicle and by what kind of link. Null until the app can tell.
+        /// </summary>
+        public static Func<IDictionary<string, object>> State { get; set; }
+
         public static Guid cid
         {
             get => _cid;
@@ -92,6 +102,8 @@ namespace MissionPlanner.Utilities
         static Task inflight;
         static readonly HashSet<string> exceptionsSent = new HashSet<string>();
         static readonly HashSet<string> sentOnce = new HashSet<string>();
+        static readonly Queue<KeyValuePair<DateTime, string>> recent = new Queue<KeyValuePair<DateTime, string>>();
+        static readonly Stopwatch running = Stopwatch.StartNew();
         static string sessionId;
         static DateTime sessionStart;
         static DateTime lastEvent;
@@ -105,6 +117,7 @@ namespace MissionPlanner.Utilities
             public string Timestamp;
             public Dictionary<string, object> Properties;
             public Exception Exception;
+            public bool Handled;
         }
 
         static Tracking()
@@ -257,25 +270,98 @@ namespace MissionPlanner.Utilities
 
         public static void AddException(Exception ex)
         {
+            AddException(ex, null);
+        }
+
+        /// <summary>
+        /// An exception, once a run for each place it is thrown from: with its stack and what caused it
+        /// (<see cref="ExceptionReport"/>), where it was caught, on what thread, how long the app had run, what it was
+        /// doing (<see cref="State"/>) and the events just before it.
+        /// </summary>
+        /// <param name="caughtBy">What caught it, such as "data_loop"; null where that isn't said.</param>
+        /// <param name="handled">
+        /// Whether the app caught it where it happened: false for one only its handler of last resort got.
+        /// </param>
+        public static void AddException(Exception ex, string caughtBy, bool handled = true)
+        {
             try
             {
                 if (ex == null || OptOut)
                     return;
 
                 // one thrown again and again, by a loop say, is sent the first time
-                var key = ex.GetType().FullName + "|" + ex.Message + "|" + ThrowingMethod(ex);
+                var key = ExceptionReport.Key(ex);
                 lock (sync)
                 {
                     if (exceptionsSent.Count >= maxExceptions || !exceptionsSent.Add(key))
                         return;
                 }
 
+                var properties = new Dictionary<string, object>
+                {
+                    {"$exception_level", handled ? "error" : "fatal"},
+                    {"thread", ThreadName()},
+                    {"uptime_s", (long) running.Elapsed.TotalSeconds},
+                    {"memory_mb", Environment.WorkingSet / (1024 * 1024)},
+                    {"recent_events", Recent()}
+                };
+                if (!string.IsNullOrEmpty(caughtBy))
+                    properties["caught_by"] = caughtBy;
+
+                try
+                {
+                    var state = State?.Invoke();
+                    if (state != null)
+                        foreach (var property in state)
+                            properties[property.Key] = property.Value;
+                }
+                catch
+                {
+                }
+
                 // described on the thread that sends it, as reading its stack can load symbol files
-                Capture("$exception", new Dictionary<string, object>(), ex);
+                Capture("$exception", properties, ex, handled);
             }
             catch
             {
             }
+        }
+
+        // the app's own threads have names; a plugin's could too, of its author's making
+        static string ThreadName()
+        {
+            var thread = Thread.CurrentThread;
+            if (thread.IsThreadPoolThread)
+                return "pool";
+            switch (thread.Name)
+            {
+                case "Base Thread":
+                    return "window";
+                case "FD Mainloop":
+                    return "data_loop";
+                default:
+                    return "other";
+            }
+        }
+
+        // the last events, oldest first, by how long ago they were
+        static List<string> Recent()
+        {
+            var now = DateTime.UtcNow;
+            lock (sync)
+                return recent.Select(a =>
+                    ((long) (now - a.Key).TotalSeconds).ToString(CultureInfo.InvariantCulture) + " s ago: " + a.Value).ToList();
+        }
+
+        // an event in the recent ones: its name, and which screen, tab, feature or exception it is of
+        static string Brief(string name, Dictionary<string, object> properties, Exception exception)
+        {
+            if (exception != null)
+                return name + " " + ExceptionReport.TypeName(exception);
+            foreach (var which in new[] {"tab", "feature", "result", "$screen_name"})
+                if (properties.TryGetValue(which, out var value))
+                    return name + " " + Convert.ToString(value, CultureInfo.InvariantCulture);
+            return name;
         }
 
         public static void AddFW(string name, string board)
@@ -318,12 +404,15 @@ namespace MissionPlanner.Utilities
             }
         }
 
-        static void Capture(string name, Dictionary<string, object> properties, Exception exception = null)
+        static void Capture(string name, Dictionary<string, object> properties, Exception exception = null,
+            bool handled = true)
         {
             if (OptOut)
                 return;
 
             var now = DateTime.UtcNow;
+            // before the screen it happened on is added, which isn't what it is of
+            var brief = Brief(name, properties, exception);
 
             // the screen it happened on
             var screen = currentscreen;
@@ -357,12 +446,17 @@ namespace MissionPlanner.Utilities
                 lastEvent = now;
                 properties["$session_id"] = sessionId;
 
+                recent.Enqueue(new KeyValuePair<DateTime, string>(now, brief));
+                while (recent.Count > maxRecent)
+                    recent.Dequeue();
+
                 queue.Add(new QueuedEvent
                 {
                     Name = name,
                     Timestamp = Iso8601(now),
                     Properties = properties,
-                    Exception = exception
+                    Exception = exception,
+                    Handled = handled
                 });
 
                 if (sending)
@@ -505,7 +599,7 @@ namespace MissionPlanner.Utilities
                 foreach (var property in item.Properties)
                     properties[property.Key] = property.Value;
                 if (item.Exception != null)
-                    properties["$exception_list"] = ExceptionList(item.Exception);
+                    Describe(item, properties);
                 properties["$process_person_profile"] = false;
 
                 events.Add(new Dictionary<string, object>
@@ -533,9 +627,27 @@ namespace MissionPlanner.Utilities
             }
         }
 
+        // on its own, so an exception that can't be read leaves the batch's other events to go
+        static void Describe(QueuedEvent item, Dictionary<string, object> properties)
+        {
+            try
+            {
+                foreach (var property in ExceptionReport.Properties(item.Exception, item.Handled))
+                    properties[property.Key] = property.Value;
+            }
+            catch (Exception ex)
+            {
+                log.Debug(ex);
+                properties["$exception_list"] = new List<object>
+                {
+                    new Dictionary<string, object> {{"type", ExceptionReport.TypeName(item.Exception)}, {"value", ""}}
+                };
+            }
+        }
+
         /// <summary>
-        /// What every event carries: the app and its build, the operating system, the language, the screen and the
-        /// processors.
+        /// What every event carries: the app and its build, the operating system and .NET, the language, the screen and
+        /// the processors.
         /// </summary>
         static Dictionary<string, object> CommonProperties()
         {
@@ -553,6 +665,8 @@ namespace MissionPlanner.Utilities
             {
                 properties["$os"] = OSName();
                 properties["$os_version"] = Environment.OSVersion.Version.ToString();
+                // .NET Framework's version, or Mono's
+                properties["runtime"] = RuntimeInformation.FrameworkDescription;
             }
             catch
             {
@@ -586,101 +700,6 @@ namespace MissionPlanner.Utilities
             return Environment.OSVersion.Platform.ToString();
         }
 
-        /// <summary>
-        /// PostHog's $exception_list: the exception's type, and as its value the message followed by where it was
-        /// thrown, without file paths, IP addresses or the user's name.
-        /// </summary>
-        static List<object> ExceptionList(Exception ex)
-        {
-            string value;
-            try
-            {
-                value = Scrub(ex.Message);
-                var frame = FirstFrame(ex);
-                if (!string.IsNullOrEmpty(frame))
-                    value += " at " + frame;
-                if (value.Length > 1000)
-                    value = value.Substring(0, 1000);
-            }
-            catch
-            {
-                value = "";
-            }
-
-            return new List<object>
-            {
-                new Dictionary<string, object>
-                {
-                    {"type", ex.GetType().FullName},
-                    {"value", value},
-                    {
-                        "mechanism",
-                        new Dictionary<string, object> {{"type", "generic"}, {"handled", true}, {"synthetic", false}}
-                    }
-                }
-            };
-        }
-
-        /// <summary>
-        /// The first frame with a source line (the app's own code), else the first frame, as
-        /// "Namespace.Type.Method in File.cs:line 12", with the file's name only.
-        /// </summary>
-        static string FirstFrame(Exception ex)
-        {
-            try
-            {
-                var frames = new StackTrace(ex, true).GetFrames();
-                if (frames == null)
-                    return null;
-
-                StackFrame first = null;
-                foreach (var frame in frames)
-                {
-                    if (frame.GetMethod() == null)
-                        continue;
-
-                    if (frame.GetFileLineNumber() > 0)
-                    {
-                        first = frame;
-                        break;
-                    }
-
-                    if (first == null)
-                        first = frame;
-                }
-
-                if (first == null)
-                    return null;
-
-                var method = first.GetMethod();
-                var text = (method.DeclaringType != null ? method.DeclaringType.FullName + "." : "") + method.Name;
-
-                var file = first.GetFileName();
-                if (!string.IsNullOrEmpty(file) && first.GetFileLineNumber() > 0)
-                    text += " in " + file.Substring(file.LastIndexOfAny(new[] {'\\', '/'}) + 1) + ":line " +
-                            first.GetFileLineNumber();
-
-                return text;
-            }
-            catch
-            {
-                return null;
-            }
-        }
-
-        static string ThrowingMethod(Exception ex)
-        {
-            try
-            {
-                var method = ex.TargetSite;
-                return method == null ? "" : method.DeclaringType + "." + method.Name;
-            }
-            catch
-            {
-                return "";
-            }
-        }
-
         // a file path (C:\..., \\server\share\..., file:///..., /home/..., ~/...) up to a closing quote or the line's end
         const string pathPattern =
             @"(?<!\w)(?:file:/+|[A-Za-z]:[\\/]|\\\\[^\\/\s""'<>|]+[\\/]|(?<![.:/\\~-])~?/[^\s/""'<>|]+/)(?:[^""<>|\r\n']|'(?![\s.,;:)\]]|$))*";
@@ -695,7 +714,7 @@ namespace MissionPlanner.Utilities
         /// <summary>
         /// An exception's message without the file paths, IP addresses and user name it may hold.
         /// </summary>
-        static string Scrub(string text)
+        internal static string Scrub(string text)
         {
             if (string.IsNullOrEmpty(text))
                 return "";

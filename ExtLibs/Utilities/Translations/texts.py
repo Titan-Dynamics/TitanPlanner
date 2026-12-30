@@ -28,6 +28,7 @@ NOT = ('plugins/example', 'Plugins/example', 'Plugins/OpenDroneID2/', 'Plugins/T
        'ExtLibs/Utilities/UAVCAN/', 'Controls/LRHDashboard', 'ExtLibs/Utilities/XTermRBGColors.cs', 'ExtLibs/Utilities/paramchanges',
        'ExtLibs/Utilities/LogOutput.cs', 'ExtLibs/Utilities/ParameterMetaData', 'ExtLibs/Utilities/mavgraph.cs', 'Utilities/httpserver.cs',
        'ExtLibs/Utilities/GeoRefImageBase.cs', 'Utilities/ThemeManager.cs', 'Utilities/UsageStats.cs', 'ExtLibs/Utilities/Tracking.cs',
+       'ExtLibs/Utilities/ExceptionReport.cs',
        'Controls/PPS/', 'ExtLibs/Utilities/Translations.cs', 'Controls/DevopsUI', 'ExtLibs/Utilities/nfz/', 'ExtLibs/Controls/AGauge.cs',
        'Controls/Map3D/Rendering/', 'Controls/Map3D/Terrain/', 'ExtLibs/Utilities/DFLog', 'ExtLibs/Utilities/ubx_m8p.cs',
        'ExtLibs/Utilities/Septentrio.cs', 'ExtLibs/Utilities/SignedFW.cs', 'Utilities/BoardDetect.cs', 'Utilities/SSHTerminal.cs',

@@ -13,7 +13,8 @@ namespace MissionPlanner.Controls
     /// A website in a window of its own, in a WebView2 as the AM32 configurator is (<see cref="ConfigWebPage"/>, which says
     /// so with a Retry when the site can't be reached): 85% of the screen's width and height, the screen's shape, in the
     /// middle of the screen the planner is on. The log viewer is one (<see cref="LogViewerWindow"/>), and <see cref="Open"/>
-    /// shows any other site, such as a guide, one window for each, brought forward when it is asked for again.
+    /// shows any other site, such as a guide, one window for each, brought forward when it is asked for again. WebView2 is
+    /// only for Windows: elsewhere they open in the browser.
     /// </summary>
     public class WebWindow : Form
     {
@@ -61,6 +62,12 @@ namespace MissionPlanner.Controls
             // the title in the usage statistics, which is the app's own words, not the site's
             Tracking.AddFeature("web_window", new Dictionary<string, object> {{"title", title}});
 
+            if (!NativeLook.IsWindows)
+            {
+                OpenInBrowser(url);
+                return;
+            }
+
             if (Sites.TryGetValue(url, out var open) && !open.IsDisposed)
             {
                 open.Raise();
@@ -71,6 +78,19 @@ namespace MissionPlanner.Controls
             Sites[url] = window;
             window.FormClosed += (s, e) => Sites.Remove(url);
             window.Show();
+        }
+
+        /// <summary>Opens a website in the user's browser.</summary>
+        public static void OpenInBrowser(string url)
+        {
+            try
+            {
+                Process.Start(new ProcessStartInfo(url) {UseShellExecute = true});
+            }
+            catch
+            {
+                // no browser to give it to
+            }
         }
 
         private sealed class Site : ConfigWebPage
@@ -101,14 +121,7 @@ namespace MissionPlanner.Controls
                     if (!Uri.TryCreate(e.Uri, UriKind.Absolute, out var link) ||
                         link.Scheme != Uri.UriSchemeHttps && link.Scheme != Uri.UriSchemeHttp)
                         return;
-                    try
-                    {
-                        Process.Start(new ProcessStartInfo(link.AbsoluteUri) {UseShellExecute = true});
-                    }
-                    catch
-                    {
-                        // no browser to give it to
-                    }
+                    WebWindow.OpenInBrowser(link.AbsoluteUri);
                 };
             }
         }

@@ -1048,6 +1048,12 @@
     </None>
   </ItemGroup>
   <ItemGroup>
+    <!-- the Translation Editor's form is resedit.Form1, not named for its file: its texts go by the class in ResEdit.cs -->
+    <EmbeddedResource Update="ResEdit.resx;resedit.*.resx">
+      <DependentUpon>ResEdit.cs</DependentUpon>
+    </EmbeddedResource>
+  </ItemGroup>
+  <ItemGroup>
     <Compile Update="**/*.Designer.cs">
       <DependentUpon Condition="Exists($([System.String]::Copy('%(Filename)').ToLower().Replace('.designer','.cs')))">$([System.Text.RegularExpressions.Regex]::Replace('%(FileName)', '\.[a-zA-Z\-]+', '')).cs</DependentUpon>
     </Compile>

@@ -12,12 +12,14 @@ namespace MissionPlanner.GCSViews.ConfigurationView
     /// <summary>
     /// A setup page that is a website (the AM32 configurator, the TitanLRS flasher, EdgeTX Buddy, an LRS backpack) in a
     /// WebView2, loaded the first time the page is opened. A page that sets <see cref="UnreachableMessage"/> first checks
-    /// the site answers, and says so instead, with a Retry, when it doesn't.
+    /// the site answers, and says so instead, with a Retry, when it doesn't. WebView2 is only for Windows: elsewhere the
+    /// page has a button that opens the site in the browser.
     /// </summary>
     public abstract class ConfigWebPage : MyUserControl, IActivate
     {
         private const int ReachTimeoutMs = 2000;
 
+        // null where it isn't Windows
         private readonly WebView2 webView;
         private readonly Panel unreachable;
         private readonly Label unreachableText;
@@ -28,14 +30,15 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         protected ConfigWebPage()
         {
-            webView = new WebView2
-            {
-                Dock = DockStyle.Fill,
-                Name = "webView",
-                TabIndex = 0
-            };
+            if (NativeLook.IsWindows)
+                webView = new WebView2
+                {
+                    Dock = DockStyle.Fill,
+                    Name = "webView",
+                    TabIndex = 0
+                };
 
-            // over the browser while the site can't be reached
+            // over the browser while the site can't be reached, or in its place
             unreachableText = new Label
             {
                 Dock = DockStyle.Fill,
@@ -43,12 +46,20 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 Font = new Font("Segoe UI", 11F),
                 Padding = new Padding(40, 0, 40, 16)
             };
-            var retry = new MyButton {Text = "Retry", Size = new Size(110, 28), Anchor = AnchorStyles.Top};
-            retry.Click += (s, e) => Activate();
+            var retry = webView != null
+                ? new MyButton {Text = "Retry", Size = new Size(110, 28), Anchor = AnchorStyles.Top}
+                : new MyButton {Text = "Open in Browser", Size = new Size(150, 28), Anchor = AnchorStyles.Top};
+            retry.Click += (s, e) =>
+            {
+                if (webView != null)
+                    Activate();
+                else
+                    OpenInBrowser();
+            };
             var retryRow = new Panel {Dock = DockStyle.Bottom, Height = 0};
             retryRow.Controls.Add(retry);
             retryRow.Resize += (s, e) => retry.Location = new Point((retryRow.Width - retry.Width) / 2, 0);
-            unreachable = new Panel {Dock = DockStyle.Fill, Visible = false};
+            unreachable = new Panel {Dock = DockStyle.Fill, Visible = webView == null};
             // the text fills down to the button, which sits under the middle of the page
             unreachable.Resize += (s, e) => retryRow.Height = Math.Max(0, unreachable.Height / 2 - 20);
             unreachable.Controls.Add(unreachableText);
@@ -56,7 +67,8 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
             SuspendLayout();
             Controls.Add(unreachable);
-            Controls.Add(webView);
+            if (webView != null)
+                Controls.Add(webView);
             Name = GetType().Name;
             Size = new Size(800, 600);
             ResumeLayout(false);
@@ -92,7 +104,7 @@ namespace MissionPlanner.GCSViews.ConfigurationView
 
         public async void Activate()
         {
-            if (navigated || loading)
+            if (navigated || loading || webView == null)
                 return;
             loading = true;
 
@@ -138,6 +150,17 @@ namespace MissionPlanner.GCSViews.ConfigurationView
                 navigated = false;
                 Activate();
             }
+        }
+
+        private void OpenInBrowser()
+        {
+            if (!introduced)
+            {
+                introduced = true;
+                BeforeFirstLoad();
+            }
+
+            WebWindow.OpenInBrowser(Url);
         }
 
         private void NavigationCompleted(object sender,

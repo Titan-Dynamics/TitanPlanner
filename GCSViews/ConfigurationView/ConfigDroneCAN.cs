@@ -269,8 +269,13 @@ namespace MissionPlanner.GCSViews.ConfigurationView
             var port = MainV2.comPort.BaseStream;
             // place an invalid port in its place
             if (port != null)
-                MainV2.comPort.BaseStream = new Comms.SerialPort()
-                { PortName = port.PortName, BaudRate = port.BaudRate };
+            {
+                var place = new Comms.SerialPort {PortName = port.PortName};
+                // a network link has no baud rate, and a serial port takes none of 0
+                if (port.BaudRate > 0)
+                    place.BaudRate = port.BaudRate;
+                MainV2.comPort.BaseStream = place;
+            }
             SetupSLCanPort(port);
 
         }

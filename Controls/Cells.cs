@@ -158,7 +158,7 @@ namespace MissionPlanner.Controls
         // as Windows Forms raises an event of a control for what the user does
         protected static void Raise(Control control, string what, EventArgs e)
         {
-            control.GetType().GetMethod(what, BindingFlags.Instance | BindingFlags.NonPublic)?.Invoke(control, new object[] {e});
+            control.GetType().GetMethod(what, BindingFlags.Instance | BindingFlags.NonPublic)?.InvokeUnwrapped(control, e);
         }
 
         // as a press on it does: a check box turns over, a radio button turns the others of its group off

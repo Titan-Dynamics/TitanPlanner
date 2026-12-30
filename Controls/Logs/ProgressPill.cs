@@ -78,8 +78,10 @@ namespace MissionPlanner.Controls.Logs
                     t = t < 0.5 ? 2 * t * t : 1 - 2 * (1 - t) * (1 - t);
                     int piece = bounds.Width / 4;
                     int x = bounds.X - piece + (int) ((bounds.Width + piece) * t);
-                    g.SetClip(track, CombineMode.Intersect);
-                    using (var part = LogStyle.Pill(new Rectangle(x, bounds.Y, piece, bounds.Height)))
+                    // what of it is on the bar, a dot at least: the Mac build's drawing can't clip it to the bar's shape
+                    int left = Math.Max(bounds.X, Math.Min(x, bounds.Right - bounds.Height));
+                    int right = Math.Min(bounds.Right, Math.Max(x + piece, bounds.X + bounds.Height));
+                    using (var part = LogStyle.Pill(new Rectangle(left, bounds.Y, right - left, bounds.Height)))
                         g.FillPath(fill, part);
                 }
             }

@@ -3491,7 +3491,7 @@ msgstr "Importation des cartes"
 
 #: Controls/OfflineMapsForm.cs
 msgid "{0}{1} tiles copied, {2} were already present.\n{3} area(s) added to the list."
-msgstr "{0} tuiles copiées, {2} déjà présentes.\n{3} zone(s) ajoutée(s) à la liste."
+msgstr "{0}{1} tuiles copiées, {2} déjà présentes.\n{3} zone(s) ajoutée(s) à la liste."
 
 #: Controls/OfflineMapsForm.cs
 msgid "Import cancelled."
@@ -15668,6 +15668,10 @@ msgstr "Rotor et anticouple"
 #: GCSViews/ConfigurationView/ConfigTradHeli4.cs
 msgid "The servos are moved by hand. Set Manual servo mode to Disabled to fly: the helicopter doesn't arm until then."
 msgstr "Les servos sont commandés à la main. Réglez Mode servo manuel sur Désactivé pour voler : l'hélicoptère ne s'arme pas avant."
+
+#: GCSViews/ConfigurationView/ConfigWebPage.cs
+msgid "Open in Browser"
+msgstr "Ouvrir dans le navigateur"
 
 #: GCSViews/ConfigurationView/ConfigWebPage.cs
 msgid "No answer from {0}."

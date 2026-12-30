@@ -142,12 +142,13 @@ namespace MissionPlanner.Controls
 
         private void Raise(MethodInfo what)
         {
-            what.Invoke(_combo, new object[] {EventArgs.Empty});
+            Utilities.Extensions.InvokeUnwrapped(what, _combo, EventArgs.Empty);
         }
 
         private void RaiseMouse(MethodInfo what, IntPtr at)
         {
-            what.Invoke(_combo, new object[] {new MouseEventArgs(MouseButtons.Left, 1, (short) (long) at, (short) ((long) at >> 16), 0)});
+            Utilities.Extensions.InvokeUnwrapped(what, _combo,
+                new MouseEventArgs(MouseButtons.Left, 1, (short) (long) at, (short) ((long) at >> 16), 0));
         }
 
         private void Open(bool clicked = false)
@@ -236,7 +237,7 @@ namespace MissionPlanner.Controls
             g.SetClip(r);
             try
             {
-                Drawing.Invoke(_combo, new object[] {new DrawItemEventArgs(g, _combo.Font, r, index, state, ink, back)});
+                Utilities.Extensions.InvokeUnwrapped(Drawing, _combo, new DrawItemEventArgs(g, _combo.Font, r, index, state, ink, back));
             }
             finally
             {

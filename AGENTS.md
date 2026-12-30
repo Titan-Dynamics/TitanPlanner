@@ -382,7 +382,8 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   the PreFlight tab (`CheckListControl`) is a `SettingsTable` of the checks, its designer's panel left unused. The Tools
   window (`temp`) has its catalog in `temp.Layout.cs`: each designer button becomes its row's, keeping its handler, and one
   not in `Catalog()` is listed under Other. A website in a window of its own (the log viewer, Motor Setup's guide) is a
-  `Controls/WebWindow` (`WebWindow.Open`, one window for each site), its page a `ConfigWebPage` in a WebView2.
+  `Controls/WebWindow` (`WebWindow.Open`, one window for each site), its page a `ConfigWebPage` in a WebView2, which only
+  Windows has: elsewhere (`NativeLook.IsWindows`) they open in the browser.
 - **Windows round a map.** `Controls/WindowMap.LayOut` gives Survey, Simple Grid, Face Map, SIMULATION and Geotag Photos
   their map edge to edge beside a pane of cards, with FLY's imagery (`FollowDataMap`), zoom and scale; the three surveys
   share `Grid/SurveyCards`. SIMULATION's pane is at the map's left, and what the simulators print takes the map's place
@@ -741,9 +742,8 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   user's and aren't touched. Tested in `MissionPlannerTests/Utilities/DataCleanupTests.cs`.
 - **Usage statistics.** `ExtLibs/Utilities/Tracking.cs`, with upstream's public API, sends the anonymous statistics to
   PostHog in batches from the thread pool: `$screen`, `firmware_upload` (after the flash, with its `result`), `timing`
-  and `$exception` (each distinct one once a run, its message without paths, IPs or the user name), person-less under
-  the `guid` setting's id, dropped on failure, the last ones given a second at exit. Nothing is sent while
-  `Tracking.OptOut` (Config, Planner's opt-out, `analyticsoptout`) is set, and upstream's changes to its Google
+  and `$exception`, person-less under the `guid` setting's id, dropped on failure, the last ones given a second at exit.
+  Nothing is sent while `Tracking.OptOut` (Config, Planner's opt-out, `analyticsoptout`) is set, and upstream's changes to its Google
   Analytics code don't apply here. `Tracking.AddEvent` sends the app's own events, and `AddOnce` and `AddFeature`
   (`feature_used`) send one once a run. Every event says the build: `$app_version` is version.txt's, which releases are
   named by (the assembly's is the csproj's `Version` in every build), `channel` is `Update.Channel` (channel.txt, which
@@ -756,6 +756,16 @@ the git log has those. `ChangeLog.txt` is upstream's and is not maintained here.
   the writes `MAVLinkInterface.ParamWritten` and `ParamWriteFailed` report, counted until 15 s pass without one. A
   plugin's tab is "plugin" in `tab_opened` and a theme the user made is "custom": nothing sent may say who or where the
   user is. Tested in `MissionPlannerTests/Utilities/UsageStatsTests.cs`.
+- **Reported exceptions.** `Tracking.AddException(ex, caughtBy, handled)` sends each once a run for each place it is thrown
+  from, as `ExtLibs/Utilities/ExceptionReport.cs` describes it (tested in `ExceptionReportTests`): PostHog's
+  `$exception_list` with what caused it and their stacks, `exception_at` (the first of the app's own methods), the same as
+  text in `exception_stack` (the one to read in an export; a method without a line has its IL offset and token), and
+  `$exception_fingerprint`, one issue for each kind of exception in each method, whatever the build and the message's
+  language. With it go `caught_by`, `thread`, `uptime_s`, `memory_mb`, `recent_events` and what was connected
+  (`UsageStats.State`). `handled` is false only from the handlers of last resort (`Program.handleException`). Messages lose
+  their paths, IPs and the user name; a plugin's methods are "plugin" and a script's "script", but for the plugins that come
+  with the app (`ownPlugins`: add a new one there). A method called by reflection for the user goes through
+  `Extensions.InvokeUnwrapped`, or its exceptions are reported, and shown, as a TargetInvocationException.
 - **Flights.** `CurrentState` records each vehicle's flight (`GetFlight`, an `ExtLibs/ArduPilot/FlightRecord`) from
   the heartbeat that arms it (or the first one heard, `ArmedBeforeConnect`) to the one that disarms it, its link's
   vehicles cleared (`MAVList.Clear`, a reconnect) or a disconnect or exit (`FlightTracking.EndFlights`), and raises
